@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Commands and queries of the BUILD tab (mitcad#375; `commands.md`,
+//! Commands and queries of the BUILD tab (mitcad#375; `reference/build.md`,
 //! "BUILD: profile assemblies"): placing, editing, connecting, panels and
 //! removing, the preview of each, the parts, the junctions and the cut
 //! list. Frames in answers are in the design's coordinates; lengths are

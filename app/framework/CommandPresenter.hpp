@@ -97,6 +97,14 @@ public:
     // colour over the other inputs' meanwhile (mitcad#4636). The Qt
     // panel's FieldHoverWatch and the native form call it.
     std::function<void(const QString&, bool)> fieldHovered;
+    // A row of an inspection's answer that has an emphasis or marks
+    // (Inspection::Value, mitcad#5423: Interference's pair) was clicked:
+    // the row's key. The Qt panel's ResultRows calls it.
+    std::function<void(const QString&)> resultChosen;
+    // A button under an inspection's rows was clicked (Inspection::actions,
+    // mitcad#5423: Interference's Isolate): its index. The Qt panel's
+    // ResultRows calls it.
+    std::function<void(int)> resultAction;
   };
 
   virtual ~CommandPresenter() {

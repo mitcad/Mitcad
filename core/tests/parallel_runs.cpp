@@ -462,7 +462,15 @@ class Runner {
       failure = text;
     } else if (child.ended_by_timeout) {
       std::ostringstream text;
-      text << "was ended after " << settings_.timeout << " s (--file-timeout)";
+      text << "was ended after " << settings_.timeout << " s (--file-timeout";
+      // The limit as given and the factor it took (mitcad#2683), so that a
+      // slower machine's run shows the scale reached its children.
+      const int scale = settings_.time_scale;
+      if (scale > 1) {
+        text << ": " << settings_.timeout / scale << " s times the time scale " << scale << " of "
+             << mitcad::test_time::kVariable;
+      }
+      text << ")";
       failure = text.str();
     }
     child.outcome.output = std::move(output);
@@ -626,7 +634,8 @@ Settings settings(const std::string& jobs, const std::string& memory, const std:
   out.timeout = timeout_text.empty() ? kDefaultTimeout : parse_number(timeout_text, "--file-timeout");
   // A slower machine's children take that many times as long
   // (MITCAD_TEST_TIME_SCALE, mitcad#2683; 0 stays no limit).
-  out.timeout = mitcad::test_time::limit(out.timeout);
+  out.time_scale = mitcad::test_time::factor();
+  out.timeout *= out.time_scale;
   const std::string jobs_text = !jobs.empty() ? jobs : env("MITCAD_CORPUS_JOBS");
   if (jobs_text.empty() || jobs_text == "auto") {
     out.jobs = default_jobs(out.memory);

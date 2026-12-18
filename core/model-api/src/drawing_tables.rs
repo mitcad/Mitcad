@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Tables on drawings' views (mitcad#707 phase 3, `mitcad_model_drawing::tables`;
-//! commands.md, "Tables on drawing views"): the rows of a hole table and of
+//! reference/drawing-annotations.md, "Tables on drawing views"): the rows of a hole table and of
 //! a parts list worked out from the model whenever a sheet is drawn, and
 //! the numbers of balloons.
 //!
@@ -54,16 +54,18 @@ use mitcad_model::assembly::Assembly;
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{BomStructure, Document, PartsListRow};
-use mitcad_model_drawing::annotate::ViewAnnotation;
+use mitcad_model_drawing::annotate::{AnnotationType, ViewAnnotation};
 use mitcad_model_drawing::internal::hole_text;
 use mitcad_model_drawing::tables::{
-    CellAlign, Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle, compare_cells,
+    CellAlign, HeaderRow, Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle,
+    compare_cells,
 };
 use mitcad_model_drawing::{DecimalSeparator, Units};
 
 /// A table's settings as `add_drawing_annotation` and
 /// `edit_drawing_annotation` take them: what is given changes; `null`
-/// sets `sort` and `title` back to their defaults.
+/// sets `sort` and `title` back to their defaults, and an empty `title`
+/// leaves the table without one (mitcad#5427).
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct TableEdit {
@@ -90,6 +92,26 @@ pub(super) struct TableEdit {
     /// The body rows' least height, mm; `null`: Auto (mitcad#4704).
     #[serde(default, deserialize_with = "present")]
     row_height: Option<Option<f64>>,
+    /// Where its header row lies (mitcad#5247): `top` or `bottom`; the
+    /// edit keeps the grid's lower left corner where it is.
+    #[serde(default)]
+    header_row: Option<HeaderRow>,
+    /// How its headers are lettered (mitcad#5247): what is given changes.
+    #[serde(default)]
+    header_style: Option<HeaderStyleEdit>,
+}
+
+/// A table's header style as `table.header_style` takes it (mitcad#5247):
+/// what is given changes.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeaderStyleEdit {
+    #[serde(default)]
+    bold: Option<bool>,
+    #[serde(default)]
+    italic: Option<bool>,
+    #[serde(default)]
+    underline: Option<bool>,
 }
 
 /// A column's formatting as `table.column_formats` takes it (mitcad#4704):
@@ -115,6 +137,11 @@ impl TableEdit {
                 f.values()
                     .any(|e| e.as_ref().is_some_and(|e| e.width.is_some()))
             })
+    }
+
+    /// The side it puts the header row on, if it gives one (mitcad#5247).
+    pub(super) fn header_row(&self) -> Option<HeaderRow> {
+        self.header_row
     }
 
     /// The settings changed as it says.
@@ -143,11 +170,9 @@ impl TableEdit {
         if let Some(levels) = self.levels {
             table.levels = levels;
         }
+        // `null`: its type's own title; a blank one (mitcad#5427): no title.
         if let Some(title) = &self.title {
-            table.title = title
-                .as_ref()
-                .map(|t| t.trim().to_owned())
-                .filter(|t| !t.is_empty());
+            table.title = title.as_ref().map(|t| t.trim().to_owned());
         }
         if let Some(formats) = &self.column_formats {
             for (column, edit) in formats {
@@ -178,6 +203,15 @@ impl TableEdit {
         }
         if let Some(height) = self.row_height {
             table.row_height = height;
+        }
+        if let Some(side) = self.header_row {
+            table.header_row = side;
+        }
+        if let Some(style) = &self.header_style {
+            let own = &mut table.header_style;
+            own.bold = style.bold.unwrap_or(own.bold);
+            own.italic = style.italic.unwrap_or(own.italic);
+            own.underline = style.underline.unwrap_or(own.underline);
         }
     }
 }
@@ -304,6 +338,17 @@ pub(super) fn row_of(
     };
     let component = component_at(at)?;
     Some((RowKey::Component(component), path[..=at].to_vec()))
+}
+
+/// A table's own title, which it shows while its title is left out
+/// (mitcad#5427: the panel's Title field shows it then): a hole table's
+/// and a bend table's in the drawing's unit, a parts list's.
+pub(super) fn own_title(kind: AnnotationType, units: Units) -> String {
+    match kind {
+        AnnotationType::HoleTable => format!("HOLES ({})", units.symbol),
+        AnnotationType::BendTable => format!("BENDS ({})", units.symbol),
+        _ => "BILL OF MATERIALS".to_owned(),
+    }
 }
 
 /// The rows of a table sorted by a column (its index in `columns`, if the
@@ -484,7 +529,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             title: settings
                 .title
                 .clone()
-                .unwrap_or_else(|| format!("HOLES ({})", units.symbol)),
+                .unwrap_or_else(|| own_title(AnnotationType::HoleTable, units)),
             rows: rows.into_iter().map(|(_, cells)| cells).collect(),
             // Below right of each hole, as the export tags them.
             tags: holes
@@ -803,7 +848,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 title: settings
                     .title
                     .clone()
-                    .unwrap_or_else(|| "BILL OF MATERIALS".to_owned()),
+                    .unwrap_or_else(|| own_title(AnnotationType::PartsList, Units::MM)),
                 rows: rows.into_iter().map(|(_, cells)| cells).collect(),
                 ..TableData::default()
             }

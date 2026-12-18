@@ -80,6 +80,36 @@ void giveViewEdgePolygons(const TopoDS_Shape& own) {
   }
 }
 
+void giveViewEdgePolygons(const std::vector<TopoDS_Shape>& own) {
+  // Each edge once, unlocated (the map's key is the edge and its place):
+  // two tasks never write the same edge.
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  for (const TopoDS_Shape& shape : own) {
+    if (shape.IsNull()) {
+      continue;
+    }
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> ofShape;
+    TopExp::MapShapes(shape, TopAbs_EDGE, ofShape);
+    for (int i = 1; i <= ofShape.Extent(); ++i) {
+      edges.Add(ofShape(i).Located(TopLoc_Location()).Oriented(TopAbs_FORWARD));
+    }
+  }
+  OSD_Parallel::For(
+      1, edges.Extent() + 1,
+      [&edges](int i) {
+        try {
+          const TopoDS_Edge bare = TopoDS::Edge(edges(i));
+          const occ::handle<Poly_Polygon3D> polygon = viewEdgePolygon(bare);
+          if (!polygon.IsNull()) {
+            BRep_Builder().UpdateEdge(bare, polygon);
+          }
+        } catch (const Standard_Failure&) {
+          // Drawn from its curve, as an edge without a polygon is.
+        }
+      },
+      edges.Extent() < 64);
+}
+
 namespace {
 
 // A new edge on the edge's curve and range (unlocated, forward) with its

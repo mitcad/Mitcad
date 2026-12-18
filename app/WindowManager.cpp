@@ -9,6 +9,7 @@
 #include "framework/InterfaceSize.hpp"
 #include "framework/OpenSteps.hpp"
 #include "framework/ShutdownSteps.hpp"
+#include "framework/WaitCursor.hpp"
 #include "framework/WindowPlace.hpp"
 #include "platform/MacChrome.hpp"
 
@@ -388,6 +389,10 @@ MainWindow* WindowManager::openFile(MainWindow* source, const QString& path, QSt
   // the Save the open asked for) stops the open, said as a failed open is
   // (`error`); a window made for it goes, the others stay as they were.
   const QString name = QFileInfo(path).fileName();
+  // Busy from here until the design is shown in its window (mitcad#5211),
+  // the window made for it and the UI-thread part after the open's job
+  // included; joined to Open…'s guard (WaitCursor.hpp).
+  const WaitCursor busy(QStringLiteral("open %1").arg(name), WaitCursor::Nesting::Join);
   const QList<MainWindow*> before = windows();
   bool created = false;
   bool goOn = true;
@@ -460,6 +465,8 @@ MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& pat
   if (openingAlready(path)) return nullptr;
   const QPointer<MainWindow> sourceGuard = source;
   const QString name = QFileInfo(path).fileName();
+  // Busy until the design is shown (mitcad#5211), as openFile.
+  const WaitCursor busy(QStringLiteral("open %1").arg(name), WaitCursor::Nesting::Join);
   const QList<MainWindow*> before = windows();
   QPointer<MainWindow> target;
   // A model error of the new window's design stops the open (mitcad#4335).

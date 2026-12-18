@@ -147,3 +147,6 @@ mod joint_eye_4351_tests;
 // Joints on two parts of a rigid placement that work against each other
 // point to Flexible (mitcad#4701).
 mod rigid_placement_conflict_4701_tests;
+// Movement levels of components: the design policy's movement and the
+// window's level limit kept moves (mitcad#5279).
+mod movement_levels_5279_tests;

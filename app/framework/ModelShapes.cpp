@@ -672,6 +672,25 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
     cache->built = 0;
     cache->kept = 0;
   }
+  // The same inputs as the last build's (mitcad#5335): its entities taken
+  // whole. A refresh that changed nothing in the sketch (entering sketch
+  // mode, a selection, another feature's edit) read each of a dense
+  // drawing's 50 192 entities and made its signature again, half a second.
+  // The inputs are all this function reads.
+  const QString sketchUid = text(sketch, "uid");
+  const QJsonValue frameIn = sketch.value(QStringLiteral("frame"));
+  const QJsonValue surfaceIn = sketch.value(QStringLiteral("surface"));
+  const QJsonValue entitiesIn = sketch.value(QStringLiteral("entities"));
+  const QJsonValue textsIn = sketch.value(QStringLiteral("texts"));
+  if (cache != nullptr && cache->last && cache->uid == sketchUid && cache->frame == frameIn &&
+      cache->surface == surfaceIn && cache->onFace == onFace && cache->entities == entitiesIn &&
+      cache->texts == textsIn) {
+    cache->kept = static_cast<int>(cache->last->size());
+    return *cache->last;
+  }
+  if (cache != nullptr) {
+    cache->last.reset();
+  }
   geometry::Frame frame;
   if (!sketchFrame(sketch, frame)) {
     return result;
@@ -876,6 +895,14 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
   }
   if (cache != nullptr) {
     cache->shapes = std::move(next); // the entities gone leave it
+    // This build's inputs and entities, for the next (mitcad#5335).
+    cache->uid = sketchUid;
+    cache->frame = frameIn;
+    cache->surface = surfaceIn;
+    cache->entities = entitiesIn;
+    cache->texts = textsIn;
+    cache->onFace = onFace;
+    cache->last = std::make_shared<const std::vector<SketchEntityDisplay>>(result);
   }
   return result;
 }

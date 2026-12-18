@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# View › Quick Snapshot with Preferences › General › Quick Snapshot format
+# JPEG (mitcad#5432): Ctrl+Alt+E saves render-batch_001.jpg beside the PNG
+# files of the first run, without a dialog.
+# Run by tools/ui-quick-snapshot-test.sh.
+expect-ever 'View area' 60
+window-resize 1024 768
+wait-idle 600
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*render-batch_001[.]jpg: [0-9]+ x [0-9]+, the view of ' 60
+expect-files "${MITCAD_TEST_WORK}" 'render-batch_*.jpg' 1 30
+expect-never 'TestDriver: FAIL'

@@ -20,7 +20,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <Bnd_Box.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Trsf.hxx>
 
 #include "framework/Appearances.hpp"
@@ -104,6 +106,18 @@ struct Camera {
 // image of `aspect`: the view's height spans the image's height, as the 3D
 // view shows a named view (mitcad#959).
 Camera namedViewCamera(const QJsonObject& view, double aspect);
+
+// An orthographic camera along `direction` (from the eye to the design)
+// with `up` that fits `box` (its bounding sphere, with a little margin; a
+// portrait image fits the width) into an image of `aspect`; about the
+// origin when the box is void. `mitcad-cli render --view` and the Render
+// workspace's standard views in Render All Shots (mitcad#5432) share it.
+Camera fittedCamera(const gp_Dir& direction, const gp_Dir& up, const Bnd_Box& box, double aspect);
+
+// The standard views as the View menu has them, by their lower-case names
+// (front, back, left, right, top, bottom, iso): the direction from the eye
+// to the design and up. False for another name.
+bool standardViewAxes(const QString& name, gp_Dir& direction, gp_Dir& up);
 
 // The image's size in pixels for the render settings' `output` section:
 // width x height, or with aspect `view` as high as `viewAspect` makes it.

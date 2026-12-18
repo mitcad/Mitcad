@@ -13,7 +13,7 @@
 namespace mitcad::cam {
 namespace {
 
-QString tr(const char* text) { return QCoreApplication::translate("CamHoles", text); }
+QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
 } // namespace
 

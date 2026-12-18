@@ -122,7 +122,7 @@ class Scenario:
 
 
 def parameter_states(s):
-    s.open("solid.parameters", "^Parameters$")
+    s.open("solid.parameters", "^Parameters( |$)")
     if s.native:
         s.add("native-dialog-size 1240 520", "expect-native-columns parametersTable fit")
     s.capture("parameters")
@@ -135,7 +135,7 @@ def parameter_states(s):
             s.add("click-parameter d3 2", "key F2")
         s.add("key Ctrl+a", f"type {quote(value)}", f"key {commit}",
               f"expect-log {quote('^Parameter d3 expression: ' + value + (' = ' if state == 'corrected' else ' refused:'))}",
-              "wait-idle", "focus-dialog '^Parameters$' 2",
+              "wait-idle", "focus-dialog '^Parameters( |$)' 2",
               f"expect-model-bodies 1 {60000 if state == 'corrected' else 48000}")
         if s.native:
             s.add(f"expect-native-text parameter.d3.2 {quote('^' + value + '$')}",

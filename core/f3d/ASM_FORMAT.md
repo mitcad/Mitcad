@@ -241,12 +241,12 @@ a keyword followed by the record's fields (without the header): `plane`,
 |---|---|---|
 | `exact_int_cur` | version, enum, bs3 curve, fit tolerance, two surfaces, two bs2 curves, ... | exact B-spline |
 | `int_int_cur` | version, enum, bs3 approximation, fit tolerance, the two intersected surfaces, their pcurves, ... | approximation |
-| `blend_int_cur`, `off_int_cur`, `par_int_cur`, `offset_int_cur` | version, enum, bs3 approximation, ... | approximation |
+| `blend_int_cur`, `off_int_cur`, `par_int_cur`, `offset_int_cur` | version, enum, bs3 approximation, ... | approximation; a `blend_int_cur` or `par_int_cur` too far off, on a blend or offset made from its definition: that surface along its parameter curve (on an offset of an extrusion carried onto its parameters; mitcad#622, mitcad#5236, mitcad#5259) |
 | `helix_int_cur` | version, range, center, major axis vector, minor axis vector, pitch vector (per turn), taper, axis, ... | exact (mitcad_private#198; before, sampled and interpolated): `center + (1 + taper t / 2pi) (major cos t + minor sin t) + pitch t / 2pi`, built as the B-spline described below |
 | `exp_par_cur` | bs2 curve, fit tolerance, the surface | not used (OCCT computes pcurves) |
 | `exact_spl_sur` | version, enum, bs3 surface | exact B-spline |
 | `cyl_spl_sur` | version, profile (`intcurve ...` + range), direction vector, point, approximation level enum (0: bs3 surface follows; 2: none), ... | exact: linear extrusion `C(u) + v dir`; of a circle along its normal, a cylinder (mitcad_private#198) |
-| `off_spl_sur` | version, support surface with its ranges, distance, two sense booleans (the first negates the offset's direction), two booleans of an extension prefix (the second gates an extension run), the tail enum: 0 bs3 approximation, 2 none | approximation; without it, the support offset along its parameters' `du x dv` (a plane moved, or OCCT's offset of a B-spline; mitcad_private#198) |
+| `off_spl_sur` | version, support surface with its ranges, distance, two sense booleans (the first negates the offset's direction), two booleans of an extension prefix (the second gates an extension run), the tail enum: 0 bs3 approximation and its fit tolerance, 2 none | approximation; without it, the support offset along its parameters' `du x dv` (a plane moved, or OCCT's offset of a B-spline; mitcad_private#198); with one too far off, the support offset on the side the approximation lies (see below, mitcad#5236) |
 | `rot_spl_sur` | version, profile, axis point, axis direction, enum, bs3 approximation | approximation |
 | `rb_blend_spl_sur` | version, two sides (support kind text, support surface with its ranges or `null_surface`, support curve or `null_curve`, contact bs2 pcurve, location, bs2 pcurve, extension integer, bs2 pcurve), the slice (spine) curve with its range, two offsets, radius selector, u and v ranges, shape fields, then the tail enum: 0 bs3 approximation, 1 its knots only (summary), 2 none (the u and v intervals) | approximation; without it, or with one too far off, the rolling ball the builder walks along the spine (see below); of a constant radius between two planes along a line, or a plane and a cylinder about its normal along a circle, a cylinder or a torus before any approximation (mitcad_private#198) |
 | `loft_spl_sur` | version, section curves, ..., bs3 approximation | approximation |
@@ -366,6 +366,45 @@ keeps it too (`Surface::RollingBall::stored`; not for a slice running
 against its definition, whose v is the file's negated). Since mitcad#639
 every such blend of the sample drawings walks (the import report notes
 none).
+
+**`off_spl_sur` with an approximation too far off** (mitcad#5236): tail
+form 0 stores the bs3 approximation, then its fit tolerance. A shell's
+inner faces are such offsets of the body's faces, and some are stored up
+to 0.07 mm off (fit tolerance 0.0072 cm). The `par_int_cur` edges along
+them (iso-parameter lines: the offset as support, a degree-1 parameter
+curve, `null_surface` and `nullbs` in the other slots) store
+approximations of the same fit tolerance, after which come their support
+and parameter curves in the slots of a `blend_int_cur`. Their ends then
+miss the vertices by up to 0.0165 mm. The reader keeps the offset's
+definition beside its approximation. Where the fit tolerance is larger
+than the import's (`max_fit`, 0.01 mm), the converter makes the support
+as the builder makes it, offset by the distance's size (OCCT's offset
+surface). It does so only where the approximation shows the offset: at
+nine points across it, each lies at that distance from the support along
+the support's natural normal, within twice its fit tolerance and the
+import's, all on one side. That side is the offset's, and the face's sense
+follows from the approximation's `du x dv`, which needs no convention for
+the support's parameters. The supports it takes are B-splines (an
+approximated sweep or loft, whose parameters the offset keeps), cones and
+cylinders, and linear extrusions of an ellipse or a B-spline (an elliptic
+cylinder, a `cyl_spl_sur`), whose point under the approximation's is
+found by projection. A `par_int_cur` stored with an approximation that far
+off, on an offset of a B-spline made so, is the offset along its
+parameter curve, as a blend's contact curve is on its blend. On an offset
+of an extrusion made so the same, its parameter curve carried onto the
+extrusion's parameters (mitcad#5259): an offset keeps its support's
+parameters, a `cyl_spl_sur`'s `C(u) + v dir` (the extrusion's `(k u, |dir|
+v)`, `k` the profile's parameter scale as made) or an elliptic cylinder's
+cone chart (`(v, |cos| u_scale u)`, negated along the axis when the cone's
+u sense is reversed; the reader keeps the cone's chart with the offset for
+it). The map is taken where the approximation shows it: at nine points the
+offset at the mapped parameters lies within twice the fit tolerance and
+the import's tolerance of the approximation at the file's. On other
+supports (a cylinder, a sphere, a torus, a revolution) the parameter
+curves are not in the builder's parameters, so such curves keep their
+approximation. An approximation within the import's
+tolerance, or one that does not show the offset, stays the surface as
+before.
 
 **`sum_spl_sur` without its approximation** (mitcad#621): version, the two
 curves (each with its range), the origin, then the tail enum (0 bs3

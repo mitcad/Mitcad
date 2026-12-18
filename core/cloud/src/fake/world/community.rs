@@ -14,12 +14,14 @@
 //! The search and Explore over projects (`GET /projects`, the service's
 //! v0.7: every public project of a personal space from its first save, a
 //! draft or published, flat) take tags, every one of which must match, at
-//! most five (mitcad#2386). The test script's control `/fake/community`:
-//! the publications and the forks made.
+//! most five (mitcad#2386). A publication opened without a fork is
+//! `community_open.rs`'s. The test script's control `/fake/community`: the
+//! publications, the forks made and how many were opened.
 
 use mitcad_model::file::utc_text;
 use serde_json::{Value, json};
 
+use super::community_open::OpenWorld;
 use super::{World, now};
 use crate::fake::http::{Request, Response};
 use crate::types::Role;
@@ -64,6 +66,8 @@ pub struct CommunityWorld {
     pub categories: Vec<String>,
     pub publications: Vec<PublicationRow>,
     pub forks: Vec<ForkRow>,
+    /// Publications opened without a fork (mitcad#2983).
+    pub opens: OpenWorld,
     /// A listing reaches at most this many results.
     pub max_page_depth: usize,
 }
@@ -74,6 +78,7 @@ impl Default for CommunityWorld {
             categories: Vec::new(),
             publications: Vec::new(),
             forks: Vec::new(),
+            opens: OpenWorld::default(),
             max_page_depth: 96,
         }
     }
@@ -402,7 +407,7 @@ impl World {
         short_id
     }
 
-    fn publication_index(&self, reference: &str) -> Option<usize> {
+    pub(super) fn publication_index(&self, reference: &str) -> Option<usize> {
         self.community
             .publications
             .iter()
@@ -410,7 +415,7 @@ impl World {
     }
 
     /// A publication's design files (its project's files but the marker).
-    fn publication_files(&self, project: &str) -> Vec<String> {
+    pub(super) fn publication_files(&self, project: &str) -> Vec<String> {
         self.resources
             .values()
             .filter(|r| r.kind == "file" && r.parent.as_deref() == Some(project))
@@ -608,6 +613,11 @@ impl World {
                     _ => not_found(),
                 }
             }
+            // Open without an account or a fork (mitcad#2983).
+            ("POST", ["publications", reference, "downloads"]) => {
+                self.request_open(request, reference)
+            }
+            ("GET", ["downloads", token]) => self.open_download(token),
             _ => return None,
         };
         Some(response)
@@ -1091,7 +1101,7 @@ impl World {
         )
     }
 
-    fn publication_not_found() -> Response {
+    pub(super) fn publication_not_found() -> Response {
         Response::error(
             404,
             "not_found",
@@ -1259,7 +1269,11 @@ impl World {
                                "files": self.publication_files(&f.project).len()})
                     })
                     .collect();
-                Response::json(200, &json!({"publications": publications, "forks": forks}))
+                Response::json(
+                    200,
+                    &json!({"publications": publications, "forks": forks,
+                            "opens": self.community.opens.issued.len()}),
+                )
             }
             _ => Response::error(404, "not_found", "no such control", None),
         }

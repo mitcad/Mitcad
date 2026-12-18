@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The commands and the query of the direction of gravity (mitcad#1713,
-//! Part B; `commands.md`, "Gravity"; the model's side is
+//! Part B; `reference/assemblies.md`, "Gravity"; the model's side is
 //! `mitcad_model::gravity` and `Document::set_gravity`): the design's
 //! direction of gravity, which Flex items hang toward (`flex_hang.rs`).
 

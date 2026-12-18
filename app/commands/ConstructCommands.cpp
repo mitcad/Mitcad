@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The CONSTRUCT group (U4): every construction plane, axis and point of the
-// model (commands.md, "construction_plane, construction_axis,
+// model (reference/construction-measure.md, "construction_plane, construction_axis,
 // construction_point"), one command each in the menu. They share
 // one shape: a definition type with references and values, so they are
 // made from a table. Coordinate System (mitcad#1775) has a command of its
@@ -697,7 +697,7 @@ void tangentReference(const SelectionItem& item, CommandState& state, const Comm
 // component's first occurrence (where the view shows the finished datum),
 // or at the occurrence an edited datum's links were made at while it still
 // places the component. A face, edge or vertex picked in an occurrence of
-// another component is linked from there (the model's `links`, commands.md
+// another component is linked from there (the model's `links`, reference/construction-measure.md
 // "construction_plane, construction_axis, construction_point"), so that the
 // other component need not be activated.
 struct DatumHome {
@@ -1408,7 +1408,7 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
 
 // ---------------------------------------------------------------------------
 // Coordinate System (mitcad#1775): a frame at a point with its axes along
-// edges, axes or faces (commands.md, "coordinate_system").
+// edges, axes or faces (reference/construction-measure.md, "coordinate_system").
 
 // What gives an axis's direction: an axis, a straight or circular edge, a
 // sketch line, a cylinder, cone or torus face, a plane or a planar face.
@@ -1669,7 +1669,7 @@ CommandDef coordinateSystem(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Point Offset from Plane or Face and Points from Coordinates (mitcad#3953,
 // GitHub mitcad/Mitcad#1352): construction points for cabling and piping
-// (commands.md, "Construction points offset from a face and at
+// (reference/construction-measure.md, "Points offset from a face and at
 // coordinates").
 
 // An edited construction point's own component, for homeOf().

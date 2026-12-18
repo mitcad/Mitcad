@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Section hatching per body (mitcad#3135; commands.md, "Section hatching
+//! Section hatching per body (mitcad#3135; reference/drawing-views.md, "Section hatching
 //! per body"): the command `edit_drawing_hatch`, the `drawing_hatch` query,
 //! the bodies a section leaves whole, and each body's pattern on a sheet.
 //!

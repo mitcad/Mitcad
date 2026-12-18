@@ -252,3 +252,11 @@ mod sketch3d_pattern_5038_tests;
 // Leaving a sketch edited with the timeline rolled back takes the later
 // features from the results before the edit (mitcad#4952).
 mod held_sketch_results_4952_tests;
+
+// `undo` with `keep_redo: false`: the step dropped, not kept for Redo (the
+// Browser's eye swipe cancelled with Esc, mitcad#5186).
+mod undo_keep_redo_5186_tests;
+
+// A script's box corners with a coordinate left as null, not checked
+// (mitcad#5260).
+mod script_box_axes_5260_tests;

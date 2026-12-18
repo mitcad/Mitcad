@@ -1,0 +1,235 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: the chamfer of a wall's foot whose edge is broken by ribs lower
+than the chamfer is wide, its stretches chamfered at once: a stretch whose
+blend lies on another's is dropped (mitcad#4672).
+
+The case: a plate (z 0..2) with a wall along y 88..90, three ribs 15.5
+wide and 2 high (z 2..4) standing against the wall, the end ones against
+gussets at the plate's ends; the wall's foot on the plate is broken by the
+ribs into two stretches of 64.25, chamfered 3 both ways (the design of the
+report). The bevel's plane runs from y 85 on the plate to z 5 on the wall,
+past the ribs' tops. Each stretch's analytic piece has its contact on the
+wall run on along the whole wall, up to the gussets, and its contact on
+the plate along its own edge; built alone, one stretch's chamfer runs on
+over the ribs (a strip 1 wide above each) and over the other stretch up
+to the gussets: the stored design's result, 601.5 added. With both
+stretches given, each stripe made that blend over the whole wall, one over
+the other: an invalid solid (self-intersecting wires, open shells), or no
+result.
+
+- ChFi3d_Builder::RemoveCoincidentStripes: a stripe B of a chamfer is also
+  dropped where each of its pieces lies on a piece of an earlier chamfer
+  stripe A run on past A's edge (runOnSurfData): the same two faces, B's
+  contact on one of them a part of A's there (as for coincident pieces),
+  and B's contact on the other one on A's blend surface, within
+  10 tolapp3d. B's edge then lies further along the line where those two
+  faces' surfaces meet, under A's blend, as where B's edge is not given.
+  Only where the contacts are open lines, A's and B's on both faces
+  (openContactLine): on a closed line (a circle) the range between A's
+  ends is ambiguous across its seam, and the arcs of one circle between a
+  cylinder and a plane (a face's outline broken into arcs, each its own
+  stripe, all chamfered at once) were taken as lying on each other's
+  cone, so stripes were dropped and their neighbours could not end alone
+  at the vertices left. And only where B's contact on the face along which
+  A runs on ends at A's two ends there (both stretches run on along the
+  same stretch of the wall, one blend over the other), and only where both
+  stripes' edges are concave (ChFiDS_Spine::GetTypeOfConcavity: a wall's
+  foot, whose bevel adds material over the blocks lower than it; a convex
+  edge's run on over a notch is not taken); elsewhere both stripes are
+  built as without the patch. With MITCAD_TRACE_CHAMFER_RUN_ON set, each
+  piece found on another's is printed on the standard error, with both
+  contacts of both pieces and whether it was dropped.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 66e02da..0a9d4a9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -98,6 +98,7 @@
+ #include <TopOpeBRepDS_PointIterator.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <ChFiDS_FilSpine.hxx>
++#include <ChFiDS_ChamfSpine.hxx>
+ #include <gp.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <Geom2dAPI_ProjectPointOnCurve.hxx>
+@@ -645,6 +646,150 @@ static bool coincidentSurfData(const TopOpeBRepDS_DataStructure&   DStr,
+   return false;
+ }
+
++// Whether a contact's line is open: not a circle or another closed or
++// periodic curve, trimmed or not. A chamfer runs on past its edge along an
++// open line (a wall's foot). On a closed line the range between A's ends is
++// ambiguous across the line's seam, and the arcs of one circle between the
++// same two faces (a face's outline broken into arcs, each its own stripe)
++// would be taken as lying on each other's blend, which dropped them
++// (mitcad#4672).
++static bool openContactLine(const TopOpeBRepDS_DataStructure& DStr,
++                            const ChFiDS_FaceInterference&    I)
++{
++  if (I.LineIndex() <= 0)
++  {
++    return false;
++  }
++  occ::handle<Geom_Curve> C = DStr.Curve(I.LineIndex()).Curve();
++  occ::handle<Geom_TrimmedCurve> T = occ::down_cast<Geom_TrimmedCurve>(C);
++  while (!T.IsNull())
++  {
++    C = T->BasisCurve();
++    T = occ::down_cast<Geom_TrimmedCurve>(C);
++  }
++  return !C.IsNull() && !C->IsPeriodic() && !C->IsClosed();
++}
++
++// Whether SurfData B of a chamfer lies on SurfData A of another chamfer
++// run on past its edge (mitcad#4672): the same two faces, B's contact on
++// one of them a part of A's there, and B's contact on the other one on A's
++// surface (a contact on the same line as A's, along another stretch of it:
++// B's edge lies further along the line where those two faces' surfaces
++// meet, its contact on the first face A's own). A's blend, run on along that
++// contact, covers B's. Only where B's contact on that face ends where A's
++// does (both run on along the same stretch, one blend over the other), and
++// only on concave edges (theConcave: both stripes' edges concave, a wall's
++// foot whose bevel adds material over the blocks lower than it; a convex
++// edge's run on over a notch is not taken); the trace
++// MITCAD_TRACE_CHAMFER_RUN_ON lists each piece found on another's.
++static bool runOnSurfData(const TopOpeBRepDS_DataStructure&   DStr,
++                          const occ::handle<ChFiDS_SurfData>& A,
++                          const occ::handle<ChFiDS_SurfData>& B,
++                          const double                        Tol,
++                          const bool                          theConcave)
++{
++  if (A->Surf() <= 0 || B->Surf() <= 0)
++  {
++    return false;
++  }
++  const occ::handle<Geom_Surface>& SA = DStr.Surface(A->Surf()).Surface();
++  if (SA.IsNull())
++  {
++    return false;
++  }
++  int onB[3] = {0, 0, 0}; // (B's side on the face of A's side 1 and 2)
++  if (A->IndexOfS1() == B->IndexOfS1() && A->IndexOfS2() == B->IndexOfS2())
++  {
++    onB[1] = 1;
++    onB[2] = 2;
++  }
++  else if (A->IndexOfS1() == B->IndexOfS2() && A->IndexOfS2() == B->IndexOfS1())
++  {
++    onB[1] = 2;
++    onB[2] = 1;
++  }
++  else
++  {
++    return false;
++  }
++  // (Open contact lines only, A's and B's on both faces.)
++  if (!openContactLine(DStr, A->InterferenceOnS1()) || !openContactLine(DStr, A->InterferenceOnS2())
++      || !openContactLine(DStr, B->InterferenceOnS1()) || !openContactLine(DStr, B->InterferenceOnS2()))
++  {
++    return false;
++  }
++  // (B's contact on its side ob, five points along it, on A's surface.)
++  const auto onSurface = [&](const int ob) {
++    const ChFiDS_FaceInterference& IB = ob == 1 ? B->InterferenceOnS1() : B->InterferenceOnS2();
++    if (IB.LineIndex() <= 0)
++    {
++      return false;
++    }
++    const occ::handle<Geom_Curve>& CB = DStr.Curve(IB.LineIndex()).Curve();
++    if (CB.IsNull())
++    {
++      return false;
++    }
++    double       d1 = 0., d2 = 0.;
++    const double ub1 = projectOn(CB, B->Vertex(true, ob).Point(), d1);
++    const double ub2 = projectOn(CB, B->Vertex(false, ob).Point(), d2);
++    if (std::max(d1, d2) > Tol)
++    {
++      return false;
++    }
++    for (int i = 0; i <= 4; i++)
++    {
++      GeomAPI_ProjectPointOnSurf aPr(CB->Value(ub1 + (ub2 - ub1) * i / 4.), SA);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > Tol)
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  // (A's and B's contacts on A's side sa end at the same two points: both
++  // stripes ran on along the same stretch of that face, one blend over the
++  // other, as at a wall's foot whose stretches both run on up to the faces
++  // that end the wall. Where B's contact ends elsewhere, B's blend is not
++  // run on over A's, and the two are built as they are.)
++  const auto sameEnds = [&](const int sa) {
++    const gp_Pnt a1 = A->Vertex(true, sa).Point(), a2 = A->Vertex(false, sa).Point();
++    const gp_Pnt b1 = B->Vertex(true, onB[sa]).Point(), b2 = B->Vertex(false, onB[sa]).Point();
++    return (a1.Distance(b1) <= Tol && a2.Distance(b2) <= Tol)
++           || (a1.Distance(b2) <= Tol && a2.Distance(b1) <= Tol);
++  };
++  const bool aTrace = std::getenv("MITCAD_TRACE_CHAMFER_RUN_ON") != nullptr;
++  for (int sa = 1; sa <= 2; sa++)
++  {
++    if (sameContact(DStr, A, sa, B, onB[sa], Tol) && onSurface(onB[3 - sa]))
++    {
++      const bool aSame = sameEnds(sa);
++      if (aTrace)
++      {
++        // (Each piece's contact on the face it runs on along, then on the
++        // other face.)
++        const gp_Pnt a1 = A->Vertex(true, sa).Point(), a2 = A->Vertex(false, sa).Point();
++        const gp_Pnt b1 = B->Vertex(true, onB[sa]).Point(), b2 = B->Vertex(false, onB[sa]).Point();
++        const gp_Pnt a3 = A->Vertex(true, 3 - sa).Point(), a4 = A->Vertex(false, 3 - sa).Point();
++        const gp_Pnt b3 = B->Vertex(true, onB[3 - sa]).Point(), b4 = B->Vertex(false, onB[3 - sa]).Point();
++        std::fprintf(stderr,
++                     "chamfer run-on: piece (%.4f %.4f %.4f)-(%.4f %.4f %.4f) / (%.4f %.4f %.4f)-(%.4f %.4f "
++                     "%.4f) on piece (%.4f %.4f %.4f)-(%.4f %.4f %.4f) / (%.4f %.4f %.4f)-(%.4f %.4f %.4f): "
++                     "%s, %s: %s\n",
++                     b1.X(), b1.Y(), b1.Z(), b2.X(), b2.Y(), b2.Z(), b3.X(), b3.Y(), b3.Z(), b4.X(), b4.Y(),
++                     b4.Z(), a1.X(), a1.Y(), a1.Z(), a2.X(), a2.Y(), a2.Z(), a3.X(), a3.Y(), a3.Z(), a4.X(),
++                     a4.Y(), a4.Z(), aSame ? "same ends" : "other ends", theConcave ? "concave" : "not concave",
++                     aSame && theConcave ? "dropped" : "kept");
++      }
++      if (aSame && theConcave)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ // The distance of point P from edge E, when its projection falls on the
+ // edge; RealLast otherwise.
+ static double distanceToEdge(const gp_Pnt& P, const TopoDS_Edge& E)
+@@ -2041,6 +2186,14 @@ void ChFi3d_Builder::RemoveCoincidentStripes()
+       {
+         continue;
+       }
++      // (Or two chamfers' pieces on one surface whose contacts on one face
++      // are the same, A's run on past its edge over B's: an edge broken by
++      // ribs lower than the chamfer, each stretch's chamfer run on along the
++      // wall over the ribs and the other stretches, mitcad#4672.)
++      const bool aChamfers = !occ::down_cast<ChFiDS_ChamfSpine>(A->Spine()).IsNull()
++                             && !occ::down_cast<ChFiDS_ChamfSpine>(B->Spine()).IsNull();
++      const bool aConcave = aChamfers && A->Spine()->GetTypeOfConcavity() == ChFiDS_Concave
++                            && B->Spine()->GetTypeOfConcavity() == ChFiDS_Concave;
+       redundant = true;
+       for (int j = 1; j <= B->SetOfSurfData()->Length() && redundant; j++)
+       {
+@@ -2050,7 +2203,10 @@ void ChFi3d_Builder::RemoveCoincidentStripes()
+           found = coincidentSurfData(DStr,
+                                      A->SetOfSurfData()->Value(i),
+                                      B->SetOfSurfData()->Value(j),
+-                                     10. * tolapp3d);
++                                     10. * tolapp3d)
++                  || (aChamfers
++                      && runOnSurfData(DStr, A->SetOfSurfData()->Value(i), B->SetOfSurfData()->Value(j),
++                                       10. * tolapp3d, aConcave));
+         }
+         redundant = found;
+       }

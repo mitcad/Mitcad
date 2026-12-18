@@ -1694,7 +1694,7 @@ pub fn from_warnings(warnings: &Value) -> Vec<Notice> {
 /// (mitcad#1040): those it has, then one warning per entry of its
 /// `"warnings"` (of its `"warning_messages"`, the same in plain words, where
 /// it has them; mitcad#1612), which stays beside them for one release so
-/// that readers of that key keep working (`commands.md`, "Notices"). A result without
+/// that readers of that key keep working (`reference/core.md`, "Notices"). A result without
 /// either gets none; a value that is not an object is left as it is.
 pub fn add_notices(result: &mut Value) {
     let Some(object) = result.as_object_mut() else {

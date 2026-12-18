@@ -325,3 +325,68 @@ fn ftc_9_cirpattern1() {
     // The positive way about -y: from -z towards +x.
     vector(&axis["direction"], [0.0, -1.0, 0.0]);
 }
+
+/// CTC 2's first sketch (mitcad#5448): the lines its right and top planes
+/// project into it come in as construction lines that stay where the
+/// planes are (reference curves), and the sketch carries its side walls'
+/// distances to the vertical one (250 and 175 mm); no entity of the sketch
+/// is left not read.
+#[test]
+fn ctc_2_sketch_keeps_its_distances_to_the_projected_axis() {
+    let Some(path) = nist_model("nist_ctc_02") else {
+        eprintln!("NIST CTC 2 not found (MITCAD_SLDPRT_NIST, MITCAD_SLDPRT_CORPUS): skipped");
+        return;
+    };
+    let part = mitcad_sldprt::PartFile::open(&path).expect("the part opens");
+    let active = part.active().expect("a configuration");
+    let design =
+        mitcad_sldprt::history::design_of(&part, active.id, "ctc 2").expect("a feature tree");
+    let items = design.dump["timeline"]["items"]
+        .as_array()
+        .expect("items")
+        .clone();
+    let sketch = item(&design, &items, "Sketch1");
+    let detail = &sketch["detail"];
+    let curves = detail["curves"].as_array().expect("curves");
+    // The projected lines: the vertical one between (0, -5.5) and (0, 5.5)
+    // cm, the horizontal one between (5.5, 0) and (-5.5, 0) cm.
+    let projected: Vec<&Value> = curves.iter().filter(|c| c["isReference"] == true).collect();
+    assert_eq!(projected.len(), 2, "{curves:#?}");
+    for c in &projected {
+        assert_eq!(c["type"], "SketchLine", "{c:#}");
+        assert_eq!(c["isConstruction"], true, "{c:#}");
+    }
+    let x = |c: &Value, end: &str| c["geometry"][end][0].as_f64().expect("x");
+    let vertical = projected
+        .iter()
+        .find(|c| x(c, "startPoint").abs() < 1e-9 && x(c, "endPoint").abs() < 1e-9)
+        .unwrap_or_else(|| panic!("no vertical projected line: {projected:#?}"));
+    let axis = vertical["id"].as_str().expect("an id");
+    // The dimensions that name it, in the dump's centimetres.
+    let dims = detail["dimensions"].as_array().expect("dimensions");
+    let to_axis: Vec<f64> = dims
+        .iter()
+        .filter(|d| {
+            d["refs"]
+                .as_object()
+                .is_some_and(|r| r.values().any(|v| v == axis))
+        })
+        .map(|d| d["value"].as_f64().expect("a value"))
+        .collect();
+    for want in [25.0, 17.5] {
+        assert!(
+            to_axis.iter().any(|v| (v - want).abs() < 1e-9),
+            "no {want} cm to the axis {axis}: {to_axis:?} of {dims:#?}"
+        );
+    }
+    let feature = design
+        .features
+        .iter()
+        .find(|f| f.name == "Sketch1")
+        .expect("the sketch's feature");
+    assert!(
+        feature.notes.iter().all(|n| !n.contains("not read")),
+        "{:?}",
+        feature.notes
+    );
+}

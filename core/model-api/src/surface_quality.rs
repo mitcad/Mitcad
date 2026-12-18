@@ -4,7 +4,7 @@
 //! Map's mesh of the bodies and faces a definition names, worked out in Rust
 //! (`mitcad_model::surface_analysis`) on what the kernel gives of the faces
 //! (`Kernel::surface_samples`, `Kernel::face_isocurves`). See
-//! `commands.md`, "Surface quality analyses".
+//! `reference/construction-measure.md`, "Surface quality analyses".
 //!
 //! As Draft Analysis' query (`print.rs`): the bodies are where Print
 //! Analysis places them, a body or reference that is gone answers
@@ -76,7 +76,7 @@ fn flat3(points: &[[f64; 3]]) -> Vec<f64> {
 /// trait (mitcad#777).
 pub(super) trait SurfaceOps<K: Kernel> {
     /// `surface_analysis`: per body the analysis' geometry and numbers,
-    /// with the totals (`commands.md`, "Surface quality analyses").
+    /// with the totals (`reference/construction-measure.md`, "Surface quality analyses").
     fn surface_analysis_json(&self, query: &SurfaceQuery) -> Result<Value, ApiError>;
 }
 

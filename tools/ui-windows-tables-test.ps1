@@ -59,7 +59,7 @@ Write-Host '--- 1. A new table'
 Ui-Mark
 Ui-Step 'Edit Parameters (F7)'          { Ui-Key 'F7' }
 Ui-ExpectNew 'Parameters dialog opened' 'the dialog opened'
-Ui-FocusDialog '^Parameters$'
+Ui-FocusDialog '^Parameters( |$)'
 Ui-Mark
 Ui-Step 'the Tables tab (Alt+T)'          { Ui-Key 'alt+t' }
 Ui-ExpectNew 'Parameters tab shown: Tables' 'the Tables tab'
@@ -74,7 +74,7 @@ Ui-ExpectNew 'Table Screws columns: Key [Text], Value [mm]' 'a key column and a 
 Ui-ExpectNew 'Table Screws rows: [[null,null]]' 'one empty row'
 
 Write-Host '--- 2. Cells typed, a wrong one refused'
-Ui-FocusDialog '^Parameters$'
+Ui-FocusDialog '^Parameters( |$)'
 Ui-Mark
 Ui-Step 'M4 (Enter)'                      { Ui-Type 'M4'; Ui-Key 'Return' }
 Ui-ExpectNew 'Table Screws row 1 Key: M4' 'a text cell'
@@ -118,7 +118,7 @@ Ui-Step 'Tab'                             { Ui-Key 'Tab' }
 Ui-ExpectNew "Formula completion inserted Value: XLOOKUP('M5'; Screws.Key; Screws.Value" 'Value put in'
 Ui-Mark
 Ui-Step ') and OK (Ctrl+Enter)'           { Ui-Type ')'; Ui-Key 'ctrl+Return' }
-Ui-FocusDialog '^Parameters$'
+Ui-FocusDialog '^Parameters( |$)'
 Ui-ExpectNew "XLOOKUP('M5'; Screws.Key; Screws.Value) = 8.5 mm" 'd3 looks its value up'
 Expect-Volume 20400 'the block 60 x 40 x 8.5'
 
@@ -149,7 +149,7 @@ Ui-Step 'Import (Enter)'                  { Ui-Key 'Return' }
 Ui-ExpectNew 'Imported table Screws from Screws.csv: ' 'imported'
 Ui-ExpectNew 'Table Screws rows: [["M4",7],["M5",9],["M6",10]]' 'the file''s rows'
 Expect-Volume 21600 'the block 60 x 40 x 9'
-Ui-FocusDialog '^Parameters$'
+Ui-FocusDialog '^Parameters( |$)'
 Ui-Step 'close (Esc)'                     { Ui-Key 'Escape' }
 Ui-FocusMain
 Ui-Mark

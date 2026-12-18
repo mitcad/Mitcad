@@ -420,7 +420,17 @@ RestoredStates restoredStates(const WindowPlace& place, bool beforeShow) {
     state |= Qt::WindowFullScreen;
   }
   RestoredStates result;
-  if (beforeShow) {
+  if (beforeShow && place.maximized && place.fullScreen) {
+    // Full screen over a maximized window: maximized before the show, full
+    // screen over it once shown, as F11 gives it. Both before the show
+    // showed the window maximized (Qt's SW_SHOWMAXIMIZED), and with the
+    // border in full screen (mitcad#4097) Qt then took the zoomed window,
+    // its client area over the whole monitor and its border past it, for
+    // maximized only: the full screen was lost (0.93.0 Windows gate,
+    // app.ui-windows-window-place).
+    result.beforeShow = Qt::WindowMaximized;
+    result.afterShow = state;
+  } else if (beforeShow) {
     result.beforeShow = state;
   } else {
     result.afterShow = state;

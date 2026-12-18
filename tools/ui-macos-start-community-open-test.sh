@@ -11,7 +11,9 @@
 # Community… while off; Turn on MitCad Cloud; the card's Browse Community;
 # a publication's Open read-only from the cache of Community parts, an edit
 # refused with Copy to My Projects offered; opened again from the cache;
-# Open Project… lists Browse Community… while on and not once signed out.
+# Open Project… lists Browse Community… while on and not once signed out;
+# Open leaves the service's projects as they were and makes no fork
+# (mitcad#2983).
 # The Linux test (tools/ui-start-community-open-test.sh) also checks the
 # part kept in the cache.
 #
@@ -37,6 +39,12 @@ for _ in $(seq 1 100); do
   sleep 0.1
 done
 [ -s "$work/address" ] || { cat "$work/server.log"; echo 'FAIL: the stand-in service did not start' >&2; exit 1; }
+# The service's projects, every account's, as its state lists them.
+service_projects() {
+  curl -s -X POST "$(cat "$work/address")/fake/state" |
+    python3 -I -c 'import json, sys; print("\n".join(sorted(json.load(sys.stdin)["projects"])))'
+}
+projects=$(service_projects)
 unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_START_PAGE=1 \
@@ -56,5 +64,17 @@ ui_expect_log '^Project picker Open a Project: browse community$' "Open Project'
 ui_expect_log '^Start page community: browse from Open Project$' 'the Community shown from Open Project'
 ui_expect_log '^TestDriver: done' 'the shared Community Open steps'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed Community Open step'
+if [ -n "$projects" ] && [ "$(service_projects)" = "$projects" ]; then
+  ui_pass 'no project added to the account'
+else
+  ui_fail "Open changed the projects in MitCad Cloud: $(service_projects)"
+fi
+forks=$(curl -s -X POST "$(cat "$work/address")/fake/community" |
+  python3 -I -c 'import json, sys; c = json.load(sys.stdin); print(len(c["forks"]), c["opens"])')
+if [ "$forks" = '0 1' ]; then
+  ui_pass 'opened once from the service, without a fork'
+else
+  ui_fail "forks and opens: $forks, expected 0 1"
+fi
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt Start page Community Open'

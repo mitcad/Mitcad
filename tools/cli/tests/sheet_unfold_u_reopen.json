@@ -4,5 +4,5 @@
   {"cmd":"set_marker","position":7},
   {"expect":{"body":"F3.b0","volume":2677.5220833456485,"min":[-30,0,-2],"max":[20.654866776461628,20,18]}},
   {"cmd":"undo"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1326.1946710584651,"bounds":{"min":[-45.65486677646163,0],"max":[20.654866776461628,20]}}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1326.1946710584651,"bounds":{"min":[-20.654866776461628,0],"max":[45.65486677646163,20]}}}}
 ]

@@ -412,7 +412,7 @@ echo "ok   the dimension still measures the plate: $(annotations_drawn)"
 # (167, 143 turned a quarter about its middle).
 ui_mark
 ui_step "right-click the view"             sheet_click 167 157 3
-ui_expect_new "Context menu: Projected View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right" "the view's menu"
+ui_expect_new "Context menu: Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right" "the view's menu"
 ui_step "choose Rotate 90° Right"          ui_menu_choose "Rotate 90° Right"
 ui_expect_new '"rotation":0' "turned back"
 no_refusal

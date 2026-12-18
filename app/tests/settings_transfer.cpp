@@ -53,11 +53,13 @@ void groupTests() {
   CHECK(settingsGroupOf(text("documents/openInCurrentWindow")) == text("preferences"));
   // Quit MitCad when the last design is closed (mitcad#2142).
   CHECK(settingsGroupOf(text("documents/quitOnLastClose")) == text("preferences"));
+  CHECK(settingsGroupOf(text("documents/lockDesigns")) == text("preferences"));
   CHECK(settingsGroupOf(text("documents/newDesignSave")) == text("preferences"));
   CHECK(settingsGroupOf(text("autosave/minutes")) == text("preferences"));
   CHECK(settingsGroupOf(text("view/navigationScheme")) == text("navigation"));
   CHECK(settingsGroupOf(text("view/spaceMouseLockHorizon")) == text("navigation"));
   CHECK(settingsGroupOf(text("view/navigationBar")) == text("preferences"));
+  CHECK(settingsGroupOf(text("view/orientationCube")) == text("preferences")); // mitcad#5428
   CHECK(settingsGroupOf(text("shortcuts/view.iso")) == text("shortcuts"));
   CHECK(settingsGroupOf(text("shortcuts.sketch/sketch.line")) == text("shortcuts"));
   CHECK(settingsGroupOf(text("navigationBarPins")) == text("pins"));

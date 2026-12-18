@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/view/TurntableAnimation.cpp app/view/TurntableDialog.cpp app/view/TurntableExport.cpp
+# check-all sources: app/view/TurntableAnimation.cpp app/view/TurntableDialog.cpp app/view/TurntableExport.cpp app/view/TurntablePreviewView.cpp
 # check-all sources: app/MainWindowTurntable.cpp app/MainWindowExplode.cpp app/view/Snapshot.cpp app/render/ShownScene.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/turntable-animation.mitcad-ui tools/ui-scripts/turntable-animation.json

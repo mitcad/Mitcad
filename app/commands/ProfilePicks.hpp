@@ -5,6 +5,7 @@
 
 #include <QJsonArray>
 #include <QString>
+#include <QStringList>
 
 #include "../framework/Selection.hpp"
 
@@ -48,8 +49,12 @@ QString profilesRefused(const SelectionItem& item, const Selection& held, bool p
 // face's leftover region around the drawn shapes) only when the sketch has
 // no other unused profile. None when every profile is used. Given a
 // `component` (mitcad#3642), only of that component's sketches (the rows'
-// `component`; a row without one is the root's, C0).
-std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles, const QString& component = QString());
+// `component`; a row without one is the root's, C0). The sketches in
+// `hidden` (mitcad#5378: those the view does not draw) are passed over
+// while another sketch has an unused profile: the newest drawn sketch with
+// one, a hidden one only when no drawn sketch has one.
+std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles, const QString& component = QString(),
+                                              const QStringList& hidden = QStringList());
 
 // The `init` of the profile commands (Extrude, Revolve, Sweep, Helix,
 // Emboss, Cell Grid, the sheet and surface commands): an empty Profiles
@@ -57,14 +62,17 @@ std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles, const 
 // active component's sketches (mitcad#3642: never a newer sketch of
 // another component, which the feature, made in the active component,
 // could take only as a link; none when the active component has no unused
-// profile, and Profiles wait for clicks); a region of a
+// profile, and Profiles wait for clicks), of a sketch the view draws
+// (CommandContext::sketchDrawn) before a hidden one (mitcad#5378: the
+// sketch just hidden is not the one meant; a hidden one's region, taken
+// when no drawn sketch has one, the window shows for the command); a region of a
 // QR code brings the code's other dark regions, so that the code extrudes
 // whole (mitcad#473). A region of a 3D sketch (mitcad#1550) is taken alone
 // (mitcad#2087): the planar `sketch` query, which refuses a 3D sketch, is
 // asked only for a planar sketch.
 void newestProfile(CommandState& state, const CommandContext& context);
 
-// The outline set of a sketch (mitcad#2194, core/model-api commands.md
+// The outline set of a sketch (mitcad#2194, core/model-api reference/sketch-projections.md
 // "The outline set"): the regions its own curves bound at an even nesting
 // depth, a plate less its holes, as the model's `profiles` query marks them
 // (`outline`), or none when its closed curves cross (`curves_cross`).
@@ -188,5 +196,13 @@ bool isTextOutlinePick(const SelectionItem& item);
 // The whole-text profile of a text's outline pick, at its occurrence and
 // where it was clicked; any other item as it is.
 SelectionItem wholeTextProfile(const SelectionItem& item);
+
+// The panel's error for picks of several sketches where an input takes
+// those of one sketch (mitcad#5378, CommandSupport.hpp's oneSketch): the
+// sketches named as the Browser names them, in the order of their first
+// pick, and what to do: "The selection holds areas of bottom and top:
+// select areas of one sketch." (curves, points, or items of mixed kinds
+// likewise). Empty when the picks are of one sketch or none.
+QString severalSketchesText(const Selection& items, const CommandContext& context);
 
 } // namespace mitcad::cmd

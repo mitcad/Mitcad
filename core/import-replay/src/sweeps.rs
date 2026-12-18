@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sweeps, pipes and lofts (F3): from external dumps (`commands.md`, the
+//! Sweeps, pipes and lofts (F3): from external dumps (`reference/sweeps-surfaces.md`, the
 //! F3 import table) and from the stream decoder (mitcad#34), which gives
 //! their paths, rails, sections and conditions but not every choice: a
 //! profile's region (only its sketch), a sweep's direction, orientation
@@ -148,7 +148,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// A `Path` of the dump (its `PathEntity` items, or entity references) as a
     /// Mitcad path: curves of one sketch or edges of one body.
     pub(crate) fn path_of(&self, path: Option<&Value>, what: &str) -> Result<Value, String> {
-        // A path the decoder gives in MitCad's own form (`commands.md`
+        // A path the decoder gives in MitCad's own form (`reference/core.md`
         // "Paths", millimetres): a fixed helix or fixed curves the file
         // stores as geometry (the `.sldprt` import's helices and composite
         // curves, mitcad#2930).

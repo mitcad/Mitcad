@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Flat Pack (mitcad#1939; commands.md "Flat Pack"): a box solid turned
+//! Flat Pack (mitcad#1939; reference/sheet-metal.md "Flat Pack"): a box solid turned
 //! into the six plates of a laser-cut box, of the sheet's `thickness`, with
 //! finger joints at every shared edge ([`super::finger_joint`]).
 //!

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Split for the print bed (mitcad#2691, commands.md "Split for the print
+//! Split for the print bed (mitcad#2691, reference/solid-features.md "Split for the print
 //! bed") with the mock kernel: a 400 × 120 × 20 mm shelf board on a
 //! printer with a 220 × 220 mm bed split in two with pins, the pieces and
 //! the pins named after the board and counted × 2 on a print plate; the

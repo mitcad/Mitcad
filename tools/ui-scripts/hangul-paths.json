@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/hangul-paths.mitcad-ui (mitcad#4011), saved by its runners into a folder and a file named in Hangul: a 40 x 30 x 20 block (Sketch1 F1, Extrude1 F2, its body F2.b0) and Drawing1 (D1, A3, the ISO template) with its front view, a Hangul title in its title block and a one-line note of Latin and Hangul."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso", "title_block": {"title": "브래킷 Bracket", "author": "Kim"}},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "sheet": 0, "at": [250, 200], "text": "M10 볼트 체결"}
+]

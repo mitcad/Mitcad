@@ -45,6 +45,7 @@
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -143,7 +144,7 @@ void check_tapered(const char* what, const Region& region, double degrees, doubl
   }
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("%s: %.2f s%s%s\n", what, seconds, error.empty() ? "" : ", ", error_message(error).c_str());
-  CHECK(seconds < 60.0);
+  CHECK(mitcad::test_time::within(seconds, 60.0, what));
   CHECK(shape != nullptr);
   if (!shape) {
     return;

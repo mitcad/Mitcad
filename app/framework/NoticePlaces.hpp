@@ -4,7 +4,7 @@
 // The places of the model's notices (mitcad#1327, docs/ui-conventions.md
 // "Messages and severity"): a notice's message says what is wrong without
 // topological names; the faces, edges, vertices, points and sketch regions
-// it is about are its `places` (core/model-api/src/commands.md, "Notices"), which the view
+// it is about are its `places` (core/model-api/src/reference/core.md, "Notices"), which the view
 // paints while the pointer is over the notice (the command panel's message,
 // a Timeline item, a Browser row, the message band, the Docked status line).
 // The 3D Sketch Palette's rows (mitcad#1652) and a 3D sketch tool's snap

@@ -13,13 +13,15 @@ pub mod ffi {
 
         /// `geometry::wrap_body`: `origin`, `along` and `away` three numbers
         /// each (the foot of the axis on the neutral plane, the axis'
-        /// direction, the plane's normal away from the axis).
+        /// direction, the plane's normal away from the axis); `full_turn`
+        /// a body that goes once round (mitcad#5420).
         fn wrap_body(
             body: &Shape,
             origin: &[f64],
             along: &[f64],
             away: &[f64],
             radius: f64,
+            full_turn: bool,
         ) -> Result<SharedPtr<Shape>>;
     }
 }
@@ -40,6 +42,7 @@ pub fn wrap_body(
         &spec.along,
         &spec.away,
         spec.radius,
+        spec.full_turn,
     )
     .map_err(failed)?;
     if wrapped.is_null() {

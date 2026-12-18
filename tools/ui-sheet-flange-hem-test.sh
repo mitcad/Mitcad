@@ -90,7 +90,7 @@ kept() {
 }
 
 # check "description" expectations...: the design saved and opened by
-# mitcad-cli, with the script's expectations (commands.md, "Scripts").
+# mitcad-cli, with the script's expectations (reference/core.md, "Scripts").
 check() {
   local description=$1
   shift

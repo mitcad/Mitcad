@@ -1165,6 +1165,46 @@ fn plane_light_bulb(seg: &Segment, feature: u64) -> Option<LightBulb> {
     found
 }
 
+/// A construction plane's geometry, from the plane objects (`8D424E29`)
+/// its data refers to: first those that refer back to the feature (its
+/// own plane object, as its light bulb is found, [`plane_light_bulb`]),
+/// the first of them whose geometry decodes; else the first plane object
+/// it refers to, as before (mitcad#5112: a plane whose data refers to
+/// another plane object before its own, the plane it is made from, came in
+/// without geometry). `position` (the item's place on the timeline) names
+/// the item in the import's trace, which lists the plane objects where
+/// none decodes.
+fn own_plane_geometry(seg: &Segment, feature: u64, position: usize) -> Option<Geometry> {
+    let planes = inputs_of(seg, feature, ORIGIN_PLANE);
+    let refers_back = |plane: u64| {
+        let d = seg.data_of(plane);
+        header_end(d).is_some_and(|start| {
+            seg.refs_in(d, start, d.len())
+                .iter()
+                .any(|(_, r)| r.id == feature)
+        })
+    };
+    let geometry = planes
+        .iter()
+        .filter(|&&p| refers_back(p))
+        .find_map(|&p| plane_geometry(seg, p))
+        .or_else(|| planes.first().and_then(|&p| plane_geometry(seg, p)));
+    if geometry.is_none() && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+        // (Object id, its bytes, whether it refers back to the item.)
+        let listed: Vec<(u64, usize, bool)> = planes
+            .iter()
+            .map(|&p| (p, seg.data_of(p).len(), refers_back(p)))
+            .collect();
+        eprintln!(
+            "decode: item {}: the construction plane's geometry was not found in its {} plane \
+             objects (object, bytes, refers back to the item): {listed:?}",
+            position + 1,
+            planes.len()
+        );
+    }
+    geometry
+}
+
 /// `XY`/`XZ`/`YZ`, `X`/`Y`/`Z` or `Origin` for origin geometry.
 fn origin_name(seg: &Segment, id: u64) -> Option<String> {
     let o = seg.object(id)?;
@@ -1206,8 +1246,7 @@ fn plane_geometry(seg: &Segment, id: u64) -> Option<Geometry> {
             && (nv - 1.0).abs() < 1e-9
             && dot.abs() < 1e-9
             && d[q + 16] == 0
-            && umax > umin
-            && vmax > vmin
+            && plane_bounds(umin, vmin, umax, vmax)
         {
             let n = [
                 u[1] * w[2] - u[2] * w[1],
@@ -1226,6 +1265,14 @@ fn plane_geometry(seg: &Segment, id: u64) -> Option<Geometry> {
         q += 1;
     }
     None
+}
+
+/// Whether `umin, vmin .. umax, vmax` are a plane object's bounds: neither
+/// decreasing, at least one increasing. A plane may keep no extent in one
+/// direction (mitcad#5112: a construction plane that splits a body keeps
+/// `v` from 0 to 0 and came in without geometry, the split with it).
+fn plane_bounds(umin: f64, vmin: f64, umax: f64, vmax: f64) -> bool {
+    umax >= umin && vmax >= vmin && (umax > umin || vmax > vmin)
 }
 
 /// The plane an entity reference kept after its target went away (the
@@ -2202,6 +2249,10 @@ impl Builder<'_> {
         let code = datum_code(self.seg, it.id);
         let mut refs = Vec::new();
         let mut undecoded = 0;
+        // (Object id and class of each input that did not decode, for the
+        // import's trace: mitcad#5112, a plane at an angle came in as a
+        // fixed plane with its inputs unknown.)
+        let mut unread: Vec<(u64, Option<&str>)> = Vec::new();
         for i in self.item_inputs(it) {
             let r = match self.seg.guid_of(i) {
                 Some(PARAMETER_HOLDER | FRAME_INPUT | INPUT_SLOT) => continue,
@@ -2219,8 +2270,19 @@ impl Builder<'_> {
             };
             match r {
                 Some(r) => refs.push(r),
-                None => undecoded += 1,
+                None => {
+                    undecoded += 1;
+                    unread.push((i, self.seg.guid_of(i)));
+                }
             }
+        }
+        if (undecoded > 0 || refs.is_empty()) && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!(
+                "decode: item {}: the construction plane's inputs: {} decoded, these not \
+                 (object, class): {unread:?}",
+                it.pos + 1,
+                refs.len()
+            );
         }
         if refs.is_empty() || undecoded > 0 {
             return;
@@ -3981,13 +4043,7 @@ impl Builder<'_> {
                         p,
                     ));
                 }
-                if let Some(r) = seg
-                    .ref_ids(seg.data_of(fid))
-                    .into_iter()
-                    .find(|&r| seg.guid_of(r) == Some(ORIGIN_PLANE))
-                {
-                    x.geometry = plane_geometry(seg, r);
-                }
+                x.geometry = own_plane_geometry(seg, fid, it.pos);
                 self.plane_inputs(it, &mut x);
                 Detail::ConstructionPlane(Box::new(x))
             }
@@ -5383,5 +5439,47 @@ mod frame_tests {
         assert_eq!(plane_light_bulb(&plane_segment(1, &[0], 1), 10), None);
         assert_eq!(plane_light_bulb(&plane_segment(0, &[0, 1], 1), 10), None);
         assert_eq!(plane_light_bulb(&plane_segment(0, &[0], 2), 10), None);
+    }
+
+    /// A plane object (id 11) whose data has `f64 umin, vmin | u8 0 | f64
+    /// origin[3] | u[3] | v[3] | f64 umax, vmax` with these bounds.
+    fn bounded_plane(umin: f64, vmin: f64, umax: f64, vmax: f64) -> Segment {
+        const ROOT: &str = "98542EB9-A4F2-4137-A808-DBB5B3CD6159";
+        let mut doc = crate::tests::Doc::default();
+        doc.class(ROOT, "", 0);
+        doc.class(ORIGIN_PLANE, ROOT, 1);
+        let mut plane = vec![0u8, 0, 0];
+        plane.extend(doubles(&[umin, vmin]));
+        plane.push(0);
+        plane.extend(doubles(&[0.0, 1.2125, 0.0]));
+        plane.extend(doubles(&[0.0, 1.0, 0.0, 0.0, 0.0, 1.0]));
+        plane.extend(doubles(&[umax, vmax]));
+        plane.extend([0u8; 8]);
+        doc.obj(11, ORIGIN_PLANE, plane);
+        doc.segment()
+    }
+
+    /// A plane object that keeps no extent in one direction is a plane all
+    /// the same (mitcad#5112: a construction plane kept `v` from 0 to 0, came
+    /// in without geometry, and the split by it fell back to the file's
+    /// bodies); bounds that decrease, or keep no extent at all, are no
+    /// plane's.
+    #[test]
+    fn a_plane_object_without_extent_in_one_direction_is_a_plane() {
+        for (umin, vmin, umax, vmax) in [(-1.245, -1.245, 1.245, 1.245), (-1.245, 0.0, 1.245, 0.0)]
+        {
+            let g = plane_geometry(&bounded_plane(umin, vmin, umax, vmax), 11)
+                .unwrap_or_else(|| panic!("bounds {umin} {vmin} {umax} {vmax}"));
+            assert_eq!(g.origin, Some([0.0, 1.2125, 0.0]));
+            assert_eq!(g.u_direction, Some([0.0, 1.0, 0.0]));
+            assert_eq!(g.v_direction, Some([0.0, 0.0, 1.0]));
+            assert_eq!(g.normal, Some([1.0, 0.0, 0.0]));
+        }
+        for (umin, vmin, umax, vmax) in [(1.245, 0.0, -1.245, 1.0), (0.0, 0.0, 0.0, 0.0)] {
+            assert!(
+                plane_geometry(&bounded_plane(umin, vmin, umax, vmax), 11).is_none(),
+                "bounds {umin} {vmin} {umax} {vmax}"
+            );
+        }
     }
 }

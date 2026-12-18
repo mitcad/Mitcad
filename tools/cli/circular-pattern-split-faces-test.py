@@ -41,7 +41,9 @@ import re
 import subprocess
 import sys
 
-TIMEOUT = 900
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(900)
 BODY = "F2.b0"
 SLOT = "r{c1[c2,c4],c2[c3,c1],c3[c4,c2],c4[c1,c3]}"
 AXIS_ORIGIN = [300, 0, 0]

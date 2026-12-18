@@ -86,8 +86,11 @@ bound now: the nut's section lay 3.3e7 mm off a body about 80 mm across.
 | the reported wave band's top edges rounded with 8.7 (each wave, both, a wave with an end, three edges) | built | the same |
 
 The import: `db73863f`'s Fillet5 (item 137) is parametric and verified on
-the replay's body (f3d.sweep_carried); the design's only fallback left is
-an extrusion whose profile names a curve its sketch no longer has.
+the replay's body (f3d.sweep_carried; since mitcad#5252 the design's row in
+f3d.corpus_designs, which checks the whole design, the item among its
+`carried:` items); the design's only fallback left was then an extrusion
+whose profile names a curve its sketch no longer has (parametric since
+mitcad#5091).
 
 Test: geometry.port.3056 (`geometry/tests/port/p3056-overflow-section-near-its-faces.cpp`);
 the lab's cases 3056-fin-on-ring-rounding, 3056-fin-on-thread,

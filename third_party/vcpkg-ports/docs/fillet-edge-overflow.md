@@ -15,6 +15,13 @@ far edge (mitcad#121). Later work on the same blends is in
   near the ends of the spine or part of the way along it.
 - **2365** cuts 0055's blend over a hole also where the hole's wall has its
   seam under the blend.
+- **5082** makes the end face's edge with the wall one edge where a ride on
+  a narrow face's far edge ends at a face across its spine.
+- **5107** does the same at an ordinary OnSame end (no ride), and where
+  the end face and the wall meet along any one smooth curve.
+- **5129** makes two second roundings on such whole edges as before: a
+  corner plate whose border has a cusp, and a slot's full round under two
+  posts whose mouths' contacts lie on one line.
 
 ## 0010 to 0019: edge overflow
 
@@ -97,6 +104,19 @@ line on that face (`RideOnOverlap`), the two blends meet on that line
 line ends) and the face vanishes. Both roundings convex or both concave
 only. The builder class gets members for this (code built against the port's
 headers must be rebuilt).
+
+Where that ride has no width (the earlier one's contact within a
+fiftieth of the later one's radius of the other edge) or the earlier
+rounding rolls on the other's edge all along (a rounding as wide as the
+face or wider), the other one was dropped (1650). Since 5276
+(mitcad#5276), there, where the face is a strip of four edges between
+parallel faces whose two edges make one angle with it and whose joining
+edges are not rounded too (a plate's rims, a slot floor's), the earlier
+rounding rolls on the face's middle line instead: the later one then
+rides on that line, and the two meet there symmetrically, alike
+whichever is the earlier. Where that ride fails the fillet fails. A ride
+with width keeps the earlier one's contact line as before, as do other
+faces (the slab's eaves below, the strips of its end faces).
 
 Where the overlapping roundings also meet roundings at the face's ends
 (a prism rounded on all its edges: a roof slab's eave 1.506 wide between
@@ -429,6 +449,187 @@ crossing for the piece before it on the seam's side nearest that piece's
 start (its p-curve and orientation in the face), for the piece after it on
 the side nearest that piece's end. Both ends then round alike.
 
+### 5082-chfi3d-ride-end-face-edge-with-the-wall-grown-whole
+
+The end of 0011's ride at a face across its spine (mitcad#5082, after
+mitcad#5029). A concave rounding along a ledge's top edge against a wall,
+the ledge narrower than the rounding's contact: the ball rides on the
+ledge's far edge and the ledge's top is taken away. At each of the ledge's
+end faces the end is OnSame: the end face grows up to the rounding's end
+section, and its edge with the wall (from the floor to the ledge's old top
+vertex, the prolonged edge) grows with it up to the rounding's contact on
+the wall. OCCT added the missing piece from the old top vertex as an edge
+of its own (`PerformOneCorner`'s `VARIANT1`), so each such edge kept that
+vertex: one edge and one vertex more at each end than the bodies stored in
+`.f3d` designs, which have one edge from the floor up to the rounding.
+
+Now, where the blend rolls on an edge on the side of the face at the end
+and not on the other side, the face at the end and the opposite face are
+planes, the prolonged edge is a line and the prolongation runs straight on
+along it (`ChFi3d_WholeProlongedLine`), the prolongation's curve is the
+whole line from the prolonged edge's other vertex to the opposite
+contact's end, with its curves on both planes, and the prolonged edge is
+dropped (cut at its vertices, as 4931's dropped edges in
+`ChFi3d_EndOnFan`). The volume and the faces are as before. An ordinary
+OnSame end (no ride: a ledge wide enough for the ball) is made whole by
+5107 below.
+
+The edge is made whole only where it is left to that end
+(`ChFi3d_RideEdgeFree`): nothing has cut or dropped it yet, no blend ends
+at its other vertex and none runs along an edge there. Otherwise its other
+vertex is not kept for the whole line and the end is made as before. A
+stored design rounds with 2 the four vertical edges of two arms ending
+beside each other, two edges on each arm's end face. Without the check the
+rides of both roundings on one end face ended at the two ends of the
+face's top edge, each end made that edge whole over the other, and the top
+face's outline crossed itself: the fillet was invalid and the design's
+item fell back (bundle-dev-974).
+
+In the OCCT lab (15.12.2026, case `5082-ledge-ride-end-edge-with-the-wall`,
+on dev's chain with port patch 5029):
+
+- the synthetic ledge (a block 20 x 34 x 16, a pocket from x -1 to 14.4
+  and z 1.6 up, a ledge 2 x 1 x 3 against the wall x = 14.4) rounded with
+  2.5, 2.9 and 3.1: valid, 12 faces, 30 edges and 20 vertices as the
+  ledge's (before: 32 and 22), one edge on the wall's line at each end,
+  from z 1.6 up to 7.05, 7.36 and 7.50; 1.2300, 1.4800 and 1.5900 mm³
+  added (DRAW's `vprops`; integrated 1.2318569, 1.4759893 and 1.5861370);
+- the lid of port patch 5029's design, both cap corners: valid, 129 faces,
+  337 edges and 210 vertices, 7885.5906 mm³, as the file's state after the
+  rounding (129, 337, 210, 7885.5905; before: 339 edges and 212
+  vertices); another version of it (its item 77): 149 faces, 403 edges,
+  256 vertices and 8803.9733 mm³, as the file's state;
+- 5029's synthetic pocket corner and cap at 2.5, 2.2 and 3.5: one face, two
+  edges and one vertex more each, as the stored bodies have per corner,
+  the strip's end face meeting the wall along one edge.
+
+### 5107-chfi3d-onsame-end-face-edge-with-the-wall-grown-whole
+
+5082's whole edge at every OnSame end of its kind (mitcad#5107, after
+mitcad#5082). A concave rounding along a ledge's top edge against a wall,
+the ledge wide enough for the ball: there is no ride, but the ledge's end
+faces grow up to the rounding's end sections as in 5082, and OCCT's
+`VARIANT1` piece from the old top vertex kept that vertex on each end
+face's edge with the wall (`VARIANT2`, "extend Arcprol", was never
+finished in OCCT).
+
+Now, at an OnSame end where the blend rolls on no edge, 5082's whole line
+(`ChFi3d_WholeProlongedLine`) is made too, where the prolonged edge is
+free (`ChFi3d_ProlongedEdgeFree`): it bounds the face at the end and the
+opposite face and no other face, nothing has cut it yet, no blend ends
+at its other vertex or runs along an edge there (a corner there would cut
+or prolong the same edge from its other end), and the corner's vertex has
+three edges (the spine's, the prolonged edge and the edge the blend cuts
+on the face at the end), so that it is left on no edge. (A boss's foot
+rounded where the plate's side runs into the boss: an edge goes on up the
+boss's wall from the corner's vertex, which stays a vertex of the result;
+made whole there, the edge ran past it and the result was invalid.) Nor
+does another edge between the same two faces meet the prolonged edge at
+its other vertex: a thread's root circle with its chamfer cone, in two
+edges at the circle's seam vertex, each holding an end of the same
+rounding of the cone's edges, had both edges made whole from that vertex,
+and the root's and the cone's wires were left open there (port patch
+4993's case, `f3d.sweep_carried` item 143). Where the two faces are not
+both planes or the edge is not a line (at a ride or an ordinary end, the
+edge free), `ChFi3d_WholeProlongedEdge` makes the edge whole where the
+prolonged edge's own curve goes on past the corner's vertex through the
+prolongation, lying on both faces' surfaces, the prolongation along it:
+the edge is that curve from its other vertex to the opposite contact's
+end; its curve on each face is the edge's own p-curve continued where
+that goes on with it and is parametrized as the curve when trimmed or
+reversed alike (lines and circles in the faces' parameters), otherwise the
+whole curve projected onto the face's surface (a hyperbola on a cone,
+whose p-curve is a B-spline ending at the vertex), in the face's domain.
+(Not a circle's p-curve made a B-spline moved onto the curve's range,
+which takes another parametrization, its points off the curve's at equal
+parameters, here over the whole edge.)
+The prolonged edge is dropped as in 5082. The volume and the faces are as
+before; the result has one edge and one vertex less at every such end,
+which changes edge and vertex counts of many roundings.
+
+In the OCCT lab (15.12.2026, case `5107-onsame-end-edge-with-the-wall`, and
+5082's case `5082-ledge-ride-end-edge-with-the-wall`):
+
+- 5082's `wide` row (a ledge 4 x 1 x 3 against the wall x = 14.4, rounded
+  with 2.5): valid, 13 faces, 33 edges and 22 vertices, the ledge's 12, 30
+  and 20 with one face, three edges and two vertices more (before: 35
+  edges and 24 vertices), one edge on the wall's line at each end, from
+  z 1.6 up to 7.1; 5082's other rows (the ride, the lid, the corner) as
+  before;
+- the same ledge rounded with 2.0 and 1.0: 33 edges and 22 vertices, one
+  edge at each end up to 6.6 and 5.6;
+- the ledge against a bore's wall (a concave cylinder of radius 30, the
+  edges with the wall lines between a plane and a cylinder), against a
+  drafted conical wall (radius 30 at the floor, 32 at its top: the edges
+  hyperbolas) and against an overhanging one (30 to 28), each rounded
+  with 2.5: valid, one face, three edges and two vertices more than the
+  body, one edge on the wall at each end (before: two, split at the
+  ledge's old top);
+- of the shared set, besides edge and vertex counts and volumes in the
+  integration's last digits, two second roundings on the whole edges are
+  not as before (`4548-slot-full-round-through-round-posts`, all eight
+  slot floor edges of the synthetic posts: a self-intersecting wire;
+  `2992-corner-beside-a-rounded-top-edge`, the walked blend not built),
+  with their ctests (mitcad#5129, made as before by port patch 5129 below);
+  OCCT's blend group as before (opencascade-patch-tests.md, section 5107).
+  Whether the patch goes in with them is the owner's decision;
+- in MitCad's tests, counts written for the old vertex were brought to the
+  new ones (a reported link's 30 edges instead of 32, port patch 3936's
+  run-on edge, port patch 0550's split cap edge now split by the test
+  itself), and a reported design's fillet that named its edges by the end
+  face's pieces of pieces (`#0#0`, `#0#1`), now named one level less deep,
+  lost them: the UI test renames them in its copy; a saved design with
+  such names finds them again by the name resolver's rule of port patch
+  5129 below (opencascade-patch-tests.md, section 5107).
+
+### 5129-chfi3d-second-rounding-on-a-grown-whole-end-edge
+
+The two second roundings that port patch 5107's whole edges broke
+(mitcad#5129). Neither failure was in the code 5107 changed:
+
+- **The walked corner beside a rounded top edge** (lab case
+  `2992-corner-beside-a-rounded-top-edge`, row `walked-1`): 0074's cut at
+  the arc's top end was made as before; the corner at the arc's lower end
+  (a plate) failed. Its three border curves lie in the plane of the plate's
+  bottom, and the blend's end section ends tangent to the edge along the
+  bottom: a cusp. `GeomPlate_BuildPlateSurface` drops the point two border
+  curves share only where `Geom2dInt_GInter` reports their meeting, and at
+  the cusp it did or did not as the curves' last bits went (the section's
+  points differ by 1e-16 between the two topologies). Unreported, the
+  common end was loaded twice, 1.7e-18 apart, and `Plate_Plate`'s system
+  was singular. `GeomPlate_BuildPlateSurface::Intersect` now gives curves
+  that meet end to end the interval a reported meeting would: the end on
+  the first is left out, the point on the other kept.
+- **The slot's full round under two posts** (lab case
+  `4548-slot-full-round-through-round-posts`, row `synthetic all`): with
+  whole floor edges each stripe has one SurfData on the plate (two before).
+  Every mouth's contacts lie on the slot's middle line through both posts,
+  and each stripe's walk runs on along it to the far post before the
+  corners cut it. So the pair search of the whole ride took the right
+  post's inner stripes as riders on a left one, and the right mouth's
+  blends never met: the plate kept a strip of no width there (a
+  self-intersecting wire). Where the face goes on past the line (no strip
+  between the edges), a whole ride now needs spine edges that face each
+  other (`edgesFaceEachOther`: the middle of one projects onto the other
+  within its range).
+
+In the OCCT lab (15.12.2026, dev's chain with port patches 5082 and 5107):
+`synthetic all (8 edges) valid 1 added 0.44509` and `walked-1 faces 3
+volume 5937.400000 valid 1`, as before 5107 (opencascade-patch-tests.md,
+section 5129).
+
+What 5107's whole edges change in MitCad's tests is listed in its section
+above. Port patch 3936's test also checks, at the open end, that the
+rounding of 7's edge with the cap is one edge from the tongue's end to the
+rounding's point (its old vertex had three edges), while the end at the
+corner rounding keeps its two edges (that vertex has four). A reported
+design's rounding listed the edges of two pieces of an end face with a
+side; the pieces were split where OCCT left the vertex, and they are one
+face again. The name resolver now finds such a list's edges as that face's
+one edge (`joined_piece_edges` in `core/model/src/features/renamed.rs`,
+docs/architecture.md, "Topological naming"), so a saved design keeps its
+rounding; one piece named alone stays lost, as before.
+
 ## Reports and tests
 
 - 0010 to 0019 and 0050 to 0077: mitcad#121 and the tests in
@@ -439,3 +640,21 @@ the side nearest that piece's end. Both ends then round alike.
   `geometry/tests/port/p2365-counterbore-seam-under-rounding.cpp` (OCCT's
   fillet alone) and, on the reported design, the ctest
   `cli.fillet_counterbore_seam_reported`.
+- 5082: mitcad#5082, `geometry/tests/port/p5082-ledge-ride-end-edge-with-the-wall.cpp`
+  (OCCT's fillet alone), the OCCT lab's cases
+  `5082-ledge-ride-end-edge-with-the-wall` and
+  `5082-hook-four-vertical-edges` (a stored design's state, the four
+  edges rounded at once) and the design's row `36f79fb9` in
+  `tools/cli/f3d-designs/` (its item #11 parametric).
+- 5107: mitcad#5107, `geometry/tests/port/p5107-onsame-end-edge-with-the-wall.cpp`
+  (OCCT's fillet alone) and the OCCT lab's case
+  `5107-onsame-end-edge-with-the-wall`.
+- 5129: mitcad#5129, `geometry/tests/port/p5129-second-rounding-on-a-grown-whole-end-edge.cpp`
+  (OCCT's fillet alone), `geometry.port.4548`, the walked half of
+  `test_corner_rounding_beside_a_rounded_top_edge_is_cut_by_the_top` and
+  the OCCT lab's cases `4548-slot-full-round-through-round-posts` and
+  `2992-corner-beside-a-rounded-top-edge`; for 5107's whole edges in
+  MitCad, `geometry.port.3936`, `geometry.suite.fillet_corners`,
+  `cli.assembly_context_reported`, `ui-fillet-chain-remark` and the unit
+  test `edges_of_pieces_of_a_face_that_is_one_face_again_find_its_edge`
+  (`core/model/src/features/renamed.rs`).

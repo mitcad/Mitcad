@@ -167,7 +167,7 @@ design() { # design FILE: the script on stdin saved as a design
   {"cmd": "add_parameter", "name": "H", "expression": "100 mm"},
   {"cmd": "add_parameter", "name": "t", "expression": "3 mm"},\n'
   # Centred on its XY origin: width along X, height along Y, thickness
-  # along Z (commands.md, "Joints BUILD makes"). A box's corner takes
+  # along Z (reference/core.md, "Joints BUILD makes"). A box's corner takes
   # numbers only: the box from the origin (F1), moved back by half its
   # width and height (F2), so that W and H still size it about the origin.
   block 0 0 0 | tail -n +2 | sed 's/"length": 0, "width": 0, "height": 0/"length": "W", "width": "H", "height": "t"/'

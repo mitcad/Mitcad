@@ -38,7 +38,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters new row: unit mm, after slide$'
 wait-log '^Parameters new name at '
 expect-widget-property parametersMessage visible false
@@ -112,7 +112,7 @@ wait-log '^Created user parameter a4 = 3 mm [(]mm[)] in the new row$'
 wait-log '^Parameters new row: unit mm, after a4$'
 expect-widget-property parametersMessage visible false
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 # A name and Enter without an expression (mitcad#3458, GitHub
 # mitcad/Mitcad#1168), from a click on the row: the message line asks for
@@ -141,7 +141,7 @@ wait-log '^Editing new parameter name$'
 expect-widget-property parametersMessage visible false
 expect-undo-depth ${beforeA5} 1
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 # The same from Add User Parameter.
 capture-undo-depth beforeA6
@@ -165,7 +165,7 @@ wait-log '^Editing new parameter name$'
 expect-widget-property parametersMessage visible false
 expect-undo-depth ${beforeA6} 1
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 
 # 4. Deleting: spare by its row's button; used's button is disabled.
@@ -229,5 +229,5 @@ wait-log '^Parameters bottom row: Import, Export, Edit Formula, OK$'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

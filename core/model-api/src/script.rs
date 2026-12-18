@@ -2,7 +2,7 @@
 //! Command scripts with expectations, for `mitcad-cli run` and its tests.
 //!
 //! A script is a JSON array of steps: commands (`{"cmd": ...}`, see
-//! `commands.md`), previews (`{"preview": {"cmd": "add_feature", ...}}`,
+//! `reference/core.md`), previews (`{"preview": {"cmd": "add_feature", ...}}`,
 //! mitcad#2444: the command evaluated as a command panel previews it,
 //! nothing committed, its status required to be ok; with
 //! `"error_contains"` beside `"preview"`, mitcad#2697, required to be an
@@ -15,7 +15,8 @@
 //!   (relative `"tolerance"`, default 1e-6), `"faces"`, `"edges"` (counts),
 //!   `"has_face"`, `"no_face"` (mitcad#1588), `"has_edge"` and `"no_edge"`
 //!   (topological names),
-//!   `"min"`, `"max"` (bounding box corners, the same tolerance) and
+//!   `"min"`, `"max"` (bounding box corners, the same tolerance; a
+//!   coordinate given as null is not checked, mitcad#5260) and
 //!   `"max_triangles"` (the most triangles its mesh at 0.1 mm may have);
 //! - `"feature": "Fillet1"` (a name or uid) with `"status"` (`ok`,
 //!   `warning`, `error`, `suppressed`, `rolled_back`) and `"error_contains"`
@@ -94,8 +95,9 @@ struct Expectation {
     no_face: Option<FaceName>,
     has_edge: Option<EdgeName>,
     no_edge: Option<EdgeName>,
-    min: Option<[f64; 3]>,
-    max: Option<[f64; 3]>,
+    // A coordinate given as null is not checked (mitcad#5260).
+    min: Option<[Option<f64>; 3]>,
+    max: Option<[Option<f64>; 3]>,
     feature: Option<String>,
     status: Option<String>,
     error_contains: Option<String>,
@@ -160,6 +162,16 @@ struct BoxExpectation {
 
 fn close(actual: f64, expected: f64, tolerance: f64) -> bool {
     (actual - expected).abs() <= tolerance * expected.abs().max(1.0)
+}
+
+/// An expected box corner as a script writes it, a coordinate left
+/// unchecked as `any` (mitcad#5260): `[any, -5.0, 0.0]`.
+fn corner_text(corner: &[Option<f64>; 3]) -> String {
+    let parts: Vec<String> = corner
+        .iter()
+        .map(|c| c.map_or_else(|| "any".to_owned(), |v| format!("{v:?}")))
+        .collect();
+    format!("[{}]", parts.join(", "))
 }
 
 /// What a script's commands report beside the design (`mitcad-cli run`
@@ -566,10 +578,12 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
                     ("max", expect.max, bounds.max),
                 ] {
                     if let Some(expected) = expected
-                        && (0..3).any(|i| !close(actual[i], expected[i], tolerance))
+                        && (0..3)
+                            .any(|i| expected[i].is_some_and(|e| !close(actual[i], e, tolerance)))
                     {
                         return fail(format!(
-                            "{wanted} to have bounding box {corner} {expected:?}, got {actual:?}"
+                            "{wanted} to have bounding box {corner} {}, got {actual:?}",
+                            corner_text(&expected)
                         ));
                     }
                 }

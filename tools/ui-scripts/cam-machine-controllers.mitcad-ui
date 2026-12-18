@@ -32,7 +32,7 @@ wait-log '^CAM machine shown: router: no tools$'
 mark
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
-wait-log '^CAM machine controllers: router: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc$'
+wait-log '^CAM machine controllers: router: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso$'
 key Escape
 focus-dialog '^Machines and Tools$'
 
@@ -60,7 +60,7 @@ focus-dialog '^Machines and Tools$'
 mark
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
-wait-log '^CAM machine controllers: haas-mini-mill-pre-ngc: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc$'
+wait-log '^CAM machine controllers: haas-mini-mill-pre-ngc: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso$'
 key Escape
 focus-dialog '^Machines and Tools$'
 key Escape

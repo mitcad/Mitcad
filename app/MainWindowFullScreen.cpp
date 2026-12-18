@@ -23,6 +23,11 @@
 //     place and size it had when it was last normal outside full screen,
 //     and a window that was zoomed is zoomed again when it is not
 //     (mitcad#3150). Elsewhere the platform's own restore is kept.
+//   - Windows: the window has a one-pixel border in full screen (Qt's
+//     border in full screen, set for every window at the start,
+//     platform/WindowsFullScreen.hpp), without which the drop-down menus,
+//     Command Search and the other pop-ups stayed unseen under the
+//     full-screen OpenGL window (mitcad#4097). Logged with the check mark.
 // Logged:
 //   Full screen entered (F11)       the command, with its key ("no key")
 //   Full screen left (F11)
@@ -32,6 +37,9 @@
 //   Full screen system off          ended its animation in or out
 //   Full screen place restored: x,y wxh  macOS: put back where it was
 //   Full screen zoom restored       macOS: zoomed again
+//   Full screen pop-ups: shown over it (the window has a border)
+//                                   Windows, after "check mark on" (or "may
+//                                   stay unseen (the window has no border)")
 #include "MainWindow.hpp"
 
 #include <QAction>
@@ -46,6 +54,7 @@
 
 #include "framework/CommandRegistry.hpp"
 #include "platform/MacChrome.hpp"
+#include "platform/WindowsFullScreen.hpp"
 
 namespace mitcad {
 namespace {
@@ -166,6 +175,11 @@ private:
     if (on == m_on) return;
     m_on = on;
     qInfo().noquote() << (on ? QStringLiteral("Full screen check mark on") : QStringLiteral("Full screen check mark off"));
+    // Windows (mitcad#4097): whether the system has the window with the
+    // border that keeps the pop-ups visible over it; nothing elsewhere.
+    if (const QString popups = on ? win::fullScreenPopupState(m_top) : QString(); !popups.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Full screen pop-ups: %1").arg(popups);
+    }
   }
 
   QWidget* m_page;

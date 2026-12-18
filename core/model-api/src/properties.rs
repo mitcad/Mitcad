@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of typed property sets (mitcad#496, see
-//! `commands.md`, "Properties").
+//! `reference/parameters.md`, "Properties").
 
 use std::path::Path;
 

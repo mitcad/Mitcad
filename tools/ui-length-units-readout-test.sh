@@ -33,7 +33,7 @@ FILE=$WORK/inch.mitcad
 SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 RIM='edge F2.b0/E{F2:end(r{c1})|'
 
-# JSON numbers are mm in every design (core/model-api/src/commands.md).
+# JSON numbers are mm in every design (core/model-api/src/reference/core.md).
 cat > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "set_units", "length": "in"},

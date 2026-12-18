@@ -59,11 +59,13 @@ import subprocess
 import sys
 import time
 
+import test_time_scale
+
 DESIGN = "15cde325"  # the reporter's design
 FOLDER = "github-658-base-view-crash"
 SKIP = "drawing base view reported: skipped"
 # One placement or export, seconds (the ctest's TIMEOUT is longer than all).
-TIMEOUT = 900
+TIMEOUT = test_time_scale.limit(900)
 
 # The Base View tool's settings, as the application sends them (DrawingTools.cpp
 # baseView): the design (no subject), Front, the scale fitting the sheet (no

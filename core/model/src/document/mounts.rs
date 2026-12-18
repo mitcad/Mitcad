@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Mount frames of any part and placing a part by one (mitcad#525;
-//! `commands.md`, "Mount frames"; the library side in
+//! `reference/linked-designs.md`, "Mount frames"; the library side in
 //! `docs/libraries.md`, *Mount frames*).
 //!
 //! A mount frame is a joint origin with a `mount` (or named

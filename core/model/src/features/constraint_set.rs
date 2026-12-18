@@ -20,7 +20,7 @@ use super::{
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 
-/// What a row holds (commands.md, "Assembly constraints").
+/// What a row holds (reference/assemblies.md, "Assembly constraints").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConstraintType {

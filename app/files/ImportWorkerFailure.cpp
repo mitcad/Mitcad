@@ -10,7 +10,7 @@ namespace mitcad {
 namespace {
 
 QString tr(const char* text) {
-  return QCoreApplication::translate("mitcad::F3dImport", text);
+  return QCoreApplication::translate("mitcad", text);
 }
 
 } // namespace

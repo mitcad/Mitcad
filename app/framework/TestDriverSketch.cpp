@@ -160,6 +160,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // tool's value field lies against its preview (mitcad#4283).
     {"sketch-pixels", 5, 5, TestDriver::kInputOfMain},
     {"expect-sketch-field-place", 2, 2, TestDriver::kIdle},
+    // drawing-sheet-click without waiting for the model (mitcad#5262): a
+    // click while the job preparing a tool's picks runs.
+    {"drawing-sheet-click-now", 2, 4, TestDriver::kPlain},
+    // The constraint symbol a drawing tool's preview shows (mitcad#5470).
+    {"expect-sketch-tool-glyph", 1, 1, TestDriver::kIdle},
 };
 
 // The window Qt shows a tooltip in (a QTipLabel): the visible top-level
@@ -774,12 +779,14 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
              name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
              name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click") ||
-             name == QLatin1String("drawing-sheet-move")) {
+             name == QLatin1String("drawing-sheet-move") || name == QLatin1String("drawing-sheet-click-now")) {
     // drawing-sheet-click: a click at a drawing sheet's point (mm), as
     // sketch-click at a sketch's (mitcad#1841); drawing-sheet-move: a move
     // there with no button held, as sketch-move (mitcad#4184: Alt while a
-    // sheet tool follows the pointer).
-    const bool sheet = name == QLatin1String("drawing-sheet-click") || name == QLatin1String("drawing-sheet-move");
+    // sheet tool follows the pointer); drawing-sheet-click-now: the click
+    // without waiting for the model (mitcad#5262).
+    const bool sheet = name == QLatin1String("drawing-sheet-click") || name == QLatin1String("drawing-sheet-move") ||
+                       name == QLatin1String("drawing-sheet-click-now");
     const bool drag = name == QLatin1String("sketch-drag");
     const bool move = name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-move");
     const int clicks = name == QLatin1String("sketch-dblclick") ? 2 : 1;
@@ -1065,6 +1072,21 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         QCoreApplication::sendEvent(tip, &release);
       });
     }, mainWindow);
+  } else if (name == QLatin1String("expect-sketch-tool-glyph")) {
+    // expect-sketch-tool-glyph <constraint>|none: the constraint symbol the
+    // active drawing tool's preview shows at the cursor (horizontal,
+    // vertical, ...), or none (mitcad#5470).
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    if (!controller || !controller->tool()) {
+      fail(line, QStringLiteral("expected an active sketch drawing tool")); return;
+    }
+    sketch::ToolPreview preview;
+    controller->tool()->paint(preview);
+    const QString shown = preview.glyph.isEmpty() ? QStringLiteral("none") : preview.glyph;
+    if (shown != a.at(0)) {
+      fail(line, QStringLiteral("the tool's preview shows %1, expected %2").arg(shown, a.at(0))); return;
+    }
+    qInfo().noquote() << QStringLiteral("Sketch tool glyph: %1").arg(shown);
   }
 }
 

@@ -4,7 +4,7 @@
 # check-all sources: core/model/src/features/boundary_surface.rs core/model/src/features/path.rs
 # check-all sources: core/model/src/features/spatial_path.rs tools/cli
 # Boundary Surface with curves of several sketches (mitcad#2198, GitHub
-# mitcad/Mitcad#540) through the real UI (core/model-api/src/commands.md,
+# mitcad/Mitcad#540) through the real UI (core/model-api/src/reference/sweeps-surfaces.md,
 # "A loop through several sketches"):
 #   - A design with only a 3D sketch: Boundary Surface is enabled (the
 #     command search runs it).

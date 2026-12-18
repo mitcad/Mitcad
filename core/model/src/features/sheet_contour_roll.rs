@@ -12,6 +12,11 @@
 //! profile, one line, lies along: a bend of the rules' radius from the
 //! edge where the roll leaves it at an angle, a plain seam where it runs
 //! on tangent.
+//!
+//! With `path` (mitcad#5243) in place of the axis, the section is carried
+//! along a planar path of lines and arcs: straight runs, and rolls about
+//! each arc's centre, one sheet whose blank is the section developed across
+//! and the path along, each arc at its neutral radius.
 
 use super::mapping::map_params;
 use super::sheet_contour::ContourSide;
@@ -38,11 +43,32 @@ pub enum RollUnroll {
     DevelopedLength,
     /// At a given neutral radius (`neutral_radius`).
     NeutralRadius,
+    /// At a K-factor across the section (mitcad#5243,
+    /// `section_k_factor`): the neutral radius of each roll is `Rin + K
+    /// (Rout - Rin)`, `Rin` and `Rout` the least and greatest distance of
+    /// the section (with its thickness) from the roll's axis.
+    SectionKFactor,
 }
 
 /// A rolled angle at least this near a full turn is a full turn, opened by
 /// its seam's gap.
 pub const FULL_TURN: f64 = std::f64::consts::TAU - 1e-9;
+
+/// The Section K-Factor unroll method's K when none is given (mitcad#5243):
+/// the middle of 0.80 to 0.95, where a roll-formed U or L section's
+/// neutral axis typically lies.
+pub const SECTION_K: f64 = 0.85;
+
+/// The path a Contour Roll's section is carried along (mitcad#5243): lines
+/// and arcs of one planar sketch joined end to end, in order from where
+/// the path leaves the profile's plane.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RollPath {
+    pub sketch: FeatureUid,
+    #[serde(with = "mitcad_sketch::internal::curves_serde")]
+    pub curves: Vec<EntityUid>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
@@ -54,11 +80,22 @@ pub struct SheetContourRollDef<P = ParamId> {
     /// its start).
     #[serde(with = "mitcad_sketch::internal::curves_serde")]
     pub curves: Vec<EntityUid>,
-    /// The sketch line of the same sketch the profile turns about.
-    #[serde(with = "mitcad_model_base::internal::ids::curve_serde")]
-    pub axis: EntityUid,
-    /// The rolled angle (radians, more than 0, up to a full turn).
-    pub angle: P,
+    /// The sketch line of the same sketch the profile turns about; none
+    /// with a `path` (mitcad#5243).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "mitcad_sketch::internal::curve_opt_serde"
+    )]
+    pub axis: Option<EntityUid>,
+    /// The rolled angle (radians, more than 0, up to a full turn), about
+    /// the axis; none with a `path`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
+    /// The path the section is carried along (mitcad#5243), in place of
+    /// the axis and the angle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<RollPath>,
     /// Which side of the profile the material lies on, as for a Contour
     /// Flange (seen from the sketch's front).
     #[serde(default, skip_serializing_if = "is_right")]
@@ -80,6 +117,10 @@ pub struct SheetContourRollDef<P = ParamId> {
     /// The neutral radius, for `neutral_radius`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub neutral_radius: Option<P>,
+    /// The K-factor across the section, for `section_k_factor`
+    /// (mitcad#5243); none: [`SECTION_K`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_k_factor: Option<P>,
     /// A full turn's seam gap, measured at the neutral radius; none: the
     /// rules' thickness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -108,13 +149,15 @@ impl<P> SheetContourRollDef<P> {
             sketch: copy,
             curves: clone,
             axis: copy,
-            angle: param,
+            angle: option,
+            path: clone,
             side: copy,
             reverse: copy,
             radius: option,
             unroll: copy,
             developed_length: option,
             neutral_radius: option,
+            section_k_factor: option,
             gap: option,
             body: copy,
         }
@@ -127,6 +170,9 @@ impl FeatureInfo for SheetContourRollDef {
             features: [self.rules, self.sketch].into_iter().collect(),
             ..References::default()
         };
+        if let Some(path) = &self.path {
+            refs.features.insert(path.sketch);
+        }
         if let Some(body) = self.body {
             refs.body(body);
         }
@@ -160,11 +206,80 @@ impl FeatureInfo for SheetContourRollDef {
                 "a contour roll's material lies on one side of its profile, right or left".into(),
             );
         }
-        if self.curves.contains(&self.axis) {
-            return Err(
-                "the axis is a curve of the profile: the profile turns about another sketch line"
-                    .into(),
-            );
+        // About an axis by an angle, or along a path (mitcad#5243).
+        match (&self.axis, &self.path) {
+            (Some(_), Some(_)) => {
+                return Err(
+                    "a contour roll turns about an axis or runs along a path, not both".into(),
+                );
+            }
+            (None, None) => {
+                return Err(
+                    "a contour roll needs an axis line to turn about, or a path to run along"
+                        .into(),
+                );
+            }
+            (Some(axis), None) => {
+                if self.curves.contains(axis) {
+                    return Err(
+                        "the axis is a curve of the profile: the profile turns about another \
+                         sketch line"
+                            .into(),
+                    );
+                }
+                if self.angle.is_none() {
+                    return Err("a contour roll about an axis needs its rolled angle".into());
+                }
+            }
+            (None, Some(path)) => {
+                ctx.sketch(path.sketch)?;
+                if path.sketch == self.sketch {
+                    return Err(
+                        "the path is in the profile's sketch: the path lies in a sketch square to \
+                         the profile's"
+                            .into(),
+                    );
+                }
+                if path.curves.is_empty() {
+                    return Err("the path needs at least one sketch line or arc".into());
+                }
+                for (i, c) in path.curves.iter().enumerate() {
+                    if path.curves[..i].contains(c) {
+                        return Err("a curve of the path is picked more than once".into());
+                    }
+                }
+                if self.angle.is_some() {
+                    return Err(
+                        "a contour roll along a path has no rolled angle: the path's arcs give \
+                         its turns"
+                            .into(),
+                    );
+                }
+                if self.body.is_some() {
+                    return Err(
+                        "a contour roll along a path makes a sheet of its own: it does not join \
+                         another sheet's edge"
+                            .into(),
+                    );
+                }
+                if self.unroll == RollUnroll::NeutralRadius {
+                    return Err(
+                        "the Neutral Radius unroll method is for a roll about one axis: each arc \
+                         of a path has its own radius"
+                            .into(),
+                    );
+                }
+                if self.gap.is_some() {
+                    return Err(
+                        "a seam gap is for a full turn about an axis: a roll along a path has \
+                         no seam"
+                            .into(),
+                    );
+                }
+            }
+        }
+        if self.section_k_factor.is_some() && self.unroll != RollUnroll::SectionKFactor {
+            return Err("a section K-factor is for the Section K-Factor unroll method".into());
         }
         match self.unroll {
             RollUnroll::KFactor if self.developed_length.is_some() => {
@@ -185,16 +300,34 @@ impl FeatureInfo for SheetContourRollDef {
             RollUnroll::NeutralRadius if self.developed_length.is_some() => {
                 return Err("a developed length is for the Developed Length unroll method".into());
             }
+            RollUnroll::SectionKFactor if self.developed_length.is_some() => {
+                return Err("a developed length is for the Developed Length unroll method".into());
+            }
+            RollUnroll::SectionKFactor if self.neutral_radius.is_some() => {
+                return Err("a neutral radius is for the Neutral Radius unroll method".into());
+            }
             _ => {}
         }
         Ok(())
     }
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
-        let angle = value(self.angle);
-        if !(angle.is_finite() && angle > 1e-9 && angle <= std::f64::consts::TAU + 1e-9) {
+        // Along a path (mitcad#5243) there is no angle: 0 here.
+        let angle = self.angle.map_or(0.0, value);
+        if self.angle.is_some()
+            && !(angle.is_finite() && angle > 1e-9 && angle <= std::f64::consts::TAU + 1e-9)
+        {
             return Err(format!(
                 "the rolled angle must be more than 0 and at most a full turn, got {:.4} degrees",
                 angle.to_degrees()
+            ));
+        }
+        if let Some(k) = self.section_k_factor.map(value)
+            && !(k.is_finite() && (0.0..=1.0).contains(&k))
+        {
+            return Err(format!(
+                "the section K-factor must be from 0 (the roll's inside) to 1 (its outside), got \
+                 {k}: for a neutral radius outside the section give the neutral radius or the \
+                 developed length"
             ));
         }
         for (what, v) in [
@@ -325,6 +458,34 @@ mod tests {
             &mut doc,
             json!({"body": body, "angle": std::f64::consts::TAU}),
             "turns less than a full turn",
+        );
+        // Along a path (mitcad#5243): the path in place of the axis and the
+        // angle, of a sketch of its own; the Section K-Factor's K from 0 to 1.
+        let path = json!({"sketch": sketch.uid.to_string(), "curves": ["c3"]});
+        refused(
+            &mut doc,
+            json!({"path": path}),
+            "an axis or runs along a path, not both",
+        );
+        refused(
+            &mut doc,
+            json!({"path": path, "axis": null, "angle": null}),
+            "the path is in the profile's sketch",
+        );
+        refused(
+            &mut doc,
+            json!({"axis": null}),
+            "needs an axis line to turn about, or a path",
+        );
+        refused(
+            &mut doc,
+            json!({"unroll": "section_k_factor", "section_k_factor": 1.2}),
+            "the section K-factor must be from 0",
+        );
+        refused(
+            &mut doc,
+            json!({"section_k_factor": 0.8}),
+            "is for the Section K-Factor unroll method",
         );
     }
 }

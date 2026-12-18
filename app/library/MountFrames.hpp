@@ -2,7 +2,7 @@
 #pragma once
 
 // The mount frames of library parts (mitcad#525; docs/libraries.md, "Mount
-// frames"; the model's side in commands.md, "Mount frames"): what Insert
+// frames"; the model's side in reference/linked-designs.md, "Mount frames"): what Insert
 // from Library and Place Part read of a manifest's `mounts` block and of
 // the model's `mount_preview` answers. Plain Qt Core, for the unit tests.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Motion studies and contact sets in the window (mitcad#454; commands.md,
+// Motion studies and contact sets in the window (mitcad#454; reference/assemblies.md,
 // "Motion studies and contact sets"):
 //   - Motion Study (ASSEMBLE): the panel of a study (motion/
 //     MotionStudyDialog), which plays it through the model's previews;

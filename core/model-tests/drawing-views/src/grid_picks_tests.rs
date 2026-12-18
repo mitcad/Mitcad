@@ -536,5 +536,8 @@ fn a_details_letter_is_dragged_and_put_back_on_its_own() {
         &mut doc,
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "letter_reset": 0}),
     );
-    assert!(why.contains("only a section view"), "{why}");
+    assert!(
+        why.contains("only a section, a detail or an auxiliary view"),
+        "{why}"
+    );
 }

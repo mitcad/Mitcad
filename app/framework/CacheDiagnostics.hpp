@@ -9,7 +9,7 @@
 // the last recompute came from and how long it took; and the process's
 // memory; the OpenGL renderer of the 3D view (mitcad#2864). Clear Memory,
 // Clear Disk and Export Report. The numbers are the model's `cache` query
-// (core/model-api/src/commands.md).
+// (core/model-api/src/reference/core.md).
 
 #include <functional>
 

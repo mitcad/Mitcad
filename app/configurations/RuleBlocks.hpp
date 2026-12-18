@@ -11,7 +11,7 @@
 namespace mitcad::rules {
 
 // The blocks of the rule editor (mitcad#808, docs/configurations.md "Block
-// editor"): a configuration rule of the model (mitcad#799; commands.md
+// editor"): a configuration rule of the model (mitcad#799; reference/parameters.md
 // "Configurations: options, rows and rules") as a tree of blocks. The model
 // keeps a rule as JSON with its conditions as expression text; the editor
 // reads each expression into blocks, and any part it has no block for is a
@@ -174,7 +174,7 @@ bool move(Rule& rule, const BlockPath& from, const Target& to);
 // print canonically from now on.
 void touch(Rule& rule, const BlockPath& path);
 // Where a rule is wrong (mitcad#1064). The block a place of the model's
-// `rule_problems` names (commands.md, "Where a rule problem is"): `when`;
+// `rule_problems` names (reference/parameters.md, "Where a rule problem is"): `when`;
 // an action of the then's or else's JSON (`then.0`, `else.1`) as the first
 // of its blocks, or as the block of its part (`then.0.max`); a value of it
 // (`then.0.values.2`: the third value of its allow only; `then.0.min`,

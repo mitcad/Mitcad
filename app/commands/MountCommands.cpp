@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Place Part (mitcad#525; app/COMMANDS.md, "Component libraries"; the
-// model's side in commands.md, "Mount frames"). Insert from Library starts
+// model's side in reference/linked-designs.md, "Mount frames"). Insert from Library starts
 // it for a part whose manifest lists mount frames: a click on a face, a
 // hole (its round face or rim) or a grid snaps the chosen frame to it, face
 // to face, and the preview shows the part there (`mount_preview`, its shape

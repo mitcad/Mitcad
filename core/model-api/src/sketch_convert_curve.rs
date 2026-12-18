@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! `sketch.convert_to_curve` (mitcad#3633, `core/sketch/src/to_curve.rs`,
-//! see `commands.md`, "Convert to Curve"): a path of joined sketch pieces
+//! see `reference/sketch-geometry.md`, "Convert to Curve"): a path of joined sketch pieces
 //! replaced by one smooth spline, as one undo step `Convert to Curve in
 //! <sketch>`. Before the sketch changes, the path is found and checked on
 //! a copy, and the later features of the timeline are read for anything
@@ -21,11 +21,12 @@ use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{EntityUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::notice;
-use mitcad_model::sketch::Ref;
+use mitcad_model::sketch::curve_fits::FitSettings;
 use mitcad_model::sketch::point_fit::MAX_CONTROL;
 use mitcad_model::sketch::to_curve::{
     ConvertOptions, CurveChain, EndCondition, MIN_CONTROL_POINTS,
 };
+use mitcad_model::sketch::{ConstraintUid, Ref};
 use mitcad_model::topo::{CurveId, RegionKey};
 
 const LABEL: &str = "Convert to Curve in {sketch}";
@@ -50,6 +51,7 @@ pub(super) fn options(
     keep_corners: bool,
     corner_angle: Option<f64>,
     endpoint_conditions: &[EndpointConditionInput],
+    linked: bool,
 ) -> Result<ConvertOptions, ApiError> {
     let max_control_points = match max_control_points {
         None => None,
@@ -87,6 +89,7 @@ pub(super) fn options(
         keep_corners,
         corner_angle,
         endpoint_conditions: conditions,
+        linked,
     };
     options.check().map_err(ApiError)?;
     Ok(options)
@@ -164,6 +167,146 @@ pub(super) fn convert_to_curve<K: Kernel>(
     value["tolerance"] = json!(made.tolerance);
     value["deviation"] = json!(made.deviation);
     value["control_points"] = json!(made.control_points);
+    // The record of a linked conversion (mitcad#4153).
+    value["fit"] = json!(made.fit.map(|k| k.to_string()));
+    Ok(value)
+}
+
+/// What Edit Convert to Curve changes (mitcad#4153): each setting left out
+/// stays as stored. `tolerance` and `max_control_points` a number or
+/// `"auto"`, `corner_angle` a number or null (the default), `start` and
+/// `end` `position` or `tangent`.
+#[derive(Debug, Clone, Default)]
+pub(super) struct SettingsChange {
+    pub tolerance: Option<Value>,
+    pub max_control_points: Option<Value>,
+    pub keep_corners: Option<bool>,
+    pub corner_angle: Option<Value>,
+    pub start: Option<String>,
+    pub end: Option<String>,
+}
+
+/// A number, or `"auto"` (None).
+fn number_or_auto(value: &Value, what: &str) -> Result<Option<f64>, ApiError> {
+    match value {
+        Value::String(s) if s == "auto" => Ok(None),
+        Value::Number(n) => Ok(n.as_f64()),
+        other => Err(ApiError(notice::said(
+            format!("{what} is a number or Auto"),
+            format!("{what}: {other}, a number or \"auto\""),
+        ))),
+    }
+}
+
+impl SettingsChange {
+    /// The stored settings with these changes, checked as Convert to
+    /// Curve checks its options.
+    fn applied(&self, stored: &FitSettings) -> Result<FitSettings, ApiError> {
+        let mut settings = stored.clone();
+        if let Some(t) = &self.tolerance {
+            settings.tolerance = number_or_auto(t, "the tolerance")?;
+        }
+        if let Some(n) = &self.max_control_points {
+            settings.max_control_points = match number_or_auto(n, "Maximum Control Points")? {
+                None => None,
+                Some(n)
+                    if n.fract() == 0.0
+                        && (MIN_CONTROL_POINTS as f64..=MAX_CONTROL as f64).contains(&n) =>
+                {
+                    Some(n as usize)
+                }
+                Some(n) => {
+                    return Err(ApiError(notice::said(
+                        "Maximum Control Points must be a whole number from 4 to 60",
+                        format!("max_control_points {n}"),
+                    )));
+                }
+            };
+        }
+        if let Some(on) = self.keep_corners {
+            settings.keep_corners = on;
+        }
+        if let Some(a) = &self.corner_angle {
+            settings.corner_angle = match a {
+                Value::Null => None,
+                other => number_or_auto(other, "the corner angle")?,
+            };
+        }
+        for (given, slot) in [
+            (&self.start, &mut settings.start),
+            (&self.end, &mut settings.end),
+        ] {
+            if let Some(name) = given {
+                *slot = EndCondition::parse(name).ok_or_else(|| {
+                    ApiError(notice::said(
+                        "an end condition is either Position or Tangent",
+                        format!("{name}: position or tangent"),
+                    ))
+                })?;
+            }
+        }
+        Ok(settings)
+    }
+}
+
+/// Runs Edit Convert to Curve (mitcad#4153): the editing commands' result
+/// with `fit`, `made` (the splines, the same ids), `tolerance` (Auto's
+/// value too), `deviation` and `control_points` (the largest of the
+/// splines') and `splines` (each one's `spline`, `deviation` and
+/// `control_points`), and `settings` as now stored.
+pub(super) fn edit_convert_to_curve<K: Kernel>(
+    doc: &mut Document<K>,
+    sketch: FeatureUid,
+    fit: ConstraintUid,
+    change: &SettingsChange,
+) -> Result<Value, ApiError> {
+    let stored = match doc.feature(sketch).map(|f| &f.def) {
+        Some(FeatureDef::Sketch(def)) => def
+            .curve_fits
+            .iter()
+            .find(|f| f.id == fit)
+            .map(|f| f.settings.clone()),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        ApiError(notice::said(
+            "the spline no longer follows its original pieces",
+            format!("curve fit {fit} of {sketch} does not exist"),
+        ))
+    })?;
+    let settings = change.applied(&stored)?;
+    let (edited, report) =
+        doc.edit_sketch(sketch, "Edit Convert to Curve in {sketch}", |edit| {
+            edit.edit_convert_to_curve(fit, settings.clone())
+        })?;
+    let def = match doc.feature(sketch).map(|f| &f.def) {
+        Some(FeatureDef::Sketch(def)) => Some(def),
+        _ => None,
+    };
+    let mut value = report_json(&report, def);
+    value["fit"] = json!(fit.to_string());
+    value["made"] = json!(
+        edited
+            .splines
+            .iter()
+            .map(|(s, _, _)| Ref::Curve(*s).to_string())
+            .collect::<Vec<_>>()
+    );
+    value["splines"] = json!(
+        edited
+            .splines
+            .iter()
+            .map(|(s, deviation, control_points)| json!({
+                "spline": Ref::Curve(*s).to_string(),
+                "deviation": deviation,
+                "control_points": control_points,
+            }))
+            .collect::<Vec<_>>()
+    );
+    value["tolerance"] = json!(edited.tolerance);
+    value["deviation"] = json!(edited.deviation());
+    value["control_points"] = json!(edited.control_points());
+    value["settings"] = json!(settings);
     Ok(value)
 }
 

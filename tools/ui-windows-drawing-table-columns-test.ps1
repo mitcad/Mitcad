@@ -44,6 +44,10 @@ function Run-Layout([string]$Layout) {
   Ui-ExpectLog 'Drawing table 1 column quantity moved to 2' "Move Down ($Layout)"
   Ui-ExpectLog ' right 25.0 | name "NAME" ' "the column's header, width and alignment drawn ($Layout)"
   Ui-ExpectLog 'Drawing table 1 column material dragged to ' "the border dragged on the sheet ($Layout)"
+  Ui-ExpectLog 'Drawing table 1 title none, its grid from ' "the title cleared, none drawn ($Layout)"
+  Ui-ExpectLog 'Drawing table 1 title its own' "the table's own title typed again ($Layout)"
+  Ui-ExpectLog 'Drawing table 1 header row bottom' "Header Row Bottom ($Layout)"
+  Ui-ExpectLog 'Drawing table 1 header drawn: row bottom, bold+italic+underline; grid from ' "the header at the bottom, bold, italic and underlined ($Layout)"
   Ui-ExpectLog 'TestDriver: done' "the script ran to its end ($Layout)"
   Ui-StopApp
 }

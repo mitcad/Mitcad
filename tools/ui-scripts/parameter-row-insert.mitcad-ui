@@ -51,7 +51,7 @@ wait-log '^Sketch value editor at '
 # A known value, selected (mitcad#4719: its text checked below).
 type 20
 key ctrl+a
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersFilter
 type peg_od
 expect-parameter-cell peg_od 0 '^peg_od$' visible
@@ -69,14 +69,14 @@ expect-no-log '^Parameter row inserted peg_od'
 expect-no-log '^Sketch value editor closed$'
 focus-main
 expect-widget-property sketchValueEditor text 20
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 key Escape
 wait-idle
 expect-no-log '^Parameter peg_od name: '
 expect-no-log '^Parameter row inserted peg_od'
 focus-main
 expect-widget-property sketchValueEditor text 20
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 mark
 click-parameter peg_od 0
 wait-log '^Parameter row peg_od clicked for '
@@ -98,7 +98,7 @@ wait-idle
 # peg_od changed later: the diameter follows. No value field waits: the
 # click only selects the row.
 mark
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 click-parameter peg_od 2
 key F2
 wait-log '^Editing parameter peg_od expression$'
@@ -122,14 +122,14 @@ command sketch.circle
 wait-log '^Sketch tool '
 sketch-click 30 -10
 wait-log '^Sketch field diameter at '
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell peg_od 0 '^peg_od$' visible
 mark
 click-parameter peg_od 0
 wait-log '^Parameter row inserted peg_od into sketch diameter: peg_od$'
 focus-main
 type ' / '
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersFilter
 type rat
 expect-parameter-cell ratio 0 '^ratio$' visible
@@ -143,7 +143,7 @@ wait-log '^Added circle, diameter 6 mm at '
 wait-idle
 
 # 3. A model parameter of the sketch: d1.
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersFilter
 key ctrl+a
 type d1
@@ -151,7 +151,7 @@ focus-main
 mark
 sketch-click -30 10
 wait-log '^Sketch field diameter at '
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell d1 0 '^d1$' visible
 mark
 click-parameter d1 0
@@ -170,7 +170,7 @@ sketch-click -10 20
 wait-log '^Sketch field diameter at '
 type 8
 key ctrl+a
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersFilter
 key ctrl+a
 type tilt
@@ -189,7 +189,7 @@ wait-idle
 # 5. No value field any more: nothing goes in.
 key Escape
 wait-idle
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 mark
 click-parameter tilt 0
 wait-idle

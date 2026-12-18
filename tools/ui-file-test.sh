@@ -110,7 +110,7 @@ expect_title "Untitled - MitCad"
 # something to print: the top bar's File menu, in Docked too since
 # mitcad#2082 (mitcad#1990).
 file_menu="New Design | New Project | Open | Open Recent > | Close | - | Save | Save As | Save with Description"
-file_menu="$file_menu | Version History | Design Properties | - | Project > [New Project | Open]"
+file_menu="$file_menu | Version History | Design Properties | Optimize Design | - | Project > [New Project | Open]"
 file_menu="$file_menu | Share > [Publish Design to MitCad Cloud | Web Viewer | Update Web Viewer] | - | Import | Export"
 file_menu="$file_menu | Drawing Book | - | Exit"
 ui_mark

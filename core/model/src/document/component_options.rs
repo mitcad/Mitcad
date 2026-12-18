@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Inserted components with options (mitcad#801; `commands.md`, "Options
+//! Inserted components with options (mitcad#801; `reference/parameters.md`, "Options
 //! of inserted components"; the rules' side is `crate::part_options`).
 //!
 //! A library part or a linked design inserted with `parameters` is made

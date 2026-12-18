@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sheet process profiles (mitcad#1939; commands.md, "Sheet process
+//! Sheet process profiles (mitcad#1939; reference/sheet-metal.md, "Sheet process
 //! profiles") through the JSON api: the profile in the rules, the
 //! `sheet_process` query's commands filtered with the reason in words, the
 //! allowance methods' parameters and the browser's sheet bodies. The

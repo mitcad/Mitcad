@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The Flex command's route while it is laid (mitcad#1713; commands.md,
+// The Flex command's route while it is laid (mitcad#1713; reference/assemblies.md,
 // "Flex"): the nodes the clicks made, the end ports a click snaps to, the
 // item its panel describes, and the `flex` definition they give. Plain
 // JSON and geometry, without the panel or the model (app/tests/flex_route.cpp).

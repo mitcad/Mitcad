@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# A design whose folder and file are named in Hangul opened, edited, saved,
+# saved under another Hangul name, exported and opened again (mitcad#4011),
+# in the English interface. Run by tools/ui-windows-hangul-paths-test.ps1
+# in the Windows VM on its default, non-Korean system locale (a path that
+# went through the system's ANSI code page would lose its Hangul there) and
+# by tools/ui-hangul-paths-test.sh on Linux. The runner made
+# tools/ui-scripts/hangul-paths.json into ${HP_FOLDER}/${HP_NAME} and
+# started MitCad with --open on it; it sets:
+#   HP_FOLDER   the folder named in Hangul, with forward slashes;
+#   HP_NAME     the design's file name in Hangul (.mitcad);
+#   HP_COPY     the Save As copy's file name in Hangul (.mitcad);
+#   HP_EXPORT   the exported drawing's file name in Hangul, without its
+#               extension.
+#   1. The design opened from the command line; Drawing1 shows its kept
+#      Hangul title and note.
+#   2. The note typed anew in Latin and Hangul in the Note dialog, the
+#      title in the Sheet dialog.
+#   3. File › Export of the drawing as PDF, SVG and DXF, each into the
+#      Hangul folder under a Hangul name typed in the file dialog.
+#   4. Saved (File › Save) to its own file; Save As… with a Hangul name
+#      typed in the Save As dialog.
+#   5. The copy closed (File › Close); Open… with the first file's path
+#      typed in the Open dialog: the drawing shows the typed title and note
+#      again.
+# The runner then reads both saved files back with mitcad-cli
+# (tools/ui-scripts/hangul-paths-check.json) and checks the exported files
+# for the Hangul texts.
+expect-ever '^Opened .*[/\\]${HP_NAME:re}$' 30
+wait-idle
+focus-main
+wait-idle
+
+# 1. Drawing1 with its kept Hangul title and note.
+mark
+dblclick-logged '^Browser [^/ ]+/[^/]+/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing title block [(]iso[)]: TITLE=브래킷 Bracket [|]'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+
+# 2. The note and the title typed in Latin and Hangul.
+mark
+dblclick-logged '^Drawing annotation 1 at '
+wait-log '^Note dialog opened: '
+focus-dialog '^Note$'
+expect-widget-property noteText plainText 'M10 볼트 체결'
+focus-widget noteText
+key ctrl+a
+type 'M12 볼트 체결 확인'
+mark
+button '^OK'
+wait-log '^Note dialog: M12 볼트 체결 확인$'
+focus-main
+wait-log '^Drawing command: .*"cmd":"edit_drawing_annotation"'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+mark
+command drawing.edit_sheet
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Sheet$'
+expect-widget-property drawingSheetTitle text '브래킷 Bracket'
+focus-widget drawingSheetTitle
+key ctrl+a
+type '브래킷 조립 Bracket'
+mark
+button '^OK'
+focus-main
+wait-log '^Drawing command: .*"cmd":"edit_drawing_sheet"'
+wait-log '^Drawing title block [(]iso[)]: TITLE=브래킷 조립 Bracket [|]'
+wait-idle
+expect-no-log '^Drawing command refused'
+screenshot '${MITCAD_TEST_WORK}/hangul-paths-drawing.png'
+
+# 3. The drawing exported as PDF, SVG and DXF under Hangul names.
+mark
+command drawing.export_pdf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key ctrl+a
+type '${HP_FOLDER}/${HP_EXPORT}.pdf'
+sleep 300
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*[/\\]${HP_EXPORT:re}[.]pdf: drawing Drawing1, 1 sheets' 30
+expect-file '${HP_FOLDER}/${HP_EXPORT}.pdf'
+wait-idle
+
+mark
+command drawing.export_svg
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key ctrl+a
+type '${HP_FOLDER}/${HP_EXPORT}.svg'
+sleep 300
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*[/\\]${HP_EXPORT:re}[.]svg: drawing Drawing1, 1 sheets' 30
+expect-file '${HP_FOLDER}/${HP_EXPORT}.svg'
+wait-idle
+
+mark
+command drawing.export_dxf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key ctrl+a
+type '${HP_FOLDER}/${HP_EXPORT}.dxf'
+sleep 300
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*[/\\]${HP_EXPORT:re}[.]dxf: drawing Drawing1, 1 sheets' 30
+expect-file '${HP_FOLDER}/${HP_EXPORT}.dxf'
+wait-idle
+
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 4. Saved to its own file, then under another Hangul name.
+mark
+command file.save
+wait-log '^Saved .*[/\\]${HP_NAME:re}$' 30
+wait-idle
+
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${HP_FOLDER}/${HP_COPY}'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved .*[/\\]${HP_COPY:re}$' 30
+expect-file '${HP_FOLDER}/${HP_COPY}'
+expect-file '${HP_FOLDER}/${HP_NAME}'
+wait-idle
+
+# 5. The copy closed; the first file opened again by its path typed in the
+# Open dialog: the typed title and note kept.
+mark
+command file.close
+expect-document-frame-design none
+wait-idle
+
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+focus-widget openPath
+key ctrl+a
+type '${HP_FOLDER}/${HP_NAME}'
+sleep 300
+key Return
+wait-log '^Open dialog: chose file .*[/\\]${HP_NAME:re}$' 10
+focus-main
+wait-log '^Opened .*[/\\]${HP_NAME:re}$' 30
+expect-document-frame-design open
+expect-document-windows 1
+wait-idle
+
+mark
+dblclick-logged '^Browser [^/ ]+/[^/]+/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing title block [(]iso[)]: TITLE=브래킷 조립 Bracket [|]'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+
+mark
+dblclick-logged '^Drawing annotation 1 at '
+wait-log '^Note dialog opened: '
+focus-dialog '^Note$'
+expect-widget-property noteText plainText 'M12 볼트 체결 확인'
+button '^Cancel'
+focus-main
+wait-idle
+
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+expect-never 'TestDriver: FAIL'

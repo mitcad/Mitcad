@@ -111,6 +111,8 @@ impl SketchEdit<'_> {
         // patterns' from their patterns (mitcad#2007).
         let bevelled: Vec<EntityUid> = planned.iter().flat_map(|c| [c.a, c.b]).collect();
         self.free_offsets_of(&bevelled)?;
+        // Linked Convert to Curve records unlinked (mitcad#4153).
+        self.free_curve_fits_of(&bevelled, true)?;
         self.free_patterns_of(&bevelled);
         for &line in &bevelled {
             self.shape_editable(line)?;

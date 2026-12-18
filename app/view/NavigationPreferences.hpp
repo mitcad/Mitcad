@@ -932,9 +932,10 @@ private:
       driver->setWordWrap(true);
       box->addWidget(driver);
     }
-    // The driver's own Dominant, which MitCad could not turn off
-    // (mitcad#5095): with it on the driver sends only the axis moved most,
-    // whatever Dominant axis only and Ignore weaker axes below say.
+    // The driver's own Dominant, which MitCad could not turn off, or which
+    // the device's motions show still on (mitcad#5095): with it on the
+    // driver sends only the axis moved most, whatever Dominant axis only
+    // and Ignore weaker axes below say.
     if (spaceMouseStatus().driverDominant) {
       auto* dominantHint = new QLabel(tr("The 3D mouse driver may send only the axis moved most: in its settings "
                                          "for MitCad, turn off Dominant, so the view can move along several axes "

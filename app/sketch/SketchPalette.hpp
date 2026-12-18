@@ -226,6 +226,14 @@ private:
   // (mitcad#1303).
   QAbstractButton* m_projectAgain = nullptr;
   bool m_projectAgainOffered = false;
+  // Under a warning about a linked Convert to Curve whose splines no longer
+  // follow their original pieces (mitcad#4153): Edit Convert to Curve and
+  // Convert to Unlinked Sketch Geometry of it, by its id (empty: none).
+  QAbstractButton* m_editFit = nullptr;
+  QAbstractButton* m_unlinkFit = nullptr;
+  QString m_fitOffered;
+  // Selects the out-of-date record's splines and runs `command` on them.
+  void repairFit(const QString& command);
   // The Create and Modify sections (mitcad#1027, mitcad#3202) and the
   // constraints' buttons.
   QWidget* m_createSection = nullptr;

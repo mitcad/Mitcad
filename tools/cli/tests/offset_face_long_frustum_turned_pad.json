@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Offset Face of a long frustum's top past a turned pad near its edge (mitcad#5336; the stress item S2146 of mitcad#4427, its steps as the stress run gives them, the top named instead of picked by a point): a frustum 6 across at Z = 0 and 1 at its top (Z = 1000), a 0.12 pad turned 45 degrees about its middle with its outer corner 0.00002 inside the top's edge, joined; the top moved out 0.06, its edge coming in past the pad's corner. Wanted: one valid body, the frustum up to Z = 1000.06 with the pad joined (built beside it at the end and compared)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 3.0, "top_radius": 0.5, "height": 1000.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 1000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [0.3551271862576143, -0.06], "length": 0.12, "width": 0.12, "height": 0.12, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "move", "bodies": ["F2.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.4151271862576143, 0.0, 1000.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.7853981633974483}}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "combine", "target": "F1.b0", "tools": ["F2.b0"], "operation": "join"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "offset_face", "body": "F1.b0", "faces": ["F1:top"], "distance": 0.06}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"body": "F1.b0", "keep": "moved"}},
+  {"comment": "The wanted body: the frustum up to Z = 1000.06 (its top 0.49985 round) with the same pad joined."},
+  {"cmd": "add_feature", "uid": "F11", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 3.0, "top_radius": 0.49985, "height": 1000.06, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F12", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 1000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [0.3551271862576143, -0.06], "length": 0.12, "width": 0.12, "height": 0.12, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F13", "def": {"type": "move", "bodies": ["F12.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.4151271862576143, 0.0, 1000.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.7853981633974483}}},
+  {"cmd": "add_feature", "uid": "F14", "def": {"type": "combine", "target": "F11.b0", "tools": ["F12.b0"], "operation": "join"}},
+  {"expect": {"body": "F11.b0", "volume_kept": "moved", "tolerance": 1e-6}}
+]

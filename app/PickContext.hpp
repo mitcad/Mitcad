@@ -115,9 +115,23 @@ bool pickMovedAhead(const occ::handle<AIS_InteractiveContext>& context);
 // a body's edge back in front, and before the active component's
 // preference. Where none of `first` is under the cursor, the others are
 // picked as before. Unset predicates move nothing. pickSketchFirst(): the
-// last such pick put a `first` owner before a nearer other one.
+// last such pick put a `first` owner before a nearer other one. The view
+// also puts a sketch's regions before another sketch's through it while
+// Extrude's Profiles take picks (mitcad#5378, OcctViewer::setProfilesOfFirst).
 void setPickSketchFirst(const occ::handle<AIS_InteractiveContext>& context, PickPreference first,
                         PickPreference passed);
 bool pickSketchFirst(const occ::handle<AIS_InteractiveContext>& context);
+
+// The surfaces that hide what lies behind them from a click and the hover
+// (mitcad#5209): the owners whose faces the view draws opaque (a body's
+// own object in a style that draws faces, not a see-through, ghosted or
+// faded one). A body's face, edge or vertex under the cursor that such a
+// face of another body found there hides (one on the line of sight
+// through its own picked point, nearer the eye) goes behind the first
+// surface under the cursor that is in sight; checked first, before the
+// orders above. A body's own faces do not hide its parts here. OCCT's depth tolerance alone let it come first: it is the
+// entity's pick width in model units, so zoomed out it reached past a thin
+// plate to the stiffener behind it. Unset: no owner hides anything.
+void setPickOccluders(const occ::handle<AIS_InteractiveContext>& context, PickPreference hides);
 
 } // namespace mitcad

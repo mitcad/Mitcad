@@ -4,7 +4,7 @@
 //! query (the rows' CSV), the `configuration_rows_csv_preview` query (what
 //! an import would do) and the `import_configuration_rows_csv` command.
 //! The CSV is the text itself: the application reads and writes the file.
-//! See `commands.md`, "Configuration rows as CSV".
+//! See `reference/parameters.md`, "Filling a closed table".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

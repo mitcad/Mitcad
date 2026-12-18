@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.91.0
+  VERSION 0.93.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -385,6 +385,17 @@ if(APPLE)
   # and are listed more than once on purpose; Apple's linker warns about it.
   add_link_options(LINKER:-no_warn_duplicate_libraries)
 endif()
+# The same floating-point arithmetic as on x86-64 (0.91.0 macOS gate): Clang
+# on macOS and GCC on arm64 fuse a * b + c into one multiply-add, rounded
+# once, where the CPU has the instruction; the x86-64 builds have none (no
+# -march) and MSVC's /fp:precise does not fuse. The geometry's decisions
+# (tolerances, which way a walk or a check goes) were found on x86-64, and
+# OCCT's inline headers are compiled into MitCad's own code, so MitCad's C
+# and C++ are built without contraction there, as OCCT is
+# (third_party/vcpkg-ports/opencascade/portfile.cmake).
+if(NOT MSVC AND (APPLE OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-ffp-contract=off>)
+endif()
 
 # Warning flags for Mitcad's own C++ code.
 add_library(mitcad_warnings INTERFACE)
@@ -450,6 +461,9 @@ if(BUILD_TESTING)
   find_program(BASH_EXECUTABLE bash)
   if(BASH_EXECUTABLE AND NOT WIN32)
     add_test(NAME repo.spdx COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-spdx.sh")
+    # The categories file is no folder walk's input (tools/ctest-fingerprints.py):
+    # the tests that read it name it.
+    set_tests_properties(repo.spdx PROPERTIES REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-categories.tsv")
   endif()
   # A user's own OptiX worker (mitcad#1332): the dependency builder refuses
   # a folder without the OptiX SDK's header (no SDK needed), and the release
@@ -482,6 +496,9 @@ if(BUILD_TESTING)
   # Every command panel row has its tooltip, and each panel's Help finds
   # its User Guide section (tools/panel-help, mitcad#4943).
   add_subdirectory(tools/panel-help)
+  # The light checks of a branch's changed files before its build
+  # (tools/light-checks, mitcad#5410).
+  add_subdirectory(tools/light-checks)
   # Every widget of the app that paints itself names its AppKit
   # presentation (tools/native-coverage). Not in this branch: the AppKit
   # frontend is not built, macOS uses the shared Qt UI
@@ -514,7 +531,15 @@ if(BUILD_TESTING)
     add_test(NAME repo.ctest-fingerprints
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ctest_fingerprints.py")
     set_tests_properties(repo.ctest-fingerprints PROPERTIES ENVIRONMENT
-      "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test")
+      "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test"
+      REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-categories.tsv")
+    # The test categories' generator (tools/test-categories.py, mitcad#4909):
+    # rule C's coverage greedy, families as a whole, the mode file.
+    add_test(NAME repo.test-categories
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_test_categories.py")
+    set_tests_properties(repo.test-categories PROPERTIES ENVIRONMENT
+      "PYTHONDONTWRITEBYTECODE=1;TEST_CATEGORIES_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-categories-self-test"
+      REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-categories.tsv")
     # The bundle checks' timing alarm (tools/check-timing-alarm.py,
     # mitcad#4803): a planted slowdown in a fixture history files one
     # ticket, once; noise, short tests and rechecks file none.

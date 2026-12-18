@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Extrude by distance, Join, of four profiles of a sketch on a body face whose projected edges miss the sketch's own curves by micrometres (mitcad#5207, MitCad Cloud report 2004), on the reporter's design (opened with --open, never committed; run by tools/cli/extrude-upper-shell-reported-test.py). The body after the chamfer (F5) is kept; Upper shell (F7) then adds its profiles (a half ring from radius 39 to 54.5 with two 28 mm legs, less the slot between radius 39 and 42.25 under the line at y = 31 of the sketch: 2937.1931 mm2) as a straight 72 mm extrusion on the face at z = 34, with vertical walls: the body gains the area times 72 mm, its box ends at z = 106 within the outline of the bands below (Middle band reaches y = 28.0081 at its corners), and the body is valid."},
+  {"cmd": "set_marker", "position": 5},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "keep": "chamfered"}},
+  {"cmd": "set_marker", "position": 7},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "volume_kept": "chamfered", "added": 211477.9045, "tolerance": 1e-05}},
+  {"expect": {"body": "F2.b0", "bbox": {"min": [-54.5, -54.5, 0], "max": [54.5, 28.0081, 106]}, "tolerance": 0.001}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F2.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}}
+]

@@ -53,7 +53,9 @@ import subprocess
 import sys
 import threading
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 BODY = "F1.b0"
 DRAWING = "D1"

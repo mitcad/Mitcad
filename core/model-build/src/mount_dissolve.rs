@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! A mount dissolved (mitcad#4578; `commands.md`, "Mount Component: a
-//! mount dissolved"): its Build record dropped, everything it made kept as
+//! A mount dissolved (mitcad#4578; `reference/linked-designs.md`, "A mount
+//! dissolved or removed"): its Build record dropped, everything it made kept as
 //! it is, so that each of its features is edited on its own and Mount
 //! Component no longer edits them.
 //!

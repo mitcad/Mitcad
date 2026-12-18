@@ -179,6 +179,11 @@ impl<K: Kernel> Document<K> {
         values: &BTreeMap<Motion, Option<ValueInput>>,
     ) -> Result<Driven, ModelError> {
         let mut def = self.joint_input(uid)?;
+        // A kept move along the joint (mitcad#5279): not in Play, nor under
+        // a policy that keeps no moves.
+        if let Some(entry) = self.state.entry(uid) {
+            self.check_movement(entry.component, crate::policy::Movement::Joints)?;
+        }
         // A cam's follower follows the cam (mitcad#466).
         for (motion, value) in values {
             if value.is_none() {
@@ -683,6 +688,15 @@ impl<K: Kernel> Document<K> {
         from: Option<Vec3>,
         target: DragTarget,
     ) -> Result<Dragged, ModelError> {
+        // A kept move along joints (mitcad#5279): not in Play, nor under a
+        // policy that keeps no moves, of the component that holds it.
+        if let Some(parent) = path
+            .last()
+            .and_then(|o| self.state.assembly.occurrence(*o))
+            .map(|o| o.parent)
+        {
+            self.check_movement(parent, crate::policy::Movement::Joints)?;
+        }
         let mut dragged = self.joint_drag_toward(path, grab, from, target)?;
         let occurrence = *path.last().expect("a path to drag");
         let mut edits = Vec::new();
@@ -1000,6 +1014,24 @@ impl<K: Kernel> Document<K> {
         } else {
             BTreeMap::new()
         };
+        // A placement written for a component that no joint, assembly
+        // constraint or rigid group holds is a free move (mitcad#5279):
+        // refused where only moves along joints are kept.
+        for (o, _) in &placements {
+            if positioned.iter().any(|(p, _)| p == o)
+                || read_by_links.contains(o)
+                || self.state.assembly.poses.is_joined(*o)
+            {
+                continue;
+            }
+            if let Some(parent) = self.state.assembly.occurrence(*o).map(|p| p.parent)
+                && let Some(why) = self.movement_refusal(parent, crate::policy::Movement::Free)
+            {
+                return Err(invalid(format!(
+                    "The drag would move a component that no joint holds. {why}"
+                )));
+            }
+        }
         // The occurrences inside flexible occurrences the drag moved, where
         // the preview showed them (mitcad#3473): the release check covers
         // them as it covers the top-level ones.

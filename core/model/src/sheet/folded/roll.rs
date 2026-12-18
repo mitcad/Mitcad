@@ -50,10 +50,13 @@ use mitcad_vec3::{add, dot, norm, scale, sub};
 use super::bends::{BendMetrics, PortFrame, construction, port_frame_between};
 use super::*;
 use crate::features::sheet_contour::{ContourSide, rules_of};
-use crate::features::sheet_contour_roll::{FULL_TURN, RollUnroll, SheetContourRollDef};
-use crate::kernel::{Axis, RevolveSpec};
+use crate::features::sheet_contour_roll::{
+    FULL_TURN, RollPath, RollUnroll, SECTION_K, SheetContourRollDef,
+};
+use crate::kernel::{Axis, Curve3, RevolveSpec};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment};
 use crate::sketch::geometry::Curve2;
+use crate::sweeps::{PathCurve, PathFrame, SweepOrientation, SweepSpec};
 use crate::topo::{RegionKey, SegmentKey};
 
 type P2 = [f64; 2];
@@ -245,6 +248,54 @@ impl Piece {
         }
     }
 
+    /// The piece mirrored across the second coordinate's line (its first
+    /// coordinate negated; an arc then turns the other way).
+    fn mirrored(&self) -> Piece {
+        match *self {
+            Piece::Line { a, b } => Piece::Line {
+                a: [-a[0], a[1]],
+                b: [-b[0], b[1]],
+            },
+            Piece::Arc {
+                c,
+                rho,
+                start,
+                sweep,
+            } => Piece::Arc {
+                c: [-c[0], c[1]],
+                rho,
+                start: std::f64::consts::PI - start,
+                sweep: -sweep,
+            },
+        }
+    }
+
+    /// The piece moved by `dr` along its first coordinate.
+    fn shifted(&self, dr: f64) -> Piece {
+        match *self {
+            Piece::Line { a, b } => Piece::Line {
+                a: [a[0] + dr, a[1]],
+                b: [b[0] + dr, b[1]],
+            },
+            Piece::Arc {
+                c,
+                rho,
+                start,
+                sweep,
+            } => Piece::Arc {
+                c: [c[0] + dr, c[1]],
+                rho,
+                start,
+                sweep,
+            },
+        }
+    }
+
+    /// The greatest first coordinate of the piece (mitcad#5243).
+    fn greatest_r(&self) -> f64 {
+        -self.mirrored().least_r()
+    }
+
     fn geometry(&self) -> SegmentGeometry {
         match *self {
             Piece::Line { a, b } => SegmentGeometry::Line { start: a, end: b },
@@ -270,11 +321,36 @@ impl Piece {
     }
 }
 
+/// The words of [`chain`]'s refusals for a profile or (mitcad#5243) a path.
+struct ChainWords {
+    not_line_or_arc: &'static str,
+    gone: &'static str,
+    no_length: &'static str,
+    not_joined: &'static str,
+}
+
+const PROFILE_WORDS: ChainWords = ChainWords {
+    not_line_or_arc: "a curve of the profile is not a line or an arc: a contour roll's profile is \
+                      made of lines and arcs joined end to end",
+    gone: "a curve of the profile is no longer in its sketch",
+    no_length: "a curve of the profile has no length",
+    not_joined: "the profile's curves are not joined end to end in the order they are picked",
+};
+
+const PATH_WORDS: ChainWords = ChainWords {
+    not_line_or_arc: "a curve of the path is not a line or an arc: a contour roll's path is made \
+                      of lines and arcs joined end to end",
+    gone: "a curve of the path is no longer in its sketch",
+    no_length: "a curve of the path has no length",
+    not_joined: "the path's curves are not joined end to end in the order they are picked",
+};
+
 /// The profile's curves as pieces in sketch coordinates, each turned to run
 /// on from the one before it: the first runs away from the second.
 fn chain(
     solved: &crate::sketch::solve::Solved,
     curves: &[crate::ids::EntityUid],
+    words: &ChainWords,
 ) -> Result<Vec<Piece>, String> {
     let mut pieces = Vec::with_capacity(curves.len());
     for id in curves {
@@ -297,18 +373,12 @@ fn chain(
                     sweep,
                 });
             }
-            Some(_) => {
-                return Err(
-                    "a curve of the profile is not a line or an arc: a contour roll's profile is \
-                     made of lines and arcs joined end to end"
-                        .into(),
-                );
-            }
-            None => return Err("a curve of the profile is no longer in its sketch".into()),
+            Some(_) => return Err(words.not_line_or_arc.into()),
+            None => return Err(words.gone.into()),
         }
     }
     if pieces.iter().any(|p| p.length() <= TOLERANCE) {
-        return Err("a curve of the profile has no length".into());
+        return Err(words.no_length.into());
     }
     let near = |p: P2, q: P2| len2(sub2(p, q)) <= JOINED;
     if let [first, second, ..] = pieces.as_slice() {
@@ -322,10 +392,7 @@ fn chain(
         if near(pieces[i].end(), end) && !near(pieces[i].start(), end) {
             pieces[i] = pieces[i].reversed();
         } else if !near(pieces[i].start(), end) {
-            return Err(
-                "the profile's curves are not joined end to end in the order they are picked"
-                    .into(),
-            );
+            return Err(words.not_joined.into());
         }
     }
     Ok(pieces)
@@ -534,6 +601,483 @@ fn neutral_moment(piece: &Piece, material_left: bool, t: f64, k: f64) -> (f64, f
     }
 }
 
+/// A section's front and back in the section's coordinates, and whether
+/// the material lies to the left of the front.
+struct Section {
+    front: Vec<Piece>,
+    back: Vec<Piece>,
+    front_left: bool,
+}
+
+/// The section of `profile` (in the section's coordinates, its material on
+/// the left when `material_left`): a bend of `radius` (none: the rules')
+/// at each corner between two lines, the offset by the thickness, the front
+/// the rules' reference side.
+fn built_section(
+    profile: &[Piece],
+    material_left: bool,
+    rules: &SheetRulesDef<f64>,
+    radius: Option<f64>,
+) -> Result<Section, String> {
+    let t = rules.thickness;
+    let radius = radius.unwrap_or(rules.bend_radius);
+    if !(radius.is_finite() && radius > TOLERANCE) {
+        return Err("the bends between the profile's lines need a positive bend radius".into());
+    }
+    let profile = with_bends(profile, material_left, t, radius)?;
+    for piece in &profile {
+        if let Piece::Arc { rho, sweep, .. } = *piece
+            && inside_radius(rho, sweep, material_left, t) <= TOLERANCE
+        {
+            return Err(
+                "an arc of the profile is tighter than the sheet's thickness: where the material \
+                 lies inside an arc, its radius must be more than the thickness"
+                    .into(),
+            );
+        }
+    }
+    let offset = profile
+        .iter()
+        .map(|p| p.offset(t, material_left))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("an arc of the profile is tighter than the sheet's thickness")?;
+    // The front and the side the material lies on from it.
+    Ok(if rules.reference_side == SheetReferenceSide::Front {
+        Section {
+            front: profile,
+            back: offset,
+            front_left: material_left,
+        }
+    } else {
+        Section {
+            front: offset,
+            back: profile,
+            front_left: !material_left,
+        }
+    })
+}
+
+/// The front developed across the blank: its pieces with their chart y,
+/// and the blank's width.
+fn across(front: &[Piece], front_left: bool, t: f64, k: f64) -> (Vec<RolledPiece>, f64) {
+    let mut width = 0.0;
+    let mut pieces = Vec::with_capacity(front.len());
+    for piece in front {
+        let w = neutral_moment(piece, front_left, t, k).1;
+        let (centre, sweep) = match *piece {
+            Piece::Arc { c, sweep, .. } => (Some(c), sweep),
+            Piece::Line { .. } => (None, 0.0),
+        };
+        pieces.push(RolledPiece {
+            start: piece.start(),
+            end: piece.end(),
+            centre,
+            sweep,
+            from: width,
+            to: width + w,
+        });
+        width += w;
+    }
+    (pieces, width)
+}
+
+/// The least and the greatest first coordinate of the section, its
+/// thickness with it (mitcad#5243).
+fn radial_extent(front: &[Piece], back: &[Piece]) -> (f64, f64) {
+    front
+        .iter()
+        .chain(back)
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p.least_r()), hi.max(p.greatest_r()))
+        })
+}
+
+/// The ends of a path within this distance (mm) of the profile's plane lie
+/// on it; the path's start direction within this (a unit vector's) of the
+/// plane's normal is square to it (mitcad#5243).
+const ON_PLANE: f64 = 1e-6;
+const SQUARE: f64 = 1e-6;
+
+/// A piece of the path (in the path sketch's coordinates) in the model, as
+/// the path runs.
+fn path_curve(frame: &SketchFrame, piece: &Piece) -> Curve3 {
+    match *piece {
+        Piece::Line { a, b } => Curve3::Line {
+            start: frame.point(a),
+            end: frame.point(b),
+        },
+        Piece::Arc {
+            c,
+            rho,
+            start,
+            sweep,
+        } => {
+            let (from, to) = if sweep >= 0.0 {
+                (start, start + sweep)
+            } else {
+                (start + sweep, start)
+            };
+            let arc = Curve3::Conic {
+                center: frame.point(c),
+                normal: frame.normal(),
+                x_axis: frame.x_axis,
+                major: rho,
+                minor: rho,
+                start: from,
+                end: to,
+                closed: false,
+            };
+            if sweep >= 0.0 {
+                arc
+            } else {
+                mitcad_model_base::curves::reversed(arc)
+            }
+        }
+    }
+}
+
+/// A roll of the section about an arc of the path (mitcad#5243): the
+/// arc's turn (positive to the path's left), its radius, and the least and
+/// greatest distance of the section from its axis.
+struct ArcRoll {
+    turn: f64,
+    radius: f64,
+    inside: f64,
+    outside: f64,
+}
+
+/// A Contour Roll along a path (mitcad#5243): the section carried along a
+/// planar path of lines and arcs, a straight run along each line and a roll
+/// about each arc's centre, by the kernel's sweep in the frame of the
+/// path's plane; one sheet whose blank has the profile developed across it
+/// and the path along it, each arc at its neutral radius.
+fn along_path<K: Kernel>(
+    d: &SheetContourRollDef<f64>,
+    path: &RollPath,
+    ctx: &mut EvalContext<'_, K>,
+    rules: &SheetRulesDef<f64>,
+    rules_version: String,
+    k: f64,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    let t = rules.thickness;
+    let sketch = ctx.sketch(d.sketch)?;
+    let route_sketch = ctx.sketch(path.sketch)?;
+    if sketch.developed.is_some() || route_sketch.developed.is_some() {
+        return Err(
+            "a sketch of the roll lies on a curved face: a contour roll's profile and path lie \
+             in sketch planes"
+                .into(),
+        );
+    }
+    let drawn = chain(&sketch.solved, &d.curves, &PROFILE_WORDS)?;
+    let mut route = chain(&route_sketch.solved, &path.curves, &PATH_WORDS)?;
+    let mut names: Vec<String> = path.curves.iter().map(|c| c.curve_name()).collect();
+    let route_frame = route_sketch.frame;
+    let normal = route_frame.normal();
+    let plane = sketch.frame;
+    let off_plane = |p: [f64; 3]| dot(sub(p, plane.origin), plane.normal()).abs();
+    let first = route_frame.point(route[0].start());
+    let last = route_frame.point(route[route.len() - 1].end());
+    // The path runs from its end on the profile's plane.
+    if off_plane(first) > ON_PLANE && off_plane(last) <= ON_PLANE {
+        route = route.iter().rev().map(Piece::reversed).collect();
+        names.reverse();
+    }
+    let origin = route_frame.point(route[0].start());
+    if off_plane(origin) > ON_PLANE {
+        return Err(
+            "the path does not start on the profile's plane: one end of the path lies in the \
+             plane of the profile's sketch"
+                .into(),
+        );
+    }
+    for (j, pair) in route.windows(2).enumerate() {
+        let turn = dot2(pair[0].direction(1.0), pair[1].direction(0.0))
+            .clamp(-1.0, 1.0)
+            .acos();
+        if turn > TANGENT {
+            return Err(format!(
+                "the path turns a sharp corner where its curves {} and {} meet: a contour roll's \
+                 path runs on tangent from each curve to the next; round the corner with an arc",
+                j + 1,
+                j + 2
+            ));
+        }
+    }
+    let world = |v: P2| -> [f64; 3] {
+        std::array::from_fn(|i| v[0] * route_frame.x_axis[i] + v[1] * route_frame.y_axis[i])
+    };
+    let along = world(route[0].direction(0.0));
+    if norm(mitcad_vec3::cross(along, plane.normal())) > SQUARE {
+        return Err(
+            "the path does not leave the profile's plane square to it: its first curve runs at \
+             right angles to the profile's sketch"
+                .into(),
+        );
+    }
+    // The section's coordinates [a, b]: a to the path's left, b along the
+    // path plane's normal, from the path's start.
+    let lateral = mitcad_vec3::cross(normal, along);
+    let from_origin = sub(origin, plane.origin);
+    let r = [dot(plane.x_axis, lateral), dot(plane.y_axis, lateral)];
+    let h = [dot(plane.x_axis, normal), dot(plane.y_axis, normal)];
+    let half = HalfPlane {
+        origin: [
+            dot(from_origin, plane.x_axis),
+            dot(from_origin, plane.y_axis),
+        ],
+        r,
+        h,
+        flipped: cross2(r, h) < 0.0,
+    };
+    let profile: Vec<Piece> = drawn.iter().map(|p| half.piece(p)).collect();
+    let material_left = (d.side == ContourSide::Left) != half.flipped;
+    let Section {
+        front,
+        back,
+        front_left,
+    } = built_section(&profile, material_left, rules, d.radius)?;
+    let (pieces, width) = across(&front, front_left, t, k);
+    if width <= TOLERANCE {
+        return Err("the profile has no length".into());
+    }
+    // Each arc of the path: the section's least and greatest distance from
+    // its axis, the section clear of the axis.
+    let (least, greatest) = radial_extent(&front, &back);
+    let mut arcs = Vec::new();
+    let mut straight = 0.0;
+    for piece in &route {
+        match *piece {
+            Piece::Line { .. } => straight += piece.length(),
+            Piece::Arc { rho, sweep, .. } => {
+                let (inside, outside) = if sweep > 0.0 {
+                    (rho - greatest, rho - least)
+                } else {
+                    (rho + least, rho + greatest)
+                };
+                if inside <= TOLERANCE {
+                    return Err(
+                        "the section reaches the center of an arc of the path: the arc's radius \
+                         must be more than the section's width on the arc's inside"
+                            .into(),
+                    );
+                }
+                arcs.push(ArcRoll {
+                    turn: sweep,
+                    radius: rho,
+                    inside,
+                    outside,
+                });
+            }
+        }
+    }
+    // Each arc's neutral radius by the unroll method, one K for all.
+    let neutral: Vec<f64> = match d.unroll {
+        RollUnroll::KFactor => arcs
+            .iter()
+            .map(|arc| {
+                // The front about the arc's axis: r = R - a to the left, R + a
+                // to the right.
+                let (about, left) = if arc.turn > 0.0 {
+                    (
+                        front
+                            .iter()
+                            .map(|p| p.mirrored().shifted(arc.radius))
+                            .collect::<Vec<_>>(),
+                        !front_left,
+                    )
+                } else {
+                    (
+                        front.iter().map(|p| p.shifted(arc.radius)).collect(),
+                        front_left,
+                    )
+                };
+                let moment: f64 = about.iter().map(|p| neutral_moment(p, left, t, k).0).sum();
+                moment / width
+            })
+            .collect(),
+        RollUnroll::SectionKFactor => {
+            let k = d.section_k_factor.unwrap_or(SECTION_K);
+            arcs.iter()
+                .map(|arc| arc.inside + k * (arc.outside - arc.inside))
+                .collect()
+        }
+        RollUnroll::DevelopedLength => {
+            let length = d
+                .developed_length
+                .ok_or("the Developed Length unroll method needs the developed length")?;
+            if arcs.is_empty() {
+                return Err(
+                    "the path has no arc: a developed length is laid along the path's arcs, and \
+                     its lines keep their lengths"
+                        .into(),
+                );
+            }
+            // The one K across the section that gives the length.
+            let inside: f64 = arcs.iter().map(|a| a.turn.abs() * a.inside).sum();
+            let depth: f64 = arcs
+                .iter()
+                .map(|a| a.turn.abs() * (a.outside - a.inside))
+                .sum();
+            let k = (length - straight - inside) / depth;
+            arcs.iter()
+                .map(|arc| arc.inside + k * (arc.outside - arc.inside))
+                .collect()
+        }
+        RollUnroll::NeutralRadius => {
+            return Err(
+                "the Neutral Radius unroll method is for a roll about one axis: each arc of a \
+                 path has its own radius"
+                    .into(),
+            );
+        }
+    };
+    if neutral.iter().any(|r| !(r.is_finite() && *r > TOLERANCE)) {
+        return Err(
+            "the developed length is too short for the path: its arcs would be laid flat at no \
+             radius"
+                .into(),
+        );
+    }
+    // Along the blank: the runs of the path.
+    let mut runs = Vec::with_capacity(route.len());
+    let mut x = 0.0;
+    let mut rolls = arcs.iter().zip(&neutral);
+    for piece in &route {
+        let run = match *piece {
+            Piece::Line { .. } => RolledRun {
+                from: x,
+                to: x + piece.length(),
+                turn: 0.0,
+                radius: 0.0,
+                neutral_radius: 0.0,
+                inside: 0.0,
+                outside: 0.0,
+            },
+            Piece::Arc { .. } => {
+                let (arc, radius) = rolls.next().ok_or("the path's arcs were miscounted")?;
+                RolledRun {
+                    from: x,
+                    to: x + arc.turn.abs() * radius,
+                    turn: arc.turn,
+                    radius: arc.radius,
+                    neutral_radius: *radius,
+                    inside: arc.inside,
+                    outside: arc.outside,
+                }
+            }
+        };
+        x = run.to;
+        runs.push(run);
+    }
+    let length = x;
+    // The body: the section swept along the path, its frame turning about
+    // the path plane's normal only.
+    let region = section(&front, &back)?;
+    let curves: Vec<PathCurve> = route
+        .iter()
+        .zip(&names)
+        .map(|(piece, name)| PathCurve {
+            name: name.clone(),
+            curve: path_curve(&route_frame, piece),
+        })
+        .collect();
+    let shape = ctx
+        .kernel
+        .sweep(&SweepSpec {
+            feature: ctx.uid,
+            frame: SketchFrame {
+                origin,
+                x_axis: lateral,
+                y_axis: normal,
+            },
+            regions: std::slice::from_ref(&region),
+            path: &curves,
+            extent1: 1.0,
+            extent2: 0.0,
+            orientation: SweepOrientation::Perpendicular,
+            twist: 0.0,
+            taper: 0.0,
+            guide: None,
+            binormal: None,
+            end_scale: 1.0,
+            path_frame: Some(PathFrame::ConstantBinormal(normal)),
+            tips: [None, None],
+        })
+        .map_err(|e| {
+            format!(
+                "the contour roll's body could not be built: {}",
+                crate::notice::user_message(&e.to_string())
+            )
+        })?;
+    let radii = neutral
+        .iter()
+        .map(|r| format!("{r:.3} mm"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    ctx.inform(if neutral.is_empty() {
+        format!("the blank is {length:.3} mm long and {width:.3} mm wide")
+    } else {
+        format!(
+            "the blank is {length:.3} mm long and {width:.3} mm wide: the path's arcs rolled at \
+             neutral radii of {radii}"
+        )
+    });
+    let uid = ctx.uid;
+    let owner = ctx
+        .env
+        .features
+        .iter()
+        .find(|f| f.uid == uid)
+        .ok_or("the contour roll is not in the timeline")?
+        .component;
+    let mut blank = rectangle(uid, CHART_CURVES, [0.0, 0.0], [length, width])?;
+    super::develop::orient(&mut blank)?;
+    let rolled = SheetPatch {
+        domain: SheetDomainRef::Panel(PanelId {
+            feature: uid,
+            slot: 0,
+        }),
+        regions: vec![blank],
+        embedding: SheetEmbedding::Rolled(RolledEmbedding {
+            centre: origin,
+            axis: normal,
+            radial_start: lateral,
+            angular_direction: along,
+            angle_extent: arcs.iter().map(|a| a.turn.abs()).sum(),
+            neutral_radius: 0.0,
+            pieces,
+            material_left: front_left,
+            k_factor: k,
+            path: runs,
+        }),
+    };
+    let state = SheetState {
+        schema: 2,
+        algorithm: ALGORITHM_VERSION,
+        body: BodyUid::new(uid, 0),
+        owner,
+        shape_generation: String::new(),
+        rules: d.rules,
+        rules_version,
+        panels: Vec::new(),
+        charts: vec![rolled],
+        bends: Vec::new(),
+        joins: Vec::new(),
+        opened: Vec::new(),
+        opened_panels: Vec::new(),
+        lineage: Vec::new(),
+        overlays: Vec::new(),
+        gaps: Vec::new(),
+        invalidated: None,
+        blockers: Vec::new(),
+        approximation: None,
+    };
+    let mut output = FeatureOutput::default();
+    finish(&mut output, state, rules, shape)?;
+    Ok(output)
+}
+
 pub(crate) fn contour_roll<K: Kernel>(
     d: &SheetContourRollDef<f64>,
     ctx: &mut EvalContext<'_, K>,
@@ -541,12 +1085,21 @@ pub(crate) fn contour_roll<K: Kernel>(
     let (rules, rules_version) = rules_of(ctx, d.rules)?;
     let t = rules.thickness;
     let k = super::curved::rolled_k(&rules)?;
+    // Along a path (mitcad#5243).
+    if let Some(path) = &d.path {
+        return along_path(d, path, ctx, &rules, rules_version, k);
+    }
+    let (Some(axis_line), Some(angle)) = (d.axis, d.angle) else {
+        return Err(
+            "a contour roll needs an axis line to turn about, or a path to run along".into(),
+        );
+    };
     // The sheet the roll joins (mitcad#3216), of the same rules.
     let base = d
         .body
         .map(|body| joined_sheet(ctx, body, d.rules, &rules))
         .transpose()?;
-    if base.is_some() && d.angle >= FULL_TURN {
+    if base.is_some() && angle >= FULL_TURN {
         return Err(
             "a contour roll joined to a sheet turns less than a full turn: a full turn would \
              close on the sheet it starts from"
@@ -564,7 +1117,7 @@ pub(crate) fn contour_roll<K: Kernel>(
     if d.curves.is_empty() {
         return Err("a contour roll needs a profile of at least one sketch line or arc".into());
     }
-    let (a0, a1) = match crate::features::sketch::curve_of(&sketch.solved, d.axis) {
+    let (a0, a1) = match crate::features::sketch::curve_of(&sketch.solved, axis_line) {
         Some(Curve2::Line { a, b }) => (*a, *b),
         Some(_) => {
             return Err("the axis is not a line: a contour roll turns about a sketch line".into());
@@ -572,7 +1125,7 @@ pub(crate) fn contour_roll<K: Kernel>(
         None => return Err("the axis is no longer in the profile's sketch".into()),
     };
     let h = unit2(sub2(a1, a0)).ok_or("the axis line has no length")?;
-    let drawn = chain(&sketch.solved, &d.curves)?;
+    let drawn = chain(&sketch.solved, &d.curves, &PROFILE_WORDS)?;
     // Joined: one line along a free straight edge of the sheet.
     let edge = match &base {
         None => None,
@@ -618,34 +1171,11 @@ pub(crate) fn contour_roll<K: Kernel>(
     let profile: Vec<Piece> = drawn.iter().map(|p| half.piece(p)).collect();
     // The material's side of the profile in the half-plane.
     let material_left = (d.side == ContourSide::Left) != half.flipped;
-    let radius = d.radius.unwrap_or(rules.bend_radius);
-    if !(radius.is_finite() && radius > TOLERANCE) {
-        return Err("the bends between the profile's lines need a positive bend radius".into());
-    }
-    let profile = with_bends(&profile, material_left, t, radius)?;
-    for piece in &profile {
-        if let Piece::Arc { rho, sweep, .. } = *piece
-            && inside_radius(rho, sweep, material_left, t) <= TOLERANCE
-        {
-            return Err(
-                "an arc of the profile is tighter than the sheet's thickness: where the material \
-                 lies inside an arc, its radius must be more than the thickness"
-                    .into(),
-            );
-        }
-    }
-    let offset = profile
-        .iter()
-        .map(|p| p.offset(t, material_left))
-        .collect::<Option<Vec<_>>>()
-        .ok_or("an arc of the profile is tighter than the sheet's thickness")?;
-    // The front and the side the material lies on from it.
-    let front_is_profile = rules.reference_side == SheetReferenceSide::Front;
-    let (front, back, front_left) = if front_is_profile {
-        (profile, offset, material_left)
-    } else {
-        (offset, profile, !material_left)
-    };
+    let Section {
+        front,
+        back,
+        front_left,
+    } = built_section(&profile, material_left, &rules, d.radius)?;
     if front.iter().chain(&back).any(|p| p.least_r() <= TOLERANCE) {
         return Err(
             "the sheet would reach the axis: a contour roll's profile and its thickness lie on \
@@ -654,34 +1184,24 @@ pub(crate) fn contour_roll<K: Kernel>(
         );
     }
     // Across the blank: the profile developed.
-    let mut moment = 0.0;
-    let mut width = 0.0;
-    let mut pieces = Vec::with_capacity(front.len());
-    for piece in &front {
-        let (m, w) = neutral_moment(piece, front_left, t, k);
-        let (centre, sweep) = match *piece {
-            Piece::Arc { c, sweep, .. } => (Some(c), sweep),
-            Piece::Line { .. } => (None, 0.0),
-        };
-        pieces.push(RolledPiece {
-            start: piece.start(),
-            end: piece.end(),
-            centre,
-            sweep,
-            from: width,
-            to: width + w,
-        });
-        moment += m;
-        width += w;
-    }
+    let (pieces, width) = across(&front, front_left, t, k);
     if width <= TOLERANCE {
         return Err("the profile has no length".into());
     }
+    let moment: f64 = front
+        .iter()
+        .map(|p| neutral_moment(p, front_left, t, k).0)
+        .sum();
     // Along the blank: the rolled angle at the unroll method's radius.
-    let full = d.angle >= FULL_TURN;
+    let full = angle >= FULL_TURN;
     let gap = if full { d.gap.unwrap_or(t) } else { 0.0 };
     let neutral_radius = match d.unroll {
         RollUnroll::KFactor => moment / width,
+        // Across the section from the axis (mitcad#5243).
+        RollUnroll::SectionKFactor => {
+            let (inside, outside) = radial_extent(&front, &back);
+            inside + d.section_k_factor.unwrap_or(SECTION_K) * (outside - inside)
+        }
         RollUnroll::NeutralRadius => d
             .neutral_radius
             .ok_or("the Neutral Radius unroll method needs the neutral radius")?,
@@ -692,7 +1212,7 @@ pub(crate) fn contour_roll<K: Kernel>(
             if full {
                 (length + gap) / TAU
             } else {
-                length / d.angle
+                length / angle
             }
         }
     };
@@ -702,7 +1222,7 @@ pub(crate) fn contour_roll<K: Kernel>(
     let turned = if full {
         TAU - gap / neutral_radius
     } else {
-        d.angle
+        angle
     };
     if turned <= 1e-6 {
         return Err("the seam's gap takes up the whole turn: make it smaller".into());
@@ -798,6 +1318,7 @@ pub(crate) fn contour_roll<K: Kernel>(
             pieces,
             material_left: front_left,
             k_factor: k,
+            path: Vec::new(),
         }),
     };
     let mut output = FeatureOutput::default();

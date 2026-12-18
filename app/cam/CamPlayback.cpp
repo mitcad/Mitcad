@@ -17,7 +17,7 @@ namespace {
 // Times this close are the same (seconds).
 constexpr double kSame = 1e-6;
 
-QString tr(const char* text) { return QCoreApplication::translate("CamPlayer", text); }
+QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
 Point3 point(const QJsonValue& value) {
   const QJsonArray a = value.toArray();

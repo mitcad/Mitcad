@@ -27,7 +27,7 @@
 
 namespace mitcad {
 
-SketchDashLines::SketchDashLines(const TopoDS_Shape& shape) : AIS_Shape(shape) {}
+SketchDashLines::SketchDashLines(const TopoDS_Shape& shape) : SketchEntityShape(shape) {}
 
 bool SketchDashLines::setDash(SketchDash dash, double insetShare) {
   const double share = insetShare > 0.0 && std::isfinite(insetShare) ? insetShare : 0.0;
@@ -121,13 +121,7 @@ void SketchDashLines::makeRuns() {
   }
 }
 
-void SketchDashLines::Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
-                              const occ::handle<Prs3d_Presentation>& presentation, const int mode) {
-  m_pieces = 0;
-  if (m_dash == SketchDash::Solid || mode != AIS_WireFrame) {
-    AIS_Shape::Compute(manager, presentation, mode);
-    return;
-  }
+std::size_t SketchDashLines::dashSegments(std::vector<gp_Pnt>& segments) {
   makeRuns();
   const double inset = m_insetShare * m_period;
   std::vector<std::vector<gp_Pnt>> pieces;
@@ -142,7 +136,6 @@ void SketchDashLines::Compute(const occ::handle<PrsMgr_PresentationManager>& man
   }
   // Each piece's segments, none without length (a wide line's quad needs a
   // direction).
-  std::vector<gp_Pnt> segments;
   for (const std::vector<gp_Pnt>& piece : pieces) {
     for (std::size_t i = 1; i < piece.size(); ++i) {
       if (piece[i - 1].SquareDistance(piece[i]) > 0.0) {
@@ -151,6 +144,38 @@ void SketchDashLines::Compute(const occ::handle<PrsMgr_PresentationManager>& man
       }
     }
   }
+  return pieces.size();
+}
+
+void SketchDashLines::computeSegments(std::vector<gp_Pnt>& segments) {
+  // What its wireframe draws (Compute below) for its sketch batch
+  // (mitcad#5257): a solid line's polylines, else its pattern's pieces.
+  m_pieces = 0;
+  if (m_dash == SketchDash::Solid) {
+    SketchEntityShape::computeSegments(segments);
+    return;
+  }
+  const std::size_t before = segments.size();
+  const std::size_t pieces = dashSegments(segments);
+  if (segments.size() > before) {
+    m_pieces = pieces;
+  }
+}
+
+void SketchDashLines::Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+                              const occ::handle<Prs3d_Presentation>& presentation, const int mode) {
+  if (mode == kBatchedMode) {
+    // Drawn by its sketch batch (mitcad#5257): what it draws taken there.
+    SketchEntityShape::Compute(manager, presentation, mode);
+    return;
+  }
+  m_pieces = 0;
+  if (m_dash == SketchDash::Solid || mode != AIS_WireFrame) {
+    AIS_Shape::Compute(manager, presentation, mode);
+    return;
+  }
+  std::vector<gp_Pnt> segments;
+  const std::size_t pieces = dashSegments(segments);
   const occ::handle<Prs3d_Drawer>& drawer = Attributes();
   if (!segments.empty() && segments.size() <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
     occ::handle<Graphic3d_ArrayOfSegments> lines = new Graphic3d_ArrayOfSegments(static_cast<int>(segments.size()));
@@ -160,7 +185,7 @@ void SketchDashLines::Compute(const occ::handle<PrsMgr_PresentationManager>& man
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
     group->SetGroupPrimitivesAspect(drawer->WireAspect()->Aspect());
     group->AddPrimitiveArray(lines);
-    m_pieces = pieces.size();
+    m_pieces = pieces;
   }
   // The free vertices, as AIS_Shape draws them.
   const occ::handle<Graphic3d_ArrayOfPoints> points = StdPrs_WFShape::AddVertexes(Shape(), drawer->VertexDrawMode());

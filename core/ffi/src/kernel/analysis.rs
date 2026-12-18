@@ -225,7 +225,10 @@ pub mod ffi {
         /// at most `seconds` (0: no limit), without the boolean differences
         /// when no sample lies farther than `booleans_above` (0: always
         /// with them), with no sample points of `b`'s faces narrower than
-        /// `b_sliver_width` (0: every face's; mitcad#5063).
+        /// `b_sliver_width` (0: every face's; mitcad#5063), a point found
+        /// within `resolution` of the other side measured there
+        /// (mitcad#5394).
+        #[allow(clippy::too_many_arguments)]
         fn analysis_compare_shapes(
             a: &ShapeList,
             b: &ShapeList,
@@ -234,6 +237,7 @@ pub mod ffi {
             seconds: f64,
             booleans_above: f64,
             b_sliver_width: f64,
+            resolution: f64,
         ) -> Result<AnalysisComparison>;
         /// Distances of points (x, y, z triples) from the shape's faces.
         fn analysis_boundary_distances(shape: &Shape, points: &[f64]) -> Result<Vec<f64>>;

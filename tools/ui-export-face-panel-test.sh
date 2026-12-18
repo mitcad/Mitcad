@@ -3,6 +3,7 @@
 # check-all sources: app/MainWindowMake.cpp app/MainWindow.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandSession.cpp core/model-api/src/exchange.rs tools/cli
 # check-all sources: core/model-api/src/cut_sheets.rs core/model-drawing/src/cut_sheet.rs
+# check-all sources: core/model-drawing/src/face_outline.rs
 # Export Face as DXF… with nothing selected (mitcad#1963, GitHub
 # mitcad/Mitcad#408) through the real UI, on a design mitcad-cli makes: a
 # 60 x 40 x 5 plate (Box1 F1, Body1) and a ring beside it (mitcad#4263,
@@ -17,7 +18,13 @@
 #     first: each file holds the 100 mm circle on CUT_OUTER and the 90 mm
 #     one on CUT_INNER, 100 x 100 from the origin, and the log line says 1
 #     outer and 1 inner loops; the command sent is logged. Selected first
-#     with Select Only Faces on, so that the click takes the face, not a rim.
+#     with Select Only Faces on, so that the click takes the face, not a rim;
+#     the planar face selected first opens the panel with it (mitcad#5281,
+#     Outline at Body along the face), and Export writes it.
+#   - This face only (mitcad#5281): the ring's top selected again, the
+#     panel's Outline set to This face only: the command sent has
+#     "outline":"face", the log line says the face alone, and the file holds
+#     the face's own circles, its hole on CUT_INNER.
 # tools/ui-windows-export-face-panel-test.ps1 does the same on Windows.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -134,11 +141,35 @@ ui_step "select the ring's top"            ui_click_pick "face $RING_TOP"
 ui_expect_new "Selected: 1 face" "the ring's top selected"
 ui_mark
 ui_step "Export Face as DXF…"              ui_click_logged "Ribbon button make.export_face_dxf"
+ui_expect_new "Export Face as DXF: a planar face selected, the panel opens with it" "the panel, not written at once"
+ui_expect_new "Command Export Face as DXF... started" "the panel opened with the face"
+ui_step "Export (Enter)"                   ui_key Return
 ui_type_path "Export Face as DXF" "$WORK/ring-selected.dxf"
 ui_focus_main
-ui_expect_new "Exported $WORK/ring-selected.dxf: dxf outline of " "written at once from the Laser tab" 30
+ui_expect_new "Exported $WORK/ring-selected.dxf: dxf outline of " "written from the Laser tab's panel" 30
 ui_expect_new "along F3:end(r{c1}), 1 outer and 1 inner loops, 100 x 100 mm" "one outer and one inner loop" 30
+ui_expect_new "Done Export Face as DXF..." "the panel closed"
 expect_ring "$WORK/ring-selected.dxf" "the ring's top selected first"
+ui_step "clear the selection (Esc)"        ui_key Escape
+
+echo "--- This face only of the selected ring's top (mitcad#5281)"
+ui_mark
+ui_step "select the ring's top"            ui_click_pick "face $RING_TOP"
+ui_expect_new "Selected: 1 face" "the ring's top selected again"
+ui_mark
+ui_step "Export Face as DXF…"              ui_click_logged "Ribbon button make.export_face_dxf"
+ui_expect_new "Command Export Face as DXF... started" "the panel opened with the face again"
+ui_step "This face only"                   ui_choose "Panel Export Face as DXF... input outline" 1
+ui_expect_new "Outline = This face only" "This face only chosen"
+ui_step "Export (Enter)"                   ui_key Return
+ui_type_path "Export Face as DXF" "$WORK/ring-alone.dxf"
+ui_focus_main
+ui_expect_new 'Export Face as DXF command: {"body":"F3.b0","cmd":"export_face_dxf","face":"F3:end(r{c1})","outline":"face"' \
+  "the command sent with the face's own outline" 30
+ui_expect_new "Exported $WORK/ring-alone.dxf: dxf face F3:end(r{c1}) of " "the face alone written" 30
+ui_expect_new " alone, 1 outer and 1 inner loops, 100 x 100 mm" "its outer circle and its hole" 30
+ui_expect_new "Done Export Face as DXF..." "the panel closed"
+expect_ring "$WORK/ring-alone.dxf" "the ring's top alone"
 ui_step "clear the selection (Esc)"        ui_key Escape
 
 ui_finish "UI export face panel test"

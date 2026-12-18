@@ -86,14 +86,37 @@ void logAnimationRevision(DocumentHost& host, const QString& when) {
 // event loop; deletes itself when it ends.
 class TurntableJob : public QObject {
 public:
+  // With `ended` set, the job is the dialog's Preview (mitcad#5433): the
+  // same frames' cameras and poses put on the 3D view at the frame rate
+  // instead of written, in the view's style, and `ended` called at its end.
   TurntableJob(OcctViewer& viewer, DocumentHost& host, QWidget* window, TurntableChoice choice, const gp_Ax1& axis,
-               occ::handle<Graphic3d_Camera> start, TurntableContentHost content)
+               occ::handle<Graphic3d_Camera> start, TurntableContentHost content,
+               TurntablePreviewEnded ended = TurntablePreviewEnded())
       : QObject(window), m_viewer(viewer), m_host(host), m_window(window), m_choice(std::move(choice)), m_axis(axis),
         m_start(std::move(start)), m_step(turntableStep(m_choice.angle, m_choice.frames)), m_content(std::move(content)),
         m_played(m_choice.animate != TurntableAnimate::Camera),
-        m_aspect(static_cast<double>(m_choice.size.width()) / std::max(1, m_choice.size.height())) {}
+        m_aspect(static_cast<double>(m_choice.size.width()) / std::max(1, m_choice.size.height())),
+        m_preview(static_cast<bool>(ended)), m_ended(std::move(ended)) {
+    if (m_preview) {
+      m_choice.rendered = false; // previewed in the view's style, no render a frame
+    }
+  }
+
+  // The Preview stopped (Esc, Stop Preview, the dialog closed): the camera
+  // back at its start, the design as it was.
+  void stopPreview(const QString& why) {
+    if (m_done || !m_preview) {
+      return;
+    }
+    m_stopped = why;
+    finish();
+  }
 
   void run() {
+    if (m_preview) {
+      runPreview();
+      return;
+    }
     m_folder = m_choice.framesFolder;
     if (m_folder.isEmpty()) {
       m_temporary = std::make_unique<QTemporaryDir>();
@@ -164,16 +187,63 @@ public:
 private:
   QString framePath(int index) const { return QDir(m_folder).filePath(turntableFrameName(index)); }
 
-  // The next frame, once the model is idle.
+  // The Preview (mitcad#5433): no files, no progress window (the dialog
+  // stays open and Esc or Stop Preview stops it); the view a navigation
+  // while it plays.
+  void runPreview() {
+    qInfo().noquote() << QStringLiteral("Turntable preview started: %1 frames of %2 deg about %3 through %4 along %5, "
+                                        "step %6 deg, at %7 fps, view style")
+                             .arg(m_choice.frames)
+                             .arg(m_choice.angle)
+                             .arg(m_choice.axis, vectorText(m_axis.Location().XYZ(), 3),
+                                  vectorText(m_axis.Direction().XYZ(), 4), QString::number(m_step, 'f', 4))
+                             .arg(m_choice.fps);
+    if (m_played) {
+      if (!m_content.pose || !m_content.restore) {
+        fail(QObject::tr("Could not preview the animation: the design cannot be posed here."),
+             QStringLiteral("no pose of the design"));
+        return;
+      }
+      const bool study = m_choice.animate == TurntableAnimate::Study;
+      qInfo().noquote() << QStringLiteral("Turntable preview animation: %1 %2 from %3 to %4, %5 frames, camera turn %6, "
+                                          "framing %7")
+                               .arg(turntableAnimateKey(m_choice.animate), m_choice.content,
+                                    timeText(m_choice.from, study), timeText(m_choice.to, study))
+                               .arg(m_choice.frames)
+                               .arg(m_choice.turn ? QStringLiteral("on") : QStringLiteral("off"),
+                                    m_choice.followParts ? QStringLiteral("follow the parts") : QStringLiteral("view"));
+      logAnimationRevision(m_host, QStringLiteral("before the preview"));
+    }
+    m_viewer.beginTurntablePreview();
+    m_viewing = true;
+    next();
+  }
+
+  // The next frame, once the model is idle (the Preview's at its time
+  // from the first frame shown).
   void next() {
     if (m_done) {
       return;
     }
+    int wait = 0;
+    if (m_preview && m_frame > 0 && m_clock.isValid() && m_choice.fps > 0.0) {
+      const qint64 due = std::llround(m_frame * 1000.0 / m_choice.fps);
+      wait = static_cast<int>(std::clamp<qint64>(due - m_clock.elapsed(), 0, 60000));
+    }
     if (m_frame >= m_choice.frames) {
-      framesDone();
+      if (m_preview) {
+        // The last frame shown for its time too.
+        QTimer::singleShot(wait, this, [this] {
+          if (!m_done) {
+            finish();
+          }
+        });
+      } else {
+        framesDone();
+      }
       return;
     }
-    QTimer::singleShot(0, this, [this] {
+    QTimer::singleShot(wait, this, [this] {
       m_host.whenIdle(this, [this] {
         if (m_done) {
           return;
@@ -185,7 +255,9 @@ private:
         if (m_played && !poseFrame()) {
           return;
         }
-        if (m_choice.rendered) {
+        if (m_preview) {
+          previewFrame();
+        } else if (m_choice.rendered) {
           renderFrame();
         } else {
           viewFrame();
@@ -217,7 +289,10 @@ private:
     QString error;
     if (!m_content.pose(m_choice.animate, m_choice.content, time, previous, &error)) {
       const bool study = m_choice.animate == TurntableAnimate::Study;
-      fail(QObject::tr("Could not export the animation at frame %1: %2").arg(frame + 1).arg(error),
+      fail((m_preview ? QObject::tr("Could not preview the animation at frame %1: %2")
+                      : QObject::tr("Could not export the animation at frame %1: %2"))
+               .arg(frame + 1)
+               .arg(error),
            QStringLiteral("%1 %2 not posed at %3: %4")
                .arg(turntableAnimateKey(m_choice.animate), m_choice.content, timeText(time, study), error));
       return false;
@@ -365,7 +440,8 @@ private:
   void logFrame(const gp_Dir& direction) {
     const std::optional<double> step =
         m_previous ? turnAbout(*m_previous, direction, m_axis.Direction()) : std::optional<double>();
-    qDebug().noquote() << QStringLiteral("Turntable frame %1 of %2: camera direction %3, step %4")
+    qDebug().noquote() << QStringLiteral("Turntable %1frame %2 of %3: camera direction %4, step %5")
+                              .arg(m_preview ? QStringLiteral("preview ") : QString())
                               .arg(m_frame + 1)
                               .arg(m_choice.frames)
                               .arg(vectorText(direction.XYZ(), 4),
@@ -397,7 +473,8 @@ private:
                            QString::number(now.height - before.height, 'f', 3));
       }
     }
-    qDebug().noquote() << QStringLiteral("Turntable frame %1 of %2: %3 %4 at %5%6")
+    qDebug().noquote() << QStringLiteral("Turntable %1frame %2 of %3: %4 %5 at %6%7")
+                              .arg(m_preview ? QStringLiteral("preview ") : QString())
                               .arg(m_frame + 1)
                               .arg(m_choice.frames)
                               .arg(turntableAnimateKey(m_choice.animate), m_choice.content,
@@ -425,6 +502,27 @@ private:
                                                          image.isNull() ? QStringLiteral("the view rendered no picture")
                                                                         : QStringLiteral("the file cannot be written")));
       return;
+    }
+    logFrame(direction);
+    frameWritten();
+  }
+
+  // The Preview's frame (mitcad#5433): the frame's camera put on the view,
+  // unless anything else moved the view since the frame before (then the
+  // camera stays where that took it).
+  void previewFrame() {
+    if (m_done) {
+      return;
+    }
+    if (m_viewer.turntablePreviewMoved()) {
+      m_stopped = QStringLiteral("the camera moved");
+      m_keepCamera = true;
+      finish();
+      return;
+    }
+    const gp_Dir direction = m_viewer.showTurntablePreviewCamera(cameraOf(m_frame));
+    if (m_frame == 0) {
+      m_clock.start();
     }
     logFrame(direction);
     frameWritten();
@@ -594,7 +692,7 @@ private:
     m_ffmpeg->setWorkingDirectory(m_folder);
     m_ffmpeg->setProcessChannelMode(QProcess::MergedChannels);
     const QStringList arguments = turntableFfmpegArguments(m_choice.output, m_encoder, m_choice.fps, m_choice.size,
-                                                           m_choice.frames, m_choice.video);
+                                                           m_choice.frames, m_choice.video, m_choice.quality);
     connect(m_ffmpeg, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
       const QString said = QString::fromUtf8(m_ffmpeg->readAll()).trimmed();
       if (m_done) {
@@ -680,8 +778,11 @@ private:
     if (m_done) {
       return;
     }
-    qWarning().noquote() << QStringLiteral("Turntable failed: %1").arg(log);
+    qWarning().noquote() << (m_preview ? QStringLiteral("Turntable preview failed: %1")
+                                       : QStringLiteral("Turntable failed: %1"))
+                                .arg(log);
     m_host.showStatus(text, NoticeLevel::Error);
+    m_problem = text;
     finish();
   }
 
@@ -693,16 +794,44 @@ private:
       // time), after this job is gone.
       DocumentHost* host = &m_host;
       std::function<void()> restore = m_content.restore;
-      m_host.whenIdle(m_window, [host, restore] {
+      const QString after = m_preview ? QStringLiteral("after the preview") : QStringLiteral("after the export");
+      m_host.whenIdle(m_window, [host, restore, after] {
         restore();
-        logAnimationRevision(*host, QStringLiteral("after the export"));
+        logAnimationRevision(*host, after);
       });
+    }
+    if (m_preview) {
+      endPreview();
     }
     if (m_progress) {
       m_progress->hide();
       m_progress->deleteLater();
     }
     deleteLater();
+  }
+
+  // The Preview's end: the view's camera back at its start (unless another
+  // move took the view), logged with whether it is, and the dialog told.
+  void endPreview() {
+    if (m_viewing) {
+      m_viewer.endTurntablePreview(m_keepCamera ? occ::handle<Graphic3d_Camera>() : m_start);
+      m_viewing = false;
+    }
+    const bool back = !turntableCameraMoved(*m_start, *m_viewer.viewCamera());
+    const QString how = m_problem.isEmpty() ? (m_stopped.isEmpty() ? QStringLiteral("played") : m_stopped)
+                                            : QStringLiteral("failed");
+    qInfo().noquote() << QStringLiteral("Turntable preview ended (%1): %2 of %3 frames in %4 s, the camera %5")
+                             .arg(how)
+                             .arg(m_frame)
+                             .arg(m_choice.frames)
+                             .arg(QString::number(m_clock.isValid() ? m_clock.elapsed() / 1000.0 : 0.0, 'f', 2),
+                                  back ? QStringLiteral("back at its start")
+                                       : QStringLiteral("left where another move took it"));
+    if (m_ended) {
+      const TurntablePreviewEnded ended = std::move(m_ended);
+      m_ended = nullptr;
+      ended(m_problem);
+    }
   }
 
   OcctViewer& m_viewer;
@@ -747,6 +876,16 @@ private:
   std::vector<TurntableFraming> m_framings;
   std::vector<double> m_fitHeights;
   std::vector<double> m_needed;
+  // The Preview (mitcad#5433): its end's call to the dialog, whether the
+  // view shows its cameras, the clock from its first frame, why it stopped
+  // early or failed, and whether another move took the camera.
+  bool m_preview = false;
+  TurntablePreviewEnded m_ended;
+  bool m_viewing = false;
+  QElapsedTimer m_clock;
+  QString m_stopped;
+  QString m_problem;
+  bool m_keepCamera = false;
 };
 
 // The selection's first item that can have an axis: a round face, a
@@ -761,6 +900,59 @@ std::optional<SelectionItem> axisItemOf(const Selection& selection) {
     }
   }
   return std::nullopt;
+}
+
+// The turntable's axis `key` through the middle of the shown bodies' box
+// (else the start camera's target): the design's Z, Y or X, the view's up,
+// or the selected item's axis as the measure query gives it; nullopt when
+// the selection has none. The export and its Preview alike.
+std::optional<gp_Ax1> turntableAxisOf(OcctViewer& viewer, DocumentHost& host, const QString& key,
+                                      const Graphic3d_Camera& start, const std::optional<SelectionItem>& axisItem) {
+  gp_Pnt centre = start.Center();
+  const Bnd_Box box = viewer.bodiesBox();
+  if (!box.IsVoid()) {
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    centre = gp_Pnt((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+  }
+  if (key == QLatin1String("y")) {
+    return gp_Ax1(centre, gp::DY());
+  }
+  if (key == QLatin1String("x")) {
+    return gp_Ax1(centre, gp::DX());
+  }
+  if (key == QLatin1String("up")) {
+    return gp_Ax1(centre, start.Up());
+  }
+  if (key != QLatin1String("selection")) {
+    return gp_Ax1(centre, gp::DZ());
+  }
+  // The item's axis as the measure query gives it (reference/construction-measure.md,
+  // "Measure with axes"), in the design's coordinates.
+  QJsonObject answer;
+  if (axisItem) {
+    QJsonObject reference = axisItem->reference().toObject();
+    if (!axisItem->occurrence.isEmpty()) {
+      reference.insert(QStringLiteral("occurrence"), axisItem->occurrence);
+    }
+    try {
+      answer = host.model()
+                   .queryObject({{QStringLiteral("query"), QStringLiteral("measure")}, {QStringLiteral("a"), reference}})
+                   .value(QStringLiteral("a"))
+                   .toObject()
+                   .value(QStringLiteral("axis"))
+                   .toObject();
+    } catch (const std::exception& error) {
+      qWarning().noquote() << QStringLiteral("Turntable axis not measured: %1").arg(QString::fromUtf8(error.what()));
+    }
+  }
+  const QJsonArray origin = answer.value(QStringLiteral("origin")).toArray();
+  const QJsonArray direction = answer.value(QStringLiteral("direction")).toArray();
+  const gp_XYZ along(direction.at(0).toDouble(), direction.at(1).toDouble(), direction.at(2).toDouble());
+  if (origin.size() != 3 || direction.size() != 3 || along.Modulus() < 1e-12) {
+    return std::nullopt;
+  }
+  return gp_Ax1(gp_Pnt(origin.at(0).toDouble(), origin.at(1).toDouble(), origin.at(2).toDouble()), gp_Dir(along));
 }
 
 } // namespace
@@ -786,6 +978,34 @@ void ViewController::exportTurntable() {
   if (turntableContent.shownExplode) {
     input.shownExplode = turntableContent.shownExplode();
   }
+  // Preview (mitcad#5433): the export's own job, its frames put on the view
+  // at the frame rate, started once the model is idle as the export is.
+  input.preview = [this, axisItem](const TurntableChoice& choice, TurntablePreviewEnded ended) -> TurntablePreviewStop {
+    auto job = std::make_shared<QPointer<TurntableJob>>();
+    auto stopped = std::make_shared<bool>(false);
+    m_host.whenIdle(this, [this, choice, axisItem, ended, job, stopped] {
+      if (*stopped) {
+        ended(QString());
+        return;
+      }
+      m_viewer.settleCamera();
+      const occ::handle<Graphic3d_Camera> start = new Graphic3d_Camera(m_viewer.viewCamera());
+      const std::optional<gp_Ax1> axis = turntableAxisOf(m_viewer, m_host, choice.axis, *start, axisItem);
+      if (!axis) {
+        qWarning().noquote() << "Turntable preview failed: the selection has no axis";
+        ended(tr("The selection has no axis to turn about."));
+        return;
+      }
+      *job = new TurntableJob(m_viewer, m_host, m_window, choice, *axis, start, turntableContent, ended);
+      (*job)->run();
+    });
+    return [job, stopped](const QString& why) {
+      *stopped = true;
+      if (*job) {
+        (*job)->stopPreview(why);
+      }
+    };
+  };
   const std::optional<TurntableChoice> choice = askTurntable(m_window, input);
   if (!choice) {
     return;
@@ -810,51 +1030,13 @@ void ViewController::exportTurntable() {
     m_viewer.settleCamera();
     const occ::handle<Graphic3d_Camera> start = new Graphic3d_Camera(m_viewer.viewCamera());
     // Through the middle of the shown bodies, else the view's target.
-    gp_Pnt centre = start->Center();
-    const Bnd_Box box = m_viewer.bodiesBox();
-    if (!box.IsVoid()) {
-      double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-      box.Get(x0, y0, z0, x1, y1, z1);
-      centre = gp_Pnt((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+    const std::optional<gp_Ax1> axis = turntableAxisOf(m_viewer, m_host, chosen.axis, *start, axisItem);
+    if (!axis) {
+      m_host.showStatus(tr("Could not export the turntable: the selection has no axis."), NoticeLevel::Error);
+      qWarning().noquote() << "Turntable failed: the selection has no axis";
+      return;
     }
-    gp_Ax1 axis(centre, gp::DZ());
-    if (chosen.axis == QLatin1String("y")) {
-      axis = gp_Ax1(centre, gp::DY());
-    } else if (chosen.axis == QLatin1String("x")) {
-      axis = gp_Ax1(centre, gp::DX());
-    } else if (chosen.axis == QLatin1String("up")) {
-      axis = gp_Ax1(centre, start->Up());
-    } else if (chosen.axis == QLatin1String("selection")) {
-      // The item's axis as the measure query gives it (commands.md,
-      // "Measure with axes"), in the design's coordinates.
-      QJsonObject answer;
-      if (axisItem) {
-        QJsonObject reference = axisItem->reference().toObject();
-        if (!axisItem->occurrence.isEmpty()) {
-          reference.insert(QStringLiteral("occurrence"), axisItem->occurrence);
-        }
-        try {
-          answer = m_host.model()
-                       .queryObject({{QStringLiteral("query"), QStringLiteral("measure")}, {QStringLiteral("a"), reference}})
-                       .value(QStringLiteral("a"))
-                       .toObject()
-                       .value(QStringLiteral("axis"))
-                       .toObject();
-        } catch (const std::exception& error) {
-          qWarning().noquote() << QStringLiteral("Turntable axis not measured: %1").arg(QString::fromUtf8(error.what()));
-        }
-      }
-      const QJsonArray origin = answer.value(QStringLiteral("origin")).toArray();
-      const QJsonArray direction = answer.value(QStringLiteral("direction")).toArray();
-      const gp_XYZ along(direction.at(0).toDouble(), direction.at(1).toDouble(), direction.at(2).toDouble());
-      if (origin.size() != 3 || direction.size() != 3 || along.Modulus() < 1e-12) {
-        m_host.showStatus(tr("Could not export the turntable: the selection has no axis."), NoticeLevel::Error);
-        qWarning().noquote() << "Turntable failed: the selection has no axis";
-        return;
-      }
-      axis = gp_Ax1(gp_Pnt(origin.at(0).toDouble(), origin.at(1).toDouble(), origin.at(2).toDouble()), gp_Dir(along));
-    }
-    auto* job = new TurntableJob(m_viewer, m_host, m_window, chosen, axis, start, turntableContent);
+    auto* job = new TurntableJob(m_viewer, m_host, m_window, chosen, *axis, start, turntableContent);
     job->run();
   });
 }

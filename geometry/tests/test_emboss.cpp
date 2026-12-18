@@ -4,6 +4,7 @@
 // radius r and grown radially to R, is A |R^2 - r^2| / (2 r). Profiles
 // projected onto a sphere, a B-spline face and a plane (mitcad#1091).
 // Tapers on a cylinder, a cone, a plane and a sphere (mitcad#1547).
+// Sketch planes tangent to a cone (mitcad#5404).
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
+#include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
@@ -381,6 +383,136 @@ void test_a_rectangle_developed_on_a_cone() {
   past.regions = {rectangle(-3.0, -60.0, 6.0, 4.0)};
   past.to_radius = r0 + 1.0;
   CHECK(test::throws_with([&] { wrapped_emboss(past); }, "apex"));
+}
+
+// mitcad#5404: the frame of a plane tangent to the cone of half angle
+// `angle` about Z (its apex at the origin, opening upwards) along the
+// generator in the XZ plane on the +X side: the origin on that generator
+// at the height 20, y up the generator, x round the cone (+Y), so that the
+// normal x × y = (cos, 0, -sin) points out of the cone.
+Frame tangent_frame(double angle) {
+  Frame frame;
+  frame.origin = gp_Pnt(20.0 * std::tan(angle), 0.0, 20.0);
+  frame.x_axis = gp_Dir(0.0, 1.0, 0.0);
+  frame.y_axis = gp_Dir(std::sin(angle), 0.0, std::cos(angle));
+  return frame;
+}
+
+double surface_area(const TopoDS_Shape& face) {
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(face, props);
+  return props.Mass();
+}
+
+// The cone's point (half angle `angle` about Z, apex at the origin) where
+// the development laid against it along the generator at +X, rho0 from
+// the apex, puts the flat point (s, t): turned by atan2(s, t + rho0) /
+// sin(angle) about Z towards +Y, hypot(s, t + rho0) from the apex.
+gp_Pnt developed_point(double angle, double rho0, double s, double t) {
+  const double rho = std::hypot(s, t + rho0);
+  const double turn = std::atan2(s, t + rho0) / std::sin(angle);
+  const double r = rho * std::sin(angle);
+  return gp_Pnt(r * std::cos(turn), r * std::sin(turn), rho * std::cos(angle));
+}
+
+// mitcad#5404: a rectangle on a plane tangent to a cone, raised and sunk.
+// The plane is the cone's development along the generator it touches: the
+// foot keeps the rectangle's area (24) and its edges' lengths along the
+// generator (4) and round the cone (6), its corners lie where the
+// development rolled onto the cone along that generator puts them, and
+// the top lies the depth off the cone. The same plane with its normal
+// into the cone is taken too, and a plane at another slant is refused.
+void test_a_rectangle_on_a_plane_tangent_to_a_cone() {
+  const double angle = test::kPi / 6.0;
+  const double r0 = 20.0 * std::tan(angle);
+  const double rho0 = 20.0 / std::cos(angle);
+  EmbossWrapSpec spec;
+  spec.feature = "F8";
+  spec.frame = tangent_frame(angle);
+  spec.regions = {rectangle(-3.0, -2.0, 6.0, 4.0)};
+  spec.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+  spec.radius = r0;
+  spec.half_angle = angle;
+  std::vector<gp_Pnt> corners;
+  for (const double s : {-3.0, 3.0}) {
+    for (const double t : {-2.0, 2.0}) {
+      corners.push_back(developed_point(angle, rho0, s, t));
+    }
+  }
+  for (const double offset : {1.0, -1.0}) {
+    spec.to_radius = r0 + offset;
+    const ShapePtr tool = wrapped_emboss(spec);
+    CHECK(BRepCheck_Analyzer(tool->occt()).IsValid());
+    CHECK(solids(tool->occt()) == 1);
+    CHECK(tool->find_faces("F8:end(r1)").size() == 1);
+    const std::vector<int> bottom = tool->find_faces("F8:start(r1)");
+    CHECK(bottom.size() == 1);
+    if (bottom.empty()) {
+      continue;
+    }
+    const TopoDS_Face& foot = tool->face(bottom.front());
+    CHECK_NEAR_TOL(surface_area(foot), 24.0, 1e-6);
+    std::vector<double> lengths;
+    for (TopExp_Explorer e(foot, TopAbs_EDGE); e.More(); e.Next()) {
+      const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+      lengths.push_back(GCPnts_AbscissaPoint::Length(curve));
+    }
+    std::sort(lengths.begin(), lengths.end());
+    CHECK(lengths.size() == 4);
+    if (lengths.size() == 4) {
+      CHECK_NEAR_TOL(lengths[0], 4.0, 1e-5);
+      CHECK_NEAR_TOL(lengths[1], 4.0, 1e-5);
+      CHECK_NEAR_TOL(lengths[2], 6.0, 1e-5);
+      CHECK_NEAR_TOL(lengths[3], 6.0, 1e-5);
+    }
+    double worst_corner = 0.0;
+    int vertices = 0;
+    for (TopExp_Explorer v(foot, TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      double nearest = 1e9;
+      for (const gp_Pnt& corner : corners) {
+        nearest = std::min(nearest, p.Distance(corner));
+      }
+      worst_corner = std::max(worst_corner, nearest);
+      ++vertices;
+    }
+    CHECK(vertices >= 4);
+    CHECK(worst_corner < 1e-6);
+    // Points of the top face's edges: the depth from the cone.
+    const std::vector<int> top = tool->find_faces("F8:end(r1)");
+    double worst = 0.0;
+    if (!top.empty()) {
+      for (TopExp_Explorer e(tool->face(top.front()), TopAbs_EDGE); e.More(); e.Next()) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+        for (int i = 0; i <= 64; ++i) {
+          const gp_Pnt p =
+              curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 64.0);
+          const double distance = std::hypot(p.X(), p.Y()) * std::cos(angle) - p.Z() * std::sin(angle);
+          worst = std::max(worst, std::abs(distance - offset));
+        }
+      }
+    }
+    CHECK(worst < 1e-6);
+  }
+  // The same plane seen from inside the cone (its normal into it): the
+  // profiles lie on the same place of the cone, mirrored on it.
+  EmbossWrapSpec inside = spec;
+  inside.to_radius = r0 + 1.0;
+  inside.frame.x_axis = gp_Dir(0.0, -1.0, 0.0);
+  const ShapePtr seen = wrapped_emboss(inside);
+  CHECK(BRepCheck_Analyzer(seen->occt()).IsValid());
+  const std::vector<int> foot = seen->find_faces("F8:start(r1)");
+  CHECK(foot.size() == 1);
+  if (!foot.empty()) {
+    CHECK_NEAR_TOL(surface_area(seen->face(foot.front())), 24.0, 1e-6);
+  }
+  // A plane through the same generator at 45 degrees to the axis's
+  // normal plane meets the cone of 30 degrees: neither parallel to its
+  // axis nor tangent to it.
+  EmbossWrapSpec slanted = inside;
+  slanted.frame = tangent_frame(test::kPi / 4.0);
+  slanted.frame.origin = spec.frame.origin;
+  CHECK(test::throws_with([&] { wrapped_emboss(slanted); }, "parallel to its axis or tangent to the cone"));
 }
 
 void test_refusals() {
@@ -1351,6 +1483,80 @@ void test_curves_laid_onto_a_cone() {
   }
 }
 
+// mitcad#5404: curves on a plane tangent to a cone are laid onto it as the
+// development along the generator it touches: a line up the generator is
+// a band 10 along it and 1 across, on that generator; a line round the
+// cone ends where the development puts its ends, 0.5 off the cone either
+// way. A plane at another slant is refused.
+void test_curves_on_a_plane_tangent_to_a_cone() {
+  const double angle = test::kPi / 6.0;
+  const double r0 = 20.0 * std::tan(angle);
+  const double rho0 = 20.0 / std::cos(angle);
+  WrappedCurvesSpec spec;
+  spec.feature = "F9";
+  spec.frame = tangent_frame(angle);
+  spec.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+  spec.radius = r0;
+  spec.half_angle = angle;
+  spec.inner = -0.5;
+  spec.outer = 0.5;
+  spec.curves = {line_segment("c1", 0.0, -5.0, 0.0, 5.0), line_segment("c2", -4.0, 2.0, 4.0, 2.0)};
+  const ShapePtr bands = wrapped_curves(spec);
+  CHECK(bands->face_count() == 2);
+  const std::vector<int> generator = bands->find_faces("F9:band(c1)");
+  CHECK(generator.size() == 1);
+  if (!generator.empty()) {
+    const TopoDS_Face& band = bands->face(generator.front());
+    CHECK(BRepCheck_Analyzer(band).IsValid());
+    CHECK_NEAR_TOL(area_of(band), 10.0, 1e-6);
+    // On the generator's plane y = 0, between 15 and 25 from the apex
+    // along the cone (rho0 = 23.09), 0.5 off it either way.
+    double worst = 0.0;
+    for (TopExp_Explorer v(band, TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      const double along = p.X() * std::sin(angle) + p.Z() * std::cos(angle);
+      const double off = p.X() * std::cos(angle) - p.Z() * std::sin(angle);
+      const double nearest_end = std::min(std::abs(along - (rho0 - 5.0)), std::abs(along - (rho0 + 5.0)));
+      worst = std::max({worst, std::abs(p.Y()), nearest_end, std::abs(std::abs(off) - 0.5)});
+    }
+    CHECK(worst < 1e-6);
+  }
+  const std::vector<int> round = bands->find_faces("F9:band(c2)");
+  CHECK(round.size() == 1);
+  if (!round.empty()) {
+    const TopoDS_Face& band = bands->face(round.front());
+    CHECK(BRepCheck_Analyzer(band).IsValid());
+    // Its ends: the developed points of (-4, 2) and (4, 2) moved 0.5 along
+    // the cone's normals there, out and in.
+    std::vector<gp_Pnt> ends;
+    for (const double s : {-4.0, 4.0}) {
+      const gp_Pnt at = developed_point(angle, rho0, s, 2.0);
+      const double turn = std::atan2(at.Y(), at.X());
+      const gp_Vec normal(std::cos(angle) * std::cos(turn), std::cos(angle) * std::sin(turn), -std::sin(angle));
+      for (const double off : {-0.5, 0.5}) {
+        ends.push_back(at.Translated(normal * off));
+      }
+    }
+    double worst = 0.0;
+    int vertices = 0;
+    for (TopExp_Explorer v(band, TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      double nearest = 1e9;
+      for (const gp_Pnt& end : ends) {
+        nearest = std::min(nearest, p.Distance(end));
+      }
+      worst = std::max(worst, nearest);
+      ++vertices;
+    }
+    CHECK(vertices >= 4);
+    CHECK(worst < 1e-6);
+  }
+  WrappedCurvesSpec slanted = spec;
+  slanted.frame = tangent_frame(test::kPi / 4.0);
+  slanted.frame.origin = spec.frame.origin;
+  CHECK(test::throws_with([&] { wrapped_curves(slanted); }, "parallel to the face's axis or tangent to the cone"));
+}
+
 void test_curves_refused() {
   WrappedCurvesSpec spec;
   spec.feature = "F7";
@@ -1387,6 +1593,7 @@ MITCAD_BUNDLED_TEST(emboss) {
   test::guarded("refusals", test_refusals);
   test::guarded("text wrapped on a cylinder", test_text_wrapped_on_a_cylinder);
   test::guarded("a rectangle developed on a cone", test_a_rectangle_developed_on_a_cone);
+  test::guarded("a rectangle on a plane tangent to a cone", test_a_rectangle_on_a_plane_tangent_to_a_cone);
   test::guarded("a square projected onto a sphere", test_a_square_projected_onto_a_sphere);
   test::guarded("a square projected onto a B-spline face", test_a_square_projected_onto_a_bspline_face);
   test::guarded("a direction shifts the projection", test_a_direction_shifts_the_projection);
@@ -1403,6 +1610,7 @@ MITCAD_BUNDLED_TEST(emboss) {
   test::guarded("taper refusals", test_taper_refusals);
   test::guarded("curves laid onto a cylinder", test_curves_laid_onto_a_cylinder);
   test::guarded("curves laid onto a cone", test_curves_laid_onto_a_cone);
+  test::guarded("curves on a plane tangent to a cone", test_curves_on_a_plane_tangent_to_a_cone);
   test::guarded("curves refused", test_curves_refused);
   test::guarded("a square across the seam splits out one face", test_a_square_across_the_seam_splits_out_one_face);
   test::guarded("the reported triangle reaches its depth", test_the_reported_triangle_reaches_its_depth);

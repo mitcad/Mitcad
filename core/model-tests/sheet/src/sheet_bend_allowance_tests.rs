@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Bend tables and unfold equations as allowance methods (mitcad#3122;
-//! commands.md, "Bend tables and unfold equations") through the JSON api:
+//! reference/sheet-metal.md, "Bend tables and unfold equations") through the JSON api:
 //! a wrong equation or table refused when it is entered, a shipped table or
 //! a CSV text saved as rows, the `sheet_bend_table` query (the shipped
 //! tables and a table's CSV export) and the method the sheet bodies name.

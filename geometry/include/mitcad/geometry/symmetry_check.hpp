@@ -30,6 +30,13 @@
 //     faces' boundary curves match the same way (with one point inside
 //     both), the curves' offsets counted as distances by the surface's
 //     guaranteed parameter resolution;
+//   - a mirror image on a linear extrusion of a B-spline or Bezier curve
+//     (the curved sides of an extruded sketch: lettering, splines) goes the
+//     same way, the part of each extrusion over its face's parameter box
+//     made the B-spline it exactly is (mitcad#5459: the Boolean of
+//     coincident faces cannot be relied on for these surfaces either, and
+//     the cells of a coincident image would have to be as small as the
+//     tolerance);
 //   - the part of the mirror image that lies on faces of the body with the
 //     same surface (or, for planes, a parallel plane within the tolerance)
 //     is found with the kernel's Boolean of coincident faces, and matches

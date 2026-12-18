@@ -137,6 +137,15 @@ void ProjectIndicator::setLiveText(const QString& text) {
   refresh();
 }
 
+void ProjectIndicator::setModeText(const QString& text, const QString& tip) {
+  if (text == m_modeText && tip == m_modeTip) {
+    return;
+  }
+  m_modeText = text;
+  m_modeTip = tip;
+  refresh();
+}
+
 void ProjectIndicator::setLockActions(const QList<QAction*>& actions) {
   m_lockActions.clear();
   for (QAction* action : actions) {
@@ -307,6 +316,12 @@ void ProjectIndicator::refresh() {
   if (!m_lockText.isEmpty()) {
     shown << m_lockText;
     logged << m_lockText.toLower();
+  }
+  // The window's movement level (mitcad#5279), where the lock's state is.
+  if (!m_modeText.isEmpty()) {
+    shown << m_modeText;
+    logged << m_modeText.toLower();
+    tip << m_modeTip;
   }
   if (!m_debugLogText.isEmpty()) {
     shown << m_debugLogText;

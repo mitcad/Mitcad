@@ -1210,21 +1210,20 @@ impl<K: Kernel> Document<K> {
         search: &crate::cam::hole_tools::ToolSearch,
     ) -> Result<Value, ModelError> {
         use crate::cam::hole_tools::{DrilledHole, places, suggest};
+        // The flutes reach from the drilling's Top, the stock top when it
+        // sets none, as Generate checks them (mitcad#5406).
+        let top = match self
+            .cam_value(&op.depths.top, ValueKind::Length)
+            .map_err(invalid)?
+        {
+            Some(top) => top,
+            None => self.cam_setup_frame(setup).map_err(invalid)?.stock_max[2],
+        };
         let drilled: Vec<DrilledHole> = picked
             .iter()
             .chain(added)
             .filter_map(|&i| holes.get(i))
-            .map(|h| DrilledHole {
-                diameter: h.diameter,
-                depth: h.depth(),
-                point_below: matches!(
-                    h.end,
-                    Some(HoleBottom::DrillPoint) | Some(HoleBottom::Through)
-                ),
-                through: matches!(h.end, Some(HoleBottom::Through)),
-                tap_drill: h.thread.as_ref().map(|t| t.major - t.pitch),
-                thread: h.thread.as_ref().map(|t| t.designation.clone()),
-            })
+            .map(|h| drilled_hole(h, top))
             .collect();
         let break_through = match &op.kind {
             OperationKind::Drill {
@@ -1282,6 +1281,9 @@ impl<K: Kernel> Document<K> {
         }
         let sf = self.cam_setup_frame(setup).map_err(invalid)?;
         let holes = self.cam_holes(setup, &sf).map_err(invalid)?;
+        // The Top Generate measures the planned operations' flutes from:
+        // they set none, so the stock top (mitcad#5406).
+        let stock_top = sf.stock_max[2];
         let search = ask.tool_search.clone().unwrap_or_default();
         let used: Vec<u32> = setup.operations.iter().map(|o| o.tool).collect();
         let machine = setup
@@ -1334,7 +1336,12 @@ impl<K: Kernel> Document<K> {
             if !h.hole || !in_range(h.diameter) {
                 continue;
             }
-            let drilled: Vec<_> = members.iter().map(|&i| drilled_hole(&holes[i])).collect();
+            // The plan's Drills set no Top: Generate measures their
+            // flutes from the stock top (mitcad#5406).
+            let drilled: Vec<_> = members
+                .iter()
+                .map(|&i| drilled_hole(&holes[i], stock_top))
+                .collect();
             let tool = suggest(&drilled, &places, &search, 0.0);
             let target = drilled[0].tap_drill.unwrap_or(h.diameter);
             let reason = if h.partial {
@@ -1513,7 +1520,20 @@ impl<K: Kernel> Document<K> {
         if ask.spot.unwrap_or(true) && !ticked.is_empty() {
             let smallest = ticked.iter().map(|r| r.drill).fold(f64::INFINITY, f64::min);
             let diameter = ask.spot_diameter.filter(|d| *d > 0.0).unwrap_or(smallest);
-            spot = spot_pick(&places, &search, diameter);
+            // One Spot for the groups at each top.
+            let mut tops: Vec<f64> = Vec::new();
+            for r in &ticked {
+                let top = holes[r.members[0]].top;
+                if !tops.iter().any(|t| (t - top).abs() < SAME) {
+                    tops.push(top);
+                }
+            }
+            tops.sort_by(|a, b| b.total_cmp(a));
+            // Generate measures a Spot's flutes from the stock top
+            // (mitcad#5406): the lowest top's Spot needs the most.
+            let lowest = tops.iter().copied().fold(f64::INFINITY, f64::min);
+            let above = (stock_top - lowest).max(0.0);
+            spot = spot_pick(&places, &search, diameter, above);
             let from = spot["pick"]["from"].as_str().unwrap_or("").to_owned();
             let at_hand = ask.spot_tool.or_else(|| {
                 (from == "setup" || from == "machine")
@@ -1529,16 +1549,23 @@ impl<K: Kernel> Document<K> {
                 .unwrap_or(diameter / 2.0);
             spot["number"] = json!(number);
             spot["depth"] = json!((depth * 1000.0).round() / 1000.0);
-            // One Spot for the groups at each top.
-            let mut tops: Vec<f64> = Vec::new();
-            for r in &ticked {
-                let top = holes[r.members[0]].top;
-                if !tops.iter().any(|t| (t - top).abs() < SAME) {
-                    tops.push(top);
-                }
-            }
-            tops.sort_by(|a, b| b.total_cmp(a));
+            // The flutes of the Spot's tool: the machine's, or the one the
+            // plan puts in.
+            let flutes = machine_tool(number).map(|t| t.flute_length).or_else(|| {
+                adds.iter()
+                    .find(|a| a["tool"]["number"].as_u64() == Some(u64::from(number)))
+                    .and_then(|a| a["tool"]["flute_length"].as_f64())
+            });
+            // A Spot its tool's flutes do not reach from the stock top
+            // would fail Generate: left out, and said why (a tool chosen
+            // too short; the plan's own pick is long enough).
+            let mut too_deep: Vec<f64> = Vec::new();
             for (k, top) in tops.iter().enumerate() {
+                let needed = stock_top - top + depth;
+                if flutes.is_some_and(|f| needed > f + 1e-6) {
+                    too_deep.push(needed);
+                    continue;
+                }
                 let at: Vec<&Row> = ticked
                     .iter()
                     .filter(|r| (holes[r.members[0]].top - top).abs() < SAME)
@@ -1585,6 +1612,26 @@ impl<K: Kernel> Document<K> {
                     "inputs": inputs,
                     "depths": {"bottom": round(top - depth)},
                 }));
+            }
+            if let (Some(most), Some(f)) = (too_deep.iter().copied().reduce(f64::max), flutes) {
+                let words = if too_deep.len() == tops.len() {
+                    format!(
+                        "The Spot is left out: T{number} has {} mm of flute, the spot needs {} mm from the stock top. Choose a spot tool with longer flutes.",
+                        round(f),
+                        round(most)
+                    )
+                } else {
+                    format!(
+                        "Spots left out: {} of {}. T{number} has {} mm of flute, the deepest spot needs {} mm from the stock top. Choose a spot tool with longer flutes.",
+                        too_deep.len(),
+                        tops.len(),
+                        round(f),
+                        round(most)
+                    )
+                };
+                spot["left_out"] = json!(too_deep.len());
+                spot["flute_needed"] = json!(round(most));
+                spot["message"] = json!(words);
             }
         }
         // Drills of one tool together, in the order their tools first
@@ -1727,13 +1774,17 @@ fn plan_tool(answer: &Value, spot: Option<f64>, next: &mut u32, adds: &mut Vec<V
             ),
         )
     } else if let Some(d) = spot {
-        // A 90° spot drill a little wider than the spot.
+        // A 90° spot drill a little wider than the spot, its flutes
+        // reaching from the stock top (`make`, mitcad#5406).
         let body = (d + 2.0).max(6.0).ceil();
+        let flutes = (body / 2.0 + 2.0)
+            .ceil()
+            .max(answer["make"]["flute_length"].as_f64().unwrap_or(0.0));
         (
             "made".to_owned(),
             json!({"name": format!("{body} mm spot drill (made, check)"),
                    "shape": {"kind": "spot_drill", "point_angle": 90.0},
-                   "diameter": body, "flute_length": (body / 2.0 + 2.0).ceil(), "length": 50.0}),
+                   "diameter": body, "flute_length": flutes, "length": (flutes + 40.0).max(50.0)}),
             format!("a {body} mm spot drill made"),
         )
     } else {
@@ -1776,11 +1827,14 @@ const DRILLS_UP_TO: f64 = 20.0;
 /// (Make Hole Operations' "use a Pocket or a Bore").
 const LARGER_THAN_DRILLS: f64 = crate::cam::hole_tools::LARGER;
 
-/// A found hole as the drill rule needs it (HR1).
-fn drilled_hole(h: &FoundHole) -> crate::cam::hole_tools::DrilledHole {
+/// A found hole as the drill rule needs it (HR1), its depth from `top`,
+/// the Top Generate measures the drilling's flutes from (the stock top
+/// when the drilling sets none, mitcad#5406); never less than the hole's
+/// own depth.
+fn drilled_hole(h: &FoundHole, top: f64) -> crate::cam::hole_tools::DrilledHole {
     crate::cam::hole_tools::DrilledHole {
         diameter: h.diameter,
-        depth: h.depth(),
+        depth: (top - h.bottom).max(h.depth()),
         point_below: matches!(
             h.end,
             Some(HoleBottom::DrillPoint) | Some(HoleBottom::Through)

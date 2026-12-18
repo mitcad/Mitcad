@@ -37,3 +37,9 @@ mod texture_maps_4093_tests;
 mod library_textures_4092_tests;
 // The appearances query with ids: only those (mitcad#4367).
 mod appearances_ids_4367_tests;
+// Optimize Design: the unused resources listed with their sizes and
+// removed in one undo step (mitcad#5143).
+mod unused_resources_5143_tests;
+// One use finder for library looks' sets in the save and Optimize Design
+// (mitcad#5156).
+mod library_texture_uses_5156_tests;

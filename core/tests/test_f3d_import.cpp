@@ -832,7 +832,7 @@ int corpus(const fs::path& dir, const CorpusOptions& o) {
 // and the import (checked against the file's history) keeping its loft or
 // sweep as a feature, parametric, from the dump and from the file's own
 // streams alike. Some differ by the fit of the stored surfaces, which
-// Mitcad's own loft rules do not reproduce (commands.md, loft): their
+// Mitcad's own loft rules do not reproduce (reference/sweeps-surfaces.md, loft): their
 // tolerances are the differences known, so that a change in Mitcad's lofts
 // shows. A model whose loft or sweep falls back (comes in as the file's
 // stored body) is listed in the models folder's lab queue and skipped

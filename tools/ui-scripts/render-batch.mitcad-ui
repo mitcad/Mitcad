@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: MIT
+# Render All Shots of checked standard views, in the background, with the
+# 2 x 2 image, and Save… of a render of the view numbered (mitcad#5432,
+# GitHub mitcad/Mitcad#1728) on render-batch.json (two bodies, no shots;
+# each image 960 x 640 runs to its five-second time limit), in a 1024 x 768 window:
+#   1. Render from the workspace selector, its Output stage: the shots to
+#      render list The View and the standard views Front … Home, each view
+#      with a check box, none checked; Render All Shots is off until one is.
+#   2. Front, Right and Top checked; Render All Shots renders the three
+#      fitted to the bodies, without a question. While it runs the view is
+#      orbited and Design is chosen: it goes on, the status line counts,
+#      and all three are saved (render-batch-Front.png, -Right, -Top), none
+#      cancelled.
+#   3. Render again: the checks kept; Home checked too (four rows), the
+#      2 x 2 box on: also render-batch-4 views.png, twice as wide and high.
+#   4. The View chosen and rendered; Save… proposes render-batch-001.png,
+#      then render-batch-002.png.
+# Run by tools/ui-render-batch-test.sh.
+expect-ever 'View area' 60
+window-resize 1024 768
+wait-idle 600
+expect-ever '^Ribbon workspace at ' 30
+
+# 1. Render, its Output stage.
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+key Down
+key Down
+key Return
+wait-log '^Render workspace opened$'
+wait-log '^Rendered view on' 60
+mark
+click-logged '^Render stage Output at '
+wait-log '^Render stage Output$'
+wait-log '^Render panels: Shots to Render [|] Output$' 30
+wait-log '^Render output shot The View at ' 30
+wait-log '^Render output shot Front at ' 30
+wait-log '^Render output check Front at ' 30
+wait-log '^Render output check Right at ' 30
+wait-log '^Render output check Top at ' 30
+wait-log '^Render output check Home at ' 30
+wait-log '^Render output 2 x 2 image at ' 30
+wait-log '^Render output render all at ' 30
+expect-no-log '^Render output check The View at '
+
+# 2. Front, Right and Top, then Render All Shots; the view orbited and
+# Design chosen while it runs.
+mark
+click-logged '^Render output check Front at '
+wait-log '^Render output Front checked$'
+click-logged '^Render output check Right at '
+wait-log '^Render output Right checked$'
+click-logged '^Render output check Top at '
+wait-log '^Render output Top checked$'
+wait-idle
+mark
+click-logged '^Render output render all at '
+wait-log '^Render check: '
+wait-log '^Render all shots: 3 shot[(]s[)] into '
+wait-log '^Render all shots: scene written once, 2 bodies$' 60
+wait-log '^Render all shots: 1 running, 2 waiting, 0 done$' 60
+drag 40 50 60 55 middle shift
+wait-idle
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+key Up
+key Up
+key Return
+wait-log '^Ribbon workspace chosen: DESIGN$'
+wait-log '^Render workspace closed$' 30
+wait-log '^Render all shots goes on in the background$'
+drag 60 55 45 40 middle shift
+wait-log '^Render all shots status: [0-2] of 3 done$' 30
+wait-log '^Render all shots: front saved as .*render-batch-Front[.]png$' 300
+wait-log '^Render all shots: right saved as .*render-batch-Right[.]png$' 300
+wait-log '^Render all shots: top saved as .*render-batch-Top[.]png$' 300
+wait-log '^Render all shots done: 3 of 3$' 60
+wait-log '^Render all shots status: 3 of 3 done$' 30
+# The status line's message fades by itself; its row freed moves the Output
+# card's lower part, so the clicks below wait for it.
+wait-log '^Message band freed: info Render All Shots: 3 of 3 done [(]faded[)]$' 60
+expect-no-log '^Render image cancelled$'
+expect-no-log '^Render all shots: .* canceled$'
+expect-files "${MITCAD_TEST_WORK}" 'render-batch-*.png' 3 30
+
+# 3. Render again: the checks kept; Home too and the 2 x 2 image.
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+key Down
+key Down
+key Return
+wait-log '^Render workspace opened$'
+wait-log '^Render output check Home at ' 60
+mark
+click-logged '^Render output check Home at '
+wait-log '^Render output Home checked$'
+wait-idle
+mark
+click-logged '^Render output 2 x 2 image at '
+wait-log '^Render output 2 x 2 image on$'
+wait-idle
+mark
+click-logged '^Render output render all at '
+wait-log '^Render all shots: 4 shot[(]s[)] into .*, with a 2 x 2 image$'
+wait-log '^Render all shots: home saved as .*render-batch-Home[.]png$' 400
+wait-log '^Render all shots: 2 x 2 image saved as .*render-batch-4 views[.]png: 1920 x 1280, each 960 x 640$' 60
+wait-log '^Render all shots done: 4 of 4$' 60
+expect-files "${MITCAD_TEST_WORK}" 'render-batch-*.png' 5 30
+
+# 4. The View rendered; Save… twice, each time the next number.
+mark
+click-logged '^Render output shot The View at '
+wait-log '^Render output the view$'
+wait-idle
+mark
+click-logged '^Render workspace render at '
+wait-log '^Render image done: ' 120
+wait-idle
+# Save… lies in the Output stage's settings, scrolled below the card's
+# visible part in this window: pressed by its name, not at a place.
+mark
+button '^Save' renderImageSave
+wait-log '^Render image save dialog: render-batch-001[.]png$'
+focus-dialog '^Save Rendered Image$'
+key Return
+focus-main
+wait-log '^Render image saved .*render-batch-001[.]png ' 30
+wait-idle
+mark
+button '^Save' renderImageSave
+wait-log '^Render image save dialog: render-batch-002[.]png$'
+focus-dialog '^Save Rendered Image$'
+key Return
+focus-main
+wait-log '^Render image saved .*render-batch-002[.]png ' 30
+expect-never 'TestDriver: FAIL'

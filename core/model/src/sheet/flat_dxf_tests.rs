@@ -313,3 +313,67 @@ fn every_process_writes_a_file_strict_readers_take() {
         }
     }
 }
+
+/// The length of a drawn line, arc or circle.
+fn drawn_length(geometry: &Geometry) -> f64 {
+    match geometry {
+        Geometry::Line { start, end } => (end.x - start.x).hypot(end.y - start.y),
+        Geometry::Arc {
+            radius,
+            start_angle,
+            end_angle,
+            ..
+        } => radius * (end_angle - start_angle),
+        Geometry::Circle { radius, .. } => std::f64::consts::TAU * radius,
+        other => panic!("no line, arc or circle: {other:?}"),
+    }
+}
+
+// Measure's Flat Pattern group (mitcad#5421, GitHub mitcad/Mitcad#1740):
+// the outer and inner boundary lengths are those of the contours the DXF
+// drawing cuts, CUT_OUTER and CUT_INNER, the bend line no boundary.
+#[test]
+fn boundary_lengths_are_the_drawn_contours() {
+    let (regions, bends) = developed("down");
+    let lengths = boundary_lengths(&regions).unwrap();
+    let back = round_trip(&drawing(&regions, &bends, &FlatDxfOptions::default()).unwrap());
+    let outer: f64 = on(&back, CUT_OUTER).into_iter().map(drawn_length).sum();
+    let inner: f64 = on(&back, CUT_INNER).into_iter().map(drawn_length).sum();
+    assert!((lengths.outer - outer).abs() < 1e-9, "{lengths:?} {outer}");
+    assert!((lengths.inner - inner).abs() < 1e-9, "{lengths:?} {inner}");
+    // The blank 45 + BA long and 20 wide; the hole 4 across.
+    let ba = 1.8 * std::f64::consts::PI;
+    assert!(
+        (lengths.outer - (2.0 * (45.0 + ba) + 40.0)).abs() < 1e-9,
+        "{lengths:?}"
+    );
+    assert!(
+        (lengths.inner - 4.0 * std::f64::consts::PI).abs() < 1e-9,
+        "{lengths:?}"
+    );
+}
+
+// A contour of a curve that is no line or circle is measured along it.
+#[test]
+fn a_curved_contour_is_measured_along_the_curve() {
+    let ellipse = MaterialLoop {
+        edges: vec![edge(
+            0,
+            SegmentGeometry::Ellipse {
+                center: [0.0, 0.0],
+                major_radius: 5.0,
+                minor_radius: 5.0,
+                rotation: 0.3,
+            },
+        )],
+    };
+    let lengths = boundary_lengths(&[MaterialRegion {
+        loops: vec![ellipse],
+    }])
+    .unwrap();
+    assert!(
+        (lengths.outer - 10.0 * std::f64::consts::PI).abs() < 1e-6,
+        "{lengths:?}"
+    );
+    assert_eq!(lengths.inner, 0.0);
+}

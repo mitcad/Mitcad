@@ -246,6 +246,9 @@ JSON
   # as in ui-test-lib.sh.
   export MITCAD_REMEMBER_PANEL_VALUES=0
   export MITCAD_PANEL_DEFAULTS=0
+  # No owner file beside designs outside projects (mitcad#5170), as in
+  # ui-test-lib.sh; a test of the lock sets it to 1 after ui_init.
+  export MITCAD_DESIGN_LOCKS=0
   # An empty design at the start, not the Start tab (mitcad#1258), as in
   # ui-test-lib.sh.
   export MITCAD_START_PAGE=0

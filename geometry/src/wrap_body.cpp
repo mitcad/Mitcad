@@ -3,6 +3,8 @@
 // parallel to a neutral plane, carried face for face through the map of
 // space (space_map.hpp, as a wrapped Emboss's taper is), with the faces and
 // edges whose images are planes, cylinders and lines laid on them exactly.
+// A solid that goes once round (mitcad#5420) is cut across in two, the
+// halves wrapped and joined: one closed ring.
 #include "mitcad/geometry/wrap_body.hpp"
 
 #include <algorithm>
@@ -10,9 +12,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ElSLib.hxx>
@@ -27,7 +31,9 @@
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
@@ -37,6 +43,11 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "history.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/split.hpp"
+#include "mitcad/geometry/tool.hpp"
 #include "space_map.hpp"
 #include "util.hpp"
 
@@ -49,6 +60,10 @@ constexpr double kWrapPi = 3.14159265358979323846;
 constexpr double kAngular = 1.0e-9;
 // The relative tolerance of the full turn and of the axis' reach.
 constexpr double kRelative = 1.0e-9;
+// (mitcad#5420) How near a body the model says goes once round must be to
+// 2 pi R by this facade's measure of its width: the two boxes differ by
+// far less.
+constexpr double kTurnMatch = 1.0e-6;
 
 gp_Pnt point_of(const std::array<double, 3>& p) { return gp_Pnt(p[0], p[1], p[2]); }
 
@@ -56,7 +71,7 @@ gp_Vec vector_of(const std::array<double, 3>& v) { return gp_Vec(v[0], v[1], v[2
 
 // The wrap's frame: s along `across`, t along `along`, h along `away` from
 // `origin`; the axis runs through `centre` along `along`.
-struct Frame {
+struct WrapFrame {
   gp_Pnt origin;
   gp_Dir along;
   gp_Dir away;
@@ -103,7 +118,7 @@ struct Frame {
   }
 };
 
-Frame frame_of(const WrapBodySpec& spec) {
+WrapFrame frame_of(const WrapBodySpec& spec) {
   for (double v : spec.origin) {
     detail::require_finite("the wrap's axis", v);
   }
@@ -121,7 +136,7 @@ Frame frame_of(const WrapBodySpec& spec) {
   if (!(along.Magnitude() > 0.0) || !(away.Magnitude() > 0.0)) {
     throw std::invalid_argument("the wrap needs an axis and a neutral face");
   }
-  Frame f;
+  WrapFrame f;
   f.along = gp_Dir(along);
   f.away = gp_Dir(away);
   if (std::abs(gp_Vec(f.along).Dot(gp_Vec(f.away))) > 1.0e-6) {
@@ -136,7 +151,7 @@ Frame frame_of(const WrapBodySpec& spec) {
   return f;
 }
 
-WrapExtent extent_of(const Shape& body, const Frame& f) {
+WrapExtent extent_of(const Shape& body, const WrapFrame& f) {
   Bnd_Box box;
   // The tight box of the faces in the wrap's frame: the shape placed there
   // by a location (its B-rep shared, nothing written).
@@ -154,7 +169,7 @@ WrapExtent extent_of(const Shape& body, const Frame& f) {
 }
 
 // The refusals of a body the map cannot wrap.
-void require_wrappable(const WrapExtent& extent, const Frame& f) {
+void require_wrappable(const WrapExtent& extent, const WrapFrame& f) {
   if (f.radius + extent.h[0] <= kRelative * f.radius) {
     throw std::invalid_argument(
         "the body reaches the axis: move the axis farther from the neutral face, or pick the neutral face on the "
@@ -166,8 +181,63 @@ void require_wrappable(const WrapExtent& extent, const Frame& f) {
   }
 }
 
+// (mitcad#5420) The frame of a body that goes once round: the radius its
+// own width gives, so that its ends meet exactly (the model measured the
+// width with another box); the line under the axis stays, the centre
+// follows the radius.
+WrapFrame once_round(WrapFrame f, const WrapExtent& extent) {
+  const double width = extent.s[1] - extent.s[0];
+  const double turn = 2.0 * kWrapPi * f.radius;
+  if (!(std::abs(width - turn) <= kTurnMatch * turn)) {
+    throw std::invalid_argument("the body does not go once round the axis at this radius: it cannot close a ring");
+  }
+  f.radius = width / (2.0 * kWrapPi);
+  f.centre = f.origin.Translated(gp_Vec(f.away) * -f.radius);
+  return f;
+}
+
+// Whether the shape is solids only (a solid or compounds of them).
+bool only_solids(const TopoDS_Shape& shape) {
+  if (shape.ShapeType() == TopAbs_SOLID) {
+    return true;
+  }
+  if (shape.ShapeType() != TopAbs_COMPOUND && shape.ShapeType() != TopAbs_COMPSOLID) {
+    return false;
+  }
+  bool any = false;
+  for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+    if (!only_solids(it.Value())) {
+      return false;
+    }
+    any = true;
+  }
+  return any;
+}
+
+// The shapes as one, their faces with their names; the one shape itself.
+ShapePtr together(const std::vector<ShapePtr>& shapes) {
+  if (shapes.size() == 1) {
+    return shapes.front();
+  }
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const ShapePtr& shape : shapes) {
+    builder.Add(compound, shape->occt());
+  }
+  detail::FaceNamer namer(compound);
+  for (const ShapePtr& shape : shapes) {
+    for (int i = 0; i < shape->face_count(); ++i) {
+      for (const std::string& name : shape->face_names(i)) {
+        namer.add(shape->face(i), name);
+      }
+    }
+  }
+  return namer.shape();
+}
+
 // The surface a planar face is laid onto exactly, or none.
-std::optional<detail::LaidFace> laid_face(const Frame& f, const TopoDS_Face& face) {
+std::optional<detail::LaidFace> laid_face(const WrapFrame& f, const TopoDS_Face& face) {
   const BRepAdaptor_Surface surface(face);
   if (surface.GetType() != GeomAbs_Plane) {
     return std::nullopt;
@@ -186,7 +256,7 @@ std::optional<detail::LaidFace> laid_face(const Frame& f, const TopoDS_Face& fac
       return std::nullopt;
     }
     const occ::handle<Geom_Surface> cylinder = new Geom_CylindricalSurface(gp_Ax3(f.centre, f.along, f.away), r);
-    const Frame frame = f;
+    const WrapFrame frame = f;
     return detail::LaidFace{cylinder, [frame](const gp_Pnt& p) {
                               double ps = 0.0;
                               double pt = 0.0;
@@ -198,7 +268,7 @@ std::optional<detail::LaidFace> laid_face(const Frame& f, const TopoDS_Face& fac
   if (normal.IsParallel(f.along, kAngular)) {
     // At one t: its own plane, at the parameters of each point's image.
     const occ::handle<Geom_Surface> same = new Geom_Plane(plane);
-    const Frame frame = f;
+    const WrapFrame frame = f;
     return detail::LaidFace{same, [frame, plane](const gp_Pnt& p) {
                               double u = 0.0;
                               double v = 0.0;
@@ -220,7 +290,7 @@ std::optional<detail::LaidFace> laid_face(const Frame& f, const TopoDS_Face& fac
 // The s of every pole of a B-spline or a Bezier curve when they all have
 // the same one (within `near`), or none.
 template <class Curve>
-std::optional<double> poles_at_one_s(const Curve& curve, const Frame& f, double near) {
+std::optional<double> poles_at_one_s(const Curve& curve, const WrapFrame& f, double near) {
   std::optional<double> found;
   for (int i = 1; i <= curve.NbPoles(); ++i) {
     double s = 0.0;
@@ -240,7 +310,7 @@ std::optional<double> poles_at_one_s(const Curve& curve, const Frame& f, double 
 // line along the axis stays a line along it; a curve that lies at one s
 // (in a plane across the neutral plane and along the axis) is moved
 // rigidly.
-occ::handle<Geom_Curve> laid_curve(const Frame& f, const occ::handle<Geom_Curve>& curve, double near) {
+occ::handle<Geom_Curve> laid_curve(const WrapFrame& f, const occ::handle<Geom_Curve>& curve, double near) {
   occ::handle<Geom_Curve> basis = curve;
   for (occ::handle<Geom_TrimmedCurve> trimmed = occ::down_cast<Geom_TrimmedCurve>(basis); !trimmed.IsNull();
        trimmed = occ::down_cast<Geom_TrimmedCurve>(basis)) {
@@ -289,6 +359,75 @@ occ::handle<Geom_Curve> laid_curve(const Frame& f, const occ::handle<Geom_Curve>
   return occ::down_cast<Geom_Curve>(curve->Transformed(f.rigid_at(*at_s)));
 }
 
+// The body carried through the map, `size` its extent's diagonal.
+ShapePtr bent(const Shape& body, const WrapFrame& f, double size) {
+  // 1e-7 of the body's size, at least 1e-7 mm.
+  const double tolerance = std::max(1.0e-7, 1.0e-7 * size);
+  const WrapFrame frame = f;
+  const detail::SpaceMap map = [frame](const gp_Pnt& p) { return frame.wrapped(p); };
+  const detail::LaidFaces faces = [frame](const TopoDS_Face& face) { return laid_face(frame, face); };
+  const double near = std::max(1.0e-9, 1.0e-12 * size);
+  const detail::LaidCurves curves = [frame, near](const occ::handle<Geom_Curve>& curve) {
+    return laid_curve(frame, curve, near);
+  };
+  ShapePtr wrapped = detail::mapped_solid(body, map, faces, tolerance, curves);
+  if (!wrapped) {
+    throw std::runtime_error("the body could not be wrapped: its bent faces do not make a valid body");
+  }
+  return wrapped;
+}
+
+// (mitcad#5420) A solid that goes once round as one closed ring: cut
+// across in two halves (at the middle of its width, or at another share of
+// it where a plane there does not divide the body), each half wrapped
+// (less than a full turn), the halves joined where they meet, at the cut
+// and at the body's two ends, so that the faces the cut and the ends
+// parted are one again (the join merges faces on one surface) and no end
+// face is left. The faces keep their names; the cut's own faces end up
+// inside the ring and are gone.
+ShapePtr closed_ring(const Shape& body, const WrapFrame& f, const WrapExtent& extent, double size) {
+  const double width = extent.s[1] - extent.s[0];
+  std::vector<ShapePtr> pieces;
+  double cut = 0.0;
+  for (const double share : {0.5, 0.375, 0.625, 0.25, 0.75}) {
+    cut = extent.s[0] + share * width;
+    try {
+      pieces = split_body("wrap", body, Tool::of_plane(gp_Pln(f.origin.Translated(gp_Vec(f.across) * cut), f.across)));
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception&) {
+      pieces.clear();
+    }
+    if (pieces.size() >= 2) {
+      break;
+    }
+  }
+  std::vector<ShapePtr> low;
+  std::vector<ShapePtr> high;
+  for (const ShapePtr& piece : pieces) {
+    const WrapExtent e = extent_of(*piece, f);
+    (0.5 * (e.s[0] + e.s[1]) < cut ? low : high).push_back(piece);
+  }
+  if (low.empty() || high.empty()) {
+    throw std::runtime_error("the ring's ends could not be joined: the body could not be cut across in two");
+  }
+  const ShapePtr first = bent(*together(low), f, size);
+  const ShapePtr second = bent(*together(high), f, size);
+  const BooleanResult joined = boolean(BooleanOp::Join, {first.get()}, *second);
+  if (joined.touched.empty() || !joined.touched.front() || joined.pieces.empty()) {
+    throw std::runtime_error("the ring's ends could not be joined: its two halves do not meet");
+  }
+  std::vector<ShapePtr> solids;
+  for (const BooleanPiece& piece : joined.pieces) {
+    solids.push_back(piece.shape);
+  }
+  ShapePtr ring = together(solids);
+  if (!detail::is_valid(ring->occt())) {
+    throw std::runtime_error("the ring's ends could not be joined into a valid body");
+  }
+  return ring;
+}
+
 } // namespace
 
 WrapExtent wrap_extent(const Shape& body, const WrapBodySpec& spec) {
@@ -296,7 +435,7 @@ WrapExtent wrap_extent(const Shape& body, const WrapBodySpec& spec) {
 }
 
 ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec) {
-  const Frame f = frame_of(spec);
+  WrapFrame f = frame_of(spec);
   if (body.occt().IsNull()) {
     throw std::invalid_argument("there is no body to wrap");
   }
@@ -305,24 +444,19 @@ ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec) {
   }
   return detail::run("wrap body", [&] {
     const WrapExtent extent = extent_of(body, f);
+    if (spec.full_turn) {
+      f = once_round(f, extent);
+    }
     require_wrappable(extent, f);
-    // 1e-7 of the body's size (the extent's diagonal), at least 1e-7 mm.
+    // The extent's diagonal.
     const double size = std::sqrt((extent.s[1] - extent.s[0]) * (extent.s[1] - extent.s[0]) +
                                   (extent.t[1] - extent.t[0]) * (extent.t[1] - extent.t[0]) +
                                   (extent.h[1] - extent.h[0]) * (extent.h[1] - extent.h[0]));
-    const double tolerance = std::max(1.0e-7, 1.0e-7 * size);
-    const Frame frame = f;
-    const detail::SpaceMap map = [frame](const gp_Pnt& p) { return frame.wrapped(p); };
-    const detail::LaidFaces faces = [frame](const TopoDS_Face& face) { return laid_face(frame, face); };
-    const double near = std::max(1.0e-9, 1.0e-12 * size);
-    const detail::LaidCurves curves = [frame, near](const occ::handle<Geom_Curve>& curve) {
-      return laid_curve(frame, curve, near);
-    };
-    ShapePtr wrapped = detail::mapped_solid(body, map, faces, tolerance, curves);
-    if (!wrapped) {
-      throw std::runtime_error("the body could not be wrapped: its bent faces do not make a valid body");
+    // A surface body's ends meet edge to edge; a solid's are joined.
+    if (spec.full_turn && only_solids(body.occt())) {
+      return closed_ring(body, f, extent, size);
     }
-    return wrapped;
+    return bent(body, f, size);
   });
 }
 

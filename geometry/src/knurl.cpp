@@ -32,21 +32,27 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ElCLib.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_Map.hxx>
 #include <Precision.hxx>
 #include <TopAbs.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -508,6 +514,16 @@ struct Skin {
   // skin along the rim runs it).
   TopoDS_Wire low;
   TopoDS_Wire high;
+  // The rims' edges at the low (0) and high (1) end (mitcad#4994): each
+  // with the index of the face that runs it and whether that face is a
+  // tooth's top (on the face's own cylinder, its edge an arc of the
+  // cylinder's circle at that end).
+  struct RimEdge {
+    TopoDS_Edge edge;
+    std::size_t face = 0;
+    bool top = false;
+  };
+  std::vector<RimEdge> rim_edges[2];
 };
 
 // The knurled surface of a band, built without sewing (mitcad#4950): the
@@ -762,7 +778,9 @@ Skin knurled_skin(const Band& band, KnurlTrace& trace) {
         ++made.runs;
         made.forward += forward ? 1 : 0;
         if (made.rim) {
-          rims[at_level(a, 0.0) ? 0 : 1].push_back({found->second, forward, ga, gb});
+          const int end = at_level(a, 0.0) ? 0 : 1;
+          rims[end].push_back({found->second, forward, ga, gb});
+          skin.rim_edges[end].push_back({made.edge, skin.faces.size(), pieces[i].flat});
         }
       }
       wire.Closed(true);
@@ -954,6 +972,396 @@ double nearest_to_axis(const TopoDS_Shape& shape, const Band& band) {
 
 using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
+// What replaces an edge in the faces that run it (mitcad#4994): its pieces,
+// each with whether it runs, as built, the way the old edge runs.
+using EdgePieces = std::vector<std::pair<TopoDS_Edge, bool>>;
+using Splits = NCollection_DataMap<TopoDS_Shape, EdgePieces, TopTools_ShapeMapHasher>;
+using FaceOf = NCollection_DataMap<TopoDS_Shape, TopoDS_Face, TopTools_ShapeMapHasher>;
+
+void add_piece(Splits& splits, const TopoDS_Shape& edge, const TopoDS_Edge& piece, bool same) {
+  if (!splits.IsBound(edge)) {
+    splits.Bind(edge, EdgePieces());
+  }
+  splits.ChangeFind(edge).emplace_back(piece, same);
+}
+
+// A face with the edges `splits` names replaced by their pieces; its
+// surface, orientation and other edges as they were.
+TopoDS_Face with_pieces(const TopoDS_Face& face, const Splits& splits) {
+  BRep_Builder builder;
+  TopoDS_Face made = TopoDS::Face(face.EmptyCopied());
+  for (TopoDS_Iterator w(face); w.More(); w.Next()) {
+    if (w.Value().ShapeType() != TopAbs_WIRE) {
+      builder.Add(made, w.Value());
+      continue;
+    }
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) {
+      const EdgePieces* pieces = splits.Seek(e.Value());
+      if (pieces == nullptr) {
+        builder.Add(wire, e.Value());
+        continue;
+      }
+      const TopAbs_Orientation way = e.Value().Orientation();
+      for (const auto& [piece, same] : *pieces) {
+        builder.Add(wire, piece.Oriented(same ? way : TopAbs::Reverse(way)));
+      }
+    }
+    wire.Closed(w.Value().Closed());
+    builder.Add(made, wire);
+  }
+  return made;
+}
+
+// Whether every edge of `wire` is an arc of the band's circle at height `z`
+// (the face's cylinder's edge there, mitcad#4994).
+bool on_band_circle(const TopoDS_Shape& wire, const Band& band, double z) {
+  const double tolerance = 1.0e-6 * std::max(1.0, band.radius);
+  const gp_Pnt centre = band.frame.Location().Translated(gp_Vec(band.frame.Direction()) * z);
+  int edges = 0;
+  for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+    if (curve.GetType() != GeomAbs_Circle) {
+      return false;
+    }
+    const gp_Circ circle = curve.Circle();
+    if (std::abs(circle.Radius() - band.radius) > tolerance || circle.Location().Distance(centre) > tolerance ||
+        !circle.Axis().Direction().IsParallel(band.frame.Direction(), 1.0e-9)) {
+      return false;
+    }
+    ++edges;
+  }
+  return edges > 0;
+}
+
+// An end of a band that ends inside its face (mitcad#4994): the end's face
+// across the axis (`face`) runs on from the core's circle to the circle of
+// the face's cylinder (`circle`, its wire of edges shared with the face
+// going on past the band: the cylinder, or a chamfer or cone from its
+// edge; `going_on` gives each edge's face). The teeth's tops lie on that
+// cylinder and end on the circle:
+// - the circle's edges are split at the ends of the tops' rim edges (and
+//   the circle's own vertices split those rim edges);
+// - the pieces under a top become that top's rim edge, on the tops'
+//   cylinder and on the face going on, which share them;
+// - each groove's end wall is a flat face on `face`'s plane between the
+//   rim's edges down the groove and the circle's pieces between two tops.
+// Adds to `splits` the circle's edges and the tops' rim edges by their
+// pieces and to `walls` the walls (or, where no top reaches the circle,
+// `face` with the rim for the core's circle). False when the rim and the
+// circle do not meet that way (a corner of the rim within 1e-4 mm of the
+// circle's vertex, or a rim that comes that near the circle between tops).
+bool end_walls(const Band& band, int end, const TopoDS_Face& face, const TopoDS_Shape& circle, const Skin& skin,
+               const FaceOf& going_on, Splits& splits, std::vector<TopoDS_Face>& walls) {
+  constexpr double kTurn = 2.0 * kKnurlPi;
+  const double R = band.radius;
+  const double z = end == 0 ? 0.0 : band.length;
+  const gp_Vec up(band.frame.Direction());
+  const gp_Vec x(band.frame.XDirection());
+  const gp_Vec y(band.frame.YDirection());
+  // A point's angle about the axis in [0, 2 pi), and the turn from one
+  // angle to another the short way round, in (-pi, pi].
+  const auto theta_of = [&](const gp_Pnt& p) {
+    const gp_Vec v(band.frame.Location(), p);
+    const double t = std::atan2(v.Dot(y), v.Dot(x));
+    return t < 0.0 ? t + kTurn : t;
+  };
+  const auto turn = [](double from, double to) { return std::remainder(to - from, kTurn); };
+  const auto radius_of = [&](const gp_Pnt& p) {
+    gp_Vec v(band.frame.Location(), p);
+    v -= up * v.Dot(up);
+    return v.Magnitude();
+  };
+  const auto on_circle = [&](const gp_Pnt& p) {
+    const double h = gp_Vec(band.frame.Location(), p).Dot(up);
+    return std::abs(h - z) <= 1.0e-7 * std::max(1.0, band.length) &&
+           std::abs(radius_of(p) - R) <= 1.0e-7 * std::max(1.0, R);
+  };
+  BRep_Builder builder;
+  const TopoDS_Wire& rim = end == 0 ? skin.low : skin.high;
+
+  // The tops' rim edges: their first corner's angle and the signed turn to
+  // their last.
+  struct Top {
+    TopoDS_Edge edge;
+    std::size_t face = 0;
+    double from = 0.0;
+    double width = 0.0;
+  };
+  std::vector<Top> tops;
+  ShapeSet top_edges;
+  std::vector<std::pair<double, TopoDS_Vertex>> points;
+  for (const Skin::RimEdge& edge : skin.rim_edges[end]) {
+    if (!edge.top) {
+      continue;
+    }
+    TopoDS_Vertex a;
+    TopoDS_Vertex b;
+    TopExp::Vertices(edge.edge, a, b);
+    const gp_Pnt pa = BRep_Tool::Pnt(a);
+    const gp_Pnt pb = BRep_Tool::Pnt(b);
+    if (!on_circle(pa) || !on_circle(pb)) {
+      return false;
+    }
+    tops.push_back({edge.edge, edge.face, theta_of(pa), turn(theta_of(pa), theta_of(pb))});
+    top_edges.Add(edge.edge);
+    points.emplace_back(theta_of(pa), a);
+    points.emplace_back(theta_of(pb), b);
+  }
+  if (tops.empty()) {
+    // No top reaches the circle at this end (a crossed knurl's end between
+    // its rows of points): the end face keeps the circle, the rim its hole,
+    // if the rim keeps clear of the circle all round (its edges' radii run
+    // between their corners').
+    for (TopExp_Explorer v(rim, TopAbs_VERTEX); v.More(); v.Next()) {
+      if (!(radius_of(BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))) < R - kClearOfTeeth)) {
+        return false;
+      }
+    }
+    TopoDS_Face kept = TopoDS::Face(face.EmptyCopied());
+    builder.Add(kept, circle);
+    builder.Add(kept, rim);
+    walls.push_back(kept);
+    return true;
+  }
+
+  // The circle's edges: their curves (arcs of circles, in the parameter of
+  // their angle), and their curves on the faces going on.
+  struct Arc {
+    TopoDS_Edge edge;
+    TopAbs_Orientation seen = TopAbs_FORWARD;
+    occ::handle<Geom_Curve> curve;
+    TopLoc_Location location;
+    gp_Circ circ;
+    double first = 0.0;
+    double last = 0.0;
+    double tolerance = 0.0;
+    // +1 when the angle about the band's axis grows with the parameter.
+    double sense = 1.0;
+    TopoDS_Face going_on;
+    occ::handle<Geom2d_Curve> pcurve;
+  };
+  std::vector<Arc> arcs;
+  for (TopoDS_Iterator e(circle); e.More(); e.Next()) {
+    if (e.Value().ShapeType() != TopAbs_EDGE) {
+      return false;
+    }
+    Arc arc;
+    arc.edge = TopoDS::Edge(e.Value().Oriented(TopAbs_FORWARD));
+    arc.seen = e.Value().Orientation();
+    const TopoDS_Face* other = going_on.Seek(arc.edge);
+    if (other == nullptr || !BRep_Tool::SameParameter(arc.edge) || !BRep_Tool::SameRange(arc.edge)) {
+      return false;
+    }
+    arc.going_on = *other;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(arc.edge, arc.location, arc.first, arc.last);
+    while (const occ::handle<Geom_TrimmedCurve> trimmed = occ::down_cast<Geom_TrimmedCurve>(curve)) {
+      curve = trimmed->BasisCurve();
+    }
+    const occ::handle<Geom_Circle> round = occ::down_cast<Geom_Circle>(curve);
+    if (round.IsNull()) {
+      return false;
+    }
+    arc.curve = round;
+    arc.circ = round->Circ().Transformed(arc.location.Transformation());
+    arc.sense = gp_Vec(arc.circ.Axis().Direction()).Dot(up) > 0.0 ? 1.0 : -1.0;
+    arc.tolerance = std::max(BRep_Tool::Tolerance(arc.edge), Precision::Confusion());
+    double pf = 0.0;
+    double pl = 0.0;
+    arc.pcurve = BRep_Tool::CurveOnSurface(arc.edge, arc.going_on, pf, pl);
+    if (arc.pcurve.IsNull()) {
+      return false;
+    }
+    TopoDS_Vertex a;
+    TopoDS_Vertex b;
+    TopExp::Vertices(arc.edge, a, b);
+    if (a.IsNull() || b.IsNull()) {
+      return false;
+    }
+    points.emplace_back(theta_of(BRep_Tool::Pnt(a)), a);
+    points.emplace_back(theta_of(BRep_Tool::Pnt(b)), b);
+    arcs.push_back(arc);
+  }
+  if (arcs.empty()) {
+    return false;
+  }
+
+  // The points the circle is split at, round the axis, each once; two
+  // apart closer than an edge may be short are refused.
+  std::sort(points.begin(), points.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<std::pair<double, TopoDS_Vertex>> breaks;
+  for (const auto& point : points) {
+    bool known = false;
+    for (std::size_t k = breaks.size(); k > 0 && !known; --k) {
+      if ((point.first - breaks[k - 1].first) * R >= kClearOfTeeth) {
+        break;
+      }
+      known = breaks[k - 1].second.IsSame(point.second);
+    }
+    if (known) {
+      continue;
+    }
+    if (!breaks.empty() && (point.first - breaks.back().first) * R < kClearOfTeeth) {
+      return false;
+    }
+    breaks.push_back(point);
+  }
+  if (breaks.size() > 1 && (breaks.front().first + kTurn - breaks.back().first) * R < kClearOfTeeth) {
+    if (!breaks.front().second.IsSame(breaks.back().second)) {
+      return false;
+    }
+    breaks.pop_back();
+  }
+  if (breaks.size() < 2) {
+    return false;
+  }
+
+  // The circle's pieces between the points.
+  std::vector<TopoDS_Edge> wall_edges;
+  std::vector<bool> top_reached(tops.size(), false);
+  const std::size_t count = breaks.size();
+  for (std::size_t i = 0; i < count; ++i) {
+    const double from = breaks[i].first;
+    const double to = i + 1 < count ? breaks[i + 1].first : breaks[0].first + kTurn;
+    const TopoDS_Vertex& va = breaks[i].second;
+    const TopoDS_Vertex& vb = breaks[(i + 1) % count].second;
+    const double mid = (from + to) / 2.0;
+    const gp_Pnt middle = surface_point(band.frame, R, mid, z);
+    // The circle's edge the piece lies on, and the piece's middle in its
+    // parameter.
+    const Arc* owner = nullptr;
+    double t_mid = 0.0;
+    for (const Arc& arc : arcs) {
+      double t = std::fmod(ElCLib::Parameter(arc.circ, middle) - arc.first, kTurn);
+      t = arc.first + (t < 0.0 ? t + kTurn : t);
+      if (t <= arc.last) {
+        owner = &arc;
+        t_mid = t;
+        break;
+      }
+    }
+    if (owner == nullptr) {
+      return false;
+    }
+    const auto param = [&](const TopoDS_Vertex& v) {
+      return t_mid + std::remainder(ElCLib::Parameter(owner->circ, BRep_Tool::Pnt(v)) - t_mid, kTurn);
+    };
+    const double ta = param(va);
+    const double tb = param(vb);
+    const bool rising = ta < tb;
+    // The top it lies under, if any.
+    const Top* over = nullptr;
+    std::size_t over_index = 0;
+    for (std::size_t k = 0; k < tops.size() && over == nullptr; ++k) {
+      const double along = turn(tops[k].from, mid);
+      if (tops[k].width > 0.0 ? (along > 0.0 && along < tops[k].width) : (along < 0.0 && along > tops[k].width)) {
+        over = &tops[k];
+        over_index = k;
+      }
+    }
+    TopoDS_Edge piece;
+    double tolerance = owner->tolerance;
+    occ::handle<Geom2d_Curve> on_top;
+    if (over != nullptr) {
+      // On the top's cylinder: u grows with the angle about the axis, which
+      // grows with the circle's parameter as the circle's axis points; v is
+      // the band's end.
+      double f0 = 0.0;
+      double l0 = 0.0;
+      const occ::handle<Geom2d_Curve> line = BRep_Tool::CurveOnSurface(over->edge, skin.faces[over->face], f0, l0);
+      if (line.IsNull()) {
+        return false;
+      }
+      const gp_Pnt2d start = line->Value(f0);
+      const double u_mid = start.X() + turn(over->from, mid);
+      on_top = new Geom2d_Line(gp_Pnt2d(u_mid - owner->sense * t_mid, start.Y()), gp_Dir2d(owner->sense, 0.0));
+      // How far the curve on the top's cylinder keeps from the circle: the
+      // two are one circle, apart only by rounding.
+      TopLoc_Location located;
+      const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(skin.faces[over->face], located);
+      for (const double t : {ta, t_mid, tb}) {
+        const gp_Pnt2d uv = on_top->Value(t);
+        const gp_Pnt on_surface = surface->Value(uv.X(), uv.Y()).Transformed(located.Transformation());
+        const double apart = on_surface.Distance(ElCLib::Value(t, owner->circ));
+        if (apart > 1.0e-6) {
+          return false;
+        }
+        tolerance = std::max(tolerance, 2.0 * apart);
+      }
+      top_reached[over_index] = true;
+    }
+    for (const TopoDS_Vertex& v : {va, vb}) {
+      if (BRep_Tool::Tolerance(v) < tolerance) {
+        builder.UpdateVertex(v, tolerance);
+      }
+    }
+    builder.MakeEdge(piece, owner->curve, owner->location, tolerance);
+    builder.Add(piece, (rising ? va : vb).Oriented(TopAbs_FORWARD));
+    builder.Add(piece, (rising ? vb : va).Oriented(TopAbs_REVERSED));
+    builder.Range(piece, std::min(ta, tb), std::max(ta, tb));
+    builder.UpdateEdge(piece, owner->pcurve, owner->going_on, tolerance);
+    add_piece(splits, owner->edge, piece, true);
+    if (over != nullptr) {
+      builder.UpdateEdge(piece, on_top, skin.faces[over->face], tolerance);
+      // A piece runs as the top's rim edge when the angle grows the same
+      // way along both.
+      add_piece(splits, over->edge, piece, (owner->sense > 0.0) == (over->width > 0.0));
+    } else {
+      // A groove's end wall runs it as the end face ran the circle's edge.
+      wall_edges.push_back(TopoDS::Edge(piece.Oriented(owner->seen)));
+    }
+  }
+  if (std::find(top_reached.begin(), top_reached.end(), false) != top_reached.end()) {
+    return false;
+  }
+
+  // The rim's edges down the grooves, as the end face runs them, and the
+  // walls: the closed loops of these and the circle's pieces between tops.
+  for (TopoDS_Iterator e(rim); e.More(); e.Next()) {
+    if (!top_edges.Contains(e.Value())) {
+      wall_edges.push_back(TopoDS::Edge(e.Value()));
+    }
+  }
+  NCollection_DataMap<TopoDS_Shape, std::size_t, TopTools_ShapeMapHasher> starting;
+  for (std::size_t k = 0; k < wall_edges.size(); ++k) {
+    const TopoDS_Vertex start = TopExp::FirstVertex(wall_edges[k], true);
+    if (start.IsNull() || starting.IsBound(start)) {
+      return false;
+    }
+    starting.Bind(start, k);
+  }
+  std::vector<bool> used(wall_edges.size(), false);
+  for (std::size_t first = 0; first < wall_edges.size(); ++first) {
+    if (used[first]) {
+      continue;
+    }
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    std::size_t k = first;
+    while (true) {
+      if (used[k]) {
+        return false;
+      }
+      used[k] = true;
+      builder.Add(wire, wall_edges[k]);
+      const std::size_t* next = starting.Seek(TopExp::LastVertex(wall_edges[k], true));
+      if (next == nullptr) {
+        return false;
+      }
+      k = *next;
+      if (k == first) {
+        break;
+      }
+    }
+    wire.Closed(true);
+    TopoDS_Face wall = TopoDS::Face(face.EmptyCopied());
+    builder.Add(wall, wire);
+    walls.push_back(wall);
+  }
+  return true;
+}
+
 // The knurled body built at once (mitcad#4950): `piece`, the cut's piece
 // at the band, without its faces on the core's cylinder, its flat face at
 // each end of the band with the skin's rim in the place of the core's
@@ -961,11 +1369,17 @@ using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 // share, so nothing is glued, merged or checked again. The faces keep
 // their names; the skin's are knurl(<face>)#<k>.
 //
+// Where the band ends inside its face (mitcad#4994: the end's face looks
+// into the band and runs on to the face's cylinder going on past it, or to
+// a chamfer or cone from its edge), the teeth's tops end on that circle:
+// the end face becomes the grooves' end walls, each top's rim edge and the
+// face going on share the circle's pieces under it (`end_walls`).
+//
 // None when the band's ends do not meet the piece that way: when the
 // core's circle at an end is not the edge of one flat face across the axis,
 // or the face looks into the band and its other edges come within reach
-// of the knurl's top (the face's cylinder going on past the band: the
-// teeth's tops would meet it along its edge). The glued join builds those.
+// of the knurl's top elsewhere than on that circle, or the rim does not
+// meet the circle cleanly (`end_walls`). The glued join builds those.
 std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, double core, const Skin& skin,
                                       const std::string& knurl) {
   TopoDS_Shape solid;
@@ -1057,8 +1471,12 @@ std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, doub
   // and must keep its other edges clear of the teeth; one that looks away
   // (the body ends with the band) has the rim round it. The rim runs the
   // way the skin's material asks, which is the core's circle's way in both.
+  // A face that looks into the band and runs on to the face's own circle
+  // there (the band ends inside its face, mitcad#4994) becomes the grooves'
+  // end walls below.
   BRep_Builder builder;
-  TopoDS_Face renewed[2];
+  std::vector<TopoDS_Face> renewed[2];
+  TopoDS_Shape circle_at[2];
   for (int end = 0; end < 2; ++end) {
     const TopoDS_Face& face = ends[end];
     const BRepAdaptor_Surface surface(face, false);
@@ -1067,8 +1485,9 @@ std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, doub
       normal.Reverse();
     }
     const bool into_band = (normal.Dot(up) > 0.0) == (end == 0);
-    renewed[end] = TopoDS::Face(face.EmptyCopied());
+    TopoDS_Face kept = TopoDS::Face(face.EmptyCopied());
     int circles = 0;
+    int kept_wires = 0;
     for (TopoDS_Iterator w(face); w.More(); w.Next()) {
       const TopoDS_Shape& wire = w.Value();
       if (wire.ShapeType() != TopAbs_WIRE) {
@@ -1090,15 +1509,73 @@ std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, doub
         ++circles;
         continue;
       }
+      if (into_band && circle_at[end].IsNull() && on_band_circle(wire, band, end == 0 ? 0.0 : band.length)) {
+        circle_at[end] = wire;
+        continue;
+      }
       if (into_band && !(nearest_to_axis(wire, band) > band.radius + kClearOfTeeth)) {
         return std::nullopt;
       }
-      builder.Add(renewed[end], wire);
+      builder.Add(kept, wire);
+      ++kept_wires;
     }
     if (circles != 1) {
       return std::nullopt;
     }
-    builder.Add(renewed[end], end == 0 ? skin.low : skin.high);
+    if (circle_at[end].IsNull()) {
+      builder.Add(kept, end == 0 ? skin.low : skin.high);
+      renewed[end].push_back(kept);
+    } else if (kept_wires > 0) {
+      return std::nullopt;
+    }
+  }
+
+  // Where the band ends inside its face (mitcad#4994): the faces going on
+  // past the band from the circles, the circles' and the tops' rim edges
+  // split, and the end walls.
+  Splits splits;
+  ShapeSet going_on_faces;
+  std::vector<bool> tops_split(skin.faces.size(), false);
+  if (!circle_at[0].IsNull() || !circle_at[1].IsNull()) {
+    ShapeSet circle_edges;
+    for (const TopoDS_Shape& wire : circle_at) {
+      if (wire.IsNull()) {
+        continue;
+      }
+      for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+        circle_edges.Add(e.Current());
+      }
+    }
+    FaceOf going_on;
+    for (TopExp_Explorer f(outer, TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(f.Current());
+      if (core_faces.Contains(face) || face.IsSame(ends[0]) || face.IsSame(ends[1])) {
+        continue;
+      }
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        if (!circle_edges.Contains(e.Current())) {
+          continue;
+        }
+        if (going_on.IsBound(e.Current()) && !going_on.Find(e.Current()).IsSame(face)) {
+          return std::nullopt;
+        }
+        going_on.Bind(e.Current(), face);
+        going_on_faces.Add(face);
+      }
+    }
+    for (int end = 0; end < 2; ++end) {
+      if (circle_at[end].IsNull()) {
+        continue;
+      }
+      if (!end_walls(band, end, ends[end], circle_at[end], skin, going_on, splits, renewed[end])) {
+        return std::nullopt;
+      }
+      for (const Skin::RimEdge& edge : skin.rim_edges[end]) {
+        if (edge.top && splits.IsBound(edge.edge)) {
+          tops_split[edge.face] = true;
+        }
+      }
+    }
   }
 
   // The new outer shell, the piece's other shells (voids) as they were.
@@ -1110,21 +1587,29 @@ std::optional<ShapePtr> knurled_piece(const Shape& piece, const Band& band, doub
     if (core_faces.Contains(face)) {
       continue;
     }
-    TopoDS_Shape kept = face;
+    std::vector<TopoDS_Shape> kept;
+    bool at_end = false;
     for (int end = 0; end < 2; ++end) {
       if (face.IsSame(ends[end])) {
-        kept = renewed[end];
+        kept.assign(renewed[end].begin(), renewed[end].end());
+        at_end = true;
       }
     }
-    builder.Add(shell, kept);
+    if (!at_end) {
+      kept.push_back(going_on_faces.Contains(face) ? with_pieces(TopoDS::Face(face), splits) : face);
+    }
     const NameList& face_names = piece.names_of_face(face);
-    if (!face_names.empty()) {
-      names.push_back({kept, face_names});
+    for (const TopoDS_Shape& made : kept) {
+      builder.Add(shell, made);
+      if (!face_names.empty()) {
+        names.push_back({made, face_names});
+      }
     }
   }
   for (std::size_t k = 0; k < skin.faces.size(); ++k) {
-    builder.Add(shell, skin.faces[k]);
-    names.push_back({skin.faces[k], {knurl + '#' + std::to_string(k)}});
+    const TopoDS_Face face = tops_split[k] ? with_pieces(skin.faces[k], splits) : skin.faces[k];
+    builder.Add(shell, face);
+    names.push_back({face, {knurl + '#' + std::to_string(k)}});
   }
   shell.Closed(true);
   TopoDS_Solid made;

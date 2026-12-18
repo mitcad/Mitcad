@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. A Flat Pattern view's Flip (mitcad#4696) through OCCT: the plate of drawing_flat_pattern_view.json (t = 2, r = 3, K = 0.3, a 35 x 20 Face at x = -30..5 with a 4 mm hole off its middle at (-15, 10), a 90 degree Flange F4 on its edge at x = 5, tangent length 15, inside: a down bend seen from the front) with a second Flange F5 on its edge at x = -30 bent the other way (-90 degrees, tangent length 25, radius 5: an up bend seen from the front). F4's bend line lies farther from the blank's middle, so it is bend 1 and F5 bend 2 from either side. Two Flat Pattern views of the same body, the second flipped when it is placed, each with a Bend Table, and a dimension on F4's bend line in the first: each view shows its own side at the same time, the bend lines' pens, notes and the tables' directions swapped between them, the numbers and radii with the same bends. Flipping the first view and changing the body's Seen From swap them again; the bend notes off hide only the notes; the dimension on the bend line follows. drawing-flat-pattern-flip-test.cmake exports the drawing as SVG and finds each view's notes in it."},
+  {"comment": "SPDX-License-Identifier: MIT. A Flat Pattern view's Flip (mitcad#4696) through OCCT: the plate of drawing_flat_pattern_view.json (t = 2, r = 3, K = 0.3, a 35 x 20 Face at x = -30..5 with a 4 mm hole off its middle at (-15, 10), a 90 degree Flange F4 on its edge at x = 5, tangent length 15, inside: a down bend seen from the front) with a second Flange F5 on its edge at x = -30 bent the other way (-90 degrees, tangent length 25, radius 5: an up bend seen from the front). F4's bend line lies farther from the blank's middle, so it is bend 1 and F5 bend 2 from either side. Two Flat Pattern views of the same body, the second flipped when it is placed, each with a Bend Table, and a dimension on F4's bend line in the first: each view shows its own side at the same time, the bend lines' pens, notes and the tables' directions swapped between them, the numbers and radii with the same bends. Flipping the first view and changing the body's Seen From swap them again; the bend notes off hide only the notes; the dimension on the bend line follows. drawing-flat-pattern-flip-test.cmake exports the drawing as SVG and finds each view's notes in it. A view seen from the front looks at the Face from below, from outside the sheet (toward_eye -z, the blank mirrored against the sketch; mitcad#4967), one seen from the back from above (+z)."},
   {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
@@ -20,11 +20,11 @@
   {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "dimension", "picks": [{"body": "F3.b0", "bend": {"bend": {"feature": "F4", "slot": 0}}}], "at": [150, 200]},
   {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
     "views": [
-      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0"}, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]},
+      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0"}, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]},
        "flat_pattern": {"flipped": false, "seen_from": "front", "bends": 2, "up": 1, "down": 1, "bend_notes": true, "bend_lines": [
          {"bend": {"feature": "F4", "slot": 0}, "number": 1, "up": false, "pen": "phantom", "angle": 90, "radius": 3, "note": "1: DOWN 90° R3"},
          {"bend": {"feature": "F5", "slot": 0}, "number": 2, "up": true, "pen": "chain", "angle": 90, "radius": 5, "note": "2: UP 90° R5"}]}},
-      {"id": 2, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]},
+      {"id": 2, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]},
        "flat_pattern": {"flipped": true, "seen_from": "back", "bends": 2, "up": 1, "down": 1, "bend_notes": true, "bend_lines": [
          {"bend": {"feature": "F4", "slot": 0}, "number": 1, "up": true, "pen": "chain", "angle": 90, "radius": 3, "note": "1: UP 90° R3"},
          {"bend": {"feature": "F5", "slot": 0}, "number": 2, "up": false, "pen": "phantom", "angle": 90, "radius": 5, "note": "2: DOWN 90° R5"}]}}],
@@ -36,7 +36,7 @@
   {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "flipped": true},
   {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
     "views": [
-      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]},
+      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]},
        "flat_pattern": {"flipped": true, "seen_from": "back", "bend_lines": [{"number": 1, "up": true, "note": "1: UP 90° R3"}, {"number": 2, "up": false, "note": "2: DOWN 90° R5"}]}},
       {"id": 2, "flat_pattern": {"seen_from": "back"}}],
     "annotations": [
@@ -58,8 +58,8 @@
   {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"},
   {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
     "views": [
-      {"id": 1, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]}, "flat_pattern": {"flipped": false, "seen_from": "back", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: UP 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: DOWN 90° R5"}]}},
-      {"id": 2, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]}, "flat_pattern": {"flipped": true, "seen_from": "front", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: DOWN 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: UP 90° R5"}]}}],
+      {"id": 1, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]}, "flat_pattern": {"flipped": false, "seen_from": "back", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: UP 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: DOWN 90° R5"}]}},
+      {"id": 2, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]}, "flat_pattern": {"flipped": true, "seen_from": "front", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: DOWN 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: UP 90° R5"}]}}],
     "annotations": [
       {"id": 1, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]},
       {"id": 3, "broken": false, "value": 20},

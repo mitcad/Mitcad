@@ -2287,10 +2287,24 @@ pub struct TimelineOptions {
     /// the file still gives the bodies.
     #[serde(default)]
     pub dump: Option<String>,
-    /// Do not check the replay against the ASM history.
+    /// Do not use the file's ASM history (`mitcad_import::Options::verify`
+    /// off; mitcad#5206). This turns off more than the checks of the replay
+    /// against the history's states: the history is also what chooses the
+    /// profiles, edges and bodies the decoded definitions leave open
+    /// (core/import/docs/f3d-history.md), and what gives a failing item its
+    /// own state's bodies as a fallback (without it, the file's final
+    /// bodies stand in from that item on). Without it, every item takes
+    /// its definition as decoded (an extrude the profiles as decoded; a
+    /// chamfer or fillet whose edges the decoder cannot find in the replay
+    /// fails), so the replay may differ from the file; the report says the
+    /// history was not used. The final comparison of the bodies still runs
+    /// (that is `no_compare`).
     #[serde(default)]
     pub no_verify: bool,
-    /// Leave out items that fail instead of using the file's bodies.
+    /// Leave out items that fail (skipped, with the reason) instead of
+    /// putting base features of the file's bodies in their place
+    /// (`mitcad_import::Options::fallback` off): the timeline continues
+    /// without them, so the result need not have the file's geometry.
     #[serde(default)]
     pub no_fallback: bool,
     /// Skip the geometric comparison of the final bodies (volumes only).
@@ -2422,7 +2436,6 @@ pub struct TimelineOptions {
 fn own_start_scale(options: &TimelineOptions) -> f64 {
     mitcad_import::Options::own_start_scale_of(options.own_start_time_scale)
 }
-
 /// The first timeline item a try does not replay, from
 /// [`TimelineOptions::last_item`] (mitcad#4951): the one after it, the
 /// import's `stop_at`.
@@ -3452,6 +3465,9 @@ impl Document {
             failed_items: attempt.failed.clone(),
             threads: options.threads.unwrap_or(1).max(1),
             own_start_scale: own_start_scale(options),
+            // A slower machine's tests (MITCAD_TEST_TIME_SCALE, mitcad#2683):
+            // every time of an item that many times as long; 1 for users.
+            time_scale: f64::from(mitcad_model::abandon::test_time_scale()),
             spawn: Some(worker_spawner()),
             commands: Some(import_commands()),
             geometric_tolerance: options

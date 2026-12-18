@@ -14,9 +14,8 @@
 //! place (keeping their ids) and `gear_drive` gives the drive back to a
 //! panel. The Bill of Materials and the Cut List name the drive a member
 //! is placed in ([`drive_members`]). An edit in place keeps the driven
-//! values of the joints it keeps (mitcad#2932). See `commands.md`, "Gear
-//! Drive", "Gear Drive: housing, lists, edit in place and the worm drive"
-//! and "Gear Drive: the crown drive and driven values kept by an edit".
+//! values of the joints it keeps (mitcad#2932). See `reference/holes-machine-elements.md`, "Gear
+//! Drive" and its subsections.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};

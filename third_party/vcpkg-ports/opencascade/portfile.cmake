@@ -570,7 +570,34 @@ vcpkg_from_github(
         4421-chfi3d-rounding-rolled-on-a-rim-over-a-strip-ending-in-points.patch
         4993-chfi3d-onsame-crossing-with-a-prolonged-edge-stored-trimmed.patch
         4932-intstart-keep-roots-when-tangent-scan-overflows.patch
-        4933-macos-scope-floating-point-contraction.patch
+        5172-tkopengl-stereo-pair-encoded-for-a-framebuffer-without-srgb.patch
+        5056-brepoffset-arc-join-offset-of-a-smooth-apex-is-a-point.patch
+        5018-bopalgo-removefeatures-foot-corner-gap-closed.patch
+        5082-chfi3d-ride-end-face-edge-with-the-wall-grown-whole.patch
+        4966-brepcheck-face-wire-pairs-tested-only-near-the-other-wire.patch
+        4024b-chfi3d-corner-round-a-closed-edge-met-twice-and-folds-cut-at-their-swallowtail.patch
+        4930-chfi3d-rounding-end-at-a-vertex-of-two-chamfers-cut-by-the-side-past-it.patch
+        5010-chfi3d-rounding-rolled-on-past-its-end-to-the-corner-of-the-top-and-end-faces.patch
+        5126-chfi3d-concave-rounding-runs-on-past-posts-standing-in-its-band-cut-by-them.patch
+        4672-chfi3d-chamfer-of-a-walls-foot-run-on-over-blocks-lower-than-it.patch
+        5253-chfi3d-crease-pivot-cut-check-projects-locally-from-the-last-foot.patch
+        5107-chfi3d-onsame-end-face-edge-with-the-wall-grown-whole.patch
+        5263-chfi3d-closed-guide-speeds-and-topopebrepbuild-spline-seam-direction.patch
+        5271-chfi3d-contacts-crossing-near-an-end-are-no-ride.patch
+        5210-chfi3d-fillet-build-stopped-by-a-user-break.patch
+        5275-chfi3d-closed-chain-at-its-folds-whatever-the-directions-of-its-edges.patch
+        5283-chfi3d-rim-chamfered-alone-across-a-notch-beside-a-seam.patch
+        4141-chfi3d-guide-adjusted-at-one-end-keeps-the-other-and-corner-cut-ends-past-a-touch.patch
+        5237-chfi3d-fillet-corners-and-reconstruction-stopped-by-a-user-break.patch
+        5129-chfi3d-second-rounding-on-a-grown-whole-end-edge.patch
+        5289-chfi3d-lens-first-convex-walk-stops-short-of-the-ends.patch
+        5376-chfi3d-fillet-build-approximations-plates-projections-and-slot-mouth-retry-stopped-by-a-user-break.patch
+        4776-chfi3d-groove-floor-narrower-than-the-ball-rolled-on-its-rim.patch
+        5338-chfi3d-rim-chamfered-alone-as-wide-as-the-notch-beside-the-seam.patch
+        5380-chfi3d-three-blends-search-only-among-stripes-whose-ends-are-near.patch
+        4895-chfi3d-rolled-cut-pieces-past-the-lips-generated-by-the-rounded-edge.patch
+        4991-chfi3d-rounding-over-a-convex-face-narrower-than-its-radius.patch
+        5276-chfi3d-roundings-of-a-narrow-face-meet-on-its-middle-line.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -609,10 +636,16 @@ if(VCPKG_TARGET_IS_LINUX)
     # functions it defines (../README.md).
     string(APPEND VCPKG_LINKER_FLAGS " -Wl,-Bsymbolic-functions")
 endif()
-# Keep the separate arithmetic needed by the arm64 macOS geometry regressions
-# in the relevant toolkits and spline evaluators.
-if(VCPKG_TARGET_IS_OSX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
-    list(APPEND MITCAD_OPTIONS -DMITCAD_OCCT_MACOS_TARGETED_FP=ON)
+# MitCad (0.91.0 macOS gate): on arm64 the whole of OCCT is built without
+# floating-point contraction, as MitCad's own C and C++ code is (the top-level
+# CMakeLists.txt), so that a * b + c is rounded twice there as on x86-64,
+# never fused into one multiply-add (../README.md). Clang fuses such
+# expressions by default where the CPU has the instruction (GCC too); the
+# x86-64 builds have none and MSVC's /fp:precise does not fuse. Turning it
+# off in some toolkits only mixed the two roundings in one computation.
+if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64" AND NOT VCPKG_TARGET_IS_WINDOWS)
+    string(APPEND VCPKG_C_FLAGS " -ffp-contract=off")
+    string(APPEND VCPKG_CXX_FLAGS " -ffp-contract=off")
 endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 

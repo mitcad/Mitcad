@@ -35,7 +35,7 @@ TORUS='face F1.b0/F1:side0'
 ROUNDING='face F2.b0/F3:fillet('
 SIDE='face F2.b0/F2:side0'
 
-# JSON numbers are mm in every design (core/model-api/src/commands.md).
+# JSON numbers are mm in every design (core/model-api/src/reference/core.md).
 cat > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "set_units", "length": "in"},

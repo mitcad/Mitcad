@@ -11,9 +11,18 @@
 # against the history (inferred). The other items place occurrences,
 # group items or are a base feature that changes nothing (skipped).
 # Final bodies against the stored ones (mitcad#4794, the checks of
-# 14.12.2026): 5 faces more in four bodies, from the rounding #24 on a
-# torus face in two pieces (mitcad#4831); the volumes agree within 1e-7.
-face difference: 5
+# 14.12.2026): 5 faces more in four bodies; the volumes agree within 1e-7.
+# Two were the rounding #24's torus in two pieces (31.36 and 1.29 mm2
+# against the file's 32.64) in the plate and its mirrored copy, kept apart
+# because at an end of the edge between them the plate (which the rounding
+# touches) and the boss's earlier corner rounding (at right angles) meet;
+# that corner rounding goes on smoothly from the boss's side the rounding
+# was made along, so the contact does not change face there, and the
+# pieces are joined (mitcad#5070). The other three: at #48 (two) and #51
+# (one) an extrusion's side and a frame piece's imported face are closed
+# bands on one cylinder, and the face the join makes of them does not
+# check valid (mitcad#5098).
+face difference: 3
 parametric: #22,#35,#42,#43,#45,#46
 inferred: #35
-check time: 28
+check time: 46

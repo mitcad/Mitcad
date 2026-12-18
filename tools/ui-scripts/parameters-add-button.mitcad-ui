@@ -27,7 +27,7 @@ capture-undo-depth initial
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters new row: unit mm, after w40$'
 wait-log '^Parameters add parameter at '
 expect-widget-property parametersAddParameter visible true
@@ -59,7 +59,7 @@ wait-idle
 # 3. User Parameters closed: the button opens it.
 mark
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersTable
 key Home
 key Left
@@ -148,7 +148,7 @@ wait-idle
 # dimensions, so the names typed here are others).
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-model-parameter e1 5
 expect-model-parameter g1 4
 expect-model-parameter b4 3

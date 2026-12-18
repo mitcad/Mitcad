@@ -6,7 +6,7 @@
 // region and the shops chosen in Preferences, and the product links of the
 // suppliers' articles. MitCad's list of shops and the links are the
 // model's (the library commands `supplier_shops` and `supplier_links`,
-// core/model-api/src/commands.md, "Suppliers' shops and product links");
+// core/model-api/src/reference/linked-designs.md, "Suppliers' shops and product links");
 // here they are only asked for and shown.
 //
 // - The region (settings "suppliers/region"): an ISO 3166-1 alpha-2 code,

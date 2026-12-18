@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+"""What the light checks' tests share (mitcad#5410): a fixture tree of
+files in a fresh folder, as a git repository with a base commit when a test
+needs the branch's changes, and a check run on it.
+
+The folders go under $LIGHT_CHECKS_WORK (the ctests set it to a folder of
+the build) or else the system's temporary folder, and are removed after
+each test."""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+
+def git_env(home):
+    env = dict(os.environ)
+    for name in list(env):
+        if name.startswith("GIT_"):
+            del env[name]
+    env.update(HOME=home, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
+               GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+    return env
+
+
+class Case(unittest.TestCase):
+    """A test case with a fixture folder of its own (`self.root`)."""
+
+    def setUp(self):
+        work = os.environ.get("LIGHT_CHECKS_WORK")
+        if work:
+            os.makedirs(work, exist_ok=True)
+        self.folder = tempfile.mkdtemp(prefix="light-checks-", dir=work or None)
+        self.root = os.path.join(self.folder, "tree")
+        self.home = os.path.join(self.folder, "home")
+        os.makedirs(self.root)
+        os.makedirs(self.home)
+
+    def tearDown(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def write(self, files):
+        """Writes {relative path: text} into the tree."""
+        for name, text in files.items():
+            path = os.path.join(self.root, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+
+    def git(self, *args):
+        result = subprocess.run(["git", "-C", self.root, *args], capture_output=True, text=True,
+                                env=git_env(self.home))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def base(self, files):
+        """The files as the base commit of a repository, its branch `base`
+        (what --base names) and a branch `work` checked out from it."""
+        self.write(files)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+        self.git("branch", "-f", "base")
+        self.git("checkout", "-q", "-b", "work")
+
+    def commit(self, files, message="change"):
+        self.write(files)
+        self.git("add", "-A")
+        self.git("-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
+
+    def check(self, script, *args, root=None):
+        """Runs a check on the tree: (exit status, its output's lines)."""
+        command = [sys.executable, "-I", os.path.join(HERE, script), root or self.root, *args]
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run(command, capture_output=True, text=True, env=env)
+        return result.returncode, (result.stdout + result.stderr).splitlines()
+
+    def findings(self, lines):
+        """The finding lines (`file:line: ...`) of a check's output."""
+        return [line for line in lines if re.match(r"[^\s:]+:\d+(:\d+)?: ", line)]
+
+
+def main():
+    unittest.main(verbosity=2)

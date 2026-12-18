@@ -32,6 +32,9 @@ itself is not material: its functions count as above.
 Usage:
   ui-test-deps.py plan [--root DIR]   one line per Linux UI test:
                                       name, library digest, driver files
+                                      (with --reference: the same lines from
+                                      the slow first implementation, to
+                                      compare with; mitcad#5181)
   ui-test-deps.py --self-test [--work DIR] [--repo DIR]
                                       checks itself on a small tree it writes
                                       in DIR (default build/ui-test-deps-self-test;
@@ -40,6 +43,8 @@ Usage:
                                       (repo_check; the ctest repo.ui-test-deps)
 """
 import argparse
+import bisect
+import fnmatch
 import glob
 import hashlib
 import os
@@ -99,14 +104,22 @@ def parse_library(text):
     return '\n'.join(top), functions
 
 
-class Tree:
-    """The files of a checkout, read once."""
+MAGIC = re.compile(r'[*?[]')
 
-    def __init__(self, root):
+
+class Tree:
+    """The files of a checkout, read once. `glob` lists each folder once and
+    matches the patterns against that listing; with `plain` it asks the
+    system's glob every time (the reference implementation, `plan_reference`)."""
+
+    def __init__(self, root, plain=False):
         self.root = root
+        self.plain = plain
         self.texts = {}
         self.words = {}
         self.refs = {}
+        self.listings = {}
+        self.globs = {}
 
     def path(self, rel):
         return os.path.join(self.root, rel)
@@ -125,7 +138,7 @@ class Tree:
             self.words[rel] = set(WORD.findall(self.text(rel)))
         return self.words[rel]
 
-    def glob(self, pattern):
+    def glob_plain(self, pattern):
         """The files matching, as paths relative to the root with "/" on
         every system (the names the rest compares with, such as DRIVER)."""
         found = []
@@ -133,6 +146,56 @@ class Tree:
             if os.path.isfile(path):
                 found.append(os.path.relpath(path, self.root).replace(os.sep, '/'))
         return found
+
+    def listing(self, folder):
+        """The entries of a folder, read once: their names sorted by the
+        system's case rule, those names and whether each is a file."""
+        if folder not in self.listings:
+            entries = []
+            try:
+                with os.scandir(self.path(folder)) as it:
+                    for entry in it:
+                        try:
+                            is_file = entry.is_file()
+                        except OSError:
+                            is_file = False
+                        entries.append((os.path.normcase(entry.name), entry.name, is_file))
+            except OSError:
+                pass
+            entries.sort()
+            self.listings[folder] = ([entry[0] for entry in entries], entries)
+        return self.listings[folder]
+
+    def glob(self, pattern):
+        """What `glob_plain` finds, from the folder listings: a pattern whose
+        last part alone has wildcards is matched against its folder's listing
+        (only the names that start with its text before the first wildcard;
+        a hidden name only for a pattern starting with a dot, as the
+        system's glob does). Any other pattern, such as one with a wildcard
+        in a folder's name, goes to the system's glob once."""
+        if self.plain:
+            return self.glob_plain(pattern)
+        if pattern in self.globs:
+            return list(self.globs[pattern])
+        folder, _, name = pattern.rpartition('/')
+        parts = folder.split('/')
+        if not folder or MAGIC.search(folder) or any(part in ('', '.', '..') for part in parts) or not name:
+            found = self.glob_plain(pattern)
+        elif not MAGIC.search(name):
+            found = [pattern] if os.path.isfile(self.path(pattern)) else []
+        else:
+            keys, entries = self.listing(folder)
+            start = os.path.normcase(name[:MAGIC.search(name).start()])
+            hidden = name.startswith('.')
+            found = []
+            for i in range(bisect.bisect_left(keys, start), len(keys)):
+                if not keys[i].startswith(start):
+                    break
+                _, entry, is_file = entries[i]
+                if is_file and (hidden or not entry.startswith('.')) and fnmatch.fnmatch(entry, name):
+                    found.append(folder + '/' + entry)
+        self.globs[pattern] = found
+        return list(found)
 
 
 def references(tree, rel):
@@ -228,8 +291,159 @@ class Driver:
         return DRIVER_CORE + sorted(used)
 
 
+def text_facts(text, wanted):
+    """What the plan needs of a text: its words that name a library function
+    or a driver step, the step-name prefixes and suffixes written around a
+    variable, and the library files it names. None of these spans a line
+    break, so a text joined of several (with line breaks between them) has
+    the union of their facts."""
+    return (frozenset(WORD.findall(text)) & wanted, frozenset(PREFIX.findall(text)),
+            frozenset(SUFFIX.findall(text)),
+            frozenset(rel for rel in LIBRARY_FILES if os.path.basename(rel) in text))
+
+
+def union_facts(parts):
+    words, prefixes, suffixes, named = set(), set(), set(), set()
+    for part in parts:
+        words |= part[0]
+        prefixes |= part[1]
+        suffixes |= part[2]
+        named |= part[3]
+    return frozenset(words), frozenset(prefixes), frozenset(suffixes), frozenset(named)
+
+
+def closure_facts(tree, starts, own):
+    """The facts of each start's material (`material`: the file and the files
+    it names, followed through them): the strongly connected parts of the
+    reference graph (Tarjan's algorithm, without recursion), each part's
+    facts its files' own and those of the parts it names, which are done
+    before it. Each file and each reference is visited once, whatever the
+    number of tests that reach it."""
+    index, low, result = {}, {}, {}
+    stack, on_stack = [], set()
+    for start in starts:
+        if start in index:
+            continue
+        index[start] = low[start] = len(index)
+        stack.append(start)
+        on_stack.add(start)
+        work = [(start, iter(sorted(references(tree, start))))]
+        while work:
+            node, children = work[-1]
+            descended = False
+            for child in children:
+                if child not in index:
+                    index[child] = low[child] = len(index)
+                    stack.append(child)
+                    on_stack.add(child)
+                    work.append((child, iter(sorted(references(tree, child)))))
+                    descended = True
+                    break
+                if child in on_stack:
+                    low[node] = min(low[node], index[child])
+            if descended:
+                continue
+            work.pop()
+            if work:
+                parent = work[-1][0]
+                low[parent] = min(low[parent], low[node])
+            if low[node] != index[node]:
+                continue
+            members = []
+            while True:
+                member = stack.pop()
+                on_stack.discard(member)
+                members.append(member)
+                if member == node:
+                    break
+            inside = set(members)
+            parts = [own(member) for member in members]
+            seen = set()
+            for member in members:
+                for child in references(tree, member):
+                    if child not in inside and id(result[child]) not in seen:
+                        seen.add(id(result[child]))
+                        parts.append(result[child])
+            facts = union_facts(parts)
+            for member in members:
+                result[member] = facts
+    return result
+
+
 def plan(root, out):
+    """One line per Linux UI test (name, library digest, driver files), the
+    same lines as `plan_reference` in time linear in the tree (mitcad#5181):
+    folders are listed once, each file's facts are read once and each
+    test's material is summed up once per strongly connected part of the
+    reference graph, not once per test that reaches it."""
     tree = Tree(root)
+    library = Library(tree)
+    driver = Driver(tree)
+    steps = set(driver.steps)
+    wanted = frozenset(set(library.functions) | steps)
+    own = {}
+
+    def file_facts(rel):
+        if rel not in own:
+            own[rel] = text_facts(tree.text(rel), wanted)
+        return own[rel]
+
+    top_facts = text_facts(library.top, wanted)
+    function_facts = {name: text_facts(text, wanted) for name, text in library.functions.items()}
+    # The driver's steps the library's code names: all its words, not only
+    # those of `wanted` (the same set for the steps).
+    top_steps = library.top_words & steps
+    function_steps = {name: words & steps for name, words in library.function_words.items()}
+    library_bytes = {}
+    for rel in LIBRARY_FILES:
+        if os.path.exists(tree.path(rel)):
+            with open(tree.path(rel), 'rb') as f:
+                library_bytes[rel] = f.read()
+    prefix_files, suffix_files, reachable = {}, {}, {}
+    tests = []
+    for script in sorted(tree.glob('tools/ui-*-test.sh')):
+        test = os.path.basename(script)[len('ui-'):-len('-test.sh')]
+        if not test.startswith('macos'):
+            tests.append((test, 'tools/ui-%s-test.sh' % test))
+    closure = closure_facts(tree, [start for _, start in tests], file_facts)
+    for test, start in tests:
+        words, prefixes, suffixes, named = closure[start]
+        if words not in reachable:
+            reachable[words] = sorted(library.reachable(set(words)))
+        functions = reachable[words]
+        digest = hashlib.md5()
+        digest.update(b'top\n' + library.top.encode())
+        for name in functions:
+            digest.update(('\nfunction %s\n' % name).encode() + library.functions[name].encode())
+        lib_facts = union_facts([top_facts] + [function_facts[name] for name in functions])
+        named = named | lib_facts[3]
+        for rel in LIBRARY_FILES:
+            if rel in named and rel in library_bytes:
+                digest.update(('\nfile %s\n' % rel).encode() + library_bytes[rel])
+        # The driver's steps in the material and in the library code it runs.
+        used = set()
+        driver_words = (words & steps) | top_steps
+        for name in functions:
+            driver_words = driver_words | function_steps[name]
+        for word in driver_words:
+            used.add(driver.steps[word])
+        for prefix in prefixes | lib_facts[1]:
+            if prefix not in prefix_files:
+                prefix_files[prefix] = {rel for name, rel in driver.steps.items() if name.startswith(prefix)}
+            used |= prefix_files[prefix]
+        for suffix in suffixes | lib_facts[2]:
+            if suffix not in suffix_files:
+                suffix_files[suffix] = {rel for name, rel in driver.steps.items() if name.endswith(suffix)}
+            used |= suffix_files[suffix]
+        out.write('%s\t%s\t%s\n' % (test, digest.hexdigest(), ' '.join(DRIVER_CORE + sorted(used))))
+
+
+def plan_reference(root, out):
+    """The plan as first written (mitcad#2173): each test's material read
+    and joined anew and the system's glob asked for every name. Slow on a
+    large tree (its time grows with the tests times the scripts); kept as
+    the reference `plan` must agree with (the self-test, `plan --reference`)."""
+    tree = Tree(root, plain=True)
     library = Library(tree)
     driver = Driver(tree)
     for script in sorted(tree.glob('tools/ui-*-test.sh')):
@@ -264,7 +478,9 @@ def self_test(root):
                 'tools/ui-two-test.sh', 'tools/ui-three-test.sh', 'tools/ui-macos-four-test.sh',
                 'app/framework/TestDriver.cpp', 'app/framework/TestDriverSupport.hpp',
                 'app/framework/TestDriverSketch.cpp', 'app/framework/TestDriverViewPixels.cpp',
-                'app/framework/TestDriverModel.cpp'):
+                'app/framework/TestDriverModel.cpp', 'tools/ui-five-test.sh', 'tools/ui-cycle-a.sh',
+                'tools/ui-cycle-b.sh', 'tools/ui-scripts/.c.mitcad-ui', 'tools/ui-scripts/sub/c.mitcad-ui',
+                'tools/ui-scripts/sub/d.mitcad-ui'):
         write(root, rel, '')
     write(root, 'tools/ui-test-lib.sh', '\n'.join([
         '# The library.',
@@ -310,21 +526,42 @@ def self_test(root):
           'source "$here/ui-test-lib.sh"\n'
           'for what in pixel; do echo "capture-view-$what 1 2 x"; done\n'
           'ui_drive\n')
+    # Five: scripts in a subfolder, named directly and through a variable
+    # folder, and two helpers that name each other.
+    write(root, 'tools/ui-five-test.sh',
+          'source "$here/ui-test-lib.sh"\n'
+          'MITCAD_TEST_INPUT=$here/ui-scripts/sub/c.mitcad-ui\n'
+          'for d in sub; do cat "$here/ui-scripts/${d}/d.mitcad-ui"; done\n'
+          '. "$here/ui-cycle-a.sh"\n')
+    write(root, 'tools/ui-cycle-a.sh', '. "$here/ui-cycle-b.sh"\n')
+    write(root, 'tools/ui-cycle-b.sh', '. "$here/ui-cycle-a.sh"\necho "expect-model-$what"\n')
+    write(root, 'tools/ui-scripts/sub/c.mitcad-ui', 'sketch-click 1 1\n')
+    write(root, 'tools/ui-scripts/sub/d.mitcad-ui', 'capture-view-$v 1 1\n')
+    # A hidden script: no wildcard name takes it (two's ui-scripts/$1 does not).
+    write(root, 'tools/ui-scripts/.c.mitcad-ui', 'expect-model-busy no\n# xwd2png.py\n')
     import io
-    out = io.StringIO()
-    plan(root, out)
-    rows = {}
-    for line in out.getvalue().splitlines():
-        name, digest, files = line.split('\t')
-        rows[name] = (digest, files.split())
     failures = []
 
     def expect(what, condition):
         if not condition:
             failures.append(what)
 
+    def run_plan(what):
+        """The plan, checked against the reference implementation."""
+        out = io.StringIO()
+        plan(root, out)
+        reference = io.StringIO()
+        plan_reference(root, reference)
+        expect('the plan agrees with plan_reference ' + what, out.getvalue() == reference.getvalue())
+        return out.getvalue()
+
+    rows = {}
+    for line in run_plan('at first').splitlines():
+        name, digest, files = line.split('\t')
+        rows[name] = (digest, files.split())
+
     expect('the macOS tests are left out', 'macos-four' not in rows)
-    expect('three Linux tests', sorted(rows) == ['one', 'three', 'two'])
+    expect('four Linux tests', sorted(rows) == ['five', 'one', 'three', 'two'])
     core = ['app/framework/TestDriver.cpp', 'app/framework/TestDriverSupport.hpp']
     expect('one: its script\'s sketch step\'s area (its key step is the core\'s)',
            rows['one'][1] == core + ['app/framework/TestDriverSketch.cpp'])
@@ -332,6 +569,11 @@ def self_test(root):
            rows['two'][1] == core + ['app/framework/TestDriverSketch.cpp', 'app/framework/TestDriverViewPixels.cpp'])
     expect('three: capture-view-$what stands for capture-view-pixel; the library function\'s step counts',
            rows['three'][1] == core + ['app/framework/TestDriverModel.cpp', 'app/framework/TestDriverViewPixels.cpp'])
+    expect('five: the subfolder\'s scripts and the helpers\' cycle',
+           rows['five'][1] == core + ['app/framework/TestDriverModel.cpp', 'app/framework/TestDriverSketch.cpp',
+                                      'app/framework/TestDriverViewPixels.cpp'])
+    expect('five and one: the same library digest (no library file named, only the top-level code)',
+           rows['five'][0] == rows['one'][0])
     tree = Tree(root)
     library = Library(tree)
     expect('the library\'s functions', sorted(library.functions) == ['ui_at', 'ui_cleanup', 'ui_drive', 'ui_key',
@@ -348,19 +590,23 @@ def self_test(root):
     expect('the material of two', material(tree, 'two') == [
         'tools/ui-helper-lib.sh', 'tools/ui-scripts/a.mitcad-ui', 'tools/ui-scripts/b.mitcad-ui',
         'tools/ui-two-test.sh'])
+    expect('the material of five', material(tree, 'five') == [
+        'tools/ui-cycle-a.sh', 'tools/ui-cycle-b.sh', 'tools/ui-five-test.sh', 'tools/ui-scripts/sub/c.mitcad-ui',
+        'tools/ui-scripts/sub/d.mitcad-ui'])
+    expect('the listing glob and the system\'s glob agree',
+           all(sorted(tree.glob(pattern)) == sorted(tree.glob_plain(pattern)) for pattern in (
+               'tools/ui-scripts/*', 'tools/ui-scripts/.*', 'tools/ui-scripts/b*', 'tools/ui-scripts/sub/*',
+               'tools/ui-scripts/*/d*', 'tools/ui-scripts/../ui-one-test.sh', 'tools/ui-*-test.sh',
+               'tools/ui-helper-lib.sh', 'tools/missing.sh', 'tools/missing/*', 'app/framework/TestDriver?*.cpp')))
     # A change in a function only the second test reaches changes only its digest.
     before = {name: row[0] for name, row in rows.items()}
     write(root, 'tools/ui-test-lib.sh', tree.text('tools/ui-test-lib.sh').replace('ui_at 1 2', 'ui_at 1 3'))
     write(root, 'tools/xwd2png.py', '# changed\n')
-    out = io.StringIO()
-    plan(root, out)
-    after = {line.split('\t')[0]: line.split('\t')[1] for line in out.getvalue().splitlines()}
+    after = {line.split('\t')[0]: line.split('\t')[1] for line in run_plan('after a change').splitlines()}
     expect('a change in ui_key and xwd2png.py changes two only',
            after['one'] == before['one'] and after['three'] == before['three'] and after['two'] != before['two'])
     write(root, 'tools/ui-test-lib.sh', Tree(root).text('tools/ui-test-lib.sh').replace('UI_LOG=x', 'UI_LOG=y'))
-    out = io.StringIO()
-    plan(root, out)
-    changed = {line.split('\t')[0]: line.split('\t')[1] for line in out.getvalue().splitlines()}
+    changed = {line.split('\t')[0]: line.split('\t')[1] for line in run_plan('after a top-level change').splitlines()}
     expect('a change in the top-level code changes all',
            all(changed[name] != after[name] for name in ('one', 'two', 'three')))
     for failure in failures:
@@ -402,6 +648,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', nargs='?', choices=['plan'])
     parser.add_argument('--root', default='.')
+    parser.add_argument('--reference', action='store_true',
+                        help='with plan: the first, slow implementation (plan_reference), to compare with')
     parser.add_argument('--self-test', action='store_true')
     parser.add_argument('--work', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build',
                                                        'ui-test-deps-self-test'),
@@ -415,7 +663,7 @@ def main():
         return status
     if args.command != 'plan':
         parser.error('plan or --self-test')
-    plan(os.path.abspath(args.root), sys.stdout)
+    (plan_reference if args.reference else plan)(os.path.abspath(args.root), sys.stdout)
     return 0
 
 

@@ -251,6 +251,60 @@ fn a_parameter_reference_leaves_room_for_a_later_feature() {
     assert_eq!(class(8), Some("Fillet_c"));
 }
 
+/// Default names the class hints did not know (mitcad#2930): a hole
+/// wizard's hole named by its type (`CBORE for …`), an older save's
+/// extrusion class (`moBoss_c`) and an Italian part's planes. Each
+/// reference could take more than one class declared before it, and no
+/// node named alike declared one, so they stayed of an unknown type.
+#[test]
+fn hole_types_older_extrusions_and_italian_planes_take_their_class() {
+    let node = |name: &str, class: Option<&str>, reference: Option<u32>| archive::Node {
+        name: name.into(),
+        class: class.map(Into::into),
+        reference,
+        start: 0,
+        end: 0,
+        code: 0,
+        id: 7,
+    };
+    // A counterbore after an extrusion and a countersink: the extrusion's
+    // class or the hole's.
+    let mut nodes = vec![
+        node("Boss-Extrude1", Some("moExtrusion_c"), None),
+        node("CSK for M5 SFHCS1", Some("moHoleWzd_c"), None),
+        node("CBORE for M8 Hex Socket Head Cap Screw1", None, Some(40)),
+        node("CBORE SLOT for M6 Hex Head Bolt1", None, Some(40)),
+    ];
+    archive::resolve(&mut nodes);
+    assert_eq!(nodes[2].class.as_deref(), Some("moHoleWzd_c"));
+    assert_eq!(nodes[3].class.as_deref(), Some("moHoleWzd_c"));
+
+    // The second extrusion of a part whose first declares `moBoss_c`: no
+    // class at all before.
+    let mut nodes = vec![
+        node("Boss-Extrude1", Some("moBoss_c"), None),
+        node("Fillet1", Some("Fillet_c"), None),
+        node("Boss-Extrude2", None, Some(30)),
+    ];
+    archive::resolve(&mut nodes);
+    assert_eq!(nodes[2].class.as_deref(), Some("moBoss_c"));
+
+    // An Italian part's top and right planes and a plane of its own, after
+    // the folders and the front plane.
+    let mut nodes = vec![
+        node("Commenti", Some("moCommentsFolder_c"), None),
+        node("Sensori", Some("moSensorFolder_c"), None),
+        node("Piano frontale", Some("moRefPlane_c"), None),
+        node("Piano superiore", None, Some(60)),
+        node("Piano destro", None, Some(60)),
+        node("Piano1", None, Some(60)),
+    ];
+    archive::resolve(&mut nodes);
+    for n in &nodes[3..] {
+        assert_eq!(n.class.as_deref(), Some("moRefPlane_c"), "{}", n.name);
+    }
+}
+
 #[test]
 fn sketch_points_curves_and_plane() {
     for newer in [false, true] {
@@ -2588,4 +2642,195 @@ fn a_one_after_the_name_suppresses_a_feature() {
         assert_eq!(design.replayable(), suppressed, "{lead}");
         assert_eq!(design.suppressed.len(), usize::from(suppressed), "{lead}");
     }
+}
+
+/// The replay's outcomes by kind (mitcad#2930): each feature is its item
+/// of the same name; a hole's slot, which comes in as a sketch and a cut
+/// of the hole's name, is its cut; a feature the replay has no item of is
+/// counted apart.
+#[test]
+fn a_replays_outcomes_are_counted_by_kind() {
+    use super::design::{Design, Feature};
+    use super::{ReplayedItem, outcomes_by_kind};
+    use serde_json::json;
+    let feature = |name: &str, kind: Kind| Feature {
+        name: name.to_owned(),
+        kind,
+        translated: true,
+        notes: Vec::new(),
+    };
+    let design = Design {
+        dump: json!({}),
+        features: vec![
+            feature("Sketch1", Kind::Sketch),
+            feature("Boss-Extrude1", Kind::Extrude),
+            feature("Sketch2", Kind::Sketch),
+            feature("Cut-Extrude1", Kind::Extrude),
+            feature("Slot1", Kind::Hole),
+            feature("Fillet1", Kind::Other("fillet")),
+            feature("Chamfer1", Kind::Other("chamfer")),
+        ],
+        last_modelling_item: None,
+        base_item: None,
+        suppressed: Vec::new(),
+        pictures: 0,
+    };
+    let item = |name, object_type, outcome| ReplayedItem {
+        name,
+        object_type,
+        outcome,
+    };
+    let items = [
+        item("Sketch1", "Sketch", "parametric"),
+        item("Boss-Extrude1", "ExtrudeFeature", "parametric"),
+        item("Sketch2", "Sketch", "parametric"),
+        item("Cut-Extrude1", "ExtrudeFeature", "fallback"),
+        item("Slot1", "Sketch", "parametric"),
+        item("Slot1", "ExtrudeFeature", "skipped"),
+        item("Fillet1", "FilletFeature", "skipped"),
+    ];
+    assert_eq!(
+        outcomes_by_kind(&design, &items),
+        json!({
+            "sketch": {"parametric": 2},
+            "extrude": {"parametric": 1, "fallback": 1},
+            "hole": {"skipped": 1},
+            "fillet": {"skipped": 1},
+            "chamfer": {"no item": 1},
+        })
+    );
+}
+
+/// A dimension's value record: `ff ff ff ff`, the value, the u32s 8, 16, 1
+/// and 1, the value again.
+fn dimension_record(d: &mut Vec<u8>, shown: f64, value: f64) {
+    d.extend_from_slice(&[0xff; 4]);
+    d.extend_from_slice(&shown.to_le_bytes());
+    for v in [8u32, 16, 1, 1] {
+        d.extend_from_slice(&v.to_le_bytes());
+    }
+    d.extend_from_slice(&value.to_le_bytes());
+    d.extend_from_slice(&[0xff, 0xfe, 0xff, 0x00]);
+}
+
+/// A sheet metal cut's end condition as the reporter's part of mitcad#5234
+/// keeps it (ten zero bytes, its class tag, the u32 after the u16 0 set,
+/// type 0, blind), then its first side's dimension record holding the
+/// sheet's thickness, 1.2 mm (shown as 1.2000000000000066 mm), and no
+/// depth dimension: blind, its depth linked to the thickness.
+#[test]
+fn a_blind_cut_s_depth_linked_to_the_sheet_thickness() {
+    let mut d = vec![0x33; 16];
+    d.extend_from_slice(&[0; 10]);
+    d.extend_from_slice(&[0xee, 0x83]);
+    let q = d.len();
+    d.extend_from_slice(&[0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    d.extend_from_slice(&[0; 6]);
+    // The next object (its display), then the record.
+    d.extend_from_slice(&[0x00, 0x82]);
+    d.extend_from_slice(&[0; 40]);
+    d.extend_from_slice(&[2, 0, 2, 0, 0x67, 0x04, 0x00, 0x82]);
+    d.extend_from_slice(&[0; 8]);
+    d.extend_from_slice(&[0xff, 0xfe, 0xff, 0x00, 0, 0, 0, 0]);
+    let record = d.len();
+    dimension_record(&mut d, 0.0012000000000000066, 0.0012);
+    d.extend_from_slice(&[0; 32]);
+    let found = super::design::end_condition(&d, 0, d.len(), None);
+    assert_eq!(found, Some((0, false, q)));
+    assert_eq!(
+        super::design::dimension_record(&d, q, d.len()),
+        Some((0.0012, record))
+    );
+    assert_eq!(
+        super::design::linked_depth(&d, q, d.len(), 0.0012),
+        Some(0.0012)
+    );
+    // Within 0.01 mm of the thickness the sheet's faces show.
+    assert_eq!(
+        super::design::linked_depth(&d, q, d.len(), 0.001205),
+        Some(0.0012)
+    );
+    // Another thickness: no link.
+    assert_eq!(super::design::linked_depth(&d, q, d.len(), 0.0015), None);
+    // A scan that starts past the record finds none.
+    assert_eq!(
+        super::design::linked_depth(&d, record + 1, d.len(), 0.0012),
+        None
+    );
+}
+
+/// A record whose two values disagree, or of other counts, is no
+/// dimension's value record.
+#[test]
+fn a_dimension_record_s_two_values_agree() {
+    let mut d = vec![0x33; 8];
+    dimension_record(&mut d, 0.0012, 0.0013);
+    assert_eq!(super::design::dimension_record(&d, 0, d.len()), None);
+    let mut d = vec![0x33; 8];
+    dimension_record(&mut d, 0.01, 0.01);
+    d[8 + 12] = 9;
+    assert_eq!(super::design::dimension_record(&d, 0, d.len()), None);
+    let mut d = vec![0x33; 8];
+    dimension_record(&mut d, 0.01, 0.01);
+    assert_eq!(
+        super::design::dimension_record(&d, 0, d.len()),
+        Some((0.01, 8))
+    );
+}
+
+/// Where a part keeps no feature stream (saved in 2006 or before), its
+/// tree is read from its model stream; one whose model stream holds no
+/// tree read says that its tree is not read yet, not that it keeps none;
+/// a part of feature streams that keeps none for the configuration keeps
+/// no tree for it (mitcad#5441).
+#[test]
+fn a_tree_in_the_model_stream_or_not_read_yet() {
+    use super::{TREE_NOT_READ_YET, design_of, tree_not_read_reason, tree_stream};
+    use crate::container::ContainerKind;
+    use crate::write::container;
+    let declare = |d: &mut Vec<u8>, class: &str| {
+        d.extend_from_slice(&[0xff, 0xff, 0x01, 0x00]);
+        d.extend_from_slice(&u16::try_from(class.len()).expect("short").to_le_bytes());
+        d.extend_from_slice(class.as_bytes());
+    };
+    // The part's header, then (with a tree) a folder and the relations.
+    let model = |tree: bool| {
+        let mut d = Vec::new();
+        declare(&mut d, "moPart_c");
+        d.extend_from_slice(&[0; 16]);
+        if tree {
+            declare(&mut d, "moCommentsFolder_c");
+            d.extend_from_slice(&[0x41, 0x80, 0xff, 0xfe, 0xff, 0x01, b'C', 0]);
+            d.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0x0e, 0, 0, 0]);
+            d.extend_from_slice(&[0; 16]);
+        }
+        declare(&mut d, "moRelMgr_c");
+        d.extend_from_slice(&[0; 16]);
+        d
+    };
+    let part = |streams: &[(&str, Vec<u8>)]| {
+        crate::PartFile::parse(container(ContainerKind::Compound, streams)).expect("a part")
+    };
+    // A tree in the model stream: read, the relations left out.
+    let with_tree = part(&[("Contents/Config-0", model(true))]);
+    let tree = tree_stream(&with_tree, 0).expect("the model stream's tree");
+    assert!(!tree.windows(10).any(|w| w == b"moRelMgr_c"));
+    let design = design_of(&with_tree, 0, "part").expect("a design");
+    assert!(design.features.is_empty());
+    // No tree read in it: not read yet.
+    let without = part(&[("Contents/Config-0", model(false))]);
+    assert!(design_of(&without, 0, "part").is_none());
+    assert_eq!(tree_not_read_reason(&without, 0), TREE_NOT_READ_YET);
+    // A part of feature streams without one for the configuration: its
+    // model stream is not looked into.
+    let other = part(&[
+        ("Contents/Config-0", model(true)),
+        ("Contents/Config-1-ResolvedFeatures", plate(false)),
+    ]);
+    assert!(tree_stream(&other, 0).is_none());
+    assert_eq!(
+        tree_not_read_reason(&other, 0),
+        "the part keeps no feature tree for its configuration"
+    );
+    assert!(tree_stream(&other, 1).is_some());
 }

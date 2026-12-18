@@ -326,7 +326,7 @@ QString CommandSession::limitHint(const QString& key, const QString& text) {
 
 namespace {
 
-// Whether a place of a notice (core/model-api/src/commands.md, "Notices")
+// Whether a place of a notice (core/model-api/src/reference/core.md, "Notices")
 // is the pick: a face, edge or vertex by its name on its body, a profile by
 // its region in its sketch (a place that names no body or sketch: by the
 // name alone).

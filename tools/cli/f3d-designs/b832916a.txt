@@ -26,4 +26,8 @@
 parametric: Extrude8,Fillet3,PathPattern3,Extrude9,Extrude10,Extrude11,Extrude12,Chamfer1,Fillet4,Extrude18,Extrude19,Fillet5,Chamfer6,R-Pattern3,Combine2,Extrude20
 inferred: Extrude7,Combine2
 time limit: 375
-check time: 67
+check time: 93
+# After its replay (mitcad#5256): the trace's cuts of the final bodies,
+# without limits, took 136 s after the replay before mitcad#4793, 3-4 s
+# after it (15.12.2026).
+after the replay: 15

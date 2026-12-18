@@ -1776,6 +1776,10 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
     bool any_face = false;
     bool any_narrow = false;
     bool past_touched = false;
+    // (Whether the search for the walls took anything: a wall, or a point
+    // where a wall's region touched the selected edges' vertices,
+    // mitcad#5445.)
+    bool wall_taken = false;
     std::vector<std::pair<int, TopoDS_Shape>> groups;
     for (const int n : spine) {
       if (!at_corners) {
@@ -2284,6 +2288,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
                   if (within_distance(candidate, Proximity(vx.Current()), tolerance)) {
                     loose.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
                     past_touched = past_touched || !protrusion;
+                    wall_taken = wall_taken || protrusion;
                   }
                 }
               }
@@ -2305,6 +2310,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
                 wall.continued = boolean<BRepAlgoAPI_Common>(continued_into(found, face, solid, depth, tolerance), solid);
                 removes.Append(found);
                 rising.push_back(wall);
+                wall_taken = true;
               } else {
                 fills.Append(found);
                 past_touched = true;
@@ -2354,6 +2360,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
       report->nothing_past = !past_touched;
       report->regions = !fills.IsEmpty() || !removes.IsEmpty();
       report->searched = true;
+      report->walls = walls_too && wall_taken;
     }
     if ((sectors && !any_sector) || (fills.IsEmpty() && removes.IsEmpty())) {
       return std::nullopt;
@@ -2408,6 +2415,22 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
     int solids = 0;
     for (TopExp_Explorer ex(filled, TopAbs_SOLID); ex.More(); ex.Next()) {
       ++solids;
+    }
+    // A selected edge split or gone, told from the booleans' history before
+    // the body is checked: either way nothing is returned, and the check of
+    // a body with a thread's faces takes seconds (mitcad#4855: the tries
+    // with walls past a thread's crest, each 5 to 7 s).
+    for (int e = 0; e < body.edge_count(); ++e) {
+      if (owner[static_cast<std::size_t>(e)] < 0) {
+        continue;
+      }
+      const TopoDS_Shape& edge = body.edge(e);
+      if (history->IsRemoved(edge) || history->Modified(edge).Extent() > 1) {
+        if (report != nullptr) {
+          report->edges_split = true;
+        }
+        return std::nullopt;
+      }
     }
     if (solids != 1 || !BRepCheck_Analyzer(filled).IsValid()) {
       return std::nullopt;

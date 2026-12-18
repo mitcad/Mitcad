@@ -5,7 +5,9 @@
 // the first), on both projections and about an axis off the design's Z;
 // the eye's distance, the zoom and the target's place on the turned axis
 // kept; the step of other angles; the frames' names and sizes; the FFmpeg
-// encoder chosen from its listing and its arguments; and the video's
+// encoder chosen from its listing and its arguments, at each video
+// Quality (mitcad#5433, High the arguments of before); the check that
+// another camera moved the view (the Preview); and the video's
 // frame count and size read from synthetic MP4 and WebM containers (the
 // boxes and elements FFmpeg writes), a cut one refused.
 #include "UnitTests.hpp"
@@ -317,6 +319,125 @@ void webmTests() {
   CHECK(!read(header + element(0x18538067, element(0x1654AE6B, audioTrack))).ok);
 }
 
+// The video's Quality (mitcad#5433): High gives the arguments every export
+// had before the choice (the default too), Standard and Maximum another
+// CRF, -q:v or bit rate for each encoder; the keys go both ways.
+void qualityTests() {
+  using mitcad::TurntableQuality;
+  for (const TurntableQuality quality :
+       {TurntableQuality::Standard, TurntableQuality::High, TurntableQuality::Maximum}) {
+    CHECK(mitcad::turntableQualityOf(mitcad::turntableQualityKey(quality)) == quality);
+  }
+  CHECK(mitcad::turntableQualityKey(TurntableQuality::Standard) == QStringLiteral("standard"));
+  CHECK(mitcad::turntableQualityKey(TurntableQuality::High) == QStringLiteral("high"));
+  CHECK(mitcad::turntableQualityKey(TurntableQuality::Maximum) == QStringLiteral("maximum"));
+  CHECK(!mitcad::turntableQualityOf(QStringLiteral("best")).has_value());
+
+  const auto arguments = [](TurntableOutput output, const char* encoder, TurntableQuality quality) {
+    return mitcad::turntableFfmpegArguments(output, QString::fromLatin1(encoder), 24.0, QSize(1920, 1080), 72,
+                                            QStringLiteral("/work/turn"), quality);
+  };
+  const auto after = [](const QStringList& list, const char* option) {
+    const qsizetype at = list.indexOf(QString::fromLatin1(option));
+    return at >= 0 && at + 1 < list.size() ? list.at(at + 1) : QString();
+  };
+  // High is today's: the whole list for libx264, and the default.
+  const QStringList x264 = arguments(TurntableOutput::Mp4, "libx264", TurntableQuality::High);
+  const QStringList today{QStringLiteral("-hide_banner"), QStringLiteral("-nostdin"),   QStringLiteral("-loglevel"),
+                          QStringLiteral("error"),        QStringLiteral("-y"),         QStringLiteral("-framerate"),
+                          QStringLiteral("24"),           QStringLiteral("-start_number"), QStringLiteral("1"),
+                          QStringLiteral("-i"),           QStringLiteral("frame-%04d.png"), QStringLiteral("-frames:v"),
+                          QStringLiteral("72"),           QStringLiteral("-c:v"),       QStringLiteral("libx264"),
+                          QStringLiteral("-pix_fmt"),     QStringLiteral("yuv420p"),    QStringLiteral("-crf"),
+                          QStringLiteral("18"),           QStringLiteral("-preset"),    QStringLiteral("medium"),
+                          QStringLiteral("-movflags"),    QStringLiteral("+faststart"), QStringLiteral("-f"),
+                          QStringLiteral("mp4"),          QStringLiteral("file:/work/turn")};
+  CHECK(x264 == today);
+  const char* const encoders[] = {"libx264",     "libopenh264", "h264_videotoolbox", "h264_mf",  "mpeg4",
+                                  "libvpx-vp9",  "libvpx",      "libaom-av1",        "libsvtav1"};
+  for (const char* encoder : encoders) {
+    const TurntableOutput output = QByteArray(encoder).startsWith("libvpx") || QByteArray(encoder).contains("av1")
+                                       ? TurntableOutput::WebM
+                                       : TurntableOutput::Mp4;
+    const QStringList high = arguments(output, encoder, TurntableQuality::High);
+    CHECK(high == mitcad::turntableFfmpegArguments(output, QString::fromLatin1(encoder), 24.0, QSize(1920, 1080), 72,
+                                                   QStringLiteral("/work/turn")));
+    const QStringList standard = arguments(output, encoder, TurntableQuality::Standard);
+    const QStringList maximum = arguments(output, encoder, TurntableQuality::Maximum);
+    CHECK(standard != high && maximum != high && standard != maximum);
+    // Only the quality's values differ: as many arguments, the same ends.
+    CHECK(standard.size() == high.size() && maximum.size() == high.size());
+    CHECK(standard.last() == high.last() && after(standard, "-c:v") == QString::fromLatin1(encoder));
+  }
+  // Each encoder's values, Standard / High / Maximum.
+  struct Expected {
+    const char* encoder;
+    const char* option;
+    const char* standard;
+    const char* high;
+    const char* maximum;
+  };
+  // A bit rate of 1920 x 1080 at 24 fps: 0.08, 0.15 and 0.3 bits a pixel.
+  const Expected expected[] = {
+      {"libx264", "-crf", "23", "18", "14"},
+      {"libx264", "-preset", "medium", "medium", "slow"},
+      {"mpeg4", "-q:v", "5", "2", "1"},
+      {"libvpx-vp9", "-crf", "37", "31", "24"},
+      {"libvpx-vp9", "-b:v", "0", "0", "0"},
+      {"libvpx", "-crf", "16", "10", "4"},
+      {"libvpx", "-b:v", "3981k", "7465k", "14930k"},
+      {"libaom-av1", "-crf", "36", "30", "23"},
+      {"libsvtav1", "-crf", "42", "35", "28"},
+      {"libopenh264", "-b:v", "3981k", "7465k", "14930k"},
+      {"h264_videotoolbox", "-b:v", "3981k", "7465k", "14930k"},
+      {"h264_mf", "-b:v", "3981k", "7465k", "14930k"},
+  };
+  for (const Expected& row : expected) {
+    const TurntableOutput output = QByteArray(row.encoder).startsWith("libvpx") ||
+                                           QByteArray(row.encoder).contains("av1")
+                                       ? TurntableOutput::WebM
+                                       : TurntableOutput::Mp4;
+    const QString standard = after(arguments(output, row.encoder, TurntableQuality::Standard), row.option);
+    const QString high = after(arguments(output, row.encoder, TurntableQuality::High), row.option);
+    const QString maximum = after(arguments(output, row.encoder, TurntableQuality::Maximum), row.option);
+    if (standard != QLatin1String(row.standard) || high != QLatin1String(row.high) ||
+        maximum != QLatin1String(row.maximum)) {
+      std::fprintf(stderr, "turntable.cpp: %s %s: %s / %s / %s, expected %s / %s / %s\n", row.encoder, row.option,
+                   qPrintable(standard), qPrintable(high), qPrintable(maximum), row.standard, row.high, row.maximum);
+      ++failures;
+    }
+  }
+  // The bit rate stays within 1 and 100 Mbit/s at every quality.
+  CHECK(after(mitcad::turntableFfmpegArguments(TurntableOutput::Mp4, QStringLiteral("h264_mf"), 1.0, QSize(16, 16), 1,
+                                               QStringLiteral("/a"), TurntableQuality::Standard),
+              "-b:v") == QStringLiteral("1000k"));
+  CHECK(after(mitcad::turntableFfmpegArguments(TurntableOutput::Mp4, QStringLiteral("h264_mf"), 120.0,
+                                               QSize(8192, 8192), 1, QStringLiteral("/a"), TurntableQuality::Maximum),
+              "-b:v") == QStringLiteral("100000k"));
+}
+
+// The Preview's check that nothing else moved the view (mitcad#5433): the
+// same camera has not moved, a turn, a pan, a zoom or another projection
+// has.
+void cameraMovedTests() {
+  const occ::handle<Graphic3d_Camera> start = viewCamera(false, gp_Pnt(10.0, 20.0, 5.0));
+  const occ::handle<Graphic3d_Camera> same = new Graphic3d_Camera(start);
+  CHECK(!mitcad::turntableCameraMoved(*start, *same));
+  const occ::handle<Graphic3d_Camera> turned =
+      mitcad::turntableCamera(start, gp_Ax1(gp_Pnt(10.0, 20.0, 5.0), gp_Dir(0.0, 0.0, 1.0)), 1.0);
+  CHECK(mitcad::turntableCameraMoved(*start, *turned));
+  const occ::handle<Graphic3d_Camera> panned = new Graphic3d_Camera(start);
+  panned->SetEyeAndCenter(start->Eye().Translated(gp_Vec(1.0, 0.0, 0.0)),
+                          start->Center().Translated(gp_Vec(1.0, 0.0, 0.0)));
+  CHECK(mitcad::turntableCameraMoved(*start, *panned));
+  const occ::handle<Graphic3d_Camera> zoomed = new Graphic3d_Camera(start);
+  zoomed->SetScale(start->Scale() * 0.9);
+  CHECK(mitcad::turntableCameraMoved(*start, *zoomed));
+  const occ::handle<Graphic3d_Camera> perspective = new Graphic3d_Camera(start);
+  perspective->SetProjectionType(Graphic3d_Camera::Projection_Perspective);
+  CHECK(mitcad::turntableCameraMoved(*start, *perspective));
+}
+
 } // namespace
 
 int turntableTests() {
@@ -325,6 +446,8 @@ int turntableTests() {
   stepTests();
   nameAndSizeTests();
   ffmpegTests();
+  qualityTests();
+  cameraMovedTests();
   mp4Tests();
   webmTests();
   if (failures == 0) {

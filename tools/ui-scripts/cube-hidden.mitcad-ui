@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# Show the orientation cube off and on again (mitcad#5428), Floating, on
+# the demo block and a new design, run by tools/ui-cube-hidden-test.sh:
+#   1. The cube shown by default, at the upper right below the rows; moved
+#      by its handle to the lower left, the place to come back to.
+#   2. Show the orientation cube cleared in Preferences › Display from the
+#      new design's window: saved, its cube and the whole corner hidden
+#      (no Home button, arrows, Pan and Zoom or handle; where they were
+#      takes no click), the Floating layout no longer keeps room for it.
+#   3. The demo block's window follows at once; Home, the keys 7 and 1
+#      and View › Standard Views still turn its view.
+#   4. Selected again from the demo block's window: the cube back in both
+#      windows at the lower left, where it was moved.
+#   5. Cleared again, then Restore Defaults (Display): shown again.
+wait-idle 30
+window-resize 1560 900
+expect-viewport
+expect-document-windows 1
+capture-document-window first
+command view.iso
+command view.fit
+wait-idle
+# The message band's row free before the cube moves (as
+# tools/ui-scripts/cube-place.mitcad-ui): a hint of the test's own replaces
+# the start's hint and fades.
+mark
+test-status-message hint 'The hidden cube test starts'
+wait-log '^Message band freed: hint The hidden cube test starts \(faded\)$' 15
+wait-idle
+
+# 1. Shown by default; moved to the lower left. (view/orientationCube is not
+# saved yet: a fresh start has no value, and the default shows the cube.)
+expect-cube-shown true
+expect-cube-place top-right 0 0
+expect-cube-corner below at-right
+mark
+drag-cube bottom-left 9 11 handle
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+expect-cube-place bottom-left 0 0 kept-clear
+wait-idle
+
+# A second design window.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+capture-document-window second
+expect-cube-shown true
+
+# 2. Cleared from the second window.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesOrientationCube checked true
+button '^Show the orientation cube$' preferencesOrientationCube
+expect-widget-property preferencesOrientationCube checked false
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: orientation cube hidden$'
+wait-log '^Orientation cube hidden$'
+wait-log '^View settings shared with 1 other window\(s\): keys 0x200000$'
+wait-idle
+expect-setting view/orientationCube false
+expect-cube-shown false
+expect-ever '^Floating cube corner: hidden$'
+screenshot '${MITCAD_TEST_WORK}/cube-hidden-second.png'
+
+# 3. The first window follows; the view still turns without the cube.
+focus-document-window first
+expect-document-window-active first
+wait-idle
+expect-cube-shown false
+focus-widget modelView
+mark
+key 7
+expect-log '^View iso$'
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+mark
+key 1
+expect-log '^View front$'
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+mark
+key Home
+expect-log '^View home$'
+wait-log '^Camera direction ' 30
+mark
+command view.top
+wait-log '^Camera direction ' 30
+expect-cube-shown false
+screenshot '${MITCAD_TEST_WORK}/cube-hidden-first.png'
+
+# 4. Selected again from the first window: back where it was moved.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesOrientationCube checked false
+button '^Show the orientation cube$' preferencesOrientationCube
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: orientation cube shown$'
+wait-log '^Orientation cube shown$'
+wait-idle
+expect-setting view/orientationCube true
+expect-cube-shown true
+expect-cube-place bottom-left 0 0 kept-clear
+focus-document-window second
+expect-document-window-active second
+wait-idle
+expect-cube-shown true
+expect-cube-place bottom-left 0 0 kept-clear
+
+# 5. Cleared again; Restore Defaults (Display) shows it again.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Show the orientation cube$' preferencesOrientationCube
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: orientation cube hidden$'
+wait-idle
+expect-cube-shown false
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesOrientationCube checked true
+key Escape
+focus-main
+wait-idle
+expect-setting view/orientationCube true
+expect-cube-shown true
+expect-cube-place top-right 0 0
+expect-never '^(TestDriver: FAIL|OCCT view event failed|View operation failed)'

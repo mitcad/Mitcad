@@ -33,8 +33,14 @@
 # is taken only loosely by volume, so its faces are measured
 # (mitcad#4830), and the wall beside the end, left standing where the
 # file's rounding rolls on, lies 0.13 mm off the file's (0.90.0 release
-# fix).
-face difference: 4
+# fix). The rounding #23's face in two halves (18.70 mm2 each), each on a
+# B-spline surface of its own whose u runs over 16.0903 on one and 16.0929
+# on the other, their rows meeting within 1e-14 mm with u mapped linearly:
+# joined since mitcad#5044 and mitcad#5267 (the knots along u mapped onto
+# one range, which keeps every point). The 3 left are the emboss's sides in pieces, as
+# found before (their extruded sketch splines meet at 1.4 rad, so the join
+# does not take them as one curve's pieces).
+face difference: 3
 surface deviation: 0.03
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59
 inferred: #14,#46,#49

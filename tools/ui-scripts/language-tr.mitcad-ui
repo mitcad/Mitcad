@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: tr [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Başlangıç Katı Yüzey 'Sac parçalar' Montaj Yapım '3B baskı' Lazer CNC Yönet
+expect-ribbon-labels Başlangıç Katı Yüzey Ağ 'Sac parçalar' Montaj Yapım '3B baskı' Lazer CNC Yönet
 
 command tools.search
 focus-widget commandSearchInput

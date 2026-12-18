@@ -4,7 +4,7 @@
 // Editing the Bill of Materials (mitcad#3538, app/COMMANDS.md "Editing the
 // Bill of Materials"): its Part Number, Supplier and property cells set the
 // Property Sets value of the row's owner (the `parts_list` rows' `owner`
-// and `edit`, commands.md "Bill of Materials editing"), in the design or,
+// and `edit`, reference/drawing-annotations.md "Bill of Materials editing"), in the design or,
 // in the Project scope, in any design of the project; and the project's
 // part numbering: missing numbers assigned from its sequence, a number
 // another part has refused. What the window gives the list for it is

@@ -62,7 +62,7 @@ and [docs/development.md](docs/development.md) before larger changes.
   just because it is C++
   ([code conventions](docs/development.md#code-conventions)).
 - The app talks to the model only through JSON commands and queries
-  ([commands.md](core/model-api/src/commands.md)); UI commands are
+  ([the API reference](core/model-api/src/reference/README.md)); UI commands are
   declarative definitions ([app/COMMANDS.md](app/COMMANDS.md)).
 - Platform code: macOS uses the shared Qt UI only (owner 6.11.2026,
   [macos-shared-qt.md](docs/macos-shared-qt.md)): the AppKit frontend
@@ -93,10 +93,13 @@ contiguous block, appended at the end:
 - `core/ffi/src/kernel/mod.rs`, `core/CMakeLists.txt` (`FILES` and
   `target_sources` of `mitcad_bridge`), `geometry/CMakeLists.txt`: one
   block per family; new families in new files.
-- `core/model-api/src/commands.md` and README sections: a section of
-  your own (a new one at the end of `commands.md`; older sections
-  continue in `commands-3.md` and `commands-2.md`, read with it as one
-  text). The same for
+- `core/model-api/src/reference/<topic>.md`: a new command, query or
+  feature type, or a section about one, goes at the end of its topic's
+  file, with a row for its heading in `tools/reference-move/manifest.tsv`;
+  a new topic is a new file with a row in `topics.tsv` and a line in
+  `REFERENCE_FILES` (`core/mcp/src/lib.rs`)
+  ([the API reference's topic files](docs/development.md#the-api-references-topic-files)).
+  README sections: a section of your own, at the end. The same for
   `app/COMMANDS.md`: a new section at its end, older ones continue in
   `app/COMMANDS-2.md` and `app/COMMANDS-3.md`.
 - `tools/dev-env/versions.sh`: tool pins shared by `setup-user.sh` and

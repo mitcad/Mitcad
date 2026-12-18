@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A project's design policy in an open design (mitcad#4973, `commands.md`
+//! A project's design policy in an open design (mitcad#4973, `reference/core.md`
 //! "A project's design policy and own presets"): the application's command
 //! `set_project_policy`, which gives the document the policy of the project
 //! it is in, and the `project_policy` query.

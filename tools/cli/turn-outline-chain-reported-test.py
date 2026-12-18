@@ -45,11 +45,13 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "363f6417"  # the reporter's archive
 DESIGN = "9ed135a3"  # the design in it
 FOLDER = "github-704"
 SKIP = "turn outline chain reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 FACE_Z = 0.0  # the tip, the setup's work Z 0

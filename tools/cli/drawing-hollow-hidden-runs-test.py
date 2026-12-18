@@ -46,9 +46,11 @@ import re
 import subprocess
 import sys
 
+import test_time_scale
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "tests", "drawing_hollow_hidden_runs.json")
-TIMEOUT = 300
+TIMEOUT = test_time_scale.limit(300)
 VIEW = 1
 
 # The part as the front view sees it, view mm from its lower left corner

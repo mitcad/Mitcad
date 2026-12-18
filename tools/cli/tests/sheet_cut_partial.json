@@ -18,5 +18,5 @@
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F4","slot":0}]}},
   {"expect":{"feature":"F10","status":"ok","body":"F3.b0","volume":2480.2831491339555,"min":[-30,0,-17],"max":[20.654866776461628,20,0]}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1227.5752039526186,"regions":[{"loops":[{},{}]}],"bounds":{"min":[-30,0],"max":[33.30973355292326,20]}}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1227.5752039526186,"regions":[{"loops":[{},{}]}],"bounds":{"min":[-33.30973355292326,0],"max":[30,20]}}}}
 ]

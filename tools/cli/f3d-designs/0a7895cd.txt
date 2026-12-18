@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# A smaller knob nut (19 items, mitcad#4651, the twenty-eighth link of the
+# fillet-chamfer chain), built as the knob nut of 240891d0: a hexagonal
+# nut under a round disc, its six sides bevelled up to the disc's underside
+# (#6) and the bevels' corners rounded (#7), which leaves six thin
+# lens-shaped strips of the underside ending in points on the disc's rim.
+# Rounding the strips' inner outlines (#8) rolls the ball on the rim; each
+# end is closed where the rounding meets the disc's side (port patch 4421;
+# before, #8 ran past the item's time and the stored bodies replaced the
+# replay). Then roundings of the rim and the hexagon's edges, a join with
+# its foot rounded, and a cut that trims the body to a round outline, its
+# edges rounded where the round meets the bevels (#17) and the hexagon's
+# end (#18). Every item parametric, every modelling input read, each item within
+# 4.2e-5 of its history state. The body is the file's within 0.002 mm and
+# +0.004 % in volume (63 faces against the file's 51: the last rounding,
+# #18, comes in as twelve faces, one per edge of its closed chain, where
+# the file has one ring face, and one face of #17 comes in as two).
+# Final body against the stored one (mitcad#4794): those twelve faces are
+# the face difference (11 more for #18's ring, 1 more for #17's split face).
+face difference: 12
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18
+volume tolerance: 1e-4

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! The 2D content of a drawing's model space as a [`mitcad_dxf::Drawing`]:
-//! its layers and its lines, arcs, circles, points, ellipses and texts
+//! its layers (with their line weights and line types, mitcad#5403) and
+//! its lines, arcs, circles, points, ellipses and texts
 //! (what [`crate::write`] writes, mitcad#728), for the tests that read a
 //! written drawing back. Other entities are left out.
 
 use std::collections::BTreeMap;
 
-use mitcad_dxf::{Drawing, Geometry, Layer, Point2, Text, Units};
+use mitcad_dxf::{Drawing, Geometry, Layer, Linetype, Point2, Text, Units};
 
 use crate::DwgFile;
 use crate::objects::{Color, EntityData, Kind};
@@ -50,6 +51,25 @@ fn space(
         .unwrap_or_default();
     let mut out = Drawing::new(units);
     out.version = Some(file.version.id().to_owned());
+    // The line types by handle; the drawing's own ones (not ByBlock,
+    // ByLayer or Continuous) with their dashes, as the DXF reader keeps
+    // them (mitcad#5403).
+    let mut linetypes = BTreeMap::new();
+    for o in file.objects.values() {
+        if let Kind::LineType(t) = &o.kind {
+            linetypes.insert(o.handle, t.name.clone());
+            let standard = ["BYBLOCK", "BYLAYER", "CONTINUOUS"]
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(&t.name));
+            if !standard {
+                out.linetypes.push(Linetype {
+                    name: t.name.clone(),
+                    description: t.description.clone(),
+                    elements: t.elements.clone(),
+                });
+            }
+        }
+    }
     let mut names = BTreeMap::new();
     for o in file.objects.values() {
         if let Kind::Layer(l) = &o.kind {
@@ -59,6 +79,10 @@ fn space(
             }
             layer.visible = !l.off;
             layer.frozen = l.frozen;
+            layer.lineweight = l.lineweight;
+            if let Some(name) = l.linetype.and_then(|h| linetypes.get(&h)) {
+                layer.linetype = name.clone();
+            }
             names.insert(o.handle, l.name.clone());
             out.layers.push(layer);
         }
@@ -118,6 +142,7 @@ fn space(
                 } else {
                     value.clone()
                 },
+                ..Default::default()
             }),
             _ => {
                 if let Some(skipped) = skipped.as_deref_mut()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Mesh tools that change a mesh's shape (mitcad#2515; commands.md, "Mesh
-// tools: Smooth, Combine, Offset and Shell, Align, Plane Cut"), in the SOLID
+// Mesh tools that change a mesh's shape (mitcad#2515; reference/import-export.md, "Mesh
+// tools for reverse engineering"), in the SOLID
 // tab's MODIFY group under Mesh, after the reverse engineering tools:
 // - Smooth Mesh: a mesh body, or the triangles a brush touches, smoothed;
 // - Combine Meshes: mesh bodies joined, cut, intersected or merged;

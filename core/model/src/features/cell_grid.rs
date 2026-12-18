@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Cell Grid (mitcad#2238; commands.md "Cell Grid"): the closed profiles of
+//! Cell Grid (mitcad#2238; reference/build.md "Cell Grid"): the closed profiles of
 //! a sketch filled with cells of one shape (hexagons, squares, triangles,
 //! circles or regular polygons) of a size and a web between them, kept
 //! out of the keep-outs (loops inside the field), and cut out of bodies in

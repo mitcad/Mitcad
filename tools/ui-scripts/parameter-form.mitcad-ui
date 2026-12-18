@@ -23,7 +23,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters tab Form at '
 wait-idle
 dialog-click-logged '^Parameters tab Form at '
@@ -89,9 +89,9 @@ type 'Hole diameter'
 button '^OK$'
 wait-log '^Form properties of Hole_D: .*"label":"Hole diameter"'
 wait-log '^Form properties of Hole_D set$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

@@ -4,6 +4,7 @@
 # check-all sources: core/model/src/mesh_tools core/model/src/features/mesh_tools.rs
 # check-all sources: core/model/src/document/mesh_sections.rs core/model-api/src/mesh_tools.rs tools/cli
 # check-all sources: tools/ui-scripts/mesh-tools.mitcad-ui tools/ui-scripts/mesh-tools.json
+# check-all sources: app/resources/layout/default.json app/framework/Ribbon.cpp
 # Mesh tools for reverse engineering (mitcad#1871) through the real UI, the
 # shared steps tools/ui-scripts/mesh-tools.mitcad-ui (also run by
 # tools/ui-windows-mesh-tools-test.ps1 and tools/ui-macos-mesh-tools-test.sh)

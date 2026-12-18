@@ -610,6 +610,9 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
                 continue;
             }
             set.edges = ctx.require_edges(self.body, &shape, &set.edges)?;
+            // Pieces of one edge found as that edge (mitcad#5129): once.
+            let mut seen = std::collections::HashSet::new();
+            set.edges.retain(|edge| seen.insert(edge.clone()));
             set.faces = require_faces(ctx, self.body, &shape, &set.faces)?;
             if let Some(face) = &set.reference_face {
                 set.reference_face = Some(ctx.face_on(self.body, &shape, face)?);

@@ -16,7 +16,7 @@ constexpr int kSettleMs = 400;
 
 } // namespace
 
-LinkWatcher::LinkWatcher(QObject* parent) : QObject(parent) {
+LinkWatcher::LinkWatcher(QObject* parent, const QString& what) : QObject(parent), m_what(what) {
   m_watcher = new QFileSystemWatcher(this);
   m_settle.setSingleShot(true);
   m_settle.setInterval(kSettleMs);
@@ -61,7 +61,7 @@ void LinkWatcher::setFiles(const QStringList& files) {
     }
   }
   m_pending.clear();
-  qDebug().noquote() << QStringLiteral("Linked files watched: %1").arg(m_files.size());
+  qDebug().noquote() << QStringLiteral("%1s watched: %2").arg(m_what, QString::number(m_files.size()));
 }
 
 void LinkWatcher::touched(const QString& file) {
@@ -75,14 +75,19 @@ void LinkWatcher::touched(const QString& file) {
 void LinkWatcher::settle() {
   const QSet<QString> pending = std::exchange(m_pending, {});
   for (const QString& file : pending) {
-    // Renamed over: watched again now that it is back.
-    if (QFileInfo::exists(file) && !m_watcher->files().contains(file)) {
-      m_watcher->addPath(file);
+    if (!m_files.contains(file)) {
+      continue; // an answer to another file's change let it go
     }
+    // Renamed over: watched again now that it is back. Also when the
+    // watcher still lists it (mitcad#5170): its watch may be on the old
+    // file, which another program holds open.
+    m_watcher->removePath(file);
     if (!QFileInfo::exists(file)) {
-      continue; // removed (for now): nothing to read
+      emit removed(file); // for now: nothing to read
+      continue;
     }
-    qDebug().noquote() << QStringLiteral("Linked file changed on disk: %1").arg(file);
+    m_watcher->addPath(file);
+    qDebug().noquote() << QStringLiteral("%1 changed on disk: %2").arg(m_what, file);
     emit changed(file);
   }
 }

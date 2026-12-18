@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# The app quits while a sketch's steps show in their card above its cell,
+# the Timeline in the design window (mitcad#5371), on
+# tools/ui-scripts/sketch-steps-above.json (Sketch1; Base; Plane1):
+#   1. Preferences › Display › Sketch steps: Above the timeline.
+#   2. The pointer resting on Sketch1's cell: its steps in a card above it.
+#   3. The script ends with the card shown: the app quits, and the
+#      timeline's Hide while the window goes must not reach the window's
+#      freed members (tools/ui-sketch-steps-quit-test.sh checks the clean
+#      exit).
+# Run by tools/ui-sketch-steps-quit-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+expect-ever '^Timeline Plane1 at ' 30
+
+# 1. Sketch steps: Above the timeline.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchStepsPlace 'Above the timeline'
+key Return
+wait-log '^Preferences: sketch steps above$'
+focus-main
+expect-setting timeline/sketchSteps above
+wait-idle
+
+# 2. The pointer resting on Sketch1's cell: its steps above it.
+mark
+hover-logged '^Timeline Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(hover\)$' 10
+wait-log '^Sketch preview step s1 at ' 10
+wait-idle
+
+# 3. Quit with the card shown.
+expect-no-log '^Sketch steps above the timeline hidden$'
+expect-never 'Recompute failed|TestDriver: FAIL'

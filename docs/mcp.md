@@ -342,7 +342,15 @@ the bridge's own (`mitcad-bridge-N`), whose answers stay in the bridge.
 So an assistant such as Claude Desktop never sees the server stop while
 MitCad runs. A window that refuses the client at `initialize` (its
 assistant was disconnected there, below) answers the calls with its reason
-and is asked again every 10 s. End of input ends the bridge; with
+and is asked again every 10 s. A MitCad whose 8 client slots are all
+taken (below) runs (mitcad#5208): the bridge answers the calls with
+**MitCad has too many assistants connected (8 at most): close some of
+them, or disconnect them in the assistant indicator's menu, then try
+again**, never "not running", and looks again every 2 s and at once for a
+tool call. `--list-instances` lists such an instance with `"full": true`.
+With `--instance` the bridge answers each of the client's requests, its
+`initialize` first, with a JSON-RPC error (code -32001) in the same words,
+and ends with its input. End of input ends the bridge; with
 `--instance` it ends with its window's connection, as before.
 
 The bridge loads MitCad's libraries from the installation, so a running
@@ -423,7 +431,13 @@ against a connection that does not authenticate:
   connection is also closed after 5 s and after 4 KiB without its
   authentication line. Thus idle connections cannot keep an agent out.
   When all 8 slots are taken, the answer to a correct token is
-  `{"authenticated":false,"error":"too many clients"}`.
+  `{"authenticated":false,"error":"too many clients"}`; the bridge tells it
+  in words (above).
+- The chat panel's own bridge (its `mitcadChat` marker is one a window's
+  chat owns) takes no slot and always gets in (mitcad#5208): the open
+  windows bound them, each with at most one live chat process, and
+  assistants connected from elsewhere cannot keep the chat from its tools.
+  A marker no window owns counts as any other client.
 
 ### Windows
 
@@ -655,6 +669,16 @@ client wait until the call has answered. Other clients' messages wait too,
 but for their model requests to a design that computes, which are
 answered busy at once (mitcad#2540).
 
+**A connection that closes during a call** (mitcad#5466): when a client
+closes its connection while its `tools/call` runs (its process ends, it
+times out, the user stops it), the call runs to its end in MitCad as it
+would have, and its answer is dropped. The design keeps what the call
+did; the agent indicator stops showing the client, and a new connection
+is accepted at once. (A call's work runs inside its connection's read in
+the live server, `app/mcp/LiveServer.cpp`; the connection is deleted only
+after that read has returned, `app/mcp/SocketLifetime.hpp`, so a
+connection closed in the call's wait no longer crashes MitCad.)
+
 **Model commands** (`model_command`) are refused, with the reason, in
 these states:
 
@@ -693,7 +717,7 @@ an agent never predicts an id (mitcad#1897). A malformed, unknown or
 forward reference refuses the array before any entry runs; one whose
 path or kind does not fit refuses its entry like any refused entry. See
 "References between the entries of a command array" in
-`core/model-api/src/commands.md`.
+`core/model-api/src/reference/core.md`.
 
 **Command results** (mitcad#689) hold the document's `state` and what
 the command changed, in `changes`:
@@ -718,7 +742,7 @@ with that one body. The native `result` of `add_feature` and
 rotation, revolve, draft, taper or chamfer angle of more than one turn:
 a JSON number there is radians, and `"angle": 90` warns
 `Move1 angle: 90 is read as radians (5156.6°); write "90 deg" for
-degrees` (mitcad#714, commands.md "Values"); an angle computed from
+degrees` (mitcad#714, reference/core.md "Values"); an angle computed from
 parameters (`"d1 + 30 deg"`) never warns (mitcad#1092). `"timeline": "full"` gives the whole `timeline` and
 `bodies` instead, as before; `"timeline": "none"` only `state`.
 
@@ -749,7 +773,7 @@ trim's or an extension's step also has `changed`, the curves that it
 changed. An item that no step holds is shown as `{"items": ["p7"]}`.
 This happens in designs saved before work steps were recorded, and in
 imports. Refer to "The work steps of a sketch" in
-[commands.md](../core/model-api/src/commands.md).
+[reference/README.md](../core/model-api/src/reference/README.md).
 
 **The ui tools** work in every mode. `ui_state` and `ui_log` work at any
 time. `ui_screenshot`, `ui_select` and `ui_command` work at any time
@@ -1010,7 +1034,7 @@ and names it. The result waits until the new design has been computed;
 `pick_plane`. `selection` lists the entities as `ui_select` takes them,
 with `geometry`, `reference` and `text`. The `measure` query takes such
 an entity unchanged as its selection `a` or `b` (faces, edges, vertices,
-bodies, planes, axes and points; `commands.md`, *Selections by names and
+bodies, planes, axes and points; `reference/construction-measure.md`, *Selections by names and
 as entities*, mitcad#985).
 
 `comments` holds `open`, the number of open comments in the design
@@ -1396,7 +1420,7 @@ The user pins **comments** to features, faces, edges, bodies, sketch
 entities, parameters and points of the design, or to the whole design
 (`{"design": true}`, also in an empty one), such as "make this hole
 an M6 thread" (mitcad#1119; the commands and the `comments` query are in
-[commands.md](../core/model-api/src/commands.md), section *Comments*).
+[reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md), section *Comments*).
 They stay in the design between messages and sessions. The server's
 instructions tell an AI assistant to read the open comments first and,
 after the change a comment asks for, to put `address_comment` with its
@@ -1771,7 +1795,7 @@ required.
 | `model_query` | `document`, `query` (a native JSON object) | `document`, native JSON in `result` |
 | `document_save` | `document`, `path`, `overwrite` (default false) | `document`, canonical `path`, saved `state` |
 | `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
-| `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, commands.md "Circuit boards from .kicad_pcb files"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
+| `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, reference/manufacturing.md "Circuit boards"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
 | `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
 | `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
@@ -1817,11 +1841,11 @@ designs" above).
 its Flat Pattern as DXF. With `format` `pdf` or `svg`, or `dxf` with
 `drawing`, the tool writes a drawing: views, sizes, hole diameters, a
 hole table and a title block. `drawing` holds the options of
-`export_drawing` (commands.md "Drawings"). The title is the file name
+`export_drawing` (reference/drawing-views.md "Exporting drawings"). The title is the file name
 of the document, unless `drawing` gives one.
 
 `model_export` takes the `export` command's `refinement` for STL, OBJ,
-3MF and USDZ (mitcad#1569, commands.md "Mesh refinement"): a preset,
+3MF and USDZ (mitcad#1569, reference/import-export.md "Mesh refinement"): a preset,
 `low`, `medium` (the default) or `high`, or the tolerances
 `{"deviation": mm, "angle": radians}` with optional `face_triangles` and
 `max_edge`. One of `deviation` and `angle` may be left out and is then
@@ -1845,7 +1869,7 @@ too.
 ```
 
 `model_export` writes the design's print plates and a slicer's 3MF
-(mitcad#1490) with the fields of the `export` command (commands.md
+(mitcad#1490) with the fields of the `export` command (reference/printing.md
 "Print plates", "Print bed faces", "Export by occurrences", "Spacing
 beyond the brims"), passed on as given:
 
@@ -1888,7 +1912,7 @@ work as there, each refused entry undoing the ones before it.
 The export formats are `step`, `iges`, `brep`, `stl`, `obj`, `3mf`,
 `usdz`, `urdf` and `dxf`. `urdf` writes a ROS 2 package folder beside the
 path, named after it or `package` (refused when it exists, unless
-`overwrite`), with `effort` and `velocity` for its joints (`commands.md`,
+`overwrite`), with `effort` and `velocity` for its joints (`reference/import-export.md`,
 *URDF*). DXF must have a `sketch` name or UID and excludes
 `bodies`; a name several features share gives its only sketch, else it
 is refused with their UIDs (feature names are not unique). The other
@@ -1906,7 +1930,7 @@ A document save always writes a single self-contained
 `.mitcad` file, also in a project with a B-rep store.
 
 The command reference is
-[the native API reference](../core/model-api/src/commands.md). Use it
+[the native API reference](../core/model-api/src/reference/README.md). Use it
 for feature definitions, sketch entities, parameters and topological
 names. The tool `model_reference` gives it in parts (below). The whole
 reference, as agents see it (below), is also available through
@@ -2094,7 +2118,7 @@ MCP"), the sections about how the code works inside (marked
 `<!-- mcp: internal -->` under their heading), and the issue numbers of
 headings (a section is still found by its heading with them). The
 reference file itself stays whole for developers
-([The reference in parts over MCP](../core/model-api/src/commands-2.md#the-reference-in-parts-over-mcp)).
+([The reference in parts over MCP](../core/model-api/src/reference/core.md#the-reference-in-parts-over-mcp)).
 
 ```json
 {"name": "model_reference", "arguments": {"feature": "construction_plane"}}
@@ -2340,7 +2364,7 @@ before a chat agent writes one.
 one flat color, so that an agent sees where a print needs support or a
 wall is too thin without slicing the design. The overhangs and the walls
 come from the same Rust functions as Print Analysis
-(`core/model/src/print_analysis.rs`, [commands.md](../core/model-api/src/commands.md),
+(`core/model/src/print_analysis.rs`, [reference/printing.md](../core/model-api/src/reference/printing.md),
 Print analysis), on the mesh Print Analysis meshes a body with (the 3MF
 export's default tolerance), and the triangles drawn are the ones its
 numbers count: the picture and the numbers agree. A body is analysed
@@ -2352,7 +2376,7 @@ Analysis; edges are drawn over them.
 
 | `overlay` | Settings | Color | Draws |
 |---|---|---|---|
-| `"overhang"` | `angle`: degrees from the vertical (default 45); `up`: the print direction's up `[x, y, z]` | `#7e3fd0` | The regions that need support, as `print_overhangs` finds them: printed with `up` upward when given, else on the body's print bed face ([Print bed faces](../core/model-api/src/commands-2.md#print-bed-faces)), else with +Z up; a face on the bed is none |
+| `"overhang"` | `angle`: degrees from the vertical (default 45); `up`: the print direction's up `[x, y, z]` | `#7e3fd0` | The regions that need support, as `print_overhangs` finds them: printed with `up` upward when given, else on the body's print bed face ([Print bed faces](../core/model-api/src/reference/printing.md#print-bed-faces)), else with +Z up; a face on the bed is none |
 | `"thickness"` | `minimum`: the thinnest wall in mm (default 0.8) | `#c2188b` | Walls thinner than the minimum, as `print_thickness` finds them (the thin pieces of a triangle thin in part); the result is the one that query keeps, so asking both computes it once |
 | `"draft"` | `pull`: the mold's pull direction (default `[0, 0, 1]`); `angle`: the least draft in degrees (default 1, less than 90) | `#d98a00` | Faces whose normal is within `angle` of square to the pull, either way (a two-part mold): they need more draft |
 | `"failed"` | none | `#d32f2f` | The bodies the failed features before the marker read (else those of the features they name), whole: a failed feature changes nothing, so they show what it did not do |
@@ -2378,7 +2402,7 @@ The result's `overlay` gives `type`, `color` and per type:
   pull and only against it, Draft Analysis' other two classes, mitcad#2166), and
   `bodies`: per body `area`, `under_area`, `share`, `triangles` (the count
   drawn), `positive_area` and `negative_area`. The `draft_analysis` query
-  ([Draft analysis](../core/model-api/src/commands-2.md#draft-analysis))
+  ([Draft analysis](../core/model-api/src/reference/construction-measure.md#draft-analysis))
   gives all three classes with their triangles.
 - `failed`: `features` (each failed feature's `feature`, `name`, `error`
   and `bodies`), `bodies` (those marked in the picture), `not_drawn`
@@ -2751,7 +2775,7 @@ places in the design (mitcad#1897) leads with its short cause in
 topological names, ids and coordinates is in `error_detail`, and the faces,
 edges and points with their exact references in `places`, which an agent
 keeps for diagnosis and bug reports. The command reference's
-[Errors](../core/model-api/src/commands-2.md#errors) section has the
+[Errors](../core/model-api/src/reference/core.md#errors) section has the
 fields, where they come and the compatibility rule.
 
 Errors give the choices (mitcad#714), in both servers:
@@ -2794,7 +2818,7 @@ thousands of faces (a modelled thread's: about 16 000 faces and more
 edges, with their geometry) answer more than this in one piece; read
 them in pages with `offset` and `limit` until `total` (mitcad#3167, see
 the queries' [faces and edges with
-geometry](../core/model-api/src/commands.md#faces-and-edges-with-geometry)).
+geometry](../core/model-api/src/reference/core.md#faces-and-edges-with-geometry)).
 The error's text says so.
 
 If the operation already changed the document, the compact result keeps

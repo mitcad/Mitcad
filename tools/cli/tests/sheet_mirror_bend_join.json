@@ -33,7 +33,7 @@
   {"expect":{"body":"F8.b0","volume":4850.265482457437,"min":[70,50,0],"max":[102.17256661176918,90,32.172566611769184]}},
   {"expect":{"query":{"query":"sheet_state","body":"F8.b0"},"result":{"status":"valid","charts":[{"regions":[{}]},{"regions":[{}]},{"regions":[{}]}],"bends":[{}]}}},
   {"cmd":"set_flat_pattern","body":"F8.b0","stationary":{"feature":"F8","slot":0}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F8.b0"},"result":{"status":"valid","area":2400,"volume":4800,"bounds":{"min":[70,50],"max":[130,90]},"regions":[{}]},"tolerance":2.5e-8}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F8.b0"},"result":{"status":"valid","area":2400,"volume":4800,"bounds":{"min":[-130,50],"max":[-70,90]},"regions":[{}]},"tolerance":2.5e-8}},
 
   {"comment":"Real overlaps stay refused. The same sheet at x = 170..230 mirrored as a new body about y = 65, its image over y = 60..80, half on the sheet, and joined with Combine: the Combine keeps the joined solid, and the sheet is invalid with the reason (the sheet-domain adapter cannot re-derive a bend joined over another). The same sheet at x = 270..330 mirrored with Join about y = 65: the halves overlap, the mirror fails, and the failed join blocks the sheet, as any failed joined mirror of a sheet does."},
   {"cmd":"sketch.create"},

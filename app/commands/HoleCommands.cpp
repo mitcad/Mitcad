@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Hole and Thread (U4; commands.md, "hole", "thread"). A hole is placed by
+// Hole and Thread (U4; reference/holes-machine-elements.md, "hole", "thread"). A hole is placed by
 // clicks on a planar face, each click a row of the position table, or at
 // sketch points; it may be counterdrilled and tapered (mitcad#27, as the
 // FreeCAD import makes them). A thread's size is suggested from the
@@ -2521,6 +2521,24 @@ void presetAction(int action, const CommandState& state, const CommandContext& c
   }
 }
 
+// A hole's fits as the Fit input shows them (mitcad#3938): the model's
+// titles (Fine, Normal, Coarse; Close and Loose of inch screws) in the
+// interface language. The medium fit's Normal is looked up with a
+// disambiguation of its own (mitcad#5197): the Normal of the choices
+// without one is a direction normal to a face or a curve, a different word
+// in many languages.
+Choices shownFits(Choices fits) {
+  for (auto& fit : fits) {
+    if (fit.second == QStringLiteral("Normal")) {
+      fit.second = QCoreApplication::translate("Choice", "Normal",
+                                               "A hole's fit: the medium one, between Fine and Coarse");
+    } else {
+      fit.second = shownLabel({}, fit.second);
+    }
+  }
+  return fits;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -2930,9 +2948,8 @@ CommandDef holeCommand(const CommandContext& context) {
       choiceInput(kFit, QObject::tr("Fit"), {}, holeSizeTable(context).defaultFit)
           .withTooltip(QObject::tr("A screw's ISO 273 or ASME clearance; an insert's hole made tighter or looser"))
           .withChoices([&context](const CommandState& state) {
-            // The model's titles (Fine, Normal, Coarse; Close and Loose of
-            // inch screws) in the interface language (mitcad#3938).
-            return shownChoices(holeSizeFamily(context, nutPocket(state) ? kMetric : state.choice(kScrewFamily)).fits);
+            // The model's titles in the interface language (shownFits).
+            return shownFits(holeSizeFamily(context, nutPocket(state) ? kMetric : state.choice(kScrewFamily)).fits);
           })
           .withOnChange(chooseHoleSize)
           .withVisible([](const CommandState& state) {
@@ -3184,7 +3201,7 @@ CommandDef holeCommand(const CommandContext& context) {
       }
     } else {
       const Selection& items = state.items(QStringLiteral("points"));
-      const QString sketch = oneSketch(items, result, QStringLiteral("points"));
+      const QString sketch = oneSketch(items, result, QStringLiteral("points"), model);
       if (sketch.isEmpty()) {
         return result;
       }

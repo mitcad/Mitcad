@@ -5,7 +5,7 @@
 // "Purchased items in the application"): the rows of things bought that the
 // design does not model (grease, paint, fluids, magnets, pins), kept by the
 // model (`add_purchased_item`, `edit_purchased_item`,
-// `remove_purchased_item`, the `purchased_items` query; commands-2.md
+// `remove_purchased_item`, the `purchased_items` query; reference/linked-designs.md
 // "Purchased items of a design"). This part is plain Qt Core, read by the
 // unit test purchased_items: the fields as the dialog shows them, the
 // commands they give, and which cells of a Bill of

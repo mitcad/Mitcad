@@ -48,6 +48,17 @@
 //   along z through (0, sqrt(45)) (at 9 from both axes), about neither
 //   cylinder's axis. It comes in as that cylinder, with no B-spline face,
 //   the body valid, its volume OCCT's walked fillet's within 1e-5.
+// - mitcad#4927, a bevel round a rim: the ring's rim (the circle where its
+//   flat top meets the arc's torus) chamfered 0.2. OCCT walks the bevel (a
+//   plane and a torus have no analytic chamfer) as one face closed on a
+//   seam; the bevel is a cone about z. It comes in as one face on that
+//   cone, its edges a line along it (the seam on the cone's own seam line)
+//   and circles about z (where the cone crosses the top and the torus),
+//   with no B-spline face, the body valid, its volume OCCT's walked
+//   chamfer's within 1e-5, and its faces closed: a copy moved 100 mm has
+//   the same volume within 1e-6 (edges left up to the fit's tolerance off
+//   the cone leave gaps whose share of the volume grows with the distance
+//   from the origin; a bevel round a rim 500 mm out moved it by 9e-5).
 
 #include <cmath>
 #include <cstdio>
@@ -62,7 +73,9 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -85,11 +98,13 @@
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Cone.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Torus.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "../src/canonical.hpp"
@@ -485,6 +500,108 @@ void test_rounding_between_cylinders_is_a_cylinder() {
   });
 }
 
+void test_rim_bevel_is_one_cone() {
+  const TopoDS_Shape shape = revolved_ring();
+  CHECK(!shape.IsNull());
+  if (shape.IsNull()) {
+    return;
+  }
+  const auto rim = [](const TopoDS_Edge& edge) {
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    return std::abs(std::hypot(m.X(), m.Y()) - ring_rim_radius()) < 1e-6 && std::abs(m.Z() - kRingTop) < 1e-6;
+  };
+  const ShapePtr body = import_body(shape, "F1", 0);
+  std::vector<std::string> edges;
+  for (int i = 0; i < body->edge_count(); ++i) {
+    if (rim(body->edge(i))) {
+      edges.push_back(body->edge_name(i));
+    }
+  }
+  CHECK(edges.size() == 1);
+  if (edges.empty()) {
+    return;
+  }
+  constexpr double kDistance = 0.2;
+  ChamferSpec spec;
+  spec.distance = kDistance;
+  ShapePtr bevelled;
+  try {
+    bevelled = chamfer("F4", *body, edges, spec);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "rim bevel: the chamfer failed: %s\n", error.what());
+    CHECK(false);
+    return;
+  }
+  CHECK(bevelled != nullptr);
+  if (!bevelled) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(bevelled->occt()).IsValid());
+  int bevel_faces = 0;
+  int splines = 0;
+  for (int f = 0; f < bevelled->face_count(); ++f) {
+    const BRepAdaptor_Surface surface(bevelled->face(f));
+    const GeomAbs_SurfaceType type = surface.GetType();
+    splines += type == GeomAbs_BSplineSurface || type == GeomAbs_BezierSurface ? 1 : 0;
+    bool bevel = false;
+    for (const std::string& name : bevelled->face_names(f)) {
+      bevel = bevel || name.rfind("F4:chamfer(", 0) == 0;
+    }
+    if (!bevel) {
+      continue;
+    }
+    ++bevel_faces;
+    std::printf("  rim bevel: face %d: surface type %d\n", f, static_cast<int>(type));
+    CHECK(type == GeomAbs_Cone);
+    if (type == GeomAbs_Cone) {
+      const gp_Cone cone = surface.Cone();
+      std::printf("  rim bevel: semi-angle %.7f, axis %.3g from z\n", cone.SemiAngle(),
+                  gp_Lin(cone.Axis()).Distance(gp::Origin()));
+      CHECK(cone.Axis().Direction().IsParallel(gp::DZ(), 1e-6));
+      CHECK(gp_Lin(cone.Axis()).Distance(gp::Origin()) < 1e-6);
+    }
+    for (TopExp_Explorer e(bevelled->face(f), TopAbs_EDGE); e.More(); e.Next()) {
+      const GeomAbs_CurveType curve = BRepAdaptor_Curve(TopoDS::Edge(e.Current())).GetType();
+      std::printf("  rim bevel: an edge of curve type %d\n", static_cast<int>(curve));
+      CHECK(curve == GeomAbs_Line || curve == GeomAbs_Circle);
+    }
+  }
+  std::printf("  rim bevel: %d faces, %d of the bevel, %d B-spline\n", bevelled->face_count(), bevel_faces, splines);
+  CHECK(splines == 0);
+  CHECK(bevel_faces == 1);
+  // OCCT's own walked chamfer of the same edge, for the volume.
+  const double ours = volume_of(bevelled->occt());
+  try {
+    BRepFilletAPI_MakeChamfer maker(shape);
+    for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+      if (rim(TopoDS::Edge(e.Current()))) {
+        maker.Add(kDistance, TopoDS::Edge(e.Current()));
+      }
+    }
+    maker.Build();
+    CHECK(maker.IsDone());
+    if (maker.IsDone()) {
+      const double walked = volume_of(maker.Shape());
+      std::printf("  rim bevel: volume %.6f, the walked chamfer's %.6f\n", ours, walked);
+      CHECK(std::abs(ours - walked) <= 1e-5 * walked);
+    }
+  } catch (const Standard_Failure& failure) {
+    std::fprintf(stderr, "rim bevel: OCCT's chamfer failed: %s\n", failure.what());
+    CHECK(false);
+  }
+  // The faces close the volume: a copy moved away has the same volume.
+  gp_Trsf move;
+  move.SetTranslation(gp_Vec(100.0, 0.0, 0.0));
+  const TopoDS_Shape moved = BRepBuilderAPI_Transform(bevelled->occt(), move, true).Shape();
+  GProp_GProps here;
+  GProp_GProps there;
+  BRepGProp::VolumeProperties(bevelled->occt(), here, 1e-9);
+  BRepGProp::VolumeProperties(moved, there, 1e-9);
+  std::printf("  rim bevel: volume %.9f, moved 100 mm %.9f\n", here.Mass(), there.Mass());
+  CHECK(std::abs(here.Mass() - there.Mass()) <= 1e-6 * here.Mass());
+}
+
 } // namespace
 } // namespace test
 
@@ -496,6 +613,7 @@ MITCAD_BUNDLED_TEST(fillet_walked_surfaces) {
   test::guarded("test_ring_rounding_is_one_torus", [] { test::test_ring_rounding_is_one_torus(); });
   test::guarded("test_rounding_between_cylinders_is_a_cylinder",
                 [] { test::test_rounding_between_cylinders_is_a_cylinder(); });
+  test::guarded("test_rim_bevel_is_one_cone", [] { test::test_rim_bevel_is_one_cone(); });
   if (test::failures == 0) {
     std::puts("test_fillet_walked_surfaces: all checks passed");
   }

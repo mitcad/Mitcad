@@ -321,12 +321,12 @@ void faces_of(const char* label, const std::vector<TopoDS_Face>& faces, const To
         gp_Vec du, d0, d2;
         s.D1(um, va + 1e-9, p0, du, d0);
         s.D1(um, vb, p2, du, d2);
-        // The corner: the point of the line p0 + a d0 nearest the line p2 + b d2.
+        // The corner: the point of the line p0 + ta d0 nearest the line p2 + tb d2.
         const gp_Vec w = p0.XYZ() - p2.XYZ();
         const double A = d0.Dot(d0), B = d0.Dot(d2), C = d2.Dot(d2), D = d0.Dot(w), E = d2.Dot(w);
         const double den = A * C - B * B;
-        const double a = (B * E - C * D) / den, b = (A * E - B * D) / den;
-        const gp_Pnt c1 = p0.Translated(d0 * a), c2 = p2.Translated(d2 * b);
+        const double ta = (B * E - C * D) / den, tb = (A * E - B * D) / den;
+        const gp_Pnt c1 = p0.Translated(d0 * ta), c2 = p2.Translated(d2 * tb);
         const gp_Pnt p1((c1.XYZ() + c2.XYZ()) / 2);
         const gp_Pnt m((p0.XYZ() + p2.XYZ()) / 2);
         // The curve's point nearest the line m -> p1.

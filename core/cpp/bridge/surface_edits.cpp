@@ -26,6 +26,24 @@ std::vector<std::string> strings(rust::Slice<const rust::String> values) {
   return result;
 }
 
+// The curves in chains of `counts[i]` curves each.
+template <typename Counts>
+std::vector<geometry::Path> chains_of(rust::Slice<const SweepCurve> curves, const Counts& counts) {
+  std::vector<geometry::Path> chains;
+  std::size_t next = 0;
+  for (const std::size_t count : counts) {
+    if (count > curves.size() - next) {
+      throw std::invalid_argument("a chain of curves runs past the curves given");
+    }
+    geometry::Path chain;
+    for (std::size_t i = 0; i < count; ++i, ++next) {
+      chain.push_back(path_curve_of(curves[next]));
+    }
+    chains.push_back(std::move(chain));
+  }
+  return chains;
+}
+
 } // namespace
 
 std::shared_ptr<geometry::Shape> trim_surface(const geometry::Shape& body, const ToolSpec& tool,
@@ -35,18 +53,10 @@ std::shared_ptr<geometry::Shape> trim_surface(const geometry::Shape& body, const
   geometry::TrimInput input;
   input.extend = data.extend;
   if (data.by_curves) {
-    std::size_t next = 0;
-    for (const std::size_t count : data.chains) {
-      if (count > curves.size() - next) {
-        throw std::invalid_argument("a chain of curves runs past the curves given");
-      }
-      geometry::Path chain;
-      for (std::size_t i = 0; i < count; ++i, ++next) {
-        chain.push_back(path_curve_of(curves[next]));
-      }
-      input.chains.push_back(std::move(chain));
-    }
+    input.chains = chains_of(curves, data.chains);
     input.direction = gp_Dir(data.direction[0], data.direction[1], data.direction[2]);
+    // A curve feature's curve on the surface, not swept (mitcad#5358).
+    input.on_surface = data.on_surface;
   } else {
     input.tool = tool_of(tool, tool_shapes, &frame, regions);
   }
@@ -74,6 +84,13 @@ std::unique_ptr<ShapeList> unstitch(const geometry::Shape& body, rust::Slice<con
 
 std::shared_ptr<geometry::Shape> reverse_faces(const geometry::Shape& body, rust::Slice<const rust::String> faces) {
   return geometry::reverse_faces(body, strings(faces));
+}
+
+std::shared_ptr<geometry::Shape> split_faces_along_curves(const geometry::Shape& body,
+                                                          rust::Slice<const rust::String> faces,
+                                                          rust::Slice<const SweepCurve> curves,
+                                                          rust::Slice<const std::size_t> chains, bool extend) {
+  return geometry::split_faces_along_curves(body, strings(faces), chains_of(curves, chains), extend);
 }
 
 } // namespace mitcad::bridge

@@ -87,7 +87,7 @@ expect_none() {
 
 # edit_cell "name column" text: double-click a cell, replace its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
   ui_key ctrl+a
@@ -118,7 +118,7 @@ expect_none expression unit p8 "the formula has no unit position either"
 shot ordinary
 
 echo "--- A selected row keeps the axis"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "select p4"                      ui_click_logged "Parameters p4 name"
 shot selected
 ui_step "select p5 (its comment)"        ui_click_logged "Parameters p5 comment"
@@ -126,7 +126,7 @@ shot selected-other
 expect_axis value decimal 8 "Value: the axis is the same with a row selected"
 
 echo "--- Editing in place changes nothing until a value is entered"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_mark
 ui_step "edit p2's expression (double-click)" ui_double_click_logged "Parameters p2 expression"
 ui_expect_new "Editing parameter p2 expression" "the in-place editor opened"
@@ -135,7 +135,7 @@ sleep 1
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Parameter p2 " && ui_fail "leaving the editor changed p2"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Parameters: " && ui_fail "the parameters were listed again"
 echo "ok   Esc left p2 as it was"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 
 echo "--- A number typed with a decimal comma"
 ui_mark
@@ -149,7 +149,7 @@ expect_axis expression decimal 7 "Expression: still one decimal separator positi
 echo "--- A wider number moves the axis of every row"
 before=$(axis_x value decimal)
 [ -n "$before" ] || ui_fail "no decimal position of p1 in Value"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_mark
 ui_step "p5 = 12345.5"                   edit_cell "p5 expression" "12345.5"
 ui_expect_new "Parameter p5 expression: 12345.5 = 12345.5 mm" "a number of five digits"

@@ -478,7 +478,7 @@ projection a drawing command or the redrawn sheet asked for (mitcad#1033):
 `Drawing projection of view 1: 1 bodies, 2252.7 ms, projected exactly`
 when the kernel projected it with the exact algorithm, `…, projected
 from a triangulation` when on the quick path (or in the polygonal style),
-`…, 0.0 ms, from the cache` when the projection cache had it (the `projections` of the answers, `commands.md`). A user's
+`…, 0.0 ms, from the cache` when the projection cache had it (the `projections` of the answers, `reference/sketch-projections.md`). A user's
 debug log then says whether a slow step was a projection, of how many
 bodies, or something else.
 
@@ -497,7 +497,7 @@ not finish (a crash in the kernel, which OCCT's handlers turn into the error
 `drawing view: SIGSEGV …` without the view's own line) so shows the phase it
 was in: the one after its last phase line, in the order `prepare`, `count`,
 `overlaps`, `split`, then the algorithm's own (`load`, `update`, `hide` of
-the exact one; `mesh`, `update`, `outlines`, `hide` of the quick path) and
+the exact one; `mesh`, `update`, `outlines`, `hide`, `edges` of the quick path) and
 the lines taken from it (`extract`, `contour`, `convert`).
 
 `MITCAD_DRAWING_TRACE=strokes` (mitcad#2539) prints every line of each
@@ -542,6 +542,44 @@ segment's ends' distance from the circle and the arc's sagitta over it
 within the tolerance together, so a hexagon stays six lines and a short
 line is not taken into the arc after it), polylines elsewhere, broken
 at corners sharper than 0.6 rad.
+
+Round edges are not fitted (mitcad#4961): each segment is traced back to
+the algorithm's chord it is a piece of, and so to the edge (its index among
+the loaded shapes' edges, as the outline flags of mitcad#2510 find it; the
+chords by their ends, and a piece between two points where the chord goes
+out of sight and back by a grid of the chords' boxes), and
+each run of a round edge's segments is drawn as that edge's own projected
+curve between the run's ends, as the exact path draws it: a circle seen
+square as an arc of it (and any edge whose projection lies on a circle
+within the fitting's tolerance as arcs through its runs' ends), any other round edge (a
+circle seen at an angle, an ellipse, a B-spline) as the B-spline of its
+projection (the edge's curve
+converted, its poles taken into the view's plane). Fitted, a circle seen at
+an angle had become arcs of several circles that neither met nor shared a
+tangent, and a slot's round end, which no one circle fits, chords with
+corners. A run ends exactly on the triangulation's point where it ends on
+one (the next edge's run starts there), and where it goes out of sight
+inside a chord at the curve's point nearest that point, where the run on
+the other side starts too. The lines fitted after the runs (the outlines
+inside round faces, the runs left fitted) that end at such a point within
+0.0001 mm end at the curve's point instead, so a round face's outline meets
+the edge where the edge goes out of sight. A run whose ends or middle point lie off the
+edge's projection by more than the fitting's tolerance, an edge whose
+projection is a straight line within the fitting's tolerance (a circle seen
+edge on, a free-form one too, whose projection runs to one end and back over
+itself) and the outlines
+inside faces (on no edge) are fitted as above; there each arc now passes
+exactly through its run's ends (the least-squares circle through them), so
+that the pieces of one chain meet. The trace's `edges` phase, after
+`hide`, is the chords' lookup. Whether an edge lies on a circle is judged
+by the fitting's tolerance, one and a half times the triangulation's own
+deviation (the trace's `deflection=`), not by the view's finer deviation; a drawn B-spline's points (an export's line, what picks
+measure) are spaced to the fitting's tolerance, as the fitted lines are,
+each span between two of them halved while the curve's point at its
+middle lies farther from it (where a projection's derivative all but
+vanishes the tangential sampler can step past a turn). `MITCAD_DRAWING_TRACE`
+with `rounds` prints a line per run of a round edge: its mode (arc, curve,
+fitted), its ends and box, each curve drawn for it and the ends it moved.
 
 The drawn lines also follow the view's scale (mitcad#1671): the model
 passes it (`ViewSpec::scale`), and the triangulation's deviation is at
@@ -662,7 +700,7 @@ of the pipe in one piece for faces crossing each other. Two changes:
   crosses itself (`geometry.pipe_folds`' loop back runs no check,
   `detail::faces_crossing_checks`).
 - The model refuses a pipe along a helix whose turns lie closer than its
-  section is wide before the geometry (`core/model-api/src/commands.md`,
+  section is wide before the geometry (`core/model-api/src/reference/sweeps-surfaces.md`,
   *pipe*): its joined turns are a ribbed sleeve, not a pipe along the
   helix, as a Coil refuses them.
 
@@ -771,11 +809,42 @@ mitcad#4950 took out the passes rather than speeding them up:
   knurled surface. Its rims are the edges both share, so there is no
   gluing, no merge of faces on one surface and no second validity check
   of the 8318 faces; the end faces keep their names. A band that ends
-  inside its face (its teeth's tops meet the face's cylinder going on
-  past it) is still glued in as before.
+  inside its face was still glued in (mitcad#4994 took that out, below).
 - The band alone (the preview) is closed by its ends and core as before,
   without names, orienting or its volume when the body was built at once.
 
 `cli.knurl_thread_time` now asks the knurl to take at most the thread's
 time; the times of the passes left (the ring's cut, naming the body's
 faces) are in its log's trace lines.
+
+### A band that ends inside its face (mitcad#4994)
+
+A knurl with Full Length off, or on a face that runs on into a chamfer or
+a cone of the same radius, ends where the face goes on past the band. Its
+teeth's tops lie on the face's own cylinder and end on the circle where
+the end face meets the face going on; the end face between the rim and
+that circle falls apart into one wall per groove. Glued in, that took
+the glue, the merge of faces on one surface and the validity check of
+all the band's faces (about 4 to 5 s for a crossed knurl of pitch 1.0 on
+a 20 mm shaft). `knurled_piece` now builds it at once as well
+(`end_walls` in `geometry/src/knurl.cpp`):
+
+- the circle's edges (shared with the face going on) are split at the
+  ends of the tops' rim edges, which the circle's own vertices (a seam's
+  end) split in turn; each piece is an arc of the circle's own curve, on
+  the face going on by that edge's own curve there;
+- a piece under a top is the top's rim edge, with a curve on the tops'
+  cylinder too (a line at the band's end, the angle about the axis
+  growing as the circle's parameter does or against it), so the top and
+  the face going on share it; the two are not merged;
+- each groove's end wall is a flat face on the end face's plane, its
+  names kept, bounded by the rim's edges down the groove and the pieces
+  between two tops (the closed loops these make);
+- an end where no top reaches the circle (a crossed knurl's end between
+  its rows of points) keeps its end face, the rim its hole.
+
+The work is a pass over the rim's edges at the two ends and the faces
+they touch, not over the band's faces. A rim corner within 1e-4 mm of a
+vertex of the circle (a short edge) still sends the band to the glued
+join. `cli.knurl_thread_time` times the same crossed knurl on 15 mm of a
+third shaft against the thread too, at most the thread's time.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Flex (mitcad#1713; commands.md, "Flex"; app/COMMANDS.md, "Flex"): a wire,
+// Flex (mitcad#1713; reference/assemblies.md, "Flex items"; app/COMMANDS.md, "Flex"): a wire,
 // a cable, a hose, a flat cable or a strip laid through the model by
 // clicks. The panel holds the item (a Flex type of the library, its main
 // values editable) and the route: each click in the view is a node, on the
@@ -303,7 +303,7 @@ bool onBody(const SelectionItem& item) {
 bool ended(const QJsonArray& nodes) { return nodes.size() >= 2 && flexIsPort(nodes.last().toObject()); }
 
 // The ports of the body of `item` where it was picked, in the item's
-// component (commands.md, "End ports": the query with `occurrence` and
+// component (reference/assemblies.md, "End ports": the query with `occurrence` and
 // `component`), asked once for each body and occurrence while the pointer
 // is over it. A body of the item's own component needs none: the ports
 // are in its coordinates already.

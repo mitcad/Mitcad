@@ -65,7 +65,7 @@ for layout in floating docked; do
   wait "$UI_RUNNER" || ui_fail "the guide driver failed ($layout): $(grep -E 'TestDriver' "$UI_LOG" | tail -8)"
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' "the guide steps on Operation ($layout)"
-  ui_expect_log 'Panel Extrude input operation scrolled into view' "Operation below the view brought into it once ($layout)"
+  ui_expect_log 'Panel Extrude input operation scrolled into view' "Operation out of the view brought into it once ($layout)"
   ui_expect_log 'Guide: step base-op target not shown' "no outline while Operation is scrolled out of view ($layout)"
   ui_expect_log 'Guide: step hidden-wall target not shown' "a hidden field: no outline ($layout)"
   ui_expect_log 'Guide: step missing target not shown' "an input the panel does not have: no outline ($layout)"

@@ -22,7 +22,9 @@ strip on across the whole blank where other walls lay within the bend's
 reach past the notch. Each fold must give one valid sheet whose Flat
 Pattern is the blank: its area (within 0.01 mm2, the torn ends' slits are
 1e-5 mm wide), its bounds, one region of ten loops, the nine holes where the
-DXF has them and each bend's centre line on its DXF bend line, end to end.
+DXF has them and each bend's centre line on its DXF bend line, end to end,
+the DXF seen as the Flat Pattern lays the Face: from its front, from outside
+the sheet, mirrored (mitcad#4967).
 
 A failure names the fold and what went wrong. Skipped when the folder or the
 archive is not there.
@@ -39,10 +41,12 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 FOLDER = "github-1562"
 BLANK_ARCHIVE = "7f29c94f"  # the flat blank's archive
 SKIP = "sheet fold 1562 blank reported: skipped"
-TIMEOUT = 1800
+TIMEOUT = test_time_scale.limit(1800)
 OUTLINE_LAYERS = ["0", "IV_OUTER_PROFILE"]
 BEND_LAYER = "IV_BEND_DOWN"
 # The blank: its outline less its nine holes (mm2), as the Insert DXF test
@@ -262,9 +266,20 @@ def covers(pieces, line):
     return bool(spans) and spans[0][0] <= LENGTH and reached >= length - LENGTH
 
 
+def seen(p):
+    """A point of the sketch as the Flat Pattern lays it: seen from the front,
+    from outside the sheet, a Face's blank is its sketch mirrored, x reversed
+    (mitcad#4967)."""
+    return [-p[0], p[1]]
+
+
 def check_flat(flat, folded, holes, bounds, what):
     """The Flat Pattern answer `flat` is the blank, with a bend along each
-    line of `folded`."""
+    line of `folded` (all in the sketch's coordinates, compared as seen())."""
+    bounds = {"min": [-bounds["max"][0], bounds["min"][1]],
+              "max": [-bounds["min"][0], bounds["max"][1]]}
+    holes = [(seen(center), radius) for center, radius in holes]
+    folded = [[seen(line[0]), seen(line[1])] + list(line[2:]) for line in folded]
     if flat.get("status") != "valid":
         fail(f"{what}: the Flat Pattern is not valid: {json.dumps(flat)[:1500]}")
     if abs(flat.get("area", 0.0) - BLANK_AREA) > AREA:

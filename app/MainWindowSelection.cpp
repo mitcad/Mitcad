@@ -430,6 +430,9 @@ void MainWindow::registerSelectionFilterCommands() {
       tr("Lets a click select only sketch points"), SelectFilter(SelectKind::SketchPoint).toInt());
   add("view.selection_filter_only_construction", tr("Select Only Construction Geometry"),
       tr("Lets a click select only construction planes, axes and points"), kConstructionGeometry.toInt());
+  // Select Parent and Select Child beside them (mitcad#5212,
+  // MainWindowSelectionStep.cpp).
+  registerSelectionStepCommands();
 }
 
 void MainWindow::chooseIdleFilter(int only) {

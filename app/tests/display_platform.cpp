@@ -122,6 +122,40 @@ void eglTests() {
   choice = mitcad::chooseDisplayPlatform(environment(QString(), QStringLiteral("xcb_glx"), QString()), true);
   CHECK(choice.platform == QStringLiteral("xcb"));
   CHECK(choice.xcbGlIntegration.isEmpty());
+  // The line names it with its variable (mitcad#5171: a report's "xcb
+  // (QT_QPA_PLATFORM xcb)" did not tell which integration drew).
+  CHECK(choice.environmentXcbGlIntegration == QStringLiteral("xcb_glx"));
+  CHECK(mitcad::displayPlatformDescription(choice, QStringLiteral("xcb")) ==
+        QStringLiteral("xcb (no Wayland session: WAYLAND_DISPLAY is not set; OpenGL through xcb_glx "
+                       "(QT_XCB_GL_INTEGRATION))"));
+  // Not on Wayland, where X11's integration is not used.
+  CHECK(mitcad::displayPlatformDescription(
+            mitcad::chooseDisplayPlatform(
+                environment(QStringLiteral("wayland"), QStringLiteral("xcb_glx"), QStringLiteral("wayland-0")), true),
+            QStringLiteral("wayland")) == QStringLiteral("wayland (QT_QPA_PLATFORM wayland)"));
+
+  // The graphics check's start again on X11 with GLX after the EGL
+  // integration failed it (GraphicsFallback: QT_QPA_PLATFORM xcb,
+  // QT_XCB_GL_INTEGRATION xcb_glx, MITCAD_GRAPHICS_TRIED xcb_egl): the
+  // line the report of mitcad#5171 had up to its brackets, which now name
+  // the integration and the start again.
+  mitcad::DisplayEnvironment restarted =
+      environment(QStringLiteral("xcb"), QStringLiteral("xcb_glx"), QStringLiteral("wayland-0"), false);
+  restarted.graphicsTried = QStringLiteral("xcb_egl");
+  choice = mitcad::chooseDisplayPlatform(restarted, true);
+  CHECK(choice.platform.isEmpty());
+  CHECK(choice.xcbGlIntegration.isEmpty());
+  CHECK(choice.graphicsTried == QStringLiteral("xcb_egl"));
+  CHECK(mitcad::displayPlatformDescription(choice, QStringLiteral("xcb")) ==
+        QStringLiteral("xcb (QT_QPA_PLATFORM xcb; OpenGL through xcb_glx (QT_XCB_GL_INTEGRATION); started again "
+                       "after the graphics check failed on xcb_egl)"));
+  // Native Wayland after both X11 options failed.
+  restarted = environment(QStringLiteral("wayland;xcb"), QStringLiteral("xcb_glx"), QStringLiteral("wayland-0"));
+  restarted.graphicsTried = QStringLiteral("xcb_egl,xcb_glx");
+  CHECK(mitcad::displayPlatformDescription(mitcad::chooseDisplayPlatform(restarted, true),
+                                           QStringLiteral("wayland")) ==
+        QStringLiteral("wayland (QT_QPA_PLATFORM wayland;xcb; started again after the graphics check failed on "
+                       "xcb_egl and xcb_glx)"));
 }
 
 void glxTests() {
@@ -144,14 +178,20 @@ void environmentTests() {
   const KeptVariable integration("QT_XCB_GL_INTEGRATION");
   const KeptVariable wayland("WAYLAND_DISPLAY");
   const KeptVariable optIn("MITCAD_WAYLAND");
+  const KeptVariable tried(mitcad::kGraphicsTriedVariable);
+  // The user's values applyDisplayPlatform keeps (mitcad#4099).
+  const KeptVariable userPlatform("MITCAD_USER_QT_QPA_PLATFORM");
+  const KeptVariable userIntegration("MITCAD_USER_QT_XCB_GL_INTEGRATION");
 
   // A Wayland session without the opt-in runs on X11 (XWayland).
   qunsetenv("QT_QPA_PLATFORM");
   qunsetenv("QT_XCB_GL_INTEGRATION");
   qunsetenv("MITCAD_WAYLAND");
+  qunsetenv(mitcad::kGraphicsTriedVariable);
   qputenv("WAYLAND_DISPLAY", QByteArray("wayland-0"));
   mitcad::DisplayEnvironment read = mitcad::displayEnvironment();
   CHECK(!read.waylandOptIn);
+  CHECK(read.graphicsTried.isEmpty());
   mitcad::applyDisplayPlatform(mitcad::chooseDisplayPlatform(read, true));
   CHECK(qgetenv("QT_QPA_PLATFORM") == QByteArray("xcb"));
   CHECK(qgetenv("QT_XCB_GL_INTEGRATION") == QByteArray("xcb_egl"));
@@ -175,6 +215,11 @@ void environmentTests() {
   mitcad::applyDisplayPlatform(mitcad::chooseDisplayPlatform(mitcad::displayEnvironment(), true));
   CHECK(qgetenv("QT_QPA_PLATFORM") == QByteArray("offscreen"));
   CHECK(!qEnvironmentVariableIsSet("QT_XCB_GL_INTEGRATION"));
+
+  // A start again of the graphics check reads the options tried
+  // (mitcad#5171).
+  qputenv(mitcad::kGraphicsTriedVariable, QByteArray("xcb_egl"));
+  CHECK(mitcad::displayEnvironment().graphicsTried == QStringLiteral("xcb_egl"));
 }
 
 // The start again when the window cannot draw with OpenGL (mitcad#2292):

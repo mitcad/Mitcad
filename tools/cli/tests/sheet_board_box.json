@@ -8,7 +8,7 @@
   {"expect": {"query": {"query": "sheet_process"}, "result": {"process": "board", "source": "rules"}}},
   {"comment": "It unfolds to its blank with the crease allowances."},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [0, -100.4], "max": [1046.1, 254.4]}}}},
+    "result": {"status": "valid", "bounds": {"min": [-1046.1, -100.4], "max": [0, 254.4]}}}},
   {"comment": "Its die line: cut and crease layers for a cutting table, and as PDF."},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_box.dxf"},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_box.pdf"},
@@ -18,7 +18,7 @@
   {"cmd": "edit_standard_box", "rules": "F1", "height": 200},
   {"expect": {"feature": "F16", "status": "ok", "bodies": 1}},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [0, -100.4], "max": [1046.1, 304.4]}}}},
+    "result": {"status": "valid", "bounds": {"min": [-1046.1, -100.4], "max": [0, 304.4]}}}},
 
   {"comment": "Engraved and scored marks on the die line: a sketch on the blank's plane (F17), a line engraved."},
   {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [

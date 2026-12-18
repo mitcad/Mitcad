@@ -550,6 +550,57 @@ impl CurvePath {
         }
     }
 
+    /// The planar or 3D sketch whose curves the path runs along, if any.
+    pub fn curve_sketch(&self) -> Option<FeatureUid> {
+        match self {
+            Self::Sketch(curves) => Some(curves.sketch),
+            Self::Path(
+                PathRef::SketchCurve { sketch, .. } | PathRef::SketchCurves { sketch, .. },
+            ) => Some(*sketch),
+            Self::Spatial(path) | Self::Path(PathRef::Spatial(path)) => Some(path.sketch),
+            Self::Path(_) => None,
+        }
+    }
+
+    /// The feature whose curves the path runs along and which a feature's
+    /// `datum_links` may link to another component (mitcad#4183,
+    /// mitcad#5438): a planar or 3D sketch, or a curve feature
+    /// (`{"feature": "F5"}`); None for edges, fixed lines and curves and a
+    /// helix.
+    pub fn linkable_feature(&self) -> Option<FeatureUid> {
+        match self {
+            Self::Path(PathRef::FeatureCurve(feature)) => Some(*feature),
+            path => path.curve_sketch(),
+        }
+    }
+
+    /// [`Self::resolve`] in the feature's coordinates when the curves are
+    /// another component's (mitcad#4183, mitcad#5438): a sketch's or a 3D
+    /// sketch's curves, which `resolve` gives in the sketch's component's
+    /// coordinates, moved by the sketch's link in the evaluation's
+    /// `datum_links` ([`EvalContext::datum_placement`]); a curve feature's
+    /// moved by its link already ([`EvalContext::feature_curve`]). Without a
+    /// link, as `resolve`.
+    pub fn resolve_linked<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<Vec<PathCurve>, String> {
+        let pieces = self.resolve(ctx)?;
+        let Some(sketch) = self.curve_sketch() else {
+            return Ok(pieces);
+        };
+        Ok(match ctx.datum_placement(sketch)? {
+            Some(transform) => pieces
+                .into_iter()
+                .map(|piece| PathCurve {
+                    curve: crate::sketch::project::transform_curve(&transform, &piece.curve),
+                    name: piece.name,
+                })
+                .collect(),
+            None => pieces,
+        })
+    }
+
     /// The path's curves in order, each running along it.
     pub fn resolve<K: Kernel>(
         &self,
@@ -622,6 +673,202 @@ impl CurvePath {
         };
         let path = chain(pieces)?;
         Ok(if backwards { reversed_path(path) } else { path })
+    }
+}
+
+/// A planar or 3D sketch as its last evaluation left it, for a path along
+/// its curves resolved outside an evaluation (mitcad#5456): Save Component
+/// as Design freezes such a path outside the saved component from it.
+pub(crate) struct SketchResult<'a> {
+    /// The sketch's stored definition.
+    pub(crate) def: &'a FeatureDef,
+    /// Its name, for messages.
+    pub(crate) name: &'a str,
+    /// A planar sketch's output.
+    pub(crate) planar: Option<&'a SketchOutput>,
+    /// A 3D sketch's output.
+    pub(crate) spatial: Option<&'a super::SpatialSketchOutput>,
+}
+
+impl CurvePath {
+    /// [`Self::resolve`] of a path along a planar or 3D sketch's curves
+    /// from that sketch's last evaluation (`sketch`), in its component's
+    /// coordinates, the same pieces in the same order and direction
+    /// (mitcad#5456); an error for any other path, and for a sketch without
+    /// a result or curves that make no chain.
+    pub(crate) fn resolve_from(&self, sketch: &SketchResult<'_>) -> Result<Vec<PathCurve>, String> {
+        let name = sketch.name;
+        let spatial = || match (sketch.def, sketch.spatial) {
+            (FeatureDef::SpatialSketch(def), Some(output)) if output.is_solved() => {
+                Ok((def, output))
+            }
+            _ => Err(format!("{name} has no result")),
+        };
+        let (curves, backwards) = match self {
+            // In order along it already, by the sketch's joints.
+            Self::Spatial(path) | Self::Path(PathRef::Spatial(path)) => {
+                let (def, output) = spatial()?;
+                return path.resolve_of(def, output, name);
+            }
+            Self::Sketch(curves) => (curves.clone(), curves.reversed),
+            Self::Path(PathRef::SketchCurve {
+                sketch,
+                curve,
+                reversed,
+            }) => (
+                SketchCurves {
+                    sketch: *sketch,
+                    curves: vec![*curve],
+                    chain: false,
+                    reversed: false,
+                },
+                *reversed,
+            ),
+            Self::Path(PathRef::SketchCurves {
+                sketch,
+                curves,
+                reversed,
+            }) => (
+                SketchCurves {
+                    sketch: *sketch,
+                    curves: curves.clone(),
+                    chain: false,
+                    reversed: false,
+                },
+                *reversed,
+            ),
+            Self::Path(_) => return Err("the path runs along no sketch's curves".to_owned()),
+        };
+        // As `SketchCurves::curves` takes them.
+        let pieces = match sketch.def {
+            FeatureDef::SpatialSketch(_) => {
+                let (def, output) = spatial()?;
+                super::spatial_path::curve_set_of(def, output, name, &curves.curves, curves.chain)?
+                    .1
+            }
+            FeatureDef::Sketch(def) => {
+                let output = sketch
+                    .planar
+                    .ok_or_else(|| format!("{name} has no result"))?;
+                let construction: BTreeSet<EntityUid> = if curves.chain {
+                    def.entities
+                        .iter()
+                        .filter(|e| e.construction)
+                        .map(|e| e.id)
+                        .collect()
+                } else {
+                    BTreeSet::new()
+                };
+                curves.pieces_of(
+                    &output.solved,
+                    &output.frame,
+                    output.developed.as_deref(),
+                    &construction,
+                    name,
+                )?
+            }
+            _ => return Err(format!("{name} is not a sketch")),
+        };
+        let path = chain(pieces)?;
+        Ok(if backwards { reversed_path(path) } else { path })
+    }
+}
+
+impl FeatureDef {
+    /// The links of the curves of other components a Pipe, a Sweep (and a
+    /// Surface Sweep) or a Loft runs along (mitcad#5438): its
+    /// `datum_links`, keyed by the sketch, 3D sketch or curve feature;
+    /// None for every other feature.
+    pub fn path_links(
+        &self,
+    ) -> Option<&std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>> {
+        match self {
+            FeatureDef::Pipe(d) => Some(&d.datum_links),
+            FeatureDef::Sweep(d) => Some(&d.datum_links),
+            FeatureDef::Loft(d) => Some(&d.datum_links),
+            _ => None,
+        }
+    }
+
+    /// The paths of a Pipe, a Sweep or a Loft that may run along curves of
+    /// another component (mitcad#5438), to change: a Pipe's path; a
+    /// Sweep's path, guide rails and auxiliary curve; a Loft's centre
+    /// line, rails and auxiliary curve. Empty for every other feature.
+    pub(crate) fn linked_paths_mut(&mut self) -> Vec<&mut CurvePath> {
+        use super::sweep::SweepFrame;
+        match self {
+            FeatureDef::Pipe(d) => vec![&mut d.path],
+            FeatureDef::Sweep(d) => {
+                let auxiliary = match &mut d.frame {
+                    Some(SweepFrame::Auxiliary { curve, .. }) => Some(curve),
+                    _ => None,
+                };
+                std::iter::once(&mut d.path)
+                    .chain(d.guide_rail.as_mut())
+                    .chain(d.guide_rail2.as_mut())
+                    .chain(auxiliary)
+                    .collect()
+            }
+            FeatureDef::Loft(d) => {
+                let auxiliary = match &mut d.frame {
+                    Some(SweepFrame::Auxiliary { curve, .. }) => Some(curve),
+                    _ => None,
+                };
+                d.centerline
+                    .as_mut()
+                    .into_iter()
+                    .chain(d.rails.iter_mut())
+                    .chain(auxiliary)
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// [`FeatureDef::path_links`], to change: what moves occurrences,
+    /// features or components rewrites them.
+    pub(crate) fn path_links_mut(
+        &mut self,
+    ) -> Option<&mut std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>> {
+        match self {
+            FeatureDef::Pipe(d) => Some(&mut d.datum_links),
+            FeatureDef::Sweep(d) => Some(&mut d.datum_links),
+            FeatureDef::Loft(d) => Some(&mut d.datum_links),
+            _ => None,
+        }
+    }
+}
+
+/// A path user's `datum_links` checked (mitcad#5438): each links the
+/// sketch, 3D sketch or curve feature one of its `paths` runs along
+/// ([`CurvePath::linkable_feature`]).
+pub(crate) fn check_path_links<'a>(
+    links: &std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>,
+    paths: impl IntoIterator<Item = &'a CurvePath>,
+) -> Result<(), String> {
+    let used: BTreeSet<FeatureUid> = paths
+        .into_iter()
+        .filter_map(CurvePath::linkable_feature)
+        .collect();
+    if links.keys().any(|feature| !used.contains(feature)) {
+        return Err(
+            "the feature links a sketch or curve of another component that none of its paths \
+             runs along"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+/// A path user's `datum_links` (mitcad#5438) into the evaluation's, beside
+/// the sketches its profiles are linked from: [`CurvePath::resolve_linked`]
+/// then moves the curves of another component into its coordinates.
+pub(crate) fn take_path_links<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    links: &std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>,
+) {
+    for (feature, link) in links {
+        ctx.datum_links.insert(*feature, link.clone());
     }
 }
 

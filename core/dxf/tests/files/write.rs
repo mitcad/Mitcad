@@ -79,6 +79,7 @@ fn sample_drawing() -> Drawing {
             height: 3.5,
             rotation: FRAC_PI_2,
             content: "Hole \u{2300}5 \u{E4}".into(),
+            ..Default::default()
         }),
     );
     d

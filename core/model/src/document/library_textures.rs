@@ -11,6 +11,15 @@
 //! It goes into every state undo, redo and an open command can bring back,
 //! so an undo never takes it away again, and the design is modified
 //! (unsaved) until it is saved.
+//!
+//! The file keeps a set only while the design uses its look
+//! (mitcad#5142, [`DocState::library_looks_in_use`]): a set whose look
+//! nothing names any more stays in the open design, so that an undo back
+//! to the look still shows the texture, and is left out of the file.
+//! Whether a look is used is decided by the one use finder Optimize Design
+//! uses too (mitcad#5156, `unused_resources.rs`).
+
+use serde_json::Value;
 
 use super::{DocState, Document, ModelError, invalid};
 use crate::appearance::{self, Appearance, Texture};
@@ -124,5 +133,37 @@ impl<K: Kernel> Document<K> {
         };
         look.check().map_err(invalid)?;
         Ok(look)
+    }
+}
+
+impl DocState {
+    /// The library looks with an embedded set that the design uses
+    /// (mitcad#5142), in the order of `library_looks`: the sets its file
+    /// keeps. `file` is the design file as written without any set.
+    ///
+    /// The uses are those Optimize Design finds (mitcad#5143,
+    /// `unused_resources.rs`; one finder for both, mitcad#5156), read from
+    /// the whole file so that every place that names a look counts, also
+    /// one added later: the look's id or name, or a quoted literal of it in
+    /// an expression (`'wood_walnut'`, also after an unpaired apostrophe),
+    /// in a body's or a face's appearance, a component's, a material's
+    /// default or list, a feature's, a linked design's record, a binding,
+    /// a parameter, a configuration's value or a table. A built-in material
+    /// the file names uses its appearances, which the file does not list,
+    /// and the default material's look is always used. A design
+    /// appearance's `based_on` and the images' data are no use. Unlike
+    /// Optimize Design's list, a use by an item that is unused itself
+    /// counts: the file keeps that item. Naming a look by chance (a body
+    /// called `Wood - Walnut`) keeps its set, which is harmless.
+    pub(crate) fn library_looks_in_use(&self, file: &Value) -> Vec<&Appearance> {
+        if self.library_looks.is_empty() {
+            return Vec::new();
+        }
+        let used = super::unused_resources::library_looks_used(self, file);
+        self.library_looks
+            .iter()
+            .zip(used)
+            .filter_map(|(look, used)| used.then_some(look))
+            .collect()
     }
 }

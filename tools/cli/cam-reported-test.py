@@ -58,8 +58,10 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 SKIP = "cam reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 # GitHub #745: the archive and the design in it.

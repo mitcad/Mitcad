@@ -161,15 +161,29 @@ impl Job {
         serde_json::from_str(line.trim()).map_err(|e| format!("not a job: {e}"))
     }
 
+    /// The job as this process starts it: in the job's working folder, set
+    /// for the started process alone (`Spec::cwd`, mitcad#5203), with a
+    /// relative log or program path (one with a folder in it; a bare name is
+    /// looked up in `PATH`) taken from that folder, as when the node's
+    /// process itself moved there.
     fn spec(&self, cgroup: bool) -> Spec {
+        let in_folder = Path::new(&self.program)
+            .parent()
+            .is_some_and(|folder| !folder.as_os_str().is_empty());
+        let program = if in_folder {
+            self.cwd.join(&self.program).to_string_lossy().into_owned()
+        } else {
+            self.program.clone()
+        };
         Spec {
-            program: self.program.clone(),
+            program,
             args: self.args.clone(),
-            log: self.log.clone(),
+            log: self.cwd.join(&self.log),
             limit: self.limit,
             seq: self.seq,
             cgroup,
             env: self.env.clone(),
+            cwd: Some(self.cwd.clone()),
         }
     }
 }
@@ -460,8 +474,15 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
             ));
         }
     }
-    if let Err(e) = std::env::set_current_dir(&job.cwd) {
-        return Answer::error(format!("cannot enter {}: {e}", job.cwd.display()));
+    // The test starts in its working folder (`Job::spec`); this process
+    // stays where it is (mitcad#5203: moving it raced with other jobs'
+    // spawns on parallel threads).
+    match fs::metadata(&job.cwd) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => {
+            return Answer::error(format!("cannot enter {}: not a folder", job.cwd.display()));
+        }
+        Err(e) => return Answer::error(format!("cannot enter {}: {e}", job.cwd.display())),
     }
     // The test's own temporary folder in the node's (mitcad#4615): removed
     // with what the test left in it when this function returns, however the
@@ -655,6 +676,7 @@ pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
         seq: u64::from(std::process::id()),
         cgroup: false,
         env: Vec::new(),
+        cwd: None,
     };
     let job = Job::of(&spec, cwd);
     let mut reply = log.clone().into_os_string();
@@ -720,6 +742,7 @@ pub fn probe(
                 seq: seq as u64,
                 cgroup: true,
                 env: Vec::new(),
+                cwd: None,
             };
             let mut job = Job::of(&spec, cwd.clone());
             job.processor = true;
@@ -1179,36 +1202,73 @@ mod tests {
         let _ = scratch::remove_tree(&dir);
     }
 
+    /// mitcad#5203: a node's job starts in its own working folder without
+    /// moving this process, so jobs on parallel threads each start in
+    /// theirs (a process-wide move let one job's script write its files into
+    /// another job's folder); a relative log is taken from the job's folder.
+    #[cfg(unix)]
+    #[test]
+    fn parallel_jobs_each_start_in_their_own_folder() {
+        let here = std::env::current_dir().unwrap();
+        let workers: Vec<_> = (0..8u64)
+            .map(|n| {
+                thread::spawn(move || {
+                    let dir = scratch(&format!("own-cwd-{n}"));
+                    let real = fs::canonicalize(&dir).unwrap();
+                    for round in 0..5u64 {
+                        let seq = 520_300 + n * 100 + round;
+                        let script = format!("pwd -P > cwd-{seq}.txt");
+                        let mut job = shell_job(&dir, &script, seq);
+                        job.log = PathBuf::from(format!("job-{seq}.log"));
+                        let answer = run_job(&job, Arc::new(AtomicBool::new(false)));
+                        assert_eq!(answer.error, None, "{seq}");
+                        assert_eq!(answer.code, Some(0), "{seq}");
+                        let written =
+                            fs::read_to_string(dir.join(format!("cwd-{seq}.txt"))).unwrap();
+                        assert_eq!(PathBuf::from(written.trim()), real, "{seq}");
+                        assert!(dir.join(format!("job-{seq}.log")).is_file(), "{seq}");
+                    }
+                    let _ = scratch::remove_tree(&dir);
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        // The test process itself never moved.
+        assert_eq!(std::env::current_dir().unwrap(), here);
+    }
+
     /// mitcad#5011: a ctest on a node runs with a test folder in the test's
     /// own temporary folder (its `Testing/` there, gone with it), which
     /// reads the build tree's tests; the build tree gets no `Testing/`.
     #[cfg(unix)]
     #[test]
     fn a_nodes_ctest_runs_in_a_test_folder_of_its_own() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = scratch("own-test-dir");
         let build = dir.join("build");
         fs::create_dir_all(&build).unwrap();
         fs::write(build.join("DartConfiguration.tcl"), "BuildDirectory: x\n").unwrap();
         // A stand-in for ctest: writes the test folder it was given and
         // what that folder holds, and makes `Testing/Temporary` there as
-        // ctest does.
+        // ctest does. Written by a process of its own (mitcad#5265: a child
+        // that another test's thread started while `fs::write` held the file
+        // open kept it open for writing, and the start failed with `Text
+        // file busy`).
         let bin = dir.join("bin");
         fs::create_dir_all(&bin).unwrap();
         let program = bin.join("ctest");
         let given_file = dir.join("given.txt");
         let given_word = shell_word(&given_file.to_string_lossy());
-        fs::write(
+        crate::test_program::write_program(
             &program,
-            format!(
+            &format!(
                 "#!/bin/sh\n\
                  echo \"$2\" > {given_word}\n\
                  cat \"$2/CTestTestfile.cmake\" \"$2/DartConfiguration.tcl\" >> {given_word}\n\
                  mkdir -p \"$2/Testing/Temporary\" && echo x > \"$2/Testing/Temporary/CTestCostData.txt\"\n"
             ),
-        )
-        .unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         let job = Job {
             program: program.to_string_lossy().into_owned(),
             args: ctest::run_args("build", None, "x.y"),

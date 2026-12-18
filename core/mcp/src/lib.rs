@@ -109,16 +109,110 @@ pub const IMAGE_INLINE_BYTES: u64 = catalog::SCREENSHOT_INLINE_BYTES;
 /// Resource containing the model's command and query reference.
 pub const COMMANDS_URI: &str = "mitcad://reference/commands";
 
-/// The reference is one text kept in three files, each under the
-/// repository's size limit for a file (`commands.md` and the sections it
-/// moved to `commands-2.md` and `commands-3.md`, mitcad#4940). The moved
-/// sections of `commands-3.md` come before those of `commands-2.md`, as
-/// they did while they were in `commands.md`.
-const COMMANDS_REFERENCE: &str = concat!(
-    include_str!("../../model-api/src/commands.md"),
-    include_str!("../../model-api/src/commands-3.md"),
-    include_str!("../../model-api/src/commands-2.md")
-);
+/// The reference's topic files (mitcad#5291), each one's name and text, in
+/// the order of `core/model-api/src/reference/README.md`; read one after
+/// another they are the reference. One literal `include_str!` per file, so
+/// that the tests that read the reference run again when a file changes
+/// (the test fingerprints count only literal paths).
+pub(crate) const REFERENCE_FILES: &[(&str, &str)] = &[
+    (
+        "core.md",
+        include_str!("../../model-api/src/reference/core.md"),
+    ),
+    (
+        "documents.md",
+        include_str!("../../model-api/src/reference/documents.md"),
+    ),
+    (
+        "parameters.md",
+        include_str!("../../model-api/src/reference/parameters.md"),
+    ),
+    (
+        "sketch-geometry.md",
+        include_str!("../../model-api/src/reference/sketch-geometry.md"),
+    ),
+    (
+        "sketch-projections.md",
+        include_str!("../../model-api/src/reference/sketch-projections.md"),
+    ),
+    (
+        "sketch-constraints.md",
+        include_str!("../../model-api/src/reference/sketch-constraints.md"),
+    ),
+    (
+        "sketch-3d.md",
+        include_str!("../../model-api/src/reference/sketch-3d.md"),
+    ),
+    (
+        "construction-measure.md",
+        include_str!("../../model-api/src/reference/construction-measure.md"),
+    ),
+    (
+        "solid-features.md",
+        include_str!("../../model-api/src/reference/solid-features.md"),
+    ),
+    (
+        "sweeps-surfaces.md",
+        include_str!("../../model-api/src/reference/sweeps-surfaces.md"),
+    ),
+    (
+        "dress-ups.md",
+        include_str!("../../model-api/src/reference/dress-ups.md"),
+    ),
+    (
+        "face-features.md",
+        include_str!("../../model-api/src/reference/face-features.md"),
+    ),
+    (
+        "holes-machine-elements.md",
+        include_str!("../../model-api/src/reference/holes-machine-elements.md"),
+    ),
+    (
+        "sheet-metal.md",
+        include_str!("../../model-api/src/reference/sheet-metal.md"),
+    ),
+    (
+        "assemblies.md",
+        include_str!("../../model-api/src/reference/assemblies.md"),
+    ),
+    (
+        "linked-designs.md",
+        include_str!("../../model-api/src/reference/linked-designs.md"),
+    ),
+    (
+        "drawing-views.md",
+        include_str!("../../model-api/src/reference/drawing-views.md"),
+    ),
+    (
+        "drawing-annotations.md",
+        include_str!("../../model-api/src/reference/drawing-annotations.md"),
+    ),
+    (
+        "import-export.md",
+        include_str!("../../model-api/src/reference/import-export.md"),
+    ),
+    (
+        "manufacturing.md",
+        include_str!("../../model-api/src/reference/manufacturing.md"),
+    ),
+    (
+        "printing.md",
+        include_str!("../../model-api/src/reference/printing.md"),
+    ),
+    (
+        "build.md",
+        include_str!("../../model-api/src/reference/build.md"),
+    ),
+    (
+        "app-and-agents.md",
+        include_str!("../../model-api/src/reference/app-and-agents.md"),
+    ),
+];
+
+/// The whole reference, the topic files one after another.
+#[cfg(test)]
+static COMMANDS_REFERENCE: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| REFERENCE_FILES.iter().map(|(_, text)| *text).collect());
 
 /// The longest server instructions, in characters (mitcad#1506): Claude
 /// Code before v2.1.296 keeps only the first 2,048 and later versions the
@@ -1308,6 +1402,8 @@ mod guide_tests;
 mod model_import_tests;
 #[cfg(test)]
 mod print_import_tests;
+#[cfg(test)]
+mod reference_files_tests;
 #[cfg(test)]
 mod reference_tests;
 #[cfg(test)]

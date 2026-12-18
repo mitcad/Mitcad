@@ -2,7 +2,7 @@
 //! The `evaluate` query (U1): an expression evaluated with the document's
 //! parameters the way a value slot of a feature would read it, so that a
 //! command panel can check a value input and show its value while the user
-//! types. See `commands.md`.
+//! types. See `reference/core.md`.
 
 use serde::Deserialize;
 use serde_json::{Value, json};

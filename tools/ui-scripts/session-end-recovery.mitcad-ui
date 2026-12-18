@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# The start after a session's end (mitcad#5442,
+# tools/ui-windows-session-end-test.ps1): the design that was modified when
+# Windows ended the session is offered from its recovery copy; Restore opens
+# it modified. The application starts without --no-recovery; the runner
+# checked the copy's change before this run.
+expect-ever 'Recovery: 1 document\(s\) found' 30
+expect-ever 'Recoverable Untitled: '
+focus-dialog '^Recover Unsaved Work$'
+mark
+key Return
+focus-main
+wait-log '^Recovered Untitled from autosave of ' 30
+wait-idle
+expect-document-modified yes
+kill

@@ -1164,6 +1164,8 @@ impl<K: Kernel> Document<K> {
             }
             return self.capture_positions(&[(uid, transform)]).map(Some);
         }
+        // A kept free move of a component placed before (mitcad#5279).
+        self.check_free_move(uid)?;
         let (name, placements) = self.state.occurrence_move(uid, transform)?;
         self.apply(|state| {
             state.set_placements(&placements);
@@ -1197,7 +1199,13 @@ impl<K: Kernel> Document<K> {
                 })
                 .collect()
         };
-        if moves.len() < 2 {
+        // A move the movement level or a policy refuses (mitcad#5279): each
+        // on its own, which says why.
+        if moves.len() < 2
+            || moves
+                .iter()
+                .any(|(uid, _)| self.check_free_move(*uid).is_err())
+        {
             return one_at_a_time(self);
         }
         let placed = self.apply(|state| {

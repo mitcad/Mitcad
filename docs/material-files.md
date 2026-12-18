@@ -3,7 +3,7 @@
 Mitcad exports and imports materials as JSON and CSV files (mitcad#1213):
 the Materials window's **Export…** and **Import…**, the commands
 `export_materials` and `import_materials`
-([commands.md](../core/model-api/src/commands.md), "Material properties").
+([reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md), "Material properties").
 The bundled material dataset is kept in the same JSON format
 ([third_party/material-properties](../third_party/material-properties/README.md)),
 and so are MitCad's own woods and panels beside it

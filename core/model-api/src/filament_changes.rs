@@ -3,7 +3,7 @@
 //! (mitcad#1596, `document/filament_changes.rs`,
 //! `mitcad_model::print_changes`): the schedule of the design or of a
 //! print plate set as one undo step, and listed with each event's layer.
-//! See `commands.md`, "Filament changes at print heights".
+//! See `reference/printing.md`, "Filament changes at print heights".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

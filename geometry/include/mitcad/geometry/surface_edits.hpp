@@ -20,12 +20,17 @@ namespace mitcad::geometry {
 
 // What a trim cuts with: a face operation's tool (a face extended along
 // its surface with `extend`), or chains of curves swept both ways along
-// `direction` through the body.
+// `direction` through the body, or with `on_surface` chains of curves
+// lying on the body's faces (a curve feature's curve, mitcad#5358), which
+// cut it where they lie, with no sweep; with `extend` an open chain is
+// lengthened at each free end along the surface to the boundary of the
+// face it ends on.
 struct TrimInput {
   std::optional<Tool> tool;
   std::vector<Path> chains;
   gp_Dir direction{0.0, 0.0, 1.0};
   bool extend = true;
+  bool on_surface = false;
 };
 
 // The surface body cut by the tool, only the pieces kept that the points
@@ -50,5 +55,17 @@ std::pair<ShapePtr, std::vector<ShapePtr>> unstitch(const Shape& body, const std
 // The body with the faces (every face when none is named) turned over;
 // the faces keep their names.
 ShapePtr reverse_faces(const Shape& body, const std::vector<std::string>& faces);
+
+// The named faces split where the chains of curves lie on them, with no
+// sweep (a curve feature's curve, mitcad#5358): the body's shape does not
+// change, the pieces of each face keep its name with "#k", other faces stay
+// whole. The chains must lie on the body within 0.01 mm (the import's
+// geometric tolerance, mitcad#224), else the split is refused in words;
+// their parts on other faces cut nothing. With `extend` an open chain is
+// lengthened at each free end along the surface to the boundary of the
+// face it ends on (in the face's parameters, along the chain's tangent).
+// Fails in words when a named face is not split.
+ShapePtr split_faces_along_curves(const Shape& body, const std::vector<std::string>& faces,
+                                  const std::vector<Path>& chains, bool extend = true);
 
 } // namespace mitcad::geometry

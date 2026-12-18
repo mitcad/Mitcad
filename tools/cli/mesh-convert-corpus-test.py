@@ -35,8 +35,10 @@ import subprocess
 import sys
 import time
 
+import test_time_scale
+
 SKIP = "mesh convert corpus: skipped"
-TIMEOUT = 1200  # seconds per file
+TIMEOUT = test_time_scale.limit(1200)  # seconds per file
 WELD = 0.1
 
 # The files, by their path under one of MITCAD_OCCT_TEST_DATA's folders.

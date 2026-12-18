@@ -50,6 +50,89 @@ impl TestDef {
     pub fn serial_across(&self) -> bool {
         self.run_serial && !self.timed()
     }
+
+    /// A test that runs only on request (the `extra-slow` label,
+    /// mitcad#5264).
+    pub fn extra_slow(&self) -> bool {
+        self.labels.iter().any(|l| l == EXTRA_SLOW_LABEL)
+    }
+
+    /// A test that runs only on a cluster node (the `node-only` label,
+    /// mitcad#5268).
+    pub fn node_only(&self) -> bool {
+        self.labels.iter().any(|l| l == NODE_ONLY_LABEL)
+    }
+}
+
+/// The label of the tests that run only on a cluster node (mitcad#5268):
+/// in a run with nodes such a test waits for a node and never starts on
+/// the machine of the run, but one that no node could take (the runner's
+/// strand rule, mitcad#4852) or that keeps to that machine anyway (it sets
+/// up or cleans up a fixture, it lost its node twice). A run without nodes
+/// runs it as any other test. One `LABELS node-only` in a test's
+/// `set_tests_properties` moves it there; it combines with other labels
+/// (`extra-slow`).
+pub const NODE_ONLY_LABEL: &str = "node-only";
+
+/// The label of the tests that run only on request (mitcad#5264): a run
+/// leaves them out unless `--extra-slow` adds them or `--only-extra-slow`
+/// runs only them (`split_extra_slow`). One `LABELS extra-slow` in a test's
+/// `set_tests_properties` moves it there.
+pub const EXTRA_SLOW_LABEL: &str = "extra-slow";
+
+/// What a run does with the `extra-slow` tests of its selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExtraSlow {
+    /// Leaves them out (the default of every run).
+    #[default]
+    Leave,
+    /// `--extra-slow`: runs them with the others.
+    Add,
+    /// `--only-extra-slow`: runs only them (with the setup and cleanup
+    /// tests of the fixtures they require).
+    Only,
+}
+
+/// The tests a run keeps by its `ExtraSlow`, in the listing's order, and
+/// the names of the `extra-slow` tests it leaves out.
+pub fn split_extra_slow(defs: Vec<TestDef>, mode: ExtraSlow) -> (Vec<TestDef>, Vec<String>) {
+    let mut keep: Vec<bool> = match mode {
+        ExtraSlow::Add => return (defs, Vec::new()),
+        ExtraSlow::Leave => defs.iter().map(|def| !def.extra_slow()).collect(),
+        ExtraSlow::Only => defs.iter().map(TestDef::extra_slow).collect(),
+    };
+    if mode == ExtraSlow::Only && keep.iter().any(|&k| k) {
+        add_fixture_tests(&defs, &mut keep);
+    }
+    let mut left_out = Vec::new();
+    let mut kept = Vec::new();
+    for (def, k) in defs.into_iter().zip(keep) {
+        if k {
+            kept.push(def);
+        } else if def.extra_slow() {
+            left_out.push(def.name);
+        }
+    }
+    (kept, left_out)
+}
+
+/// The line that names the `extra-slow` tests a run left out (at most 10
+/// names, then a count of the rest).
+pub fn extra_slow_note(left_out: &[String]) -> Option<String> {
+    if left_out.is_empty() {
+        return None;
+    }
+    let shown: Vec<&str> = left_out.iter().take(10).map(String::as_str).collect();
+    let more = left_out.len() - shown.len();
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "left out: {EXTRA_SLOW_LABEL} {}{rest} (run on request: --extra-slow or --only-extra-slow)",
+        shown.join(", ")
+    ))
 }
 
 /// A property's value as a list of strings: a JSON list, or one string
@@ -174,11 +257,31 @@ pub fn select_named(defs: Vec<TestDef>, names: &[String]) -> Result<Named, Strin
             wanted.len()
         ));
     }
-    // The fixtures' setup and cleanup tests, until no more join.
+    add_fixture_tests(&defs, &mut keep);
+    let listed: HashSet<&str> = defs.iter().map(|def| def.name.as_str()).collect();
+    let mut missing: Vec<String> = Vec::new();
+    for name in names {
+        if !listed.contains(name.as_str()) && !missing.contains(name) {
+            missing.push(name.clone());
+        }
+    }
+    let tests = defs
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(def, k)| k.then_some(def))
+        .collect();
+    Ok(Named { tests, missing })
+}
+
+/// Marks the tests that set up or clean up a fixture a kept test requires,
+/// until no more join (a setup's own fixtures too), as ctest adds them to a
+/// `-R` selection.
+fn add_fixture_tests(defs: &[TestDef], keep: &mut [bool]) {
+    use std::collections::HashSet;
     loop {
         let required: HashSet<&str> = defs
             .iter()
-            .zip(&keep)
+            .zip(keep.iter())
             .filter(|pair| *pair.1)
             .flat_map(|(def, _)| def.fixtures_required.iter().map(String::as_str))
             .collect();
@@ -201,19 +304,6 @@ pub fn select_named(defs: Vec<TestDef>, names: &[String]) -> Result<Named, Strin
             break;
         }
     }
-    let listed: HashSet<&str> = defs.iter().map(|def| def.name.as_str()).collect();
-    let mut missing: Vec<String> = Vec::new();
-    for name in names {
-        if !listed.contains(name.as_str()) && !missing.contains(name) {
-            missing.push(name.clone());
-        }
-    }
-    let tests = defs
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(def, k)| k.then_some(def))
-        .collect();
-    Ok(Named { tests, missing })
 }
 
 /// The test name as a regular expression that matches only it.
@@ -1036,6 +1126,60 @@ mod tests {
         let named = select_named(defs.clone(), &["core.other".to_owned()]).unwrap();
         assert_eq!(names_of(&named.tests), ["core.other"]);
         assert!(named.missing.is_empty());
+    }
+
+    #[test]
+    fn extra_slow_tests_run_only_on_request() {
+        // mitcad#5264: the label leaves a test out of every run unless
+        // asked for; --only-extra-slow keeps their fixtures' tests.
+        let mut slow = def("cli.export_large");
+        slow.labels = vec!["cli".into(), EXTRA_SLOW_LABEL.into()];
+        slow.fixtures_required = vec!["data".into()];
+        let mut prepare = def("data.prepare");
+        prepare.fixtures_setup = vec!["data".into()];
+        let mut timed = def("cli.timed");
+        timed.labels = vec![TIMING_LABEL.into()];
+        let defs = vec![def("core.model"), prepare, slow, timed];
+        assert!(defs[2].extra_slow() && !defs[3].extra_slow());
+
+        let (kept, left_out) = split_extra_slow(defs.clone(), ExtraSlow::Leave);
+        assert_eq!(names_of(&kept), ["core.model", "data.prepare", "cli.timed"]);
+        assert_eq!(left_out, ["cli.export_large"]);
+        let note = extra_slow_note(&left_out).unwrap();
+        assert!(
+            note.starts_with("left out: extra-slow cli.export_large ("),
+            "{note}"
+        );
+
+        let (kept, left_out) = split_extra_slow(defs.clone(), ExtraSlow::Add);
+        assert_eq!(kept.len(), 4);
+        assert!(left_out.is_empty() && extra_slow_note(&left_out).is_none());
+
+        let (kept, left_out) = split_extra_slow(defs.clone(), ExtraSlow::Only);
+        assert_eq!(names_of(&kept), ["data.prepare", "cli.export_large"]);
+        assert!(left_out.is_empty());
+        // A selection without one: nothing to run, nothing left out.
+        let (kept, _) = split_extra_slow(vec![def("a.b")], ExtraSlow::Only);
+        assert!(kept.is_empty());
+
+        // Many left out: ten named, the rest counted.
+        let many: Vec<String> = (0..12).map(|i| format!("t.{i}")).collect();
+        assert!(extra_slow_note(&many).unwrap().contains("t.9 and 2 more"));
+    }
+
+    #[test]
+    fn the_node_only_label_marks_a_test() {
+        // mitcad#5268: one label, beside others (extra-slow among them).
+        let mut both = def("cli.relationships");
+        both.labels = vec![
+            "cli".into(),
+            EXTRA_SLOW_LABEL.into(),
+            NODE_ONLY_LABEL.into(),
+        ];
+        assert!(both.node_only() && both.extra_slow());
+        let mut other = def("cli.other");
+        other.labels = vec!["cli".into(), "node".into(), "only".into()];
+        assert!(!other.node_only() && !def("a.b").node_only());
     }
 
     #[test]

@@ -142,7 +142,7 @@ void MainWindow::endFormEdit() {
 }
 
 // A body of a base feature carries the cage its faces were made from
-// (commands.md, "Control cages of imported Form bodies"): its entry in the
+// (reference/sweeps-surfaces.md, "Control cages of imported Form bodies"): its entry in the
 // feature's `bodies`, by the body's index (F4.b0: the first).
 bool MainWindow::hasKeptCage(const QString& body) const {
   const QString feature = body.section(QLatin1Char('.'), 0, 0);

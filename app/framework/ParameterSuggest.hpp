@@ -13,7 +13,7 @@
 // a name is a letter or `_` and then letters, digits and `_`; units,
 // functions and constants are reserved; names are case-sensitive; a word
 // right after a number, a name or `)` is a unit; `name = expression` names
-// the field's own parameter (commands.md, Values).
+// the field's own parameter (reference/core.md, Values).
 
 #include <functional>
 #include <vector>
@@ -123,7 +123,7 @@ struct SuggestContext {
   // mitcad#1536): those that use it are no cycle.
   bool keepOwn = false;
   // The sketch the field is in (its uid): the references its own driven
-  // dimensions measure cannot be used in it (commands.md, Values).
+  // dimensions measure cannot be used in it (reference/core.md, Values).
   QString sketch;
 };
 

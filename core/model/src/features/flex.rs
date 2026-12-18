@@ -19,7 +19,7 @@
 //! `Output::flex`), also when the solid then failed: the nodes where they
 //! are, the route's curve and samples, its length, the faces it runs on
 //! and its problems. The `flex` query and the handles in the view read
-//! it. `commands.md`, "Flex", is the contract; the node edits of the
+//! it. `reference/assemblies.md`, "Flex items", is the contract; the node edits of the
 //! `flex.*` commands are the methods of [`FlexDef`] here.
 
 use std::collections::BTreeMap;

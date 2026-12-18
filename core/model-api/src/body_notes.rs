@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Material and process notes on the model (mitcad#1049; `annotations.rs`,
-//! commands.md "Material and process notes"): annotations of the kinds
+//! reference/app-and-agents.md "Material and process notes"): annotations of the kinds
 //! `material` and `process_note` on a body (a face, edge or vertex of it,
 //! or the body where it was clicked), whose text is written from the
 //! design whenever the annotations are asked for: a material note the

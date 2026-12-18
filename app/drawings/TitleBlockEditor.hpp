@@ -8,7 +8,7 @@
 // block's lines, fields and images while they are drawn, moved and
 // deleted, and gives the block back as `edit_drawing_title_block` takes it
 // with whether the template draws its frame and its title block
-// (core/model-api/src/commands.md, "Drawing templates and revisions"):
+// (core/model-api/src/reference/drawing-views.md, "Drawing templates and revisions"):
 // Done in the workspace sends it, Cancel drops it. Points come in sheet
 // millimetres and go to the block's own (from its lower left corner), on
 // its grid (or as pointed with the grid off) or on a nearby item's end,

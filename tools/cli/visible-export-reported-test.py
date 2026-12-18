@@ -50,11 +50,13 @@ import sys
 import xml.etree.ElementTree as ElementTree
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "4d3d0f8f"  # the reporter's archive
 DESIGN = "140756b2"  # the design in it
 FOLDER = "github-886"
 SKIP = "visible export reported: skipped"
-TIMEOUT = 900
+TIMEOUT = test_time_scale.limit(900)
 
 SHOWN = "F4.b0"  # Body2, bevelled by the cut F6
 HIDDEN = ["F1.b0", "F3.b0"]

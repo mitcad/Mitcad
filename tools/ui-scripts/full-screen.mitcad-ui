@@ -17,6 +17,15 @@
 #   5. The tools work through the change: a command's panel opened in full
 #      screen (Measure by its key), F11 leaves full screen with the panel
 #      open, Esc closes it, and F11 again works.
+#   6. The pop-ups in full screen (mitcad#4097, GitHub mitcad/Mitcad#1394):
+#      the Create group's drop-down opens and starts Extrude, the workspace
+#      list and Command Search open and close, a sketch palette's Create
+#      drop-down chooses Point, and the menu button's menu leaves full
+#      screen by View › Full Screen. On Windows the window keeps the border
+#      that shows them over it ("Full screen pop-ups: shown over it",
+#      checked by tools/ui-windows-full-screen-test.ps1); whether a pop-up
+#      is seen on a hardware driver is the manual check of app/COMMANDS.md
+#      "Full Screen on Windows: pop-ups over the window".
 # Run by tools/ui-full-screen-test.sh (Linux) and
 # tools/ui-windows-full-screen-test.ps1 (Windows), in both layouts.
 expect-ever 'View area' 30
@@ -133,4 +142,67 @@ wait-idle
 key F11
 wait-log '^Full screen left \(F11\)$'
 expect-window-state normal
+wait-idle
+
+# 6. The pop-ups in full screen (mitcad#4097): each opened by the pointer or
+# its command, shown and used.
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+sleep 300
+wait-idle
+# The workspace list, closed by Esc.
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] '
+key Escape
+wait-idle
+expect-no-qt-popup
+# Command Search, closed by Esc.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+# The Create group's drop-down: Create Sketch, on the XY plane.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: '
+expect-popup-entries '\bCreate Sketch\b.*\bExtrude\b'
+popup 'Create Sketch'
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+click-logged '^Datum xy at '
+wait-log '^Ribbon tab shown: SKETCH' 20
+wait-idle
+sleep 300
+wait-idle
+# The sketch palette's Create drop-down: Point, then the sketch cancelled.
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: ' 10
+popup Point
+wait-log '^Sketch tool Point$'
+key Escape
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: ' 10
+wait-idle
+sleep 300
+wait-idle
+# The menu button's menu: View › Full Screen leaves full screen.
+mark
+click-logged '^Menu bar button at '
+wait-log '^Context menu: '
+popup 'View/Full Screen'
+wait-log '^Full screen left \(F11\)$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
 wait-idle

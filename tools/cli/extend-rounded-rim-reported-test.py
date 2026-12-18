@@ -61,11 +61,13 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "c0abb757"  # the reporter's archive
 DESIGN = "71767a89"  # the design in it
 FOLDER = "github-689"
 SKIP = "extend rounded rim reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 BODY = "F4.b0"  # OffsetSurface1's surface body

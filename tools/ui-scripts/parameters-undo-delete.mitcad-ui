@@ -25,7 +25,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] used, spare, other [[]Model Parameters[]]'
 wait-idle
 expect-model-bodies 1 1000
@@ -82,7 +82,7 @@ expect-model-bodies 1 1500
 
 # 4. spare deleted by its row's context menu, and back with Undo.
 mark
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 click-parameter spare 0
 focus-widget parametersTable
 key shift+F10
@@ -132,7 +132,7 @@ wait-log '^Context menu: .*, Delete [(]disabled[)]$'
 expect-popup-entries 'Delete [(]disabled[)]$'
 key Escape
 wait-idle
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 mark
 # used is still selected: a click on its Value cell, not its Name, which
 # would be a slow second click that renames it (mitcad#3412).
@@ -148,5 +148,5 @@ expect-model-bodies 1 1500
 
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

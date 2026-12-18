@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Panel joints (mitcad#2604, step 2; `commands.md`, *Panel joints*):
+//! Panel joints (mitcad#2604, step 2; `reference/build.md`, *Panel joints*):
 //! `build_panel_joint` joins two BUILD parts where a panel's edge meets
 //! the other part's face. The other part loses a dado, a rabbet or a
 //! groove, kept in its derived part's `cuts` as the timber joinery's

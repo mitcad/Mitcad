@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Mount Component (mitcad#4345; `commands.md`, "Mount Component"): any
+//! Mount Component (mitcad#4345; `reference/linked-designs.md`, "Mount Component"): any
 //! component of the design (a bracket, a motor, a plate, one fetched from
 //! the web) put on a profile's side by its mount setup (its `face` frame
 //! and `hole` frames with their diameters, `mitcad_model`'s

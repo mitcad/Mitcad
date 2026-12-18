@@ -176,3 +176,6 @@ mod tree_frames_ride_4955_tests;
 // A library design with components cut to length offers its length on
 // insert and in its options at every library version (mitcad#5168).
 mod cut_length_trees_5168_tests;
+// A skeleton's 3D sketches and Curve Through Points curves linked with it
+// (mitcad#5436).
+mod skeleton_curves_5436_tests;

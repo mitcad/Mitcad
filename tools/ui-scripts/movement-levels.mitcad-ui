@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: MIT
+# The Mode's movement levels (mitcad#5279, GitHub mitcad/Mitcad#1701) on
+# movement-levels.json: Base:1 (grounded), Stem:1 on it by a slider
+# (Joint1) and Loose:1 beside them, held by no joint. The front view:
+#   1. A new window is at Full, the model told so; the indicator shows no
+#      Mode.
+#   2. Joints: a drag on the loose component selects with a window (its
+#      hover says why, naming the Mode) and poses nothing; a placement set
+#      for it is refused with the reason; the stem's drag moves it along
+#      the slider, one undo step.
+#   3. Play: the loose component's drag poses it and the stem's drag shows
+#      it moved along the slider, view only; no undo step and the design
+#      stays unmodified; a model command that changes the design is
+#      refused, naming the Mode. Leaving Play shows them where they are
+#      built again.
+#   4. Read-only (Open Read-Only of the saved design): the window is at
+#      Play, Full is refused saying the design is read-only, and a drag of
+#      the loose component poses it, the design unmodified.
+# Run by tools/ui-movement-levels-test.sh (Linux),
+# cmake/ui-tests/windows/ui-windows-movement-levels.cmake (Windows) and
+# cmake/ui-tests/macos/ui-macos-movement-levels.cmake (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Full, as before.
+expect-ever '^Mode: Full \('
+expect-model-text '{"query": "movement_level"}' level '^full$'
+expect-command-checked assemble.mode_full true
+expect-command-enabled assemble.mode_joints true
+
+# 2. Joints.
+mark
+command assemble.mode_joints
+wait-log '^Mode: Joints \(chosen\)$' 10
+wait-idle
+expect-model-text '{"query": "movement_level"}' level '^joints$'
+expect-command-checked assemble.mode_joints true
+wait-log '^Project indicator: .*mode: joints' 10
+capture-undo-depth joints
+# The loose component: a window selection, no pose.
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: The Mode is Joints: components move only along their joints' 10
+pointer-logged press '^Body F3[.]b0 in O3 at ' left
+pointer-logged move '^Body F3[.]b0 in O3 at ' left -40 -20
+pointer-logged move '^Body F3[.]b0 in O3 at ' left -80 -40
+pointer-logged release '^Body F3[.]b0 in O3 at ' left -80 -40
+wait-log '^Selected: ' 10
+wait-idle
+expect-no-log '^Drag of Loose:1 started'
+expect-no-log '^Posed Loose:1'
+key Escape
+wait-idle
+# A placement set for it: refused with the reason.
+model-command-refused '{"cmd": "set_occurrence_transform", "occurrence": "Loose:1", "transform": {"translation": [25, 0, 0]}}'
+wait-log 'The Mode is Joints: components move only along their joints' 10
+expect-undo-depth ${joints} 0
+# The stem moves along the slider: kept, one undo step.
+mark
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
+wait-log '^Drag hint: Drag to move Stem:1' 10
+pointer-logged press '^Body F2[.]b0 in O2 at ' left
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 10
+wait-log '^Drag of Stem:1 started at ' 10
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 20
+pointer-logged release '^Body F2[.]b0 in O2 at ' left 0 20
+wait-log '^Dragged Stem:1 to \(' 30
+wait-idle
+expect-undo-depth ${joints} 1
+key ctrl+s
+wait-log '^Saved ' 30
+wait-idle
+expect-document-modified no
+
+# 3. Play.
+mark
+command assemble.mode_play
+wait-log '^Mode: Play \(chosen\)$' 10
+wait-idle
+expect-model-text '{"query": "movement_level"}' level '^play$'
+capture-undo-depth play
+# The loose component posed for the session.
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+pointer-logged press '^Body F3[.]b0 in O3 at ' left
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 20 0
+wait-log '^Drag of Loose:1 started at .* to pose it$' 10
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 40 0
+pointer-logged release '^Body F3[.]b0 in O3 at ' left 40 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+# A change of the design: refused, naming the Mode. Before the stem's
+# drag: a refused command refreshes the design, which shows the stem where
+# it is built again.
+model-command-refused '{"cmd": "set_occurrence_transform", "occurrence": "Loose:1", "transform": {"translation": [25, 0, 0]}}'
+wait-log 'The Mode is Play' 10
+wait-idle
+expect-document-modified no
+# The stem shown moved along the slider, nothing kept.
+mark
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
+wait-log '^Drag hint: Drag to move Stem:1 .*\(Play: shown only, nothing is kept\)$' 10
+pointer-logged press '^Body F2[.]b0 in O2 at ' left
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -10
+wait-log '^Drag of Stem:1 started at .* to show it moved \(Play\)$' 10
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -20
+wait-log '^Drag preview of Stem:1: ' 30
+pointer-logged release '^Body F2[.]b0 in O2 at ' left 0 -20
+wait-log '^Play: Stem:1 shown moved along its joints, nothing kept$' 30
+wait-idle
+expect-no-log '^Dragged Stem:1'
+expect-undo-depth ${play} 0
+expect-document-modified no
+# Leaving Play: shown where they are built again.
+mark
+command assemble.mode_full
+wait-log '^Mode: Full \(chosen\)$' 10
+wait-log '^Play: components shown where they are built again \(leaving Play\)$' 10
+wait-idle
+expect-document-modified no
+
+# 4. Read-only: Play, and a pose works.
+mark
+key ctrl+w
+wait-log '^Document closed' 30
+wait-idle
+command file.open_read_only
+focus-dialog '^Open Read-Only$' 20
+type '${MITCAD_TEST_WORK}/movement-levels.mitcad'
+key Return
+focus-main
+wait-log '^Read-only: on' 30
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+wait-log '^Mode: Play \(the design is read-only\)$' 10
+expect-model-text '{"query": "movement_level"}' level '^play$'
+mark
+command assemble.mode_full
+wait-log '^Mode: full refused: The design is open read-only' 10
+wait-idle
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+pointer-logged press '^Body F3[.]b0 in O3 at ' left
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 20 0
+wait-log '^Drag of Loose:1 started at .* to pose it$' 10
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 40 0
+pointer-logged release '^Body F3[.]b0 in O3 at ' left 40 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+expect-document-modified no
+expect-never 'TestDriver: FAIL'

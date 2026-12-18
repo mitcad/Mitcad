@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "AppSettings.hpp"
+#include "OutsideProgram.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -88,6 +89,10 @@ GeneralSettings GeneralSettings::load() {
     general.openDesignsIn = presentation;
   }
   general.quitOnLastClose = settings.value(QStringLiteral("documents/quitOnLastClose"), false).toBool();
+  general.lockDesigns = settings
+                            .value(QStringLiteral("documents/lockDesigns"),
+                                   qEnvironmentVariable("MITCAD_DESIGN_LOCKS").trimmed() != QLatin1String("0"))
+                            .toBool();
   // Another text (an edited settings file) is the question.
   const QString newDesignSave =
       settings.value(QStringLiteral("documents/newDesignSave"), general.newDesignSave).toString();
@@ -129,6 +134,7 @@ void GeneralSettings::save() const {
   settings.setValue(QStringLiteral("documents/openInCurrentWindow"), openInCurrentWindow);
   settings.setValue(QStringLiteral("documents/openDesignsIn"), openDesignsIn);
   settings.setValue(QStringLiteral("documents/quitOnLastClose"), quitOnLastClose);
+  settings.setValue(QStringLiteral("documents/lockDesigns"), lockDesigns);
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
   settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);
   settings.setValue(QStringLiteral("documents/startAction"), startAction);
@@ -222,12 +228,13 @@ void RemoteSettings::apply() const {
   // MITCAD_GIT as the environment had it before Mitcad set it.
   static const std::optional<QByteArray> original =
       qEnvironmentVariableIsSet("MITCAD_GIT") ? std::optional<QByteArray>(qgetenv("MITCAD_GIT")) : std::nullopt;
+  // Set as MitCad's own: an outside program gets the user's (mitcad#4099).
   if (!git.trimmed().isEmpty()) {
-    qputenv("MITCAD_GIT", QDir::toNativeSeparators(git.trimmed()).toUtf8());
+    setOwnVariable("MITCAD_GIT", QDir::toNativeSeparators(git.trimmed()).toUtf8());
   } else if (original) {
-    qputenv("MITCAD_GIT", *original);
+    setOwnVariable("MITCAD_GIT", *original);
   } else {
-    qunsetenv("MITCAD_GIT");
+    unsetOwnVariable("MITCAD_GIT");
   }
 }
 

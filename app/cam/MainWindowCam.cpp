@@ -2995,7 +2995,7 @@ bool editMyPost(QWidget* parent, const QJsonObject& post, const std::function<QS
   QCheckBox* oneWorkZero = nullptr;
   if (!lathe) {
     dwell = lineEdit(QStringLiteral("camMyPostDwell"), str(body, "dwell"),
-                     MainWindow::tr("A pause of {seconds} for the spindle's spin-up; empty: no dwell"));
+                     MainWindow::tr("A pause of {seconds} or {milliseconds} for the spindle's spin-up; empty: no dwell"));
     form->addRow(MainWindow::tr("Dwell"), dwell);
     // The tool numbers the tool change takes: from, to (No limit: any).
     const QJsonArray range = body.value(QStringLiteral("tool_numbers")).toArray();
@@ -4760,18 +4760,24 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     least = 0;
   } else if (surface) {
     pickLabel = tr("Boundary");
-    pickTip = tr("Planar faces or sketch profiles the tool's center stays within; none: the stock");
+    // Faces of any shape (mitcad#5415): a curved or sloped one bounds by
+    // the area it covers seen from above.
+    pickTip = tr("Faces or sketch profiles the tool's center stays within, seen from above; none: the stock");
     least = 0;
   }
   // Planar faces, and on a lathe's diameter the faces round the spindle
   // axis (cylinders) a live tool mills there (mitcad#2067, the pick rule
-  // below takes the ones of the place chosen).
-  const auto accepts = [drill](const SelectionItem& item) {
+  // below takes the ones of the place chosen); a 3-axis operation's
+  // Boundary takes faces of any shape (mitcad#5415).
+  const auto accepts = [drill, surface](const SelectionItem& item) {
     // A whole sketch text is no outline (mitcad#2588): the hint below.
     if (isSketchText(item)) {
       return false;
     }
     if (item.kind == SelectKind::Face) {
+      if (surface) {
+        return true;
+      }
       return drill ? item.geometry == QStringLiteral("cylinder")
                    : item.geometry == QStringLiteral("plane") || item.geometry == QStringLiteral("cylinder");
     }
@@ -4905,8 +4911,8 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           // diameter (mitcad#2319).
                           .withPickRule(
                               [picks](const CommandState&) -> SelectFilter { return picks; },
-                              [drill](const SelectionItem& item, const CommandState& state) {
-                                if (drill || item.kind != SelectKind::Face) {
+                              [drill, surface](const SelectionItem& item, const CommandState& state) {
+                                if (drill || surface || item.kind != SelectKind::Face) {
                                   return true;
                                 }
                                 return item.geometry == (liveOnDiameter(state) ? QStringLiteral("cylinder")
@@ -7050,6 +7056,10 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
   QJsonArray failurePlaces;
   QString firstFinding;
   bool firstFindingAlone = false;
+  // A setup with a failed operation whose checks ran on the operations
+  // that computed (`checks_partial`, mitcad#5405): its findings are not
+  // the whole program's.
+  bool checksMissedFailed = false;
   QStringList bottomDetails;
   bool usedLegacyBottom = false;
   for (const QJsonValue& value : result.value(QStringLiteral("setups")).toArray()) {
@@ -7057,6 +7067,7 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
     const QString setupName = str(generated, "name");
     skippedSpatialChecks |= generated.value(QStringLiteral("spatial_checks_skipped")).toBool();
     const bool setupFailed = generated.contains(QStringLiteral("error"));
+    const int failedBefore = failedOperations;
     QStringList parts;
     for (const QJsonValue& entry : generated.value(QStringLiteral("operations")).toArray()) {
       const QJsonObject op = entry.toObject();
@@ -7095,6 +7106,10 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
     qInfo().noquote() << QStringLiteral("CAM generate %1: %2")
                              .arg(setupName, parts.isEmpty() ? QStringLiteral("no operations")
                                                              : parts.join(QStringLiteral("; ")));
+    if (failedOperations > failedBefore && generated.value(QStringLiteral("checks_partial")).toBool()) {
+      checksMissedFailed = true;
+      qInfo().noquote() << QStringLiteral("CAM generate %1: checks partial").arg(setupName);
+    }
     if (setupFailed) {
       ++failedSetups;
       qInfo().noquote() << QStringLiteral("CAM generate %1 failed: %2").arg(setupName, str(generated, "error"));
@@ -7137,6 +7152,17 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
     if (failedSetups > 0) {
       message += QLatin1Char(' ') + tr("%n setup(s) could not be computed.", nullptr, failedSetups) +
                  QLatin1Char(' ') + firstSetupFailure;
+    }
+    // What the checks found on the operations that computed, and that they
+    // did not see the failed ones (mitcad#5405): no finding is no clean
+    // bill until they compute too.
+    if (!firstFinding.isEmpty()) {
+      message += QLatin1Char(' ') + (firstFindingAlone ? tr("A safety check found a problem. %1").arg(firstFinding)
+                                                       : tr("The machine check found a problem. %1").arg(firstFinding));
+    }
+    if (checksMissedFailed) {
+      message += QLatin1Char(' ') + tr("The safety checks did not cover the failed operations: generate again "
+                                       "once they are fixed.");
     }
   } else if (!firstFinding.isEmpty()) {
     message = firstFindingAlone ? tr("A safety check found a problem. %1").arg(firstFinding)

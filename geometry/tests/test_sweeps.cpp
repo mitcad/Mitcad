@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <optional>
 #include <set>
@@ -118,6 +119,28 @@ double face_min_x(const Shape& shape, const std::string& name) {
   return faces.size() == 1 ? bounding_box(Shape(shape.face(faces.front()))).min.X() : -1e9;
 }
 
+// (mitcad#4681) How far along the path the sweep's refusal of a narrowing
+// Taper Angle says it closes the profile; -1 where it is built or refused
+// otherwise (the message printed).
+double taper_closing_at(const SweepSpec& spec) {
+  const std::string lead = "the narrowing Taper Angle closes the profile, or a part of it, ";
+  const std::string tail = " mm along the path from it, before the end of the sweep; make the Taper Angle closer "
+                           "to zero or the path shorter";
+  try {
+    sweep(spec);
+  } catch (const std::exception& error) {
+    const std::string text = error.what();
+    const std::size_t at = text.find(lead);
+    if (at != std::string::npos && text.find(tail) != std::string::npos) {
+      return std::stod(text.substr(at + lead.size()));
+    }
+    std::fprintf(stderr, "unexpected error: %s\n", text.c_str());
+    return -1.0;
+  }
+  std::fprintf(stderr, "no error, expected the taper to close the profile\n");
+  return -1.0;
+}
+
 void test_sweeps() {
   // sweep_path: V = pi r^2 L (Pappus).
   const ShapePtr bent = sweep(circle_sweep(bent_path(), 5));
@@ -179,7 +202,8 @@ void test_sweeps() {
   const double r1 = 5 + length / 10;
   CHECK_NEAR_TOL(precise_volume(*sweep(bent_taper)), kPi * 10.0 / 3.0 * (r1 * r1 * r1 - 125), 1e-4);
   bent_taper.taper = -std::atan(0.1);
-  CHECK(throws_with([&] { sweep(bent_taper); }, "taper closes the profile"));
+  // (mitcad#4681) In words, with where: 5 / 0.1 mm along the path.
+  CHECK(near(taper_closing_at(bent_taper), 50.0, 1e-3));
   // Each side of a square leans out by the angle (the outline is offset, not
   // scaled): 5 degrees over 50 mm make the side 10 + 2 * 50 tan 5.
   SweepSpec lean = twist;
@@ -1369,12 +1393,15 @@ void test_lofts() {
   CHECK(surface->face_count() == 1 && faces_named(*surface, "F5:side(c1)") == 1);
   CHECK(surface->find_faces("F5:start(r{c1})").empty() && !TopExp_Explorer(surface->occt(), TopAbs_SOLID).More());
 
-  // A section with a hole paired with one without is not lofted (a
-  // hollow loft, mitcad#3207, needs one in each: geometry.loft_hollow).
+  // A section with a hole paired with one without (a hollow loft,
+  // mitcad#3207, needs one in each: geometry.loft_hollow) lofts the outer
+  // outlines (mitcad#5245): the same frustum, solid across the hole.
   LoftSpec holed = frustum;
   holed.sections[0].region.loops.push_back(circle(9, 0, 0, 5).loops.front());
-  CHECK(throws_with([&] { loft(holed); },
-                    "unsupported: section 2 has no hole, and a hollow loft needs one in every section"));
+  const ShapePtr outlines = loft(holed);
+  CHECK_NEAR_TOL(precise_volume(*outlines), 30.0 / 3 * (1600 + 400 + 800), 1e-6);
+  CHECK(faces_named(*outlines, start_cap("F5", 1)) == 1 && faces_named(*outlines, end_cap("F5", 5)) == 1);
+  CHECK(outlines->find_faces("F5:side(c9)").empty());
 }
 
 // The bracket of ui_rib: a 60 x 40 x 5 base and a 5 x 40 x 40 plate on it.
@@ -3353,6 +3380,137 @@ void test_parallel_loft() {
   CHECK(throws_with([&] { loft(spec); }, "it needs one"));
 }
 
+// A sweep's Taper Angle (mitcad#4681, a report of a circle swept along a
+// sketched line failing with any taper): a circle swept with +5 and -5
+// degrees along one line, a line and a tangent arc, and two lines meeting
+// at a corner (each run tapered on from the last, the corner mitred), the
+// profile at an end and in the middle of the path; the refusals in words.
+void test_sweep_tapers() {
+  const double five = 5.0 * kPi / 180.0;
+  const double t = std::tan(five);
+  // A frustum's volume: radius r0 to r1 over the length.
+  const auto frustum = [](double length, double r0, double r1) {
+    return kPi * length / 3.0 * (r0 * r0 + r0 * r1 + r1 * r1);
+  };
+  const auto sound = [](const ShapePtr& shape) {
+    return shape && solids(*shape).size() == 1 && BRepCheck_Analyzer(shape->occt()).IsValid();
+  };
+  const auto caps_once = [](const ShapePtr& shape) {
+    return faces_named(*shape, "F5:start(r{c1})") == 1 && faces_named(*shape, "F5:end(r{c1})") == 1;
+  };
+  for (const double way : {1.0, -1.0}) {
+    // One line, the profile at its start and at its end: a frustum.
+    SweepSpec line = circle_sweep(line_path(0, 50), 5);
+    line.taper = way * five;
+    const ShapePtr cone = sweep(line);
+    CHECK(sound(cone) && caps_once(cone));
+    CHECK_NEAR_TOL(precise_volume(*cone), frustum(50, 5, 5 + way * 50 * t), 1e-5);
+    CHECK(near(face_min_x(*cone, "F5:end(r{c1})"), 50, 1e-6));
+    SweepSpec back = circle_sweep(line_path(-50, 0), 5);
+    back.taper = way * five;
+    const ShapePtr back_cone = sweep(back);
+    CHECK(sound(back_cone) && caps_once(back_cone));
+    CHECK_NEAR_TOL(precise_volume(*back_cone), frustum(50, 5, 5 + way * 50 * t), 1e-5);
+    // The profile in the middle: a frustum each way from it, its caps
+    // start beyond the profile and end before it.
+    SweepSpec middle = circle_sweep(line_path(-20, 30), 5);
+    middle.taper = way * five;
+    const ShapePtr both = sweep(middle);
+    CHECK(sound(both) && caps_once(both));
+    CHECK_NEAR_TOL(precise_volume(*both), frustum(20, 5, 5 + way * 20 * t) + frustum(30, 5, 5 + way * 30 * t),
+                   1e-5);
+    CHECK(near(face_min_x(*both, "F5:start(r{c1})"), 30, 1e-6));
+    CHECK(near(face_min_x(*both, "F5:end(r{c1})"), -20, 1e-6));
+
+    // A line and a tangent arc of radius 20: V = pi int (8 + s t)^2 ds.
+    const Path smooth = {{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))},
+                         {"c2", arc3(gp_Pnt(40, 20, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), 20, -kPi / 2, 0)}};
+    SweepSpec arc = circle_sweep(smooth, 8);
+    arc.taper = way * five;
+    const ShapePtr bend = sweep(arc);
+    const double length = 40 + 10 * kPi;
+    const double slope = way * t;
+    CHECK(sound(bend) && caps_once(bend));
+    CHECK_NEAR_TOL(precise_volume(*bend), kPi * (std::pow(8 + slope * length, 3) - 512) / (3 * slope), 1e-4);
+
+    // Two lines 40 long meeting square: each run a frustum, the second on
+    // from where the first ends; the mitre adds about what the runs share
+    // inside the corner (exactly that without a taper). A narrowing taper
+    // from a larger circle, so that it stays open.
+    const Path corner = {{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))},
+                         {"c2", line3(gp_Pnt(40, 0, 0), gp_Pnt(40, 40, 0))}};
+    const double r0 = way > 0 ? 5 : 10;
+    const double rc = r0 + slope * 40;
+    const double r2 = rc + slope * 40;
+    SweepSpec cornered = circle_sweep(corner, r0);
+    cornered.taper = way * five;
+    const ShapePtr elbow = sweep(cornered);
+    CHECK(sound(elbow) && caps_once(elbow));
+    const double elbow_volume = precise_volume(*elbow);
+    CHECK_NEAR_TOL(elbow_volume, frustum(40, r0, rc) + frustum(40, rc, r2), 0.03);
+    // The end cap: the circle of radius r2 on y = 40, about x = 40.
+    const std::vector<int> end = elbow->find_faces("F5:end(r{c1})");
+    CHECK(end.size() == 1);
+    if (end.size() == 1) {
+      const BoundingBox box = bounding_box(Shape(elbow->face(end.front())));
+      CHECK(near(box.min.Y(), 40, 1e-6) && near(box.max.Y(), 40, 1e-6));
+      CHECK(near(box.min.X(), 40 - r2, 1e-4) && near(box.max.X(), 40 + r2, 1e-4));
+    }
+    CHECK(near(face_min_x(*elbow, "F5:start(r{c1})"), 0, 1e-6));
+    // The profile at the end of the same path run the other way: the same
+    // elbow, its start cap at the profile.
+    const Path reversed = {{"c2", line3(gp_Pnt(40, 40, 0), gp_Pnt(40, 0, 0))},
+                           {"c1", line3(gp_Pnt(40, 0, 0), gp_Pnt(0, 0, 0))}};
+    SweepSpec cornered_back = circle_sweep(reversed, r0);
+    cornered_back.taper = way * five;
+    const ShapePtr elbow_back = sweep(cornered_back);
+    CHECK(sound(elbow_back) && caps_once(elbow_back));
+    CHECK_NEAR_TOL(precise_volume(*elbow_back), elbow_volume, 1e-5);
+    CHECK(near(face_min_x(*elbow_back, "F5:start(r{c1})"), 0, 1e-6));
+    // The profile in the middle of a path with a corner.
+    const Path longer = {{"c1", line3(gp_Pnt(-20, 0, 0), gp_Pnt(40, 0, 0))},
+                         {"c2", line3(gp_Pnt(40, 0, 0), gp_Pnt(40, 40, 0))}};
+    SweepSpec through = circle_sweep(longer, r0);
+    through.taper = way * five;
+    const ShapePtr elbow_inside = sweep(through);
+    CHECK(sound(elbow_inside) && caps_once(elbow_inside));
+    CHECK_NEAR_TOL(precise_volume(*elbow_inside),
+                   frustum(20, r0, r0 + slope * 20) + frustum(40, r0, rc) + frustum(40, rc, r2), 0.03);
+  }
+  // A square along the corner: its sides lean out by the angle on both
+  // runs, side a = 10 + 2 s t: V about int a^2 ds.
+  SweepSpec square;
+  square.feature = "F5";
+  square.frame = yz();
+  square.regions = {rectangle(1, -5, -5, 10, 10)};
+  square.path = {{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))},
+                 {"c2", line3(gp_Pnt(40, 0, 0), gp_Pnt(40, 40, 0))}};
+  square.taper = five;
+  const ShapePtr box_elbow = sweep(square);
+  CHECK(sound(box_elbow));
+  const double a1 = 10 + 2 * 80 * t;
+  CHECK_NEAR_TOL(precise_volume(*box_elbow), (a1 * a1 * a1 - 1000) / (6 * t), 0.03);
+  CHECK(faces_named(*box_elbow, start_cap("F5", 1)) == 1 && faces_named(*box_elbow, end_cap("F5", 1)) == 1);
+
+  // Refused in words: with the Parallel orientation, and a narrowing taper
+  // that closes the circle r / tan 5 degrees along the path, on a line and
+  // past a corner.
+  SweepSpec parallel = circle_sweep(line_path(0, 50), 5);
+  parallel.taper = five;
+  parallel.orientation = SweepOrientation::Parallel;
+  CHECK(throws_with([&] { sweep(parallel); },
+                    "a Taper Angle is not taken with the Parallel orientation, which keeps the profile's direction "
+                    "along the path: set Orientation to Perpendicular or the Taper Angle to 0"));
+  SweepSpec closing = circle_sweep(line_path(0, 100), 5);
+  closing.taper = -five;
+  CHECK(near(taper_closing_at(closing), 5 / t, 1e-3));
+  SweepSpec closing_round = circle_sweep({{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))},
+                                          {"c2", line3(gp_Pnt(40, 0, 0), gp_Pnt(40, 40, 0))}},
+                                         5);
+  closing_round.taper = -five;
+  CHECK(near(taper_closing_at(closing_round), 5 / t, 1e-3));
+}
+
 // The suite's parts sweeps.1-sweeps.5 (test_main.cpp), each a ctest of its
 // own so that they run beside each other (mitcad#870). Every test is in
 // exactly one part. The Windows round of 28.10.2026 put nearly all the time
@@ -3412,6 +3570,7 @@ void sweeps_tests_5() {
   guarded("guide surfaces", test_guide_surfaces);
   guarded("web grids", test_web_grids);
   guarded("guided helix over itself", test_guided_helix_over_itself);
+  guarded("sweep tapers", test_sweep_tapers);
 }
 
 } // namespace test

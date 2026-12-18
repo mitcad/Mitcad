@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `edge_continuity` query (mitcad#2521, see `commands.md`, "Continuity
+//! The `edge_continuity` query (mitcad#2521, see `reference/construction-measure.md`, "Continuity
 //! analysis"): how smoothly a body's faces meet across its edges, for
 //! Inspect › Continuity Analysis. Each edge is sampled along its length
 //! between its two faces on the exact geometry (`Kernel::edge_continuity`):

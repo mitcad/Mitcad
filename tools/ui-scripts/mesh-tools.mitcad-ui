@@ -4,7 +4,8 @@
 # an STL file's cylinder 30 across, 12 high) and Plane1 (F4) 6 above XY.
 #   1. Mesh Section: cyl and Plane1, three sections 2 mm apart: the
 #      preview, OK; Sketch1 to Sketch3 (F5 to F7) in the timeline.
-#   2. Repair Mesh: cyl with the defaults: a new closed mesh body (F8.b0);
+#   2. Repair Mesh from its button on the Mesh tab (mitcad#5250): cyl
+#      with the defaults: a new closed mesh body (F8.b0);
 #      undone.
 #   3. Decimate Mesh: cyl, keep 50 percent: a new closed mesh body; undone.
 #   4. Remove Region: seen from the front, a lasso of four clicks round a
@@ -53,9 +54,19 @@ wait-log '^Added mesh section of F2[.]b0, 3 section' 60
 wait-idle 60
 expect-ever '^Timeline Sketch3 at ' 30
 
-# 2. Repair Mesh: a new closed mesh body.
+# 2. Repair Mesh from its button on the Mesh tab (mitcad#5250), the tab's
+# Insert, Repair, Modify, Convert, Construct and Select groups, every mesh
+# tool a button there: a new closed mesh body.
 mark
-command solid.mesh_repair
+click-logged '^Ribbon tab MESH at '
+wait-log '^Ribbon tab shown: MESH$'
+wait-idle
+expect-ever '^Ribbon groups of MESH: INSERT, REPAIR, MODIFY, CONVERT, CONSTRUCT, SELECT$' 30
+expect-ever '^Ribbon group MESH/REPAIR buttons: solid[.]mesh_repair, solid[.]mesh_decimate, solid[.]mesh_smooth, solid[.]mesh_remove$' 30
+expect-ever '^Ribbon group MESH/CONVERT buttons: solid[.]convert_mesh, solid[.]mesh_fit_surface, solid[.]mesh_section$' 30
+expect-ever '^Ribbon button solid[.]mesh_repair at ' 30
+mark
+click-logged '^Ribbon button solid[.]mesh_repair at '
 wait-log '^Command Repair Mesh started' 30
 wait-idle
 click-logged '^Browser Root/Bodies/cyl at '

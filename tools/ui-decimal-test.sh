@@ -17,7 +17,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 # edit_cell "name column" text: double-click a cell, replace its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
   ui_key ctrl+a
@@ -64,7 +64,7 @@ ui_expect_new "Parameters: d1 = 42.5 mm (42.5 mm); d2 = 12.5 mm (12.5 mm)" \
   "the expressions are kept with points"
 ui_expect_new "Parameters tab Model Parameters at" "its tabs are logged"
 # d1 and d2 are model parameters: on Model Parameters (mitcad#4492).
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d2 expression at" "its cells are logged"
 ui_mark

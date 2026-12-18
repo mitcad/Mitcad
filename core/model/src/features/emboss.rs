@@ -560,8 +560,10 @@ fn middle(regions: &[ProfileRegion]) -> [f64; 2] {
 }
 
 /// The tool of profiles wrapped onto a cylindrical face by arc length, or
-/// onto a conical one by its development (mitcad#473), raised out of the
-/// material by `depth` or sunk into it; None for a face of another kind.
+/// onto a conical one by its development (mitcad#473; from a sketch plane
+/// parallel to the cone's axis or tangent to the cone, mitcad#5404),
+/// raised out of the material by `depth` or sunk into it; None for a face
+/// of another kind.
 /// Emboss and Extrude's `wrap` build it alike; Emboss moves the profiles
 /// by its `offsets` (mitcad#1259) and tilts the walls by its `taper`
 /// (mitcad#1547, radians); Extrude passes neither.
@@ -617,9 +619,16 @@ pub(crate) fn wrapped_tool<K: Kernel>(
             .map_err(|e| e.to_string());
     }
     if let Ok(cone) = ctx.kernel.face_cone(&shape, &found) {
-        if dot(normal, cone.axis).abs() > ALONG_AXIS {
+        // Parallel to the axis, or tangent to the cone (mitcad#5404): the
+        // normal at the half angle from right angles to the axis, as the
+        // cone's normals are, so the plane is the cone's development along
+        // the generator it touches (the kernel lays the profiles from it).
+        let slant = dot(normal, cone.axis).abs();
+        let tangent = (slant - cone.half_angle.sin()).abs() <= ALONG_AXIS;
+        if slant > ALONG_AXIS && !tangent {
             return Err(format!(
-                "to wrap onto face {}, the sketch plane must be parallel to the cone's axis",
+                "to wrap onto face {}, the sketch plane must be parallel to the cone's axis \
+                 or tangent to the cone",
                 face.face
             ));
         }

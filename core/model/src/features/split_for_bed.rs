@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Split for the print bed (mitcad#2691; commands.md "Split for the print
+//! Split for the print bed (mitcad#2691; reference/solid-features.md "Split for the print
 //! bed"): a body larger than the printer's bed cut into pieces that each
 //! fit it, joined by connectors of MitCad's own design.
 //!

@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Offset Face of a small frustum's top past a turned pad near its edge, then the body turned and moved far out (mitcad#5336; the stress item S8412 of mitcad#4427, its steps as the stress run gives them, the top named instead of picked by a point): a frustum 4 across at Z = 0 and 2 at its top (Z = 3), a 0.24 pad turned 45 degrees about its middle with its outer corner 0.0001 inside the top's edge, joined; the top moved out 0.12; then turned 17 degrees about X and 31 about Z and moved 10000 along X. Wanted: one valid body, the frustum up to Z = 3.12 with the pad joined (built beside it at the end and compared), its volume kept by the moves."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 2.0, "top_radius": 1.0, "height": 3.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 3.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [0.7101943725152287, -0.12], "length": 0.24, "width": 0.24, "height": 0.24, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "move", "bodies": ["F2.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.8301943725152287, 0.0, 3.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.7853981633974483}}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "combine", "target": "F1.b0", "tools": ["F2.b0"], "operation": "join"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "offset_face", "body": "F1.b0", "faces": ["F1:top"], "distance": 0.12}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"body": "F1.b0", "keep": "moved"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "move", "bodies": ["F1.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]}, "angle": 0.29670597283903605}}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "move", "bodies": ["F1.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.0, 0.0, 0.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.5410520681182421}}},
+  {"cmd": "add_feature", "uid": "F8", "def": {"type": "move", "bodies": ["F1.b0"], "transform": {"type": "translate_xyz", "x": 10000.0, "y": 0.0, "z": 0.0}}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume_kept": "moved", "tolerance": 1e-6}},
+  {"comment": "The wanted body: the frustum up to Z = 3.12 (its top 0.96 round) with the same pad joined."},
+  {"cmd": "add_feature", "uid": "F11", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 2.0, "top_radius": 0.96, "height": 3.12, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F12", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 3.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [0.7101943725152287, -0.12], "length": 0.24, "width": 0.24, "height": 0.24, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F13", "def": {"type": "move", "bodies": ["F12.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.8301943725152287, 0.0, 3.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.7853981633974483}}},
+  {"cmd": "add_feature", "uid": "F14", "def": {"type": "combine", "target": "F11.b0", "tools": ["F12.b0"], "operation": "join"}},
+  {"expect": {"body": "F11.b0", "volume_kept": "moved", "tolerance": 1e-6}}
+]

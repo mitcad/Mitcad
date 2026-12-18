@@ -78,6 +78,21 @@ int renderReadyCheckTests() {
   ReadyInput single = nothing;
   single.allShots = false;
   check(readyFindings(single).size() == 3, "a single image needs no shots or folder");
+
+  // The rows checked in the Output stage's list (mitcad#5432): standard
+  // views need no shots; nothing checked is a problem said in words.
+  ReadyInput views = ready;
+  views.settings = QJsonObject{{QStringLiteral("shots"), QJsonArray()}};
+  views.rows = 3;
+  check(!mitcad::render::hasProblem(readyFindings(views)), "three standard views checked need no shots");
+  ReadyInput none = views;
+  none.rows = 0;
+  const QList<ReadyFinding> unchecked = readyFindings(none);
+  check(mitcad::render::hasProblem(unchecked), "nothing checked stops Render All Shots");
+  check(unchecked.value(0).text.contains(QStringLiteral("Nothing is checked")), "nothing checked said in words");
+  ReadyInput every = views;
+  every.rows = -1;
+  check(mitcad::render::hasProblem(readyFindings(every)), "every shot without shots is still a problem");
   return failures;
 }
 MITCAD_UNIT_TEST(renderReadyCheckTests);

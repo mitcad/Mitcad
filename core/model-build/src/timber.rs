@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Timber members placed by two points (mitcad#478; `commands.md`, "BUILD:
+//! Timber members placed by two points (mitcad#478; `reference/build.md`, "BUILD:
 //! timber construction"): a member from a start to an end point, lying on
 //! the plane it was picked on (or grounded through the points), turned
 //! flat or on edge about its axis.

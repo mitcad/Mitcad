@@ -3,7 +3,7 @@
 //! section, the element count, the walls, gaps and checks a Bearing panel
 //! shows), the `bearing_sizes` query (the standard sizes, or those that
 //! fit a shaft or a hole) and the parts list's purchased rows (the airsoft
-//! balls to buy). See `commands.md`, "Printable bearings".
+//! balls to buy). See `reference/printing.md`, "Printable bearings".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

@@ -369,11 +369,12 @@ private:
   // A report's page (its absolute address on the service) as a path for
   // the web link.
   QString servicePath(const QString& url) const;
-  // Asks the service for the feedback policy (once per report).
-  void loadCloudPolicy();
+  void resetCloudPolicy();
+  // Asks the service for the feedback policy to use in the preview.
+  void loadCloudPolicy(bool withoutAccount = false);
   // The policy, waited for a few seconds while it is asked; empty when the
   // service did not answer (Community's preselection then).
-  QJsonObject cloudPolicy();
+  QJsonObject cloudPolicy(bool withoutAccount = false);
   report::CloudPreview cloudPreview(const QStringList& files);
   // `importedFile` (mitcad#4670): an attachment of the design's part,
   // private always, sent as it is.
@@ -410,6 +411,8 @@ private:
   QJsonObject m_cloudPolicy;
   bool m_cloudPolicyAsked = false;
   bool m_cloudPolicyWaiting = false;
+  bool m_cloudPolicyWithoutAccount = false;
+  quint64 m_cloudPolicyRequest = 0;
   QTimer* m_waitingTimer = nullptr;
   bool m_sendingWaiting = false;
   // Send Without an Account chosen in the open form (mitcad-cloud#36).

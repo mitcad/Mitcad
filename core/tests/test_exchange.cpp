@@ -495,6 +495,29 @@ void test_ipt_import(const fs::path& dir) {
   CHECK(contains(report, R"("pass": true)"));
   CHECK(contains(report, R"("step_solids": 2)"));
   CHECK(contains(report, R"("format": "ipt")"));
+  // Each body's build step by step (mitcad#5286): healed, oriented, checked
+  // once (valid there, not again) and measured; the build's own box is not
+  // made for the import.
+  CHECK(contains(report, R"("steps": {)"));
+  CHECK(contains(report, R"("healed": )"));
+  CHECK(contains(report, R"("oriented": )"));
+  CHECK(contains(report, R"("checked": )"));
+  CHECK(contains(report, R"("measured": )"));
+  CHECK(!contains(report, R"("checked again": )"));
+  CHECK(!contains(report, R"("boxed": )"));
+  // The import stage by stage (mitcad#5341), adding up to its total: the
+  // conversion, the handing over and the build of each body, the base
+  // features, the comparison with the reference; and the offsets the
+  // conversion made from their definition (none here).
+  CHECK(contains(report, R"("stages": {)"));
+  CHECK(contains(report, R"("read": )"));
+  CHECK(contains(report, R"("converted": )"));
+  CHECK(contains(report, R"("handed over": )"));
+  CHECK(contains(report, R"("added": )"));
+  CHECK(contains(report, R"("reference compared": )"));
+  CHECK(contains(report, R"("total": )"));
+  CHECK(contains(report, R"("offsets": {)"));
+  CHECK(contains(report, R"("checks": 0)"));
   // Against the cube alone, the cylinder has no counterpart.
   const fs::path cube = dir / "part-cube.step";
   run(*document, R"({"cmd": "export", "path": )" + json_path(cube) + R"(, "bodies": ["F1.b0"]})");
@@ -670,6 +693,19 @@ void test_iam_placement_and_locate(const fs::path& dir) {
     CHECK(contains(mixed_report, "replayed: 2 items"));
     CHECK(!contains(mixed_report, "as transformed body copies"));
     CHECK(contains(mixed_report, "1 hidden by the file"));
+  }
+
+  // A part's stored bodies stage by stage (mitcad#5341): the `.ipt`
+  // import's stages, the time outside them and the offsets made.
+  {
+    auto bodies = mitcad::new_document();
+    const std::string report(bodies->import_iam((project / "copies-first.iam").string(), "{}"));
+    CHECK(contains(report, R"("build_steps": {)"));
+    CHECK(contains(report, R"("stages": {)"));
+    CHECK(contains(report, R"("converted": )"));
+    CHECK(contains(report, R"("added": )"));
+    CHECK(contains(report, R"("outside": )"));
+    CHECK(contains(report, R"("offsets": {)"));
   }
 
   auto located = mitcad::new_document();

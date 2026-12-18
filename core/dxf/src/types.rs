@@ -172,6 +172,25 @@ pub struct Text {
     pub rotation: f64,
     /// The text without formatting codes; lines separated by `\n`.
     pub content: String,
+    /// Its letters (mitcad#5247): regular, bold, italic or both; written
+    /// in a text style of that face ([`crate::TextStyle::of_text`]).
+    pub face: TextFace,
+}
+
+/// A text's letters (mitcad#5247): regular, bold, italic or both. Bold
+/// letters are wider than regular ones; an italic letter is as wide as its
+/// upright one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub struct TextFace {
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl TextFace {
+    /// Whether it is the regular face.
+    pub fn is_regular(self) -> bool {
+        self == Self::default()
+    }
 }
 
 /// Neutral 2D geometry of one entity. Angles are radians, counter-clockwise.

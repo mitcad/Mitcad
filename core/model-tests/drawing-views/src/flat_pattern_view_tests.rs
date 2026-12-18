@@ -112,7 +112,8 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
         json!({"type": "flat_pattern", "body": "F3.b0"}),
         "{shown}"
     );
-    assert_axes(&shown, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    // Seen from its front, below the Face (mitcad#4967).
+    assert_axes(&shown, [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]);
     let [w, h] = size(&shown);
     assert!(
         (w - 40.0).abs() < 1e-6 && (h - 20.0).abs() < 1e-6,
@@ -136,7 +137,10 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": id,
                "side": "right"}),
     );
-    assert!(error.contains("no projected or section views"), "{error}");
+    assert!(
+        error.contains("no projected, auxiliary or section views"),
+        "{error}"
+    );
     // Turned on the sheet as any view.
     command(
         &mut doc,
@@ -197,7 +201,7 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
         json!({"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"}),
     );
     let back = view(&doc, id);
-    assert_axes(&back, [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]);
+    assert_axes(&back, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let [w, h] = size(&back);
     assert!((w - 50.0).abs() < 1e-6 && (h - 20.0).abs() < 1e-6, "{back}");
 
@@ -232,7 +236,7 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
     opened.recompute();
     let reopened = view(&opened, id);
     assert_eq!(reopened["subject"], back["subject"]);
-    assert_axes(&reopened, [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]);
+    assert_axes(&reopened, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     assert_eq!(size(&reopened), size(&back));
 }
 

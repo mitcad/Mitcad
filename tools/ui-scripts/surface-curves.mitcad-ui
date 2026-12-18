@@ -5,9 +5,14 @@
 # layout), on a 20 mm cube:
 #   1. In a 1280 x 800 window the Surface tab shown: its Curves group in
 #      sight, its buttons Curve on Face, Blend Curve, Intersection Curve
-#      and Offset Curve; its menu lists the five curve commands in order.
+#      and Offset Curve; its menu lists the curve commands in order, Helix
+#      Curve, 3D Equation Curve, Composite Curve and Curve Through Points
+#      last (mitcad#5358, GitHub mitcad/Mitcad#1727).
 #   2. In a 900 x 700 window the group, or the tab's » that holds what does
 #      not fit, still in sight.
+#   3. The Solid tab's Create menu (mitcad#5358): Helix after Loft, its
+#      Curves submenu the same curve commands as the Curves group, Curve on
+#      Face and Offset Curve last, Helix not among them.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
@@ -24,7 +29,7 @@ expect-ever '^Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.
 wait-log '^Ribbon SURFACE/CURVES at '
 mark
 click-logged '^Ribbon SURFACE/CURVES at '
-wait-log '^Ribbon menu SURFACE/CURVES: .*Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve.*Offset Curve'
+wait-log '^Ribbon menu SURFACE/CURVES: .*Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve.*Projected Curve.*Offset Curve [|] - [|] Helix Curve [|] 3D Equation Curve [|] Composite Curve [|] Curve Through Points$'
 key Escape
 wait-idle
 
@@ -34,4 +39,20 @@ window-resize 900 700
 wait-idle
 sleep 500
 wait-log '^Ribbon (SURFACE/CURVES|more SURFACE) at '
+
+# 3. The Solid tab's Create menu: Helix after Loft, the same curve commands
+#    in its Curves submenu.
+window-resize 1280 800
+wait-idle
+sleep 500
+mark
+click-logged '^Ribbon tab SOLID at '
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+wait-log '^Ribbon SOLID/CREATE at '
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*[|] Sweep [|] Loft [|] Helix [|] Rib [|] .*Curves > [[]Intersection Curve [|] Projected Curve [|] Helix Curve [|] 3D Equation Curve [|] Isoparametric Curve [|] Blend Curve [|] Composite Curve [|] Curve Through Points [|] Curve on Face [|] Offset Curve[]]'
+key Escape
+wait-idle
 expect-never 'TestDriver: FAIL'

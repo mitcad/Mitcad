@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Dogbone (mitcad#1011; commands.md, "Dogbone"): relief cuts at a body's
+// Dogbone (mitcad#1011; reference/manufacturing.md, "Dogbone"): relief cuts at a body's
 // inside corners, so that a router bit clears the sharp corner a square
 // part fits into. In the SOLID tab's MODIFY group.
 #include <QJsonArray>

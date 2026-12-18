@@ -23,7 +23,7 @@ capture-undo-depth start
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 click-parameter width 0
 focus-widget parametersTable
@@ -35,11 +35,11 @@ focus-dialog '^Where Used$'
 wait-log '^Where used width: 3 use[(]s[)]: Sketch1 [|] [A-Z][a-z ]+ dimension( d[0-9]+)? [|] width [|] Directly; Extrude1 [|] Distance( [(]d[0-9]+[)])? [|] depth [|] Through depth; User Parameters [|] Formula of depth [|] width / 2 [|] Directly$'
 button '^Close$'
 wait-log '^Where used closed: width$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 wait-idle 30
 expect-undo-depth ${start} 0
 

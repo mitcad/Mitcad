@@ -3,7 +3,7 @@
 
 // Minimum Radius (mitcad#2518, app/COMMANDS.md "Minimum Radius"): the
 // analysis' definition, the model's `min_radius_analysis` query
-// (commands.md, "Minimum radius analysis") and its answer in words, in the
+// (reference/construction-measure.md, "Minimum radius analysis") and its answer in words, in the
 // log's line and as what the view draws over the bodies (the Print Analysis
 // overlay's marker and its thin-wall triangles, PrintAnalysis.hpp). Plain
 // Qt: the command (InspectCommands.cpp), the window's shown analysis
@@ -18,7 +18,7 @@
 
 namespace mitcad {
 
-// The definition (commands.md, "Analyses"): {"type": "min_radius", "bodies"
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "min_radius", "bodies"
 // (uids), "faces" (face references, when any), "limit" (mm, only when more
 // than 0)}.
 QJsonObject minRadiusAnalysisDef(const QJsonArray& bodies, const QJsonArray& faces, double limit);

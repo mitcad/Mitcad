@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
-/// The extensions `import_file` reads (`core/model-api/src/commands.md`
+/// The extensions `import_file` reads (`core/model-api/src/reference/import-export.md`
 /// "Files"), compared without case. The imports with a history (.f3d,
 /// .ipt and the others) are not among them.
 pub const IMPORT_EXTENSIONS: &[&str] = &[

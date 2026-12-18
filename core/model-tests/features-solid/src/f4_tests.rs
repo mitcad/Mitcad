@@ -1307,6 +1307,9 @@ fn optimized_patterns_copy_the_faces_of_fillets_and_chamfers() {
     // the fillet are not worked out on any copy.
     assert_eq!(b.doc.kernel().count("feature_changes"), 1);
     assert_eq!(counts(&b.doc), before);
+    // The pieces of one face the copies split are joined again, once for
+    // the body the copies were applied to (mitcad#5153).
+    assert_eq!(b.doc.kernel().count("join_copied_pieces"), 1);
     // Each copy carries the faces of the hole, its chamfer and its fillet.
     let names: Vec<String> = shape(&b.doc, "F2.b0")
         .faces
@@ -1373,11 +1376,13 @@ fn optimized_patterns_copy_the_faces_of_fillets_and_chamfers() {
 
     // Features without a rounding are copied as their tools, as before.
     let calls = b.doc.kernel().count("feature_changes");
+    let joins = b.doc.kernel().count("join_copied_pieces");
     b.doc
         .edit_feature(pattern, &def(row_of_features(&[cut], "optimized")))
         .unwrap();
     assert_eq!(status(&b.doc, pattern), FeatureStatus::Ok);
     assert_eq!(b.doc.kernel().count("feature_changes"), calls);
+    assert_eq!(b.doc.kernel().count("join_copied_pieces"), joins);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! `max`, `step` and `strict` fields of `add_parameter` and
 //! `set_parameter`, the limit fields of the `parameters` query and the
 //! features' own (intrinsic) limits of the slots a parameter gives its
-//! value to. See `commands.md`, "Parameter limits".
+//! value to. See `reference/parameters.md`, "Parameter limits".
 
 use std::collections::HashMap;
 

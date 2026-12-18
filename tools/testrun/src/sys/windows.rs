@@ -279,6 +279,9 @@ pub fn spawn(spec: &Spec) -> io::Result<Process> {
         .stdout(log)
         .stderr(errors)
         .creation_flags(CREATE_SUSPENDED);
+    if let Some(cwd) = &spec.cwd {
+        command.current_dir(cwd);
+    }
     let mut child = command.spawn()?;
     let handle: Handle = child.as_raw_handle();
     let assigned = unsafe { AssignProcessToJobObject(job.0, handle) } != 0;

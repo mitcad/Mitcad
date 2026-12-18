@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! `sketch.blend_curve` from a model edge (mitcad#4138, see `commands.md`,
+//! `sketch.blend_curve` from a model edge (mitcad#4138, see `reference/sketch-projections.md`,
 //! "Project and Blend Curve take open edges of surface bodies"): an end
 //! of the Sketch tab's Blend Curve may be a model edge, named (`{"body",
 //! "edge"}`) or an open edge of a surface (`{"body", "free_edges":

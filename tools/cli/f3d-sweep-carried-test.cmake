@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: MIT
+# No longer registered (mitcad#5252): the design's row in f3d.corpus_designs
+# checks it whole, its `carried:` items with this script's checks
+# (f3d_design_carried_checks in f3d-design-rows.cmake). This file goes.
+#
 # The script's policies set (while(TRUE) and if() of constants need them;
 # unset, the loop that empties the bodies' data never runs).
 cmake_minimum_required(VERSION 3.24)
@@ -10,9 +14,10 @@ cmake_minimum_required(VERSION 3.24)
 # items after it build on that body, its difference carried within the
 # import's geometric tolerance (mitcad#2879).
 #
-# The design stays in its corpus's lab queue (an extrusion whose profile
-# names a curve its sketch no longer has falls back), so f3d.corpus_designs
-# skips it; this test checks the items named here alone. Each must come in
+# The design stays in its corpus's lab queue (the rounding round the
+# thread's chamfer cone, item 143, falls back since the threads' faces are
+# whole, mitcad#4993), so f3d.corpus_designs skips it; this test checks the
+# items named here alone. Each must come in
 # parametric and verified against the file's history, with its inputs read
 # or inferred, without a retry on the file's exact state, and with no base
 # feature in its component between its feature and the next item's (no
@@ -22,6 +27,12 @@ cmake_minimum_required(VERSION 3.24)
 #   sweep leaves on its top (Sketch9's linked curves as projections of the
 #   replay's edges, mitcad#2921): it buries the wall the file's join
 #   buries.
+# - #93, the plug's cut through its 10 mm disk whose profile, a circle of
+#   radius 27.5, was deleted from the sketch afterwards (the sketch keeps
+#   only the disk's projected edge, whose one region would cut the whole
+#   disk away; mitcad#5091): its profile read from its result in the file's
+#   history, in the sketch's plane, inferred, its distance and operation
+#   the file's.
 # - #137, a rounding of radius 2 along the top edge of a fin 0.54 mm wide on
 #   the nut's rim (mitcad#3056, core/import/docs/f3d-rounds-4.md): the ball
 #   is wider than the fin's top, and the geometry kernel's search for where
@@ -65,7 +76,7 @@ endforeach()
 
 set(design_id "db73863f")
 # The items checked, by their timeline indices (-DITEMS=<list> for others).
-set(items 19 137 143)
+set(items 19 93 137 143)
 # The last item replayed (mitcad#4951; empty: the whole timeline). #143
 # (Fillet6, mitcad#4993) is the report's last item, so nothing follows it
 # to leave out. -DLAST_ITEM=<index> stops after another item: the items

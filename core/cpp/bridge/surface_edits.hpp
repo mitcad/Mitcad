@@ -4,6 +4,7 @@
 // C++ half of core/ffi/src/kernel/surface_edits.rs. The profile, tool and
 // curve types are the ones their bridges generate.
 
+#include <cstddef>
 #include <memory>
 
 #include "bridge/shape.hpp"
@@ -31,5 +32,11 @@ std::shared_ptr<geometry::Shape> untrim_surface(rust::Str feature, const geometr
 std::unique_ptr<ShapeList> unstitch(const geometry::Shape& body, rust::Slice<const rust::String> faces);
 // geometry::reverse_faces.
 std::shared_ptr<geometry::Shape> reverse_faces(const geometry::Shape& body, rust::Slice<const rust::String> faces);
+// geometry::split_faces_along_curves (mitcad#5358): the curves in chains of
+// `chains[i]` curves each.
+std::shared_ptr<geometry::Shape> split_faces_along_curves(const geometry::Shape& body,
+                                                          rust::Slice<const rust::String> faces,
+                                                          rust::Slice<const SweepCurve> curves,
+                                                          rust::Slice<const std::size_t> chains, bool extend);
 
 } // namespace mitcad::bridge

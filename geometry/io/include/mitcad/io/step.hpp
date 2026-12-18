@@ -48,8 +48,9 @@ void write_step(const std::string& path, const std::vector<Body>& bodies,
 // Colours of instances, solids and parts are read in that priority; a body
 // without one takes the colour most of its faces have.
 // Names written as raw bytes that are not UTF-8 are decoded with one code
-// page for the file, the first of GBK, Shift-JIS and CP1252 that decodes
-// them all (else the one that decodes the most); names in UTF-8 and STEP's
+// page for the file (detail::recode_step_names: GBK, Shift-JIS, CP1252,
+// CP1250, ISO-8859-2, CP1251, CP1253, CP1254 or CP1257, the user's
+// language's first, set_step_name_language); names in UTF-8 and STEP's
 // escapes are read as they are. The choice goes to stderr
 // ("STEP names: GBK (12 of 40 names not ASCII)") when a name is not ASCII.
 // The read parses the file, which nothing can stop (OCCT gives the parsing
@@ -152,5 +153,20 @@ struct StepTree {
 // are, are a top-level part each. Throws Error for an instance of a
 // definition that does not exist or one placed inside itself.
 void write_step_tree(const std::string& path, const StepTree& tree, const StepWriteOptions& options = {});
+
+// The user's language for reading names written as raw bytes (mitcad#5274),
+// for every STEP read of the process: a locale name such as "hu_HU",
+// "hu-HU", "sr-Latn-RS", "sr_RS@latin" or "zh_CN" (the app passes the
+// system's locale at its start). The legacy code page of its language
+// (CP1250 for hu, cs, pl, sk, sl, hr, ro and Serbian in Latin letters,
+// CP1251 for ru, uk, bg and the other Cyrillic ones, CP1252 for de, fr, en
+// and the other Western ones, CP1253 for el, CP1254 for tr, CP1257 for lt,
+// lv and et, GBK for zh in simplified characters, Shift-JIS for ja) is
+// tried first and wins ties. Empty: no language. Until it is set, the
+// language of the environment's locale (LC_ALL, LC_CTYPE or LANG, the first
+// set) is used.
+void set_step_name_language(const std::string& language);
+// The language set_step_name_language set, or the environment's.
+std::string step_name_language();
 
 } // namespace mitcad::io

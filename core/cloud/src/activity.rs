@@ -15,7 +15,7 @@
 //! service's own answer for it (`403 no_account`), and nothing is sent
 //! without a sign-in.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "MitCad Cloud: the
+//! The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud: the
 //! activity"): `activity` and `activity_read`.
 
 use serde::{Deserialize, Serialize};
@@ -177,7 +177,7 @@ pub fn mark_read(service: &Service, marks: &ReadMarks) -> Result<u64> {
     Ok(answer.get("unread").and_then(Value::as_u64).unwrap_or(0))
 }
 
-/// The JSON commands of the activity (commands.md "MitCad Cloud: the
+/// The JSON commands of the activity (reference/documents.md "MitCad Cloud: the
 /// activity").
 pub(crate) fn command(name: &str, command: &Value) -> Result<Value> {
     let service = Service::parse(

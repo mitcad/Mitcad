@@ -1088,6 +1088,16 @@ impl<'a> Import<'a> {
             // bodies "not found" (mitcad#1913).
             "geometry": report["geometry"],
             "seconds": seconds,
+            // What the stored bodies' builds took, step by step, over the
+            // part's bodies (mitcad#5286; empty for a replayed part).
+            "build_steps": summed_steps(imported),
+            // The import of the stored bodies stage by stage (mitcad#5341:
+            // "built" holds the build_steps), with the time outside the
+            // part's import itself, which adds up to `seconds`; and the
+            // offsets its conversion made from their definition. Null for
+            // a replayed part.
+            "stages": part_stages(&report, seconds),
+            "offsets": report["offsets"],
             // Matching, replaced by its stored bodies where it differed,
             // differing or not replayed (mitcad#3318): a replayed part the
             // stored bodies replace is not counted as replayed.
@@ -1770,8 +1780,16 @@ impl Document {
     }
 
     /// The bridge's `import_ipt` with an assembly, `import_iam`: the report
-    /// as JSON, or text.
+    /// as JSON, or text. On a thread with the assembly import's stack
+    /// (mitcad#4325), the listing too.
     pub(crate) fn import_iam(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        crate::assembly_stack::on_assembly_stack(self, |document| {
+            document.import_iam_here(path, json)
+        })
+    }
+
+    /// [`Document::import_iam`] on this thread.
+    fn import_iam_here(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
         let json = if json.trim().is_empty() { "{}" } else { json };
         let options: Options = serde_json::from_str(json)
             .map_err(|e| ApiError(format!("invalid import options: {e}")))?;
@@ -1837,11 +1855,20 @@ impl Document {
     /// it did not find filled from the file chosen now, as the import
     /// would have filled it (`history` and the part options as for
     /// `import_iam`); `saved` (the missing file's saved path or name) may
-    /// name the component instead.
+    /// name the component instead. On a thread with the assembly import's
+    /// stack, as the import (mitcad#4325): a located sub-assembly is placed
+    /// by the same recursion.
     pub(crate) fn locate_missing_file_command(
         &mut self,
-        mut command: Value,
+        command: Value,
     ) -> Result<Value, ApiError> {
+        crate::assembly_stack::on_assembly_stack(self, |document| {
+            document.locate_missing_file_here(command)
+        })
+    }
+
+    /// [`Document::locate_missing_file_command`] on this thread.
+    fn locate_missing_file_here(&mut self, mut command: Value) -> Result<Value, ApiError> {
         let Some(map) = command.as_object_mut() else {
             return Err(ApiError("locate_missing_file needs an object".to_owned()));
         };
@@ -2043,8 +2070,16 @@ impl Document {
     }
 
     /// `{"cmd": "import_iam", "path": ..., ...}` (also `import_ipt` with an
-    /// assembly).
-    pub(crate) fn import_iam_command(&mut self, mut command: Value) -> Result<Value, ApiError> {
+    /// assembly), on a thread with the assembly import's stack
+    /// (mitcad#4325).
+    pub(crate) fn import_iam_command(&mut self, command: Value) -> Result<Value, ApiError> {
+        crate::assembly_stack::on_assembly_stack(self, |document| {
+            document.import_iam_command_here(command)
+        })
+    }
+
+    /// [`Document::import_iam_command`] on this thread.
+    fn import_iam_command_here(&mut self, mut command: Value) -> Result<Value, ApiError> {
         let path = command
             .get("path")
             .and_then(Value::as_str)
@@ -2129,6 +2164,38 @@ fn hangs(report: &Value) -> Vec<String> {
         .filter(|w| w.contains("the geometry kernel did not return"))
         .map(str::to_owned)
         .collect()
+}
+
+/// The stages of a part's import of its stored bodies (the `.ipt` import's
+/// `stages`, mitcad#5341) with `outside`: the part's `seconds` less their
+/// total (making the part's document, the report's text). Null when the
+/// import has no stages (a replayed part).
+fn part_stages(report: &Value, seconds: f64) -> Value {
+    let Some(stages) = report["stages"].as_object() else {
+        return Value::Null;
+    };
+    let mut stages = stages.clone();
+    let total = stages.get("total").and_then(Value::as_f64).unwrap_or(0.0);
+    stages.insert("outside".to_owned(), json!((seconds - total).max(0.0)));
+    Value::Object(stages)
+}
+
+/// The seconds of each step of the stored bodies' builds (each imported
+/// body's `steps`), added over the bodies (mitcad#5286): where a part's
+/// import of its stored bodies spends its time.
+fn summed_steps(imported: &[Value]) -> Value {
+    let mut steps = serde_json::Map::new();
+    for body in imported {
+        let Some(own) = body["steps"].as_object() else {
+            continue;
+        };
+        for (name, seconds) in own {
+            let s = seconds.as_f64().unwrap_or(0.0);
+            let total = steps.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+            steps.insert(name.clone(), json!(total + s));
+        }
+    }
+    Value::Object(steps)
 }
 
 /// The listing of `list_files` as text (mitcad#2658): a line per file, how

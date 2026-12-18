@@ -16,7 +16,7 @@
 // command whose definition the scan does not read. A label is measured as
 // the toolbar shows it (shownButtonLabel in Ribbon.cpp): in the labels'
 // font, 0.85 of the 9 pt interface font at the default Icon and Text sizes,
-// elided past two and a half icons of the Floating layout's 30 px, the
+// elided past ribbonLabelWidthLimit of the Floating layout's 30 px, the
 // narrower of the two layouts (the Docked layout's icons are 32 px). The
 // sheet-metal Bead and the Rib have names of their own in every language.
 // On Windows the labels are measured in Windows' interface font, Segoe UI,
@@ -43,8 +43,10 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScreen>
 #include <QString>
 #include <QStringList>
 #include <QTranslator>
@@ -199,6 +201,9 @@ const CommandText kCommandTexts[] = {
     {"tools.preferences.suppliers", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Suppliers"}},
     {"tools.preferences.assembly", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Assembly"}},
     {"tools.preferences.links", {"mitcad::ViewController", "Preferences: %1"}, {"View", "Links"}},
+    // The Mode's Full (mitcad#5279): named by movementLevelName. Play and
+    // Joints have short labels of the table (RibbonLabels.cpp).
+    {"assemble.mode_full", {"mitcad::MovementLevels", "Full"}, {}},
 };
 
 // The buttons the code adds where the layout names an extra
@@ -249,17 +254,24 @@ QString interfaceFamily;
 
 // The labels' font: the interface font at 9 pt (Linux's and Windows'
 // size; Qt's offscreen platform of the tests says 12 pt), 0.85 of it at
-// the default Icon and Text sizes (ribbonLabelFont in Ribbon.cpp). Windows'
-// font is measured at its design advances, as Linux's, not hinted to whole
-// pixels at a whole pixel size (FreeType's default on Windows, narrower
-// than the toolbar draws it).
+// the default Icon and Text sizes (ribbonLabelFont in Ribbon.cpp). macOS'
+// system font is 13 pt of 72 to the inch, the offscreen screen has its own
+// resolution (mitcad#5196). Windows' font is measured at its design
+// advances, as Linux's, not hinted to whole pixels at a whole pixel size
+// (FreeType's default on Windows, narrower than the toolbar draws it).
 QFont labelFont() {
+#ifdef Q_OS_MACOS
+  QFont font = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
+  const double points = 13.0 * 72.0 / QGuiApplication::primaryScreen()->logicalDotsPerInchY();
+#else
   QFont font = QApplication::font();
   if (!interfaceFamily.isEmpty()) {
     font = QFont(interfaceFamily);
     font.setHintingPreference(QFont::PreferNoHinting);
   }
-  font.setPointSizeF(9.0 * mitcad::ribbonLabelFontScale(100, 100));
+  const double points = 9.0;
+#endif
+  font.setPointSizeF(points * mitcad::ribbonLabelFontScale(100, 100));
   return font;
 }
 
@@ -267,6 +279,18 @@ QFont labelFont() {
 bool whole(const QString& label) {
   const QFontMetrics metrics(labelFont());
   return metrics.elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)) == label;
+}
+
+// Whether the languages are held to an English label: the ones that are
+// whole on every platform. The shortest that Linux and Windows elide take 84
+// px of macOS' font, where they are whole (mitcad#5196).
+bool wholeEverywhere(const QString& english) {
+#ifdef Q_OS_MACOS
+  constexpr int kOtherPlatformsRoom = 83;
+  return QFontMetrics(labelFont()).horizontalAdvance(english) <= kOtherPlatformsRoom;
+#else
+  return whole(english);
+#endif
 }
 
 // A text of a catalogue as a label looks it up: its context (empty: the
@@ -468,7 +492,7 @@ void languageTests(const QString& code, const std::vector<Label>& all, const QSt
   for (std::size_t i = 0; i < all.size(); ++i) {
     const QString label = lookUp(all[i]);
     const QString source = english.at(static_cast<int>(i));
-    if (!whole(source)) {
+    if (!wholeEverywhere(source)) {
       continue;
     }
     check(!label.isEmpty() && whole(label),
@@ -525,8 +549,10 @@ int ribbonLabelFitTests() {
     // there is shortened in English too).
     if (!all[i].lookup.table.isEmpty()) {
       check(whole(english.at(static_cast<int>(i))),
-            QStringLiteral("en: %1's short label \"%2\" is whole under its icon")
-                .arg(all[i].what, english.at(static_cast<int>(i))));
+            QStringLiteral("en: %1's short label \"%2\" is whole under its icon (%3 px of %4)")
+                .arg(all[i].what, english.at(static_cast<int>(i)))
+                .arg(QFontMetrics(labelFont()).horizontalAdvance(english.at(static_cast<int>(i))))
+                .arg(mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)));
     }
   }
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));

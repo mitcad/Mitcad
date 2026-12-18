@@ -10,7 +10,7 @@
 //! positions are measured, the bisection to the first contact and the
 //! minimum clearance are `mitcad_model::assembly_path`'s. At a hit, the
 //! faces that meet (`Kernel::face_separations`) are named for an agent.
-//! See `commands.md`, "Assembly paths".
+//! See `reference/assemblies.md`, "Assembly paths".
 
 use std::cell::OnceCell;
 use std::time::Duration;

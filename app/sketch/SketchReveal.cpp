@@ -300,6 +300,11 @@ QString SketchController::editCommandOf(const SelectionItem& item) const {
   if (m_model.offsetOf(item.name) != nullptr) {
     return QStringLiteral("sketch.edit_offset");
   }
+  // A spline that follows its original pieces opens with its settings
+  // (mitcad#4153).
+  if (kind == SelectKind::SketchCurve && m_model.curveFitOf(item.name) != nullptr) {
+    return QStringLiteral("sketch.edit_convert_to_curve");
+  }
   if (m_model.patternOf(item.name) != nullptr) {
     return QStringLiteral("sketch.edit_pattern");
   }

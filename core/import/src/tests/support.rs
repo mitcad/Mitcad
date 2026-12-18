@@ -450,6 +450,7 @@ impl Kernel for TestKernel {
         sets: &[FilletSet<'_>],
         rolling: bool,
     ) -> Result<MockShape, KernelError> {
+        self.hook("fillet");
         let mut shape = self.mock.fillet(feature, body, sets, rolling)?;
         if self.skew_fillets {
             shape.history.push('~');

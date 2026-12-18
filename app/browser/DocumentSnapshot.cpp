@@ -436,6 +436,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
     feature.acknowledged = f.value(QStringLiteral("acknowledged")).toBool();
+    // A curve feature, as the model marks it (mitcad#5358).
+    feature.curveFeature = f.value(QStringLiteral("curve_feature")).toBool();
     // A linked point or hole of a mount whose holes are out of date
     // (mitcad#4374): the mounted component and the model's words.
     if (const auto stale = snapshot.staleMountFeatures.constFind(feature.uid);
@@ -508,6 +510,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
       const QJsonObject settings = policy.toObject();
       component.policyKnown = true;
       component.policyPreset = settings.value(QStringLiteral("preset")).toString();
+      component.policyMovement = settings.value(QStringLiteral("movement")).toString(QStringLiteral("free"));
       static const char* const kSettings[] = {"sketches",
                                               "features",
                                               "components",

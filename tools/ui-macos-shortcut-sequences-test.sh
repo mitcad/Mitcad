@@ -6,6 +6,7 @@
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences-menu.mitcad-ui
 # check-all sources: tools/ui-scripts/shortcut-sequences.json
 # check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui app/framework/KeyPosition.cpp
+# check-all sources: tools/ui-scripts/key-layout-system.mitcad-ui app/platform/macos/KeyboardLayoutMac.mm
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) in the Qt frontend on macOS, as
 # tools/ui-shortcut-sequences-test.sh on Linux: the shared steps
@@ -69,6 +70,22 @@ ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R starts 2-Point Rounded Rec
 ui_expect_log "^Shortcut by the key's position: L$" "a Russian layout's key at L's place starts Line"
 ui_expect_log '^TestDriver: done' 'every step of the waiting sequences passed'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed waiting sequence assertion'
+# mitcad#5001 with the system's own Russian and Ukrainian layouts
+# (tools/ui-scripts/key-layout-system.mitcad-ui, key-layout): each key's
+# place is the key code at which the system's US layout types the letter,
+# its characters come from the Russian or Ukrainian layout's own data
+# (UCKeyTranslate), and the key goes to Qt as key-down and key-up NSEvents
+# (platform/macos/KeyboardLayoutMac.mm); the user's input source is not
+# changed. The key log's lines are the record of what Qt gives.
+MITCAD_TEST_INPUT=$here/ui-scripts/key-layout-system.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  ui_run_app shortcut-sequences-layouts --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
+grep -aE '^(Key layout |Key of another script: )' "$UI_LOG_FILE" | sort -u | sed 's/^/record (macOS) /'
+ui_expect_log '^Key layout ru: the place of G \(native scan code 0, native virtual key 5\) types U\+041F' \
+  "the Russian layout's G place: key code 5 (kVK_ANSI_G)"
+ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R with the system layouts'
+ui_expect_log '^Key layout ua: the place of S ' "the Ukrainian layout's letter at S's place"
+ui_expect_log '^TestDriver: done' 'every step of the system layout keys passed'
+ui_expect_no_log 'TestDriver: FAIL' 'no failed system layout assertion'
 if [ "$UI_FAILURES" != 0 ]; then
   # A full disk ends the log while the app still runs (its FAIL line lost).
   df -h "$UI_OUT" | sed 's/^/     | /'

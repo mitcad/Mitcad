@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Selection sets (mitcad#2192, `mitcad_model::SelectionSet`; see
-//! `commands.md`, "Selection sets"): the commands `add_selection_set`,
+//! `reference/construction-measure.md`, "Selection sets"): the commands `add_selection_set`,
 //! `set_selection_set_members`, `rename_selection_set` and
 //! `delete_selection_set`, and the `selection_sets` query.
 

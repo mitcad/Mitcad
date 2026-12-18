@@ -3,7 +3,8 @@
 // its uid through the index read() makes, as the browser and the view look
 // one up per row, body and profile of a design with thousands of features;
 // a missing uid; and a snapshot whose features were added otherwise. A
-// feature's remarks (mitcad#1914) mark nothing in the timeline.
+// feature's remarks (mitcad#1914) mark nothing in the timeline. Curve
+// features as the model marks them and by their types (mitcad#5358).
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 
@@ -179,6 +180,48 @@ void remarkTests() {
   }
 }
 
+// Curve features (mitcad#5358, GitHub mitcad/Mitcad#1727): an Offset Curve
+// and a Curve on Face are curve features by their type, as the model's
+// FeatureDef::CURVE_FEATURE_TYPES has them (its test reads makesCurve's
+// list): construction geometry with a light bulb. A feature the model marks
+// `curve_feature` is one whatever its type, so that a new curve type is
+// never missed; an Extrude is none.
+void curveFeatureTests() {
+  QJsonArray features;
+  const auto add = [&features](const char* uid, const char* type, bool marked) {
+    QJsonObject feature{{QStringLiteral("uid"), QString::fromLatin1(uid)},
+                        {QStringLiteral("name"), QString::fromLatin1(uid)},
+                        {QStringLiteral("type"), QString::fromLatin1(type)},
+                        {QStringLiteral("status"), QStringLiteral("ok")},
+                        {QStringLiteral("visible"), true}};
+    if (marked) {
+      feature.insert(QStringLiteral("curve_feature"), true);
+    }
+    features.append(feature);
+  };
+  add("F1", "extrude", false);
+  add("F2", "offset_curve", true);
+  add("F3", "curve_on_face", true);
+  add("F4", "a_future_curve", true);
+  add("F5", "offset_curve", false);
+  const TimelineModel model(QJsonObject{{QStringLiteral("features"), features}, {QStringLiteral("marker"), 5}});
+  const DocumentSnapshot snapshot = DocumentSnapshot::read(model);
+  for (const char* uid : {"F2", "F3", "F4", "F5"}) {
+    const DocumentSnapshot::Feature* found = snapshot.feature(QString::fromLatin1(uid));
+    CHECK(found != nullptr);
+    if (found != nullptr) {
+      CHECK(found->makesCurve());
+      CHECK(found->isConstruction());
+      CHECK(snapshot.featureShown.contains(found->uid));
+    }
+  }
+  const DocumentSnapshot::Feature* extrude = snapshot.feature(QStringLiteral("F1"));
+  CHECK(extrude != nullptr && !extrude->makesCurve() && !extrude->isConstruction());
+  CHECK(DocumentSnapshot::Feature::makesCurve(QStringLiteral("offset_curve")));
+  CHECK(DocumentSnapshot::Feature::makesCurve(QStringLiteral("curve_on_face")));
+  CHECK(!DocumentSnapshot::Feature::makesCurve(QStringLiteral("a_future_curve")));
+}
+
 } // namespace
 
 int documentSnapshotTests() {
@@ -187,6 +230,7 @@ int documentSnapshotTests() {
   handMadeTests();
   convertedSketchTests();
   remarkTests();
+  curveFeatureTests();
   return failures;
 }
 MITCAD_UNIT_TEST(documentSnapshotTests);

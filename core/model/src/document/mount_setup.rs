@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Mount setup of any component (mitcad#4345; `commands.md`, "Mount
+//! Mount setup of any component (mitcad#4345; `reference/linked-designs.md`, "Mount
 //! Component"): the flat face a component lies on and its mount holes,
 //! picked once and kept as its mount frames in the existing format, a
 //! `face` frame and `hole` frames with their diameters (`mount:<name>`

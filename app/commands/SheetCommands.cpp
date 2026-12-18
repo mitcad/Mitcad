@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The SHEET PARTS tab (mitcad#210, renamed in mitcad#2602; the model's side in
-// commands.md, "Sheet rules and base Face" to "Sheet Unfold, Refold and Flat
+// reference/sheet-metal.md, "Sheet rules and base Face" to "Sheet Unfold, Refold and Flat
 // Pattern"): Sheet Rules, Face, Flange, Contour Flange, Hem, Convert to Sheet Metal, Bend, Fold,
 // Corner Round, Corner Chamfer, Unfold, Refold, Sheet Cut and Flat Pattern. Picks on a sheet body
 // are faces and edges; the model's `sheet_reference` and `sheet_seam`
@@ -236,7 +236,7 @@ bool isCorner(const SelectionItem& item) {
   return walls == 2 || (walls == 1 && item.name.count(QStringLiteral(":sheet_bend_side")) == 1);
 }
 
-// The model's answer for a pick (commands.md, `sheet_reference`), or an
+// The model's answer for a pick (reference/sheet-metal.md, `sheet_reference`), or an
 // error in `built`. `stored`: the boundary an edit loaded for the wall
 // (loadedBoundary), which chooses its piece when no point was picked.
 QJsonObject sheetPick(const SelectionItem& item, const CommandContext& context, Built& built,
@@ -722,7 +722,7 @@ void loadRolledHem(const QJsonObject& def, const QJsonObject& hem, CommandState&
 }
 
 // The process profiles and allowance methods of sheet rules (mitcad#1939;
-// commands.md "Sheet process profiles").
+// reference/sheet-metal.md "Sheet process profiles").
 // "material" is rules without a process of their own: the part's material
 // decides (mitcad#3471), as for a Panelize's sheet parts.
 const Choices kProcesses = {{QStringLiteral("material"), QStringLiteral("From Material")},
@@ -747,7 +747,7 @@ const Choices kRowFlutes = {{QStringLiteral("any"), QStringLiteral("Any")}, {QSt
                             {QStringLiteral("C"), QStringLiteral("C")},     {QStringLiteral("A"), QStringLiteral("A")},
                             {QStringLiteral("EB"), QStringLiteral("EB")},   {QStringLiteral("BC"), QStringLiteral("BC")}};
 
-// Bend tables and unfold equations (mitcad#3122; commands.md "Bend tables
+// Bend tables and unfold equations (mitcad#3122; reference/sheet-metal.md "Bend tables
 // and unfold equations"). The fixed choices' labels, for the catalogues
 // (docs/translations.md, "Fixed choices").
 [[maybe_unused]] static const char* const kBendTableChoiceNames[] = {
@@ -1301,7 +1301,7 @@ CommandDef sheetFaceCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
-    if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    if (oneSketch(profiles, result, QStringLiteral("profiles"), model).isEmpty()) {
       return result;
     }
     // Only the sketch's regions are the face's profiles.
@@ -1309,7 +1309,7 @@ CommandDef sheetFaceCommand(const CommandContext& context) {
     result.def = {{QStringLiteral("type"), QStringLiteral("sheet_face")},
                   {QStringLiteral("profiles"), profileRefsOf(profiles, state, model)}};
     if (state.choice(QStringLiteral("operation")) == QStringLiteral("join")) {
-      // Joined to the target sheet, with that sheet's rules (commands-2.md,
+      // Joined to the target sheet, with that sheet's rules (reference/sheet-metal.md,
       // "Sheet rules and base Face").
       const Selection& targets = state.items(QStringLiteral("target"));
       if (targets.isEmpty()) {
@@ -1383,7 +1383,7 @@ namespace {
 
 // The Flange panel's sizes drawn in the view where each is measured
 // (mitcad#3717): the preview's `flange_sizes` (core/model-api/src/
-// commands.md, "A flange's sizes in the view") names, by input, where its
+// reference/sheet-metal.md, "A flange's sizes in the view") names, by input, where its
 // dimension starts and the way it runs, or the Angle's axis and the
 // direction it turns from. Drawn as Hole's distances are: a dimension
 // line with its value in a box.
@@ -1659,10 +1659,10 @@ CommandDef sheetFlangeCommand(const CommandContext& context) {
     const bool profiled = !several && hasProfile(state);
     const bool hem = !several && !profiled && isHem(state);
     // A hem's length is measured from the plane touching its first bend's
-    // outer surface, and its angle gives only its side (commands.md, "Hem
+    // outer surface, and its angle gives only its side (reference/sheet-metal.md, "Hem
     // forms of a flange").
     // A corner joint's length is the closed section's inside dimension
-    // (commands.md, "Corner joints of a closing flange").
+    // (reference/sheet-metal.md, "Corner joints of a closing flange").
     const bool corner = !several && !profiled && !hem && isCornerJoint(state);
     const QString mode = hem      ? QStringLiteral("outer_tangent")
                          : corner ? QStringLiteral("inner")
@@ -1916,7 +1916,7 @@ CommandDef sheetFlangeCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Hem (mitcad#2112): an edge folded back on itself in one step, of a form
 // (Flat, Open, Teardrop, Rolled, Rope, Double) and the sizes that form
-// uses. It makes a `sheet_flange` with `hem` (commands.md, "Hem forms of a
+// uses. It makes a `sheet_flange` with `hem` (reference/sheet-metal.md, "Hem forms of a
 // flange"), which Flange edits too; a flange with a hem opens here.
 
 namespace {
@@ -2147,7 +2147,7 @@ CommandDef sheetHemCommand(const CommandContext& context) {
       hem.insert(QStringLiteral("setback"), state.expression(QStringLiteral("setback")));
     }
     // The length from the plane touching the first bend's outer surface,
-    // the angle only the side (commands.md, "Hem forms of a flange"); a
+    // the angle only the side (reference/sheet-metal.md, "Hem forms of a flange"); a
     // rolled hem has no wall.
     const QJsonValue length =
         rolled ? QJsonValue(QStringLiteral("0 mm")) : QJsonValue(state.expression(QStringLiteral("length")));
@@ -2488,7 +2488,7 @@ CommandDef sheetBendCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The flat face that turns, or its edge at the bend"))
           .withAccepts(sheetPart),
       // mitcad#288: a double bend joins two parallel faces of two sheets
-      // by a jog (port mode `double`, commands.md "Folded sheet features").
+      // by a jog (port mode `double`, reference/sheet-metal.md "Folded sheet features").
       choiceInput(QStringLiteral("mode"), QObject::tr("Bend Type"),
                   {{QStringLiteral("bend"), QStringLiteral("Bend")},
                    {QStringLiteral("double"), QStringLiteral("Double Bend")}},
@@ -3138,7 +3138,7 @@ Built buildStraightCut(const CommandState& state, const CommandContext& context)
   if (profiles.isEmpty()) {
     return Built::failure(QObject::tr("Select the profiles to cut."), QStringLiteral("profiles"));
   }
-  if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+  if (oneSketch(profiles, result, QStringLiteral("profiles"), context).isEmpty()) {
     return result;
   }
   const Selection& bodies = state.items(QStringLiteral("body"));
@@ -4419,8 +4419,21 @@ const Choices kRollUnrolls = {{QStringLiteral("k_factor"), QStringLiteral("K-Fac
                                                               QT_TRANSLATE_NOOP("Choice", "Developed Length"),
                                                               QT_TRANSLATE_NOOP("Choice", "Neutral Radius")};
 
+// mitcad#5243: about an axis line of the profile's sketch, or along a path
+// of lines and arcs of another sketch; the K-factor across the section.
+const Choices kRollGuides = {{QStringLiteral("axis"), QStringLiteral("Axis")},
+                             {QStringLiteral("path"), QStringLiteral("Path")}};
+[[maybe_unused]] constexpr const char* kRollGuideLabels[] = {QT_TRANSLATE_NOOP("Choice", "Axis"),
+                                                             QT_TRANSLATE_NOOP("Choice", "Path"),
+                                                             QT_TRANSLATE_NOOP("Choice", "Section K-Factor")};
+
 bool isRollCurve(const SelectionItem& item) {
   return item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("arc");
+}
+
+// The roll runs along a path (mitcad#5243), not about an axis.
+bool alongPath(const CommandState& s) {
+  return s.choice(QStringLiteral("guide")) == QStringLiteral("path");
 }
 
 // A rolled angle of a full turn (the model's FULL_TURN): its seam opens by
@@ -4428,7 +4441,7 @@ bool isRollCurve(const SelectionItem& item) {
 bool fullTurn(const CommandState& s) {
   constexpr double kTurn = 6.283185307179586;
   const double angle = s.value(QStringLiteral("angle"));
-  return std::isfinite(angle) && angle >= kTurn - 1e-6;
+  return !alongPath(s) && std::isfinite(angle) && angle >= kTurn - 1e-6;
 }
 
 } // namespace
@@ -4445,7 +4458,11 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("sheet_contour_roll");
   // mitcad#3216: New Body makes a sheet of its own; Join adds the roll to
   // the sheet whose edge its profile lies along, with that sheet's rules.
-  const auto joins = [](const CommandState& s) { return s.choice(QStringLiteral("operation")) == QStringLiteral("join"); };
+  // A roll along a path (mitcad#5243) is a sheet of its own.
+  const auto joins = [](const CommandState& s) {
+    return !alongPath(s) && s.choice(QStringLiteral("operation")) == QStringLiteral("join");
+  };
+  const auto aboutAxis = [](const CommandState& s) { return !alongPath(s); };
   const auto own = [joins](const CommandState& s) {
     return !joins(s) && s.choice(QStringLiteral("rules")) == QStringLiteral("new");
   };
@@ -4475,25 +4492,52 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
             state.setChoice(QStringLiteral("operation"), body.isEmpty() ? QStringLiteral("new_body") : QStringLiteral("join"));
             state.setItems(QStringLiteral("target"), body.isEmpty() ? Selection{} : bodiesOf(QJsonArray{body}));
           }),
+      choiceInput(QStringLiteral("guide"), QObject::tr("Roll Along"), kRollGuides, QStringLiteral("axis"))
+          .withTooltip(QObject::tr("Axis: turned about a line of its sketch; Path: carried along lines and arcs")),
       choiceInput(QStringLiteral("operation"), QObject::tr("Operation"),
                   {{QStringLiteral("new_body"), QStringLiteral("New Body")}, {QStringLiteral("join"), QStringLiteral("Join")}},
                   QStringLiteral("new_body"))
-          .withTooltip(QObject::tr("New Body: a sheet of its own; Join: added to the sheet at the profile's edge")),
+          .withTooltip(QObject::tr("New Body: a sheet of its own; Join: added to the sheet at the profile's edge"))
+          .withVisible(aboutAxis),
       selectionInput(QStringLiteral("target"), QObject::tr("Target Sheet"), SelectKind::Body | SelectKind::Face, 0, 1)
           .withoutMeshes()
           .withTooltip(QObject::tr("The sheet-metal body the roll joins: the body or one of its faces"))
           .withVisible(joins),
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"), SelectKind::SketchCurve, 1, 1)
           .withTooltip(QObject::tr("A line of the profile's sketch the profile turns about"))
-          .withAccepts([](const SelectionItem& item) { return item.geometry == QStringLiteral("line"); }),
+          .withAccepts([](const SelectionItem& item) { return item.geometry == QStringLiteral("line"); })
+          .withVisible(aboutAxis),
+      selectionInput(QStringLiteral("path"), QObject::tr("Path"), SelectKind::SketchCurve, 1, 0)
+          .withTooltip(QObject::tr("Lines and arcs of another sketch, from the profile's plane, square to it"))
+          .withAccepts(isRollCurve)
+          .withVisible(alongPath),
       valueInput(QStringLiteral("angle"), QObject::tr("Rolled Angle"), ValueKind::Angle, QStringLiteral("90 deg"))
-          .withTooltip(QObject::tr("How far the profile turns, up to a full turn of 360 degrees")),
+          .withTooltip(QObject::tr("How far the profile turns, up to a full turn of 360 degrees"))
+          .withVisible(aboutAxis),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip Side"))
           .withTooltip(QObject::tr("The material on the other side of the profile")),
       flipInput(QStringLiteral("reverse"), QObject::tr("Reverse"))
-          .withTooltip(QObject::tr("The roll turns towards the back of the sketch, not its front")),
+          .withTooltip(QObject::tr("The roll turns towards the back of the sketch, not its front"))
+          .withVisible(aboutAxis),
       choiceInput(QStringLiteral("unroll"), QObject::tr("Unroll Method"), kRollUnrolls, QStringLiteral("k_factor"))
-          .withTooltip(QObject::tr("How the length along the roll is laid flat")),
+          .withTooltip(QObject::tr("How the length along the roll is laid flat"))
+          // Section K-Factor (mitcad#5243); Neutral Radius only about an
+          // axis, as each arc of a path has its own radius.
+          .withChoices([](const CommandState& s) {
+            Choices choices;
+            for (const auto& choice : kRollUnrolls) {
+              if (!(alongPath(s) && choice.first == QStringLiteral("neutral_radius"))) {
+                choices.append({choice.first, QCoreApplication::translate("Choice", qPrintable(choice.second))});
+              }
+            }
+            choices.append({QStringLiteral("section_k_factor"),
+                            QCoreApplication::translate("Choice", "Section K-Factor")});
+            return choices;
+          }),
+      valueInput(QStringLiteral("section_k_factor"), QObject::tr("Section K-Factor"), ValueKind::Unitless,
+                 QStringLiteral("0.85"))
+          .withTooltip(QObject::tr("Where the roll's neutral line lies across the section, from the inside (0 to 1)"))
+          .withVisible(unroll(QStringLiteral("section_k_factor"))),
       valueInput(QStringLiteral("developed_length"), QObject::tr("Developed Length"), ValueKind::Length,
                  QStringLiteral("100 mm"))
           .withStepMinimum(0.0, true)
@@ -4539,7 +4583,7 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
       state.setChoice(QStringLiteral("rules"), rules.last().first);
     }
   };
-  def.build = [](const CommandState& state, const CommandContext& model) {
+  def.build = [joins](const CommandState& state, const CommandContext& model) {
     Built result;
     QString sketch;
     QJsonArray curves;
@@ -4551,27 +4595,47 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
       }
       curves.append(item.name);
     }
-    const Selection& axis = state.items(QStringLiteral("axis"));
-    if (axis.isEmpty() || axis.first().owner != sketch) {
-      return Built::failure(QObject::tr("Select a line of the profile's sketch as the axis."), QStringLiteral("axis"));
-    }
     const QString rules = state.choice(QStringLiteral("rules"));
     QJsonObject rulesDef = rulesOf(state, false);
     rulesDef.remove(QStringLiteral("type"));
     result.def = {{QStringLiteral("type"), QStringLiteral("sheet_contour_roll")},
                   {QStringLiteral("rules"), rules == QStringLiteral("new") ? QJsonValue(rulesDef) : QJsonValue(rules)},
                   {QStringLiteral("sketch"), sketch},
-                  {QStringLiteral("curves"), curves},
-                  {QStringLiteral("axis"), axis.first().name},
-                  {QStringLiteral("angle"), state.expression(QStringLiteral("angle"))}};
+                  {QStringLiteral("curves"), curves}};
+    if (alongPath(state)) {
+      // Along a path of another sketch (mitcad#5243).
+      QString pathSketch;
+      QJsonArray pathCurves;
+      for (const SelectionItem& item : state.items(QStringLiteral("path"))) {
+        if (pathSketch.isEmpty()) {
+          pathSketch = item.owner;
+        } else if (item.owner != pathSketch) {
+          return Built::failure(QObject::tr("Select the path's lines and arcs in one sketch."), QStringLiteral("path"));
+        }
+        pathCurves.append(item.name);
+      }
+      if (pathSketch.isEmpty() || pathSketch == sketch) {
+        return Built::failure(QObject::tr("Select the path in a sketch other than the profile's."), QStringLiteral("path"));
+      }
+      result.def.insert(QStringLiteral("path"), QJsonObject{{QStringLiteral("sketch"), pathSketch},
+                                                            {QStringLiteral("curves"), pathCurves}});
+    } else {
+      const Selection& axis = state.items(QStringLiteral("axis"));
+      if (axis.isEmpty() || axis.first().owner != sketch) {
+        return Built::failure(QObject::tr("Select a line of the profile's sketch as the axis."), QStringLiteral("axis"));
+      }
+      result.def.insert(QStringLiteral("axis"), axis.first().name);
+      result.def.insert(QStringLiteral("angle"), state.expression(QStringLiteral("angle")));
+    }
     if (state.checked(QStringLiteral("flip"))) {
       result.def.insert(QStringLiteral("side"), QStringLiteral("left"));
     }
-    if (state.checked(QStringLiteral("reverse"))) {
+    if (!alongPath(state) && state.checked(QStringLiteral("reverse"))) {
       result.def.insert(QStringLiteral("reverse"), true);
     }
     const QString method = state.choice(QStringLiteral("unroll"));
-    if (method == QStringLiteral("developed_length") || method == QStringLiteral("neutral_radius")) {
+    if (method == QStringLiteral("developed_length") || method == QStringLiteral("neutral_radius") ||
+        method == QStringLiteral("section_k_factor")) {
       result.def.insert(QStringLiteral("unroll"), method);
       result.def.insert(method, state.expression(method));
     }
@@ -4581,7 +4645,7 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
     if (fullTurn(state) && state.checked(QStringLiteral("custom_gap"))) {
       result.def.insert(QStringLiteral("gap"), state.expression(QStringLiteral("gap")));
     }
-    if (state.choice(QStringLiteral("operation")) == QStringLiteral("join")) {
+    if (joins(state)) {
       // Joined to the target sheet, with that sheet's rules (mitcad#3216).
       const Selection& targets = state.items(QStringLiteral("target"));
       if (targets.isEmpty()) {
@@ -4610,22 +4674,37 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
       curves.append(itemOf(QJsonObject{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curve"), curve}}, model));
     }
     state.setItems(QStringLiteral("profile"), curves);
-    state.setItems(QStringLiteral("axis"),
-                   {itemOf(QJsonObject{{QStringLiteral("sketch"), sketch},
-                                       {QStringLiteral("curve"), feature.value(QStringLiteral("axis"))}},
-                           model)});
+    // Along a path (mitcad#5243), or about an axis.
+    const QJsonObject path = feature.value(QStringLiteral("path")).toObject();
+    state.setChoice(QStringLiteral("guide"), path.isEmpty() ? QStringLiteral("axis") : QStringLiteral("path"));
+    if (path.isEmpty()) {
+      state.setItems(QStringLiteral("axis"),
+                     {itemOf(QJsonObject{{QStringLiteral("sketch"), sketch},
+                                         {QStringLiteral("curve"), feature.value(QStringLiteral("axis"))}},
+                             model)});
+    } else {
+      const QString pathSketch = str(path, "sketch");
+      Selection pathCurves;
+      for (const QJsonValue& curve : path.value(QStringLiteral("curves")).toArray()) {
+        pathCurves.append(
+            itemOf(QJsonObject{{QStringLiteral("sketch"), pathSketch}, {QStringLiteral("curve"), curve}}, model));
+      }
+      state.setItems(QStringLiteral("path"), pathCurves);
+    }
     state.setChoice(QStringLiteral("rules"), str(feature, "rules"));
     // A joined roll opens with its operation and target (mitcad#3216).
     const QString body = str(feature, "body");
     state.setChoice(QStringLiteral("operation"), body.isEmpty() ? QStringLiteral("new_body") : QStringLiteral("join"));
     state.setItems(QStringLiteral("target"), body.isEmpty() ? Selection{} : bodiesOf(QJsonArray{body}));
     state.setChecked(QStringLiteral("editing"), true);
-    loadValue(state, QStringLiteral("angle"), feature.value(QStringLiteral("angle")), feature, model);
+    if (feature.contains(QStringLiteral("angle"))) {
+      loadValue(state, QStringLiteral("angle"), feature.value(QStringLiteral("angle")), feature, model);
+    }
     state.setChecked(QStringLiteral("flip"), str(feature, "side") == QStringLiteral("left"));
     state.setChecked(QStringLiteral("reverse"), feature.value(QStringLiteral("reverse")).toBool());
     state.setChoice(QStringLiteral("unroll"),
                     feature.value(QStringLiteral("unroll")).toString(QStringLiteral("k_factor")));
-    for (const char* field : {"developed_length", "neutral_radius"}) {
+    for (const char* field : {"developed_length", "neutral_radius", "section_k_factor"}) {
       const QString id = key(field);
       if (feature.contains(id)) {
         loadValue(state, id, feature.value(id), feature, model);
@@ -4653,6 +4732,20 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
     if (method == QStringLiteral("neutral_radius")) {
       return QStringLiteral("Added contour roll, %1, neutral radius %2%3")
           .arg(text(state, "angle"), text(state, "neutral_radius"), joined);
+    }
+    // Along a path, and the section's K-factor (mitcad#5243).
+    if (alongPath(state)) {
+      if (method == QStringLiteral("developed_length")) {
+        return QStringLiteral("Added contour roll along a path, developed length %1").arg(text(state, "developed_length"));
+      }
+      if (method == QStringLiteral("section_k_factor")) {
+        return QStringLiteral("Added contour roll along a path, section K-factor %1").arg(text(state, "section_k_factor"));
+      }
+      return QStringLiteral("Added contour roll along a path, K-factor");
+    }
+    if (method == QStringLiteral("section_k_factor")) {
+      return QStringLiteral("Added contour roll, %1, section K-factor %2%3")
+          .arg(text(state, "angle"), text(state, "section_k_factor"), joined);
     }
     return QStringLiteral("Added contour roll, %1, K-factor%2").arg(text(state, "angle"), joined);
   };
@@ -4998,7 +5091,7 @@ CommandDef sheetPunchCommand(const CommandContext& context) {
         sketchItems.append(item);
       }
     }
-    const QString sketch = oneSketch(sketchItems, result, QStringLiteral("points"));
+    const QString sketch = oneSketch(sketchItems, result, QStringLiteral("points"), model);
     if (!result.error.isEmpty() || (sketch.isEmpty() && vertices.isEmpty())) {
       return result;
     }
@@ -5113,7 +5206,7 @@ CommandDef sheetPunchCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
-// Contour Flange (mitcad#3127, GitHub mitcad/Mitcad#877; commands.md
+// Contour Flange (mitcad#3127, GitHub mitcad/Mitcad#877; reference/sheet-metal.md
 // "Contour Flange on an edge"): the walls and bends of a sketched
 // cross-section, on a straight free edge of a sheet (`sheet_contour_flange`,
 // one feature on the same body, the sheet's rules) or, without an edge, a

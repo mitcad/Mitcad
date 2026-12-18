@@ -1,0 +1,106 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the crease pivot's check whether the cut of a blend by the face at
+the end leaves that face projects locally from the last foot (mitcad#5253,
+follow-up of mitcad#5237).
+
+PerformPivotAboutCreaseAtEnd (patches 1220 and 1620) tries, at the end of a
+stripe whose edge ends where a convex crease of its face begins, to turn the
+ball on about the crease. At L's own end it first asks ChFi3d_CutLeavesFace
+(1620) whether the cut of the end piece's surface by the face at the end
+leaves that face: nine points of the chord between the cut's ends, each
+projected on the blend's surface and on the face's plane in turn until it
+lies on both, then classified on the face. Every projection on the blend was
+a new GeomAPI_ProjectPointOnSurf, which samples the whole surface before it
+searches. On a long B-spline blend (a wavy plate, a sine of 0.5 over
+200 mm, 5 thick, extruded 20, its four long wavy edges rounded with 0.5)
+that is some 20 ms a projection; the check made about 25 of them at each of
+the four corners whose end crease is acute (two to five per chord point),
+0.55 to 0.6 s a corner, and answered no, so the try was not taken: most of
+the plate's rounding.
+
+Now one projector is initialised on the surface once per check (its own
+bounds and the tolerance of a projector made for one point,
+Precision::Confusion(), so the same algorithm and the same foot) and makes
+each chord point's first projection, which may land anywhere on the
+surface; the steps after it start from a point moved only onto the plane, a
+fraction of a micrometre from the last foot, and search locally from that
+foot (Extrema_GenLocateExtPS), with the global projection where the local
+search finds no extremum. On the plate every foot, its parameters and the
+points on the cut are the same as before to the digits printed (1e-6), the
+check gives the same answer in 0.03 to 0.04 s, and the whole rounding takes
+1.0 to 1.5 s instead of 3.2 to 5.4 s (by the lab's node) with the same
+body.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5253.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 50899c02..39247719 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -5549,7 +5549,9 @@ static bool ChFi3d_OutwardNormalAt(const TopoDS_Face& F, const gp_Pnt& X, const
+ //            point A to its point B (both on F's plane) leaves F: points of
+ //            that cut between them (from points of the chord, projected on
+ //            S and on the plane in turn until they lie on both) outside F.
+-//            False where the cut is not found.
++//            False where the cut is not found. (S's sampling for the global
++//            projections is built once, the steps after a chord point's
++//            first projection search locally, mitcad#5253.)
+ //=======================================================================
+ 
+ static bool ChFi3d_CutLeavesFace(const occ::handle<Geom_Surface>& S,
+@@ -5567,18 +5569,48 @@ static bool ChFi3d_CutLeavesFace(const occ::handle<Geom_Surface>& S,
+   const gp_Pln  aPl = aF.Plane();
+   const gp_Dir& aN  = aPl.Axis().Direction();
+   BRepClass_FaceClassifier aCl;
++  // The projections on S (mitcad#5253: a projector made for each of them
++  // sampled the whole of a long B-spline blend each time, some 20 ms): each
++  // chord point's first one global, by one projector whose sampling of S is
++  // built once (S's bounds and the tolerance of a projector made for the
++  // point, so the same foot); the next ones, from points moved only onto
++  // the plane, a local search from the last foot on S, and the global one
++  // where it finds none.
++  double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++  S->Bounds(aU1, aU2, aV1, aV2);
++  GeomAPI_ProjectPointOnSurf aOnS;
++  aOnS.Init(S, aU1, aU2, aV1, aV2, Precision::Confusion());
++  const GeomAdaptor_Surface aGS(S, aU1, aU2, aV1, aV2);
++  Extrema_GenLocateExtPS    aLoc(aGS, Precision::PConfusion(), Precision::PConfusion());
+   for (int q = 1; q <= 9; q++)
+   {
+     gp_Pnt X(A.XYZ() + (B.XYZ() - A.XYZ()) * (q / 10.));
+-    bool   aOn = false;
++    bool   aOn    = false;
++    double aFootU = 0., aFootV = 0.;
+     for (int it = 0; it < 100 && !aOn; it++)
+     {
+-      GeomAPI_ProjectPointOnSurf aPr(X, S);
+-      if (aPr.NbPoints() == 0)
++      gp_Pnt Y;
++      bool   aLocated = false;
++      if (it > 0)
+       {
+-        return false;
++        aLoc.Perform(X, aFootU, aFootV);
++        if (aLoc.IsDone())
++        {
++          aLoc.Point().Parameter(aFootU, aFootV);
++          Y        = aLoc.Point().Value();
++          aLocated = true;
++        }
++      }
++      if (!aLocated)
++      {
++        aOnS.Perform(X);
++        if (aOnS.NbPoints() == 0)
++        {
++          return false;
++        }
++        aOnS.LowerDistanceParameters(aFootU, aFootV);
++        Y = aOnS.NearestPoint();
+       }
+-      const gp_Pnt Y = aPr.NearestPoint();
+       const double d = gp_Vec(aPl.Location(), Y).Dot(gp_Vec(aN));
+       X              = gp_Pnt(Y.XYZ() - d * aN.XYZ());
+       aOn            = std::abs(d) <= 0.1 * Tol;

@@ -2,7 +2,7 @@
 #pragma once
 
 // The Community library of MitCad Cloud as plain data (mitcad#2776; the
-// core's commands in core/model-api/src/commands.md, "Library Manager and
+// core's commands in core/model-api/src/reference/linked-designs.md, "Library Manager and
 // the Community library"): the commands the window sends and their answers
 // read into plain structs, with the review states in words. Qt Core only,
 // read by the unit test cloud_library_data.

@@ -523,6 +523,9 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # MitCad starts on an empty design, not on the Start tab (mitcad#1258), as
   # in the Linux tests; a test of the Start page sets it to 1 first.
   if (-not $env:MITCAD_START_PAGE) { $env:MITCAD_START_PAGE = '0' }
+  # No owner file beside designs outside projects (mitcad#5170), as in the
+  # Linux tests; a test of the lock sets it to 1 first.
+  if (-not $env:MITCAD_DESIGN_LOCKS) { $env:MITCAD_DESIGN_LOCKS = '0' }
   # A new design opens in the isometric view with its origin hidden, not
   # looking at Top with the origin shown (mitcad#1683), as in the Linux
   # tests; a test of the new design's start sets it to 1 first.
@@ -1434,7 +1437,11 @@ function Ui-PickOriginRow([string]$Name) {
 # cube, where a click turns the view instead (the middle drag pans with
 # the middle-pan navigation; Linux and macOS have the room).
 function Ui-StepsPannedBefore([string]$Script, [string[]]$Lines) {
-  $steps = (Get-Content -Raw (Join-Path $PSScriptRoot "ui-scripts/$Script")) -replace "`r`n", "`n"
+  # Read and written as UTF-8 without a byte order mark, as the driver reads
+  # it: Windows PowerShell's Get-Content and Set-Content -Encoding ascii
+  # turned a step's degree sign into two question marks (0.93.0 Windows gate).
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  $steps = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "ui-scripts/$Script"), $utf8) -replace "`r`n", "`n"
   $pan = "view-navigation middle-pan`ndrag 55 45 45 53 middle`nwait-idle`n"
   foreach ($line in $Lines) {
     $at = $steps.IndexOf("`n$line`n")
@@ -1442,7 +1449,7 @@ function Ui-StepsPannedBefore([string]$Script, [string[]]$Lines) {
     $steps = $steps.Substring(0, $at + 1) + $pan + $steps.Substring($at + 1)
   }
   $file = Join-Path $script:UiOut ($Script -replace '\.mitcad-ui$', '-panned.mitcad-ui')
-  Set-Content -Encoding ascii $file $steps
+  [IO.File]::WriteAllText($file, $steps, $utf8)
   return $file
 }
 

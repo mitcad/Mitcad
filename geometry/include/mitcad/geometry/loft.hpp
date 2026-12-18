@@ -26,8 +26,12 @@ namespace mitcad::geometry {
 // centre line, open; the outer loops are lofted into the outside, the holes
 // into the opening, which is cut out of it (its sides side(<segment>) after
 // the holes' segments, the caps the rings left of the outside's); refused
-// ("unsupported: ...") otherwise, and where the opening runs through the
-// outer wall between the sections. A chain (mitcad#2345): curves joined end to end,
+// ("sections 1 and 2: unsupported: ...") through more sections, closed, along
+// a centre line, through rails or with end conditions, and where the opening
+// runs through the outer wall between the sections. Holes that cannot make a
+// hollow loft (beside a region without one, a face or a point, two holes in
+// a region, a surface loft) are left out (mitcad#5245): each region lofts its
+// outer loop, solid across its holes. A chain (mitcad#2345): curves joined end to end,
 // open or closed, a surface loft's section; a loft of chains has only
 // chains, all open or all closed, and is a surface (`solid` false), its
 // faces side(<curve>) after the first chain's curves as loft_sheet's. A
@@ -62,7 +66,7 @@ struct LoftSection {
 //   angles to the line from the point to the next section's centre; each
 //   point of that section's distance from the line.
 // - Free and PointSharp impose nothing; with two sections the far end of
-//   a condition follows Mitcad's rule for it (loft_skin.cpp, commands.md).
+//   a condition follows Mitcad's rule for it (loft_skin.cpp, reference/sweeps-surfaces.md).
 // - Perpendicular (mitcad#2345; a region, a face or a chain): at right
 //   angles to a face the section lies on, the face `face` of `body`, or
 //   without one the face the section lies on: a face section's own face,
@@ -85,7 +89,7 @@ struct LoftSection {
 //   delta s t (1 - 3t)^2, delta the rail's velocity turned into the
 //   takeoff's direction, as long as it, less the velocity), the rail
 //   exactly after that; so the loft leaves the section tangent at the
-//   rails too (loft_skin.cpp, commands.md).
+//   rails too (loft_skin.cpp, reference/sweeps-surfaces.md).
 // - Tangent at a chain of curves (mitcad#4438, Surface Loft's Tangent to
 //   Face at a chain of a body's edges): `face` of `body`, along whose
 //   boundary edges the chain runs (within 0.01 mm), continued across them:

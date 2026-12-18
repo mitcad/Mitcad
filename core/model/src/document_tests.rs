@@ -1344,6 +1344,7 @@ fn a_recompute_stops_where_an_evaluation_runs_past_its_time() {
     assert_eq!(monitor.progress().position, at);
     // (The cut's evaluation was cut short, not held for its 2 s; the
     // fillet's comes from the cache or takes its 2 s.)
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the two evaluations' 2 s each.
     assert!(took < Duration::from_millis(3500), "{took:?}");
     assert_eq!(b.doc.undo_depth(), depth);
     assert_eq!(b.status(fillet), FeatureStatus::Suppressed);

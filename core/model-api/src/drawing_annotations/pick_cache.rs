@@ -61,12 +61,25 @@ pub(super) type NearLines = (Vec<usize>, Option<Arc<LinesNear>>);
 pub(super) struct LinesNear {
     projection: Arc<ViewProjection>,
     grid: super::NearLines,
+    /// The view's bodies it was projected of (indices among the view's, in
+    /// the order projected): a line's `source` indexes this.
+    bodies: Vec<usize>,
 }
 
 impl LinesNear {
-    fn new(projection: Arc<ViewProjection>) -> Self {
+    fn new(projection: Arc<ViewProjection>, bodies: Vec<usize>) -> Self {
         let grid = super::NearLines::every(&projection.edges);
-        LinesNear { projection, grid }
+        LinesNear {
+            projection,
+            grid,
+            bodies,
+        }
+    }
+
+    /// The body of the view (its index among the view's) a line of it is
+    /// of, when known (mitcad#5158: hidden and tangent lines per body).
+    pub(super) fn body_of(&self, edge: &ViewEdge) -> Option<usize> {
+        edge.source.and_then(|k| self.bodies.get(k).copied())
     }
 
     /// Visits the lines within `near` (view mm) of `p` until one matches.
@@ -345,25 +358,12 @@ pub(super) fn lines_near<K: Kernel>(
         smooth: true,
         ..spec.clone()
     };
-    let mut low = [f64::INFINITY; 2];
-    let mut high = [f64::NEG_INFINITY; 2];
-    for p in points {
-        for k in 0..2 {
-            low[k] = low[k].min(p[k] - near);
-            high[k] = high[k].max(p[k] + near);
-        }
-    }
-    let boxes = picks.boxes(doc, view);
-    let chosen: Vec<usize> = boxes
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| b.is_none_or(|(l, h)| (0..2).all(|k| l[k] <= high[k] && h[k] >= low[k])))
-        .map(|(i, _)| i)
-        .collect();
+    let chosen = bodies_reaching(picks.boxes(doc, view), points, near);
     if chosen.is_empty() {
         // No body reaches there: no line lies there.
         return Some(Arc::new(LinesNear::new(
             Arc::new(ViewProjection::default()),
+            Vec::new(),
         )));
     }
     // One made of more bodies serves too (mitcad#4888: the click's of all
@@ -397,6 +397,41 @@ pub(super) fn lines_near<K: Kernel>(
     }
     view.near_lines.borrow_mut().push((chosen, made.clone()));
     made
+}
+
+/// The indices of the bodies whose boxes (`boxes`, view mm, None for a
+/// body without one, taken to reach everywhere) reach within `near` of one
+/// of `points` at least, in order: only such a body can draw or hide a line
+/// near one of them. Each point is asked about alone (mitcad#5262): the box
+/// around all the points a click asks about, a round face's outlines along
+/// its whole length among them, took in every body of an exploded view
+/// that lay between them, each projected with its hidden lines on the
+/// click's first hover.
+fn bodies_reaching(boxes: &[Option<(P2, P2)>], points: &[P2], near: f64) -> Vec<usize> {
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for p in points {
+        for k in 0..2 {
+            low[k] = low[k].min(p[k] - near);
+            high[k] = high[k].max(p[k] + near);
+        }
+    }
+    // Whether the box from `l` to `h` overlaps the one from `a` to `b`.
+    let overlaps = |l: P2, h: P2, a: P2, b: P2| (0..2).all(|k| l[k] <= b[k] && h[k] >= a[k]);
+    boxes
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            b.is_none_or(|(l, h)| {
+                // The box around them all first, then each point.
+                overlaps(l, h, low, high)
+                    && points.iter().any(|p| {
+                        overlaps(l, h, [p[0] - near, p[1] - near], [p[0] + near, p[1] + near])
+                    })
+            })
+        })
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// How the lines near a pick came, for the trace.
@@ -451,7 +486,8 @@ fn near_projection<K: Kernel>(
         return (Some(kept), Came::Cache);
     }
     let keep = |projection: Arc<ViewProjection>| {
-        let lines = Arc::new(LinesNear::new(projection));
+        // Its lines' bodies by their indices among the view's (mitcad#5158).
+        let lines = Arc::new(LinesNear::new(projection, chosen.to_vec()));
         cache.keep_near_lines(
             key,
             Arc::clone(&lines) as Arc<mitcad_model_drawing::PickData>,
@@ -522,5 +558,38 @@ impl PointCells {
             .filter_map(|key| self.cells.get(&key))
             .flatten()
             .copied()
+    }
+}
+
+#[cfg(test)]
+mod bodies_reaching_tests {
+    use super::bodies_reaching;
+
+    /// The bodies whose lines a click's hidden and tangent lines come from
+    /// (mitcad#5262): those whose boxes reach one of the points asked
+    /// about, not every one inside the box around them all.
+    #[test]
+    fn only_the_bodies_near_a_point_asked_about_are_chosen() {
+        let boxes = vec![
+            // Around the first point.
+            Some(([-1.0, -1.0], [1.0, 1.0])),
+            // Between the two points, inside the box around both, near
+            // neither: an exploded view's part between a round face's
+            // outlines' ends.
+            Some(([40.0, 40.0], [60.0, 60.0])),
+            // Its edge within reach of the second point.
+            Some(([100.2, 90.0], [120.0, 99.8])),
+            // No box: taken to reach everywhere.
+            None,
+            // Beyond the reach of either.
+            Some(([100.6, 90.0], [120.0, 99.8])),
+        ];
+        let points = [[0.0, 0.0], [100.0, 100.0]];
+        assert_eq!(bodies_reaching(&boxes, &points, 0.5), vec![0, 2, 3]);
+        // A point there too: the body between them chosen.
+        let points = [[0.0, 0.0], [50.0, 50.0], [100.0, 100.0]];
+        assert_eq!(bodies_reaching(&boxes, &points, 0.5), vec![0, 1, 2, 3]);
+        // Nothing asked about: only the body without a box.
+        assert_eq!(bodies_reaching(&boxes, &[], 0.5), vec![3]);
     }
 }

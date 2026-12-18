@@ -56,6 +56,7 @@ impl<K: Kernel> Document<K> {
         reference_side: Option<SheetReferenceSide>,
         shown: Option<bool>,
     ) -> Result<(), ModelError> {
+        let keeps_frame = FlatPatternDef::keeps_frame(stationary, x_axis, reference_side);
         let old = self.state.flat_patterns.get(&body).cloned();
         let Some(state) = self.last_result().sheets.get(&body) else {
             return Err(self.not_a_sheet(body));
@@ -94,7 +95,14 @@ impl<K: Kernel> Document<K> {
                 detail,
             ));
         }
+        // Any edit but a display choice gives the frame seen from the Seen
+        // From side (mitcad#4967); a new item has it.
+        let seen_side = match &old {
+            Some(old) if keeps_frame => old.seen_side,
+            _ => true,
+        };
         let def = FlatPatternDef {
+            seen_side,
             stationary,
             x_axis: x_axis
                 .or(old.as_ref().map(|d| d.x_axis))
@@ -281,6 +289,36 @@ impl<K: Kernel> Document<K> {
         }
     }
 
+    /// The lengths of a sheet body's Flat Pattern boundary (mitcad#5421,
+    /// GitHub mitcad/Mitcad#1740: the `measure` query of a whole body):
+    /// the developed blank's outer contour and its holes and cut-outs, as
+    /// the Flat Pattern DXF cuts them (`flat_dxf::boundary_lengths`), with
+    /// the item's settings or, without an item, those a new one gets (as an
+    /// export takes them). None for a body that is no sheet at the marker;
+    /// why in words (with the agent's text) when it cannot be developed.
+    pub fn flat_pattern_boundary(
+        &self,
+        body: BodyUid,
+    ) -> Option<Result<crate::sheet::flat_dxf::BoundaryLengths, crate::notice::FeatureError>> {
+        if !self.last_result().sheets.contains_key(&body) {
+            return None;
+        }
+        let refusal = |e: ModelError| crate::notice::FeatureError::from_text(&e.to_string());
+        let outcome = match self.evaluate_flat_pattern(body, None) {
+            Ok((_, outcome)) => outcome,
+            Err(e) => return Some(Err(refusal(e))),
+        };
+        let pattern = outcome.as_ref().as_ref().expect("a valid Flat Pattern");
+        Some(
+            crate::sheet::flat_dxf::boundary_lengths(&pattern.regions).map_err(|e| {
+                crate::notice::FeatureError::new(
+                    "the outline of the Flat Pattern could not be measured",
+                )
+                .with_detail(format!("the outline of the Flat Pattern of {body}: {e}"))
+            }),
+        )
+    }
+
     /// The `flat_pattern` query: one body's pattern, or all of them.
     pub fn flat_pattern_json(&self, body: Option<BodyUid>) -> Value {
         let one = |body: BodyUid| {
@@ -346,6 +384,7 @@ impl<K: Kernel> Document<K> {
             reference_side: SheetReferenceSide::Front,
             shown: false,
             bend_order: Vec::new(),
+            seen_side: true,
         })
     }
 

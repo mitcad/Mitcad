@@ -20,9 +20,28 @@
 # ended, ...), and it left a face it could not fit without a word; both
 # changed in mitcad#4927. The straight roundings #36 between two arcs' sides
 # (13 faces after the pattern #37) are splines where the file has
-# cylinders of 9.15 mm²; they are cylinders along the arcs' axes now
-# (cylinder_along, mitcad#4927), the face count the same.
+# cylinders of 9.15 mm², the face count the same. In the checks of
+# 16.12.2026 the walked faces' conversion said nothing for #31's piece nor
+# for #36's faces: for both it found no face beyond 1e-7, and the
+# conversion of the faces exact within 1e-7 was refused whole, without a
+# word. That one now goes a face at a time, a face refused with the
+# recognized surface's own seam tried again with the seam opposite its
+# middle, and the trace names each face it leaves (mitcad#4927). #31's
+# rounding is three pieces: two the kernel made as the torus (306.30 mm²,
+# joined) and the walked piece between them over 0.163 rad of the turn (u
+# 2.324 to 2.487 about the body's axis), on the file's torus (32.5 and 1
+# about the axis, 3 mm up). A later check of 16.12.2026, with those changes:
+# #36's faces are cylinders (12 of 8.645 mm² after the pattern, as the
+# file's), and #31's piece is the one face left. It lies on a torus within
+# 1e-7, so the walked faces' conversion left it to the conversion within
+# 1e-7, where the torus recognized from the piece alone did not check valid
+# (its wire not closed, the face unorientable, with its seam at either
+# place); it stayed a B-spline. A walked piece of a rounding exactly on the
+# torus of the kernel's piece beside it now goes on that torus through the
+# walked faces' conversion, for the join to make one face of the rounding
+# as the file has (mitcad#4927); the row stays until the designs test
+# reads it lower.
 face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38
 volume tolerance: 1e-4
-check time: 5
+check time: 6

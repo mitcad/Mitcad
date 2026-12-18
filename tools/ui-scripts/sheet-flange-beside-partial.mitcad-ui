@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A Flange on each free stretch of an edge beside a partial flange, picked
 # in the view, and kept on its stretch by an edit (mitcad#3752, a follow-up
-# of mitcad#3726; core/model-api/src/commands.md "Pieces of one edge beside
+# of mitcad#3726; core/model-api/src/reference/sheet-metal.md "Pieces of one edge beside
 # a partial flange"), on sheet-flange-beside-partial.json (the 35 x 20
 # sheet F3.b0, t = 3, z = -3..0, its Contour Flange F5 over y = 6..16 of the
 # edge at x = 5, which leaves the stretches y = 0..4 and y = 18..20 of that
@@ -149,7 +149,7 @@ expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
 expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
 # With the stretch y = 18..20 taken by F6, the edge has one free piece
 # left: the view names its wall without a number and the pick needs no
-# point (commands.md: `at` only where the piece number alone leaves
+# point (reference/sheet-metal.md: `at` only where the piece number alone leaves
 # several).
 expect-model-text '{"query":"feature","uid":"F7"}' def.boundary.at '^null$'
 capture-model-number stillY '{"query":"feature","uid":"F6"}' def.boundary.at.1

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-sketch-show-annotations-test.sh (mitcad#5365): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30) (two Fix symbols) and the line c5 from p3 (-20, 0) to p4 (20, 0) with Horizontal (k6) and its length (k7, 40 mm, its value above the line's middle at (0, 5)). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-20, 0]},
+      {"id": "p4", "type": "point", "at": [20, 0]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"}],
+    "constraints": [
+      {"id": "k6", "type": "horizontal", "line": "c5"}],
+    "dimensions": [
+      {"id": "k7", "type": "length", "line": "c5", "value": 40, "text": [0, 5]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Property forms in commands and queries (mitcad#3247,
 //! `mitcad_model::Document::save_property_form` and the rest; see
-//! `commands.md`, "Property forms"): `save_property_form`,
+//! `reference/parameters.md`, "Property forms"): `save_property_form`,
 //! `remove_property_form`, `apply_property_form`, `import_property_forms`,
 //! and the `property_forms` and `property_form` queries.
 

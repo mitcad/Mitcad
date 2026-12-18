@@ -3,7 +3,7 @@
 //! the `place_frame`, `gear_pair`, `belt_drive` and `belt_check` queries
 //! and the `add_gear_pair` and `add_belt_drive` commands. The arithmetic is
 //! `features/drives.rs`, the placement `features/place_at.rs`. See
-//! `commands.md`, "Placement by picked geometry".
+//! `reference/holes-machine-elements.md`, "Placement by picked geometry".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

@@ -29,7 +29,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] width, depth, height [[]Model Parameters[]]$'
 wait-idle
 
@@ -42,7 +42,7 @@ focus-widget parameterGroupName
 type Cabinet
 key Return
 wait-log '^Parameter group added: Cabinet$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters group Cabinet at '
 wait-idle
 mark
@@ -53,7 +53,7 @@ focus-widget parameterGroupName
 type Doors
 key Return
 wait-log '^Parameter group added: Cabinet/Doors$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]User Parameters[]] width, depth, height [[]Model Parameters[]]'
 wait-log '^Parameters group Cabinet/Doors at '
 wait-idle
@@ -144,5 +144,5 @@ wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Door
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

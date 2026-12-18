@@ -15,8 +15,9 @@
 #      painted again in the dark surface's pair; the pointer leaving the
 #      callout takes the highlight away.
 #   3. The second edge, a pair: the pointer over the distance's callout,
-#      then over Δx's, then over the second pick's Length, each lighting
-#      its own row, dark.
+#      then over Δx's, then over the second pick's Length, then over the
+#      first pick's, kept after the second pick (mitcad#5213), each
+#      lighting its own row, dark.
 #   4. The colour scheme back to light with Δx lit: Δx painted again in the
 #      light surface's pair; leaving takes it away.
 # Every "highlight:" line checks that the fill and both labels took the
@@ -34,11 +35,11 @@ expect-log '^Command Measure started'
 click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at'
 wait-log '^Measure Selection 1: 1 edge'
 wait-log '^Panel Measure result Selection 1: straight edge: Length = 20 mm'
-wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick: Length = 20 mm[)]'
-wait-log '^Measure readout callout pick at '
+wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick1: Length = 20 mm[)]'
+wait-log '^Measure readout callout pick1 at '
 expect-no-log '^Panel Measure result 1 Length highlighted$'
 mark
-hover-logged '^Measure readout callout pick at '
+hover-logged '^Measure readout callout pick1 at '
 wait-log '^Measure readout hovered: 1 Length$'
 wait-log '^Panel Measure result 1 Length highlighted$'
 wait-log '^Panel Measure result 1 Length highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the light surface; drawn fill \1, name \2, value \2$'
@@ -55,7 +56,7 @@ expect-no-log '^Panel Measure result highlight none$'
 screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-length-dark.png'
 screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-length-dark-panel.png'
 mark
-pointer-logged move '^Measure readout callout pick at ' none 0 -160
+pointer-logged move '^Measure readout callout pick1 at ' none 0 -160
 wait-log '^Measure readout hovered: none$'
 wait-log '^Panel Measure result highlight none$'
 screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-left-dark-panel.png'
@@ -65,10 +66,12 @@ mark
 click-pick 'edge F2[.]b0/E[{]F2:side3[|]F2:top[}] at'
 wait-log '^Measure Selection 2: 1 edge'
 wait-log '^Panel Measure result values: Minimum distance = 30 mm, .x = 20 mm, .y = 10 mm, .z = 20 mm'
-wait-log '^Measure readout: 3 lines [(].x, .y, .z[)], 5 callouts [(]distance: Minimum distance = 30 mm [|] dx: .x = 20 mm [|] dy: .y = 10 mm [|] dz: .z = 20 mm [|] pick: Length = 20 mm[)]'
+wait-log '^Measure readout: 3 lines [(].x, .y, .z[)], 6 callouts [(]distance: Minimum distance = 30 mm [|] dx: .x = 20 mm [|] dy: .y = 10 mm [|] dz: .z = 20 mm [|] pick1: Length = 20 mm [|] pick2: Length = 20 mm[)]'
 wait-log '^Measure readout callout distance at '
 wait-log '^Measure readout callout dx at '
-wait-log '^Measure readout callout pick at '
+# Both picks' callouts (mitcad#5213): the first pick's stays.
+wait-log '^Measure readout callout pick1 at '
+wait-log '^Measure readout callout pick2 at '
 wait-log '^Panel Measure result: [0-9]+ rows, '
 mark
 hover-logged '^Measure readout callout distance at '
@@ -84,11 +87,17 @@ wait-log '^Panel Measure result .x highlighted$'
 wait-log '^Panel Measure result .x highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the dark surface; drawn fill \1, name \2, value \2$'
 screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-dx-dark-panel.png'
 mark
-hover-logged '^Measure readout callout pick at '
+hover-logged '^Measure readout callout pick2 at '
 wait-log '^Measure readout hovered: 2 Length$'
 wait-log '^Panel Measure result 2 Length highlighted$'
 wait-log '^Panel Measure result 2 Length highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the dark surface; drawn fill \1, name \2, value \2$'
 screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-length2-dark-panel.png'
+# The first pick's callout, kept after the second pick (mitcad#5213),
+# lights the first pick's row.
+mark
+hover-logged '^Measure readout callout pick1 at '
+wait-log '^Measure readout hovered: 1 Length$'
+wait-log '^Panel Measure result 1 Length highlighted$'
 
 # 4. Back to light with Δx lit, then the pointer away.
 mark

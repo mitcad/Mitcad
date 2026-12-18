@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "DesktopEntry.hpp"
+#include "OutsideProgram.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QtLogging>
@@ -414,12 +414,13 @@ void integrateDesktop() {
     }
   }
   // A new or changed MIME type counts once the MIME database file managers
-  // read is made again from the packages (mitcad#1539).
+  // read is made again from the packages (mitcad#1539). The desktop's tools
+  // get the user's environment, not MitCad's (mitcad#4099).
   const QString mime = QDir(dataHome).filePath(kMimePackage);
   if (result.written.contains(mime)) {
     const QString update = QStandardPaths::findExecutable(QStringLiteral("update-mime-database"));
     const QString database = QDir(dataHome).filePath(QStringLiteral("mime"));
-    if (update.isEmpty() || !QProcess::startDetached(update, {database})) {
+    if (update.isEmpty() || !startOutsideProgram(update, {database})) {
       qWarning().noquote() << QStringLiteral("Desktop entry: the MIME database in %1 was not updated").arg(database);
     } else {
       qDebug().noquote() << QStringLiteral("Desktop entry: updating the MIME database in %1").arg(database);
@@ -430,7 +431,7 @@ void integrateDesktop() {
   const QString applications = QDir(dataHome).filePath(QStringLiteral("applications"));
   if (result.written.contains(QDir(dataHome).filePath(kDesktopFile))) {
     const QString update = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database"));
-    if (update.isEmpty() || !QProcess::startDetached(update, {applications})) {
+    if (update.isEmpty() || !startOutsideProgram(update, {applications})) {
       qDebug().noquote() << QStringLiteral("Desktop entry: the desktop database in %1 was not updated").arg(applications);
     } else {
       qDebug().noquote() << QStringLiteral("Desktop entry: updating the desktop database in %1").arg(applications);

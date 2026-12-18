@@ -19,6 +19,7 @@
 #include <QtLogging>
 
 #include "AppSettings.hpp"
+#include "BusyTurns.hpp"
 #include "CommandSession.hpp"
 #include "Diagnostics.hpp"
 #include "ShutdownSteps.hpp"
@@ -346,8 +347,10 @@ DocumentSession::Snapshot DocumentSession::snapshot() const {
 }
 
 bool DocumentSession::runJob(const QString& label, const QString& stage, const Job& job, JobLog log) {
-  // A job in the background gives way (mitcad#1121).
-  if (busy() && !yieldBackgroundJob()) {
+  // A job in the background gives way (mitcad#1121). None starts while a
+  // long step on the UI thread lets the event loop turn (an open showing
+  // its design, mitcad#5372): busy until the step's end.
+  if (BusyTurns::turning() || (busy() && !yieldBackgroundJob())) {
     throw ModelBusy();
   }
   QString startupError;
@@ -603,7 +606,7 @@ bool DocumentSession::runtimeCommandAsync(const QJsonObject& request, QObject* c
   if (readsGiveWay()) {
     yieldBackgroundJob(); // the selection card's reads (mitcad#4944)
   }
-  if (busy() || computeInline()) {
+  if (busy() || computeInline() || BusyTurns::turning()) {
     return false;
   }
   QString startupError;
@@ -902,8 +905,8 @@ bool DocumentSession::yieldBackgroundJob() {
 
 bool DocumentSession::startAsync(const QString& label, const QString& stage, Job job,
                                  std::shared_ptr<AsyncResult> result, QObject* context, Completion completion) {
-  if (busy() && !yieldRuntimeJob()) {
-    return false;
+  if (BusyTurns::turning() || (busy() && !yieldRuntimeJob())) {
+    return false; // as runJob (mitcad#5372)
   }
   QString startupError;
   if (!m_worker->ensureStarted(startupError)) {
@@ -1222,6 +1225,12 @@ void DocumentSession::scheduleIdleCalls() {
 
 void DocumentSession::runIdleCalls() {
   m_idleCallsPosted = false;
+  if (BusyTurns::turning()) {
+    // Not inside a long step's turn of the event loop (an open showing its
+    // design, mitcad#5372): at its end.
+    BusyTurns::afterScope(this, QStringLiteral("idle calls"), [this] { scheduleIdleCalls(); });
+    return;
+  }
   while (!m_idleCalls.empty() && !busy()) {
     IdleCall next = std::move(m_idleCalls.front());
     m_idleCalls.pop_front();

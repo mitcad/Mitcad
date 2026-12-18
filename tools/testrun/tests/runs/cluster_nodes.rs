@@ -468,3 +468,88 @@ fn a_node_left_out_while_it_runs_tests_and_the_run_still_finishes() {
     assert!(report.contains("  node-b: 0 tests"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// What a node of `total` bytes and 20 threads tells, with `cpu` % load and
+/// three quarters of its memory available.
+fn reading_of(cpu: f64, total: u64) -> String {
+    let cores = vec!["0.0"; 20].join(", ");
+    format!(
+        "{{\"cpu\": {cpu}, \"cores\": [{cores}], \"mem\": {{\"total\": {total}, \"available\": {}}}}}",
+        total / 4 * 3
+    )
+}
+
+/// The build tree of the node-only label (mitcad#5268): three short tests
+/// and one labelled node-only (beside another label), each sleeping a
+/// second.
+fn node_only_tree(root: &Path, cmake: &str) {
+    let cmake = bracket(Path::new(cmake));
+    let mut tests = String::new();
+    for name in ["fake.1", "fake.2", "fake.3", "fake.node"] {
+        tests.push_str(&format!("add_test([==[{name}]==] {cmake} -E sleep 1)\n"));
+    }
+    tests.push_str("set_tests_properties([==[fake.node]==] PROPERTIES LABELS \"cli;node-only\")\n");
+    fs::write(root.join("build/CTestTestfile.cmake"), tests).unwrap();
+}
+
+/// The line a test labelled node-only says when it runs here.
+const NODE_ONLY_HERE: &str = "is labelled node-only but runs on this machine";
+
+#[test]
+fn a_test_labelled_node_only_waits_for_a_node_and_runs_here_only_when_none_could() {
+    let root = scratch("a_node_only_test");
+    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+    node_only_tree(&root, &cmake);
+    fake_ssh(&root.join("bin"));
+    cluster_dir(&root);
+
+    // Both nodes' processors full for the first seconds: the other tests
+    // run here (no node admits them), the labelled one waits and runs on a
+    // node once they are calm.
+    let json = Arc::new(Mutex::new(reading(100.0)));
+    let port = agents(&json);
+    let later = Arc::clone(&json);
+    let calm = thread::spawn(move || {
+        thread::sleep(Duration::from_secs(5));
+        *later.lock().unwrap() = reading(5.0);
+    });
+    let (code, said, _, rows) = run(&root, "waits", port, &[]);
+    calm.join().unwrap();
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(rows.len(), 4, "{said}");
+    assert!(
+        rows.values().all(|(result, _)| result == "passed"),
+        "{rows:?}"
+    );
+    for name in ["fake.1", "fake.2", "fake.3"] {
+        assert_eq!(rows[name].1, "local", "{rows:?}\n{said}");
+    }
+    let host = &rows["fake.node"].1;
+    assert!(
+        NODES.iter().any(|(_, node)| node == host),
+        "{rows:?}\n{said}"
+    );
+    assert!(said.contains("Node-only (node-only): fake.node"), "{said}");
+    assert!(!said.contains(NODE_ONLY_HERE), "{said}");
+
+    // Nodes too small for any test (1 GiB, less than their reserve): no
+    // node could take the labelled test, so it runs here at once (the
+    // strand rule, mitcad#4852) and says so in one line.
+    *json.lock().unwrap() = reading_of(5.0, 1 << 30);
+    let (code, said, _, rows) = run(&root, "stranded", port, &[]);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(rows.len(), 4, "{said}");
+    assert!(
+        rows.values()
+            .all(|(result, host)| result == "passed" && host == "local"),
+        "{rows:?}\n{said}"
+    );
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|l| l.contains(NODE_ONLY_HERE))
+        .collect();
+    assert_eq!(lines.len(), 1, "{said}");
+    assert!(lines[0].contains("fake.node"), "{said}");
+    assert!(lines[0].contains("no node could take it"), "{said}");
+    fs::remove_dir_all(&root).unwrap();
+}

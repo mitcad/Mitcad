@@ -10,7 +10,9 @@
 # (mitcad#647):
 #   - A round face: its axis through its centre in the panel, drawn as a
 #     line ("axis lines 1").
-#   - Two round faces: parallel, the surfaces 40 apart, the axes 50.
+#   - Two round faces: parallel, the surfaces 40 apart, the axes 50; in
+#     the view the distance's callouts, the Axis distance's and both
+#     picks' (mitcad#5213; one pick: its own callout only).
 #   - A round face against the block's top: square to it, no axis
 #     distance.
 #   - Two top rims: the axes' and the centres' distance.
@@ -137,6 +139,8 @@ ui_step "pick Body1's round face"          ui_click_pick "face F2.b0/F2:side(c1)
 ui_expect_new "Inspect Measure: area 628.319, radius 5, diameter 10, axis (0, 0, 10) along (0, 0, " \
   "its axis through its centre"
 ui_expect_new "axis lines 1" "the axis drawn through it"
+ui_expect_new "Measure readout: 0 lines (), 1 callouts (pick1: Diameter = 10 mm, Area = 628.319 mm²), no marks" \
+  "one pick: its own callout only (mitcad#5213)"
 
 echo "--- Parallel axes"
 ui_mark
@@ -144,6 +148,14 @@ ui_step "pick Body2's round face"          ui_click_pick "face F4.b0/F4:side(c1)
 ui_expect_new "axis (30, 40, 10) along (0, 0, " "the second axis"
 ui_expect_new "distance 40, angle 0 deg, axis distance 50, axis lines 2" \
   "the surfaces 40 apart, the axes parallel and 50 apart, both drawn"
+# The view's readout (mitcad#5213): the Minimum distance stays the main
+# callout with its components, the Axis distance has one of its own, and
+# both picks keep theirs.
+ui_expect_new "Measure readout: 2 lines (Δx, Δy), 6 callouts (distance: Minimum distance = 40 mm | dx: Δx = 24 mm | dy: Δy = 32 mm | axis: Axis distance = 50 mm | pick1: Diameter = 10 mm, Area = 628.319 mm² | pick2: Diameter = 10 mm, Area = 628.319 mm²), marks 1 and 2" \
+  "the distance's, the Axis distance's and both picks' callouts"
+ui_expect_new "Measure readout callout axis at " "the Axis distance's callout placed"
+ui_expect_new "Measure readout callout pick1 at " "Selection 1's callout kept after the second pick"
+ui_expect_new "Measure readout callout pick2 at " "Selection 2's callout"
 
 echo "--- The panel's layout (mitcad#1010)"
 ui_expect_new "Panel Measure result values: Minimum distance = 40 mm, Δx = 24 mm, Δy = 32 mm, Δz = 0 mm, Angle = 0°, Axis distance = 50 mm" \

@@ -16,8 +16,12 @@ namespace mitcad::mcp {
 constexpr qsizetype kEchoChars = 200;
 // The most characters of a refusal that its log line keeps.
 constexpr qsizetype kRefusalLogChars = 2000;
-// Connections that authenticated (agents and the bridge's probes).
+// Connections that authenticated (agents and the bridge's probes), apart
+// from the chat panel's own bridges (mitcad#5208, clientAdmitted).
 constexpr int kMaxClients = 8;
+// The refusal's error past kMaxClients; the bridge tells it in words
+// (mitcad#5208).
+constexpr const char* kTooManyClients = "too many clients";
 // Connections that have not authenticated yet: they hold no client slot.
 constexpr int kMaxPending = 4;
 // How long a new connection has to send its authentication line before it
@@ -50,6 +54,14 @@ int pendingToClose(const std::vector<quint64>& pendingSince, const std::vector<q
 // Whether a connection that has just authenticated may stay with
 // `authenticated` others in.
 bool clientSlotFree(int authenticated, int most = kMaxClients);
+
+// Whether a connection that has just authenticated may stay while
+// `counted` others hold the clients' slots (mitcad#5208): the chat panel's
+// own bridge (`ownChat`: its marker is owned by an open window's chat)
+// always gets in and holds no slot, as it is bounded by the open windows
+// with at most one live chat process each; every other client needs a
+// free slot.
+bool clientAdmitted(int counted, bool ownChat, int most = kMaxClients);
 
 // Whether `given` is the endpoint's token, in a time that does not depend
 // on where they differ: fixed-length digests of both compared byte by

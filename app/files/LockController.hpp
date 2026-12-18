@@ -2,7 +2,7 @@
 #pragma once
 
 // Edit locks in the application (mitcad#89; the core's commands in
-// core/model-api/src/commands.md, "Edit locks"). In a Cloud project with
+// core/model-api/src/reference/documents.md, "Edit locks"). In a Cloud project with
 // edit locks on, the design open in the window has one editor at a time:
 //
 // - Opening a design takes its lock on the remote (lock_take, on a thread
@@ -38,6 +38,13 @@
 //   the same in the project's version queue without waiting (mitcad#1895):
 //   a sync that needs a choice, or a server out of reach, keeps the lock
 //   and says so in the status bar.
+// - A design outside projects has no remote: its lock is an owner file
+//   beside it (mitcad#5170, DesignFileLock.hpp), while Preferences' "Lock
+//   designs outside projects while editing" is on. The window that opens a
+//   design another MitCad edits is read-only with the same banner and a
+//   question with Take Over; the window it is taken over from turns
+//   read-only and keeps its unsaved changes. The mode stays None while the
+//   window edits (nothing of the above runs for it), m_root empty.
 //
 // Lock commands run as RemoteTasks one at a time with a Project of their
 // own (the core keeps what it observed of a project's lock refs per folder
@@ -60,6 +67,7 @@
 #include <QSet>
 #include <QString>
 
+#include "DesignFileLock.hpp"
 #include "LiveLink.hpp"
 #include "Projects.hpp"
 
@@ -133,6 +141,15 @@ public:
     // open, a save that failed), said in the window.
     std::function<bool(const QString& path)> inPlaceModified;
     std::function<bool(const QString& path, InPlaceEnd how)> endInPlace;
+    // Designs outside projects are locked while they are edited (mitcad#5170,
+    // Preferences), this window's too (not a Community publication).
+    std::function<bool()> locksFiles;
+    // Information, or a warning, in the message band.
+    std::function<void(const QString& message, bool warning)> inform;
+    // The design read again from its file if that changed since it was
+    // opened, the view left as it is; false when it did not change, or with
+    // the reason when it could not be read.
+    std::function<bool(QString& error)> readAgain;
   };
 
   LockController(QMainWindow& window, RemoteController& remote, ProjectIndicator& indicator, Host host,
@@ -151,6 +168,10 @@ public:
   // (a lost lock, a hand-over without saving): Save as Copy or Save as New
   // Version keeps them.
   bool keptChanges() const { return isReadOnly() && m_kept; }
+  // Those changes can become a version of the file all the same: its
+  // project keeps versions and a sync asks which to keep. Not outside
+  // projects (mitcad#5170), where the file is someone else's to write.
+  bool keepsAsVersion() const { return !m_root.isEmpty(); }
 
   // The window's design changed (installDocument): `path` opened (""
   // untitled), `readOnly` by Open Read-Only. The same file opened again (a
@@ -172,6 +193,11 @@ public:
   void projectChanged();
   // The window closes: as designClosing; false to stay open.
   bool quitting();
+  // The user's session ends (mitcad#5442): as quitting, without a question
+  // or a progress dialog: no versions sent (they go the next time the
+  // project opens), this session's locks released within a short wait or
+  // left to go stale.
+  void sessionEnding();
   // Project Settings changed the project's settings (edit locks on or off,
   // the idle time and the poll interval).
   void settingsChanged();
@@ -191,6 +217,12 @@ public:
   bool newerVersion(const QString& file, const QJsonObject& incoming);
   // Save as New Version recorded the read-only window's changes.
   void changesSaved();
+  // Before Save writes over a design outside projects (mitcad#5170): false
+  // when another MitCad has it; a window that was editable is read-only
+  // then, its changes kept, and says so.
+  bool confirmFileLock();
+  // Preferences' lock of designs outside projects was switched.
+  void fileLocksChanged();
   // Another design of the window's project written from this window, which
   // has no window of its own here (Edit in Place, mitcad#2353: the linked
   // design edited in place): its edit lock taken for the write with this
@@ -311,6 +343,21 @@ private:
   // The current project's remote refused lock refs in this run (a take or
   // the probe said so): no lock is taken there again.
   bool remoteRefuses() const;
+  // The lock of a design outside projects (mitcad#5170): the open design
+  // is one, and it is to be locked; taken; what came of it; a window that
+  // is read-only because of it editable again.
+  bool fileLockable() const;
+  void takeFile(bool takeOver = false);
+  void fileLockChanged(DesignFileLock::State before);
+  bool fileReadOnly() const;
+  void editableAgain();
+  // `who` had the design while this window was read-only ("" not known).
+  void bringFileUpToDate(const QString& who);
+  QJsonObject fileLockJson(const DesignOwner& owner, const DesignOwner& mine, bool takenOver) const;
+  QJsonObject fileLockJson(bool takenOver) const;
+  // Another design outside projects, edited or written from this window.
+  WriteLock lookAside(const QString& absolute, bool forMode) const;
+  void showFileLockDialog();
   void readSettings();
   void resetDesign();
   QString fileName() const;
@@ -410,6 +457,7 @@ private:
   bool m_following = false;    // the window shows the editor's version, not the file
   QString m_lostText;          // the banner of a lost lock
   QString m_releasedText;      // the banner of a released lock
+  DesignFileLock* m_fileLock = nullptr; // of a design outside projects
   QDateTime m_lastActivity;    // UTC
   QString m_checkedHead;       // the remote's head a check was asked for
   bool m_syncAfterCheck = false; // just taken: bring the design up to date
@@ -432,6 +480,8 @@ private:
   quint64 m_taskGeneration = 0;
   std::deque<std::function<void()>> m_queue;
   int m_blocking = 0;
+  // The session ends (sessionEnding): tasks are waited for without a dialog.
+  bool m_sessionEnding = false;
 
   QTimer* m_pollTimer = nullptr;
   QTimer* m_refreshTimer = nullptr;

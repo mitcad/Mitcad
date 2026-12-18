@@ -131,7 +131,7 @@ void MainWindow::applyTimelinePresentation() {
     }
     panel = list ? QStringLiteral("history list under the Browser") : QStringLiteral("strip at the bottom");
     if (moved) {
-      sizeTimelinePlace(m_sketch->isActive());
+      sizeTimelinePlace(m_sketch->isActive() && sketchStepsReplaceTimeline()); // mitcad#5214
     }
   } else if (m_floating == nullptr) {
     auto* dock = findChild<QDockWidget*>(QStringLiteral("timelineDock"), Qt::FindDirectChildrenOnly);

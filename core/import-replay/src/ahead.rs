@@ -507,7 +507,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 ahead.tried = true;
             }
-            if let Some(evaluated) = self.take(ahead, candidates, k, index, name, share) {
+            // (The wait for a worker's result counts as the item's time
+            // evaluating its definitions, mitcad#5048.)
+            let waiting = crate::now();
+            let taken = self.take(ahead, candidates, k, index, name, share);
+            let waited = crate::since(waiting);
+            crate::EVALUATING.with(|e| e.set(e.get() + waited));
+            if let Some(evaluated) = taken {
                 return evaluated;
             }
         }
@@ -540,7 +546,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             ran: None,
         };
         // (Another share of the item's time past the end of its time.)
-        let grace = SHARE * self.options.item_seconds;
+        let grace = SHARE * self.options.item_time();
         let limit = job.wait_limit(self.deadline, grace);
         let give_way = share.map(|s| job.started + seconds(s));
         let gave_way = |job: Job<K>, ahead: &mut Ahead<K>| {

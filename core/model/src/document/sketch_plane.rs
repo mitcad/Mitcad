@@ -5,7 +5,7 @@
 //! sketch keeps its geometry in its own 2D coordinates; its linked
 //! projections and sections follow their sources from the new plane at the
 //! next evaluation (or say why they cannot), and the features built on it
-//! follow it. One undo step (`sketch.redefine_plane` in commands.md).
+//! follow it. One undo step (`sketch.redefine_plane` in reference/sketch-geometry.md).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

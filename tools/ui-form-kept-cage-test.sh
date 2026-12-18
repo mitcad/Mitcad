@@ -10,7 +10,7 @@
 # here: mitcad-cli writes a 40 mm cube's B-rep data and imports it as a
 # base feature whose body is CageBody (as an import's body is), and the
 # saved design's body is given a kept control cage, a uniform cube net of
-# 8 vertices and 6 faces (commands.md, "Control cages of imported Form
+# 8 vertices and 6 faces (reference/sweeps-surfaces.md, "Control cages of imported Form
 # bodies"), as an imported Form body carries one. The body's Browser row
 # opens the cage as Form1 in Edit Form; a face of it is moved, one undo
 # step whose body is a solid; Close keeps it and the imported body stays.

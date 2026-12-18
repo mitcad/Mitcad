@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The blanks of the FEFCO 04 folder boxes (mitcad#2226; commands.md
+//! The blanks of the FEFCO 04 folder boxes (mitcad#2226; reference/sheet-metal.md
 //! "Standard boxes"): a base panel with walls on its sides, double walls
 //! turned over into the box with locking tabs in slots, dust and corner
 //! flaps, and a hinged lid with its tuck or front flap and ears.

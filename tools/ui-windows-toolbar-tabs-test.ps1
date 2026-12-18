@@ -31,6 +31,8 @@ function Run-Layout([string]$Layout) {
   Ui-ExpectLog 'Ribbon tab SURFACE shown' "Surface shown again ($Layout)"
   Ui-ExpectLog 'Ribbon tab ASSEMBLY hidden' "Assembly hidden ($Layout)"
   Ui-ExpectLog 'Ribbon tab ASSEMBLY shown' "Assembly shown again ($Layout)"
+  Ui-ExpectLog 'Ribbon tab MESH hidden' "Mesh hidden ($Layout)"
+  Ui-ExpectLog 'Ribbon tab MESH shown' "Mesh shown again ($Layout)"
   Ui-ExpectLog 'Customize Toolbar SOLID: solid.sweep on' "Sweep's button from Customize Toolbar ($Layout)"
   Ui-ExpectLog 'Toolbar reset: SOLID' "the Solid tab reset ($Layout)"
   Ui-StopApp

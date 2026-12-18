@@ -373,6 +373,16 @@ impl Timeline {
     /// operation the blob holds.
     fn state_at(&self, blobs: &[Blob], b: usize, position: usize) -> Option<usize> {
         let component = self.links(blobs).get(b).copied().flatten()?;
+        self.state_of(blobs, b, component, position)
+    }
+
+    /// [`Timeline::state_at`] for a component given (object id) rather
+    /// than the one the blob is linked to (mitcad#5238: a relationship
+    /// side's component, which its occurrence names, and a blob no
+    /// component is linked to): the state of blob `b` after the last of
+    /// `component`'s items before `position` whose operation the blob
+    /// holds, else before the first one at or after it.
+    fn state_of(&self, blobs: &[Blob], b: usize, component: u64, position: usize) -> Option<usize> {
         let blob = &blobs[b];
         let at = |p: &Point| {
             let r = p.result?;
@@ -1751,6 +1761,66 @@ fn trace_treatments(
     }
 }
 
+/// For the import's trace (mitcad#5287): each new face of a step that
+/// replaced no edge although faces before the item support it
+/// ([`transition::untreated`]): its names, each face beside it with its
+/// names and the face before it maps to (or why none: its entity before,
+/// how many faces before share its surface), and each edge before between
+/// two supports with its middle and length, kept by the step or its faces
+/// met again in a new edge. (All text in the log macros: these lines are no
+/// model messages.)
+fn trace_untreated(
+    position: usize,
+    before: &NamedState,
+    after: &NamedState,
+    untreated: &[transition::Untreated],
+) {
+    let names = |state: &NamedState, face: usize| -> Vec<String> {
+        state.faces.get(face).map_or_else(Vec::new, |f| {
+            f.names
+                .iter()
+                .map(|n| format!("{}{:?}", n.tag, n.ops))
+                .collect()
+        })
+    };
+    for u in untreated {
+        eprintln!(
+            "inputs: item {position}: new face {} (entity {}) {:?} replaced no edge: {} faces beside it, {} edges before between its supports",
+            u.face,
+            u.entity,
+            names(after, u.face),
+            u.beside.len(),
+            u.between.len()
+        );
+        for b in &u.beside {
+            eprintln!(
+                "inputs: item {position}:   beside: face {} (entity {}, surface {:?}) {:?}, new surface {}, maps to {:?} {:?}; its entity before {:?}, faces before on its surface {}",
+                b.face,
+                b.entity,
+                b.surface,
+                names(after, b.face),
+                b.new_surface,
+                b.maps_to,
+                b.maps_to.map(|m| names(before, m)),
+                b.entity_before,
+                b.surface_owners
+            );
+        }
+        for e in &u.between {
+            match before.edge(e.edge) {
+                Ok(g) => eprintln!(
+                    "inputs: item {position}:   between supports: edge {} (entity {}) of faces {:?} at {:.3?} of length {:.4}: kept {}, met again {}",
+                    e.edge, e.entity, e.faces, g.mid, g.length, e.kept, e.met_again
+                ),
+                Err(_) => eprintln!(
+                    "inputs: item {position}:   between supports: edge {} (entity {}) of faces {:?}: kept {}, met again {}",
+                    e.edge, e.entity, e.faces, e.kept, e.met_again
+                ),
+            }
+        }
+    }
+}
+
 /// An edge the history step proves, as an edge input ([`PROVEN_BY_STEP`]):
 /// its geometry, and from `template` (an input of its set) what the decoder
 /// knows of its body and document.
@@ -1856,13 +1926,15 @@ fn step_sets_or_why<'a>(
             before: &before,
             after: &after,
         };
-        let (treatments, census) = transition::treatments_counted(
-            &transition::topology(&before),
-            &transition::topology(&after),
-            &geometry,
-            bevel,
-        );
+        let (topology_before, topology_after) =
+            (transition::topology(&before), transition::topology(&after));
+        let (treatments, census) =
+            transition::treatments_counted(&topology_before, &topology_after, &geometry, bevel);
         if treatments.is_empty() {
+            if census.no_shared_deleted > 0 && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                let untreated = transition::untreated(&topology_before, &topology_after);
+                trace_untreated(at.position, &before, &after, &untreated);
+            }
             why = NoStepProof::NoTreatment(census);
             continue;
         }
@@ -2433,6 +2505,16 @@ struct At<'a> {
     suppressed: bool,
 }
 
+impl At<'_> {
+    /// The component (object id) that owns the item (`_f3d.component`).
+    fn owner(&self) -> Option<u64> {
+        self.timeline
+            .points
+            .get(self.position)
+            .and_then(|p| p.owner)
+    }
+}
+
 /// [`resolve`] for one item.
 fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     let (blobs, doc) = (at.blobs, at.doc);
@@ -2440,11 +2522,16 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     resolve_bodies(item, at, result, out);
     resolve_path_edges(item, at, out);
     let replace_face = item.object_type() == Some("ReplaceFaceFeature");
+    let relationship = item.object_type() == Some("GeometricRelationship");
     let Some(detail) = item.detail.as_mut() else {
         return;
     };
     if replace_face && let Detail::Other(map) = detail {
         resolve_replace_faces(map, at, result, out);
+        return;
+    }
+    if relationship && let Detail::Other(map) = detail {
+        resolve_relationship_sides(map, at, out);
         return;
     }
     if let Detail::ConstructionPlane(p) = detail {
@@ -2593,6 +2680,476 @@ fn resolve_replace_faces(
             key.to_owned(),
             serde_json::to_value(&refs).expect("serializes"),
         );
+    }
+}
+
+// Relationship sides (mitcad#4985).
+
+/// One list of a relationship row's side references: the row's place in
+/// `rows`, its key (`entitiesOne`, `entitiesTwo`) and its faces and edges.
+type SideList = (usize, &'static str, Vec<Reference>);
+
+/// A relationship item's side references (mitcad#4985): the faces and
+/// edges each row names on its two sides (`entitiesOne`, `entitiesTwo`,
+/// by their names), looked for in the components' histories at the item's
+/// point of the timeline, as a sketch's face is (an assembly item has no
+/// state of its own), so that each gets the geometry the file gives it (a
+/// face's `geometry` and `point_on_face`, an edge's `mid_point`, `length`
+/// and ends) and `_f3d.component`, the component whose history has it (in
+/// whose coordinates the geometry is), or `_f3d.found` why not. The import
+/// then takes a side as the file's own reference where the face or edge it
+/// finds by the row's frame is that one. A list with an entry that is no
+/// reference stays as it is.
+fn resolve_relationship_sides(map: &mut Map<String, Value>, at: &At, out: &mut Resolved) {
+    let mut lists = relationship_side_lists(map);
+    // Each list's component, as its side's occurrence names it (mitcad#5238).
+    let components: Vec<Option<u64>> = lists
+        .iter()
+        .map(|(row, key, _)| side_component(map, *row, key, at.owner()))
+        .collect();
+    let named: Vec<&mut Fingerprint> = lists
+        .iter_mut()
+        .flat_map(|(_, _, refs)| refs.iter_mut())
+        .filter_map(named_side)
+        .collect();
+    if named.is_empty() {
+        return;
+    }
+    find_named(at, None, named, None, true, true, out);
+    find_in_side_components(at, &mut lists, &components, out);
+    trace_sides_left(at, &mut lists, &components);
+    write_relationship_sides(map, lists);
+}
+
+/// The component (object id) of the side whose references row `row` lists
+/// under `key` (mitcad#5238): the one its occurrence's path ends in
+/// (`occurrenceOne` for `entitiesOne`, `occurrenceTwo` for `entitiesTwo`;
+/// the decoder's `_f3d.component_object`, a component of this design), or
+/// `owner`, the item's own component, where the path is empty (the item's
+/// component's own geometry). None where the path ends in a component of
+/// another document or its occurrence is not decoded.
+fn side_component(
+    map: &Map<String, Value>,
+    row: usize,
+    key: &str,
+    owner: Option<u64>,
+) -> Option<u64> {
+    let occurrence = match key {
+        "entitiesOne" => "occurrenceOne",
+        _ => "occurrenceTwo",
+    };
+    let f3d = map.get("rows")?.get(row)?.get(occurrence)?.get("_f3d")?;
+    let empty = f3d
+        .get("path")
+        .and_then(Value::as_array)
+        .is_some_and(|p| p.is_empty());
+    if empty {
+        return owner;
+    }
+    f3d.get("component_object")?.as_u64()
+}
+
+/// [`resolve_relationship_sides`]'s look into each side's own component
+/// (mitcad#5238): a side the histories linked to components do not have
+/// at the item's point is looked for in the history of the component its
+/// occurrence names (`components`, [`side_component`]) at that point,
+/// among the blobs no component is linked to. [`Timeline::links`] leaves a
+/// blob unlinked where another blob holds as many of its component's
+/// operations (the numbers count per component: the main body's long
+/// history holds the few numbers of a component of two or three items
+/// too), so [`find_named`] never looks into it. The state is the one after
+/// that component's last item before the relationship whose operation the
+/// blob holds ([`Timeline::state_of`]), else up to [`EARLIER`] states
+/// before it, as for the other components' histories. Then (what is still
+/// not found) the states after the item in the component's histories, the
+/// linked ones too ([`later_views`]): a relationship keeps its sides'
+/// names as the component's geometry had them when the relationship was
+/// last solved, which may be after later items of that component renamed
+/// the face (the bundle run of mitcad#5238: a side found in no state at or
+/// before the item, its names in the newest state of its component's own
+/// history, two states after the item). What is found there gets the
+/// component (`_f3d.component`), in whose coordinates its geometry is; the
+/// import still takes it only where it is on the side's bodies at the
+/// item and gives the row's frame, so a face that a later item moved or
+/// reshaped is not taken.
+fn find_in_side_components(
+    at: &At,
+    lists: &mut [SideList],
+    components: &[Option<u64>],
+    out: &mut Resolved,
+) {
+    let blobs = at.blobs.get(at.doc);
+    let links = at.timeline.links(blobs);
+    let position = at.position;
+    for ((_, _, refs), component) in lists.iter_mut().zip(components) {
+        let Some(component) = *component else {
+            continue;
+        };
+        let mut left: Left = refs
+            .iter_mut()
+            .filter_map(named_side)
+            .map(|fp| (fp, (0, 1), None))
+            .collect();
+        if left.is_empty() {
+            continue;
+        }
+        let state = |b: usize| at.timeline.state_of(blobs, b, component, position);
+        let unlinked = side_blobs(links, None, state);
+        let mut found = Vec::new();
+        if !unlinked.is_empty() {
+            let views = (0..=EARLIER)
+                .flat_map(|e| unlinked.iter().map(move |&(b, k)| (b, e, k + e)))
+                .filter(|&(b, _, k)| k <= blobs[b].history.states.len());
+            left = search_marked(at.states, left, views, &mut found, true, &|b, e| {
+                let entry = &blobs[b].entry;
+                match e {
+                    0 => format!("{entry} (the side's component's history) at item {position}"),
+                    e => format!(
+                        "{entry} (the side's component's history) {e} states before item \
+                         {position}"
+                    ),
+                }
+            });
+        }
+        let held = side_blobs(links, Some(component), state);
+        if !left.is_empty() && !held.is_empty() {
+            let views = later_views(&held).into_iter();
+            left = search_marked(at.states, left, views, &mut found, true, &|b, l| {
+                let entry = &blobs[b].entry;
+                format!("{entry} (the side's component's history) {l} states after item {position}")
+            });
+        }
+        // Names that fit several faces equally (mitcad#5238).
+        for (fp, _, _) in left {
+            side_candidates(at, blobs, &held, component, fp);
+        }
+        for (fp, _) in found {
+            if let Some(f) = fp.f3d.as_mut() {
+                f.component = Some(component);
+            }
+            out.found += 1;
+            out.not_found = out.not_found.saturating_sub(1);
+        }
+    }
+}
+
+/// A face side whose names fit several faces of its component's history
+/// equally (mitcad#5238: a side named by its face's own name alone, which
+/// two faces of the component carry at the item, not on one surface): the
+/// geometry of each of those faces (`_f3d.candidates`, in the component's
+/// coordinates, `_f3d.component`), from the first state that has two or
+/// more: the item's state in each of the component's histories
+/// (`held`, [`side_blobs`]), then the states after it ([`later_views`]).
+/// The faces are those that carry every name of the recipe's first entity
+/// ([`fitting_faces`]). The import takes the one face among them that
+/// lies on the side's bodies and gives the row's frame, as of the faces
+/// that fit a vertex's names the decoder takes the one on the plane the
+/// file stores (mitcad#4134); with none or several the side stays
+/// unread.
+fn side_candidates(
+    at: &At,
+    blobs: &[Blob],
+    held: &[(usize, usize)],
+    component: u64,
+    fp: &mut Fingerprint,
+) {
+    if fp.object_type.as_deref() != Some("BRepFace") {
+        return;
+    }
+    let Some(entities) = fp.f3d.as_ref().and_then(|f| f.entities.clone()) else {
+        return;
+    };
+    let position = at.position;
+    let views = held
+        .iter()
+        .map(|&(b, k)| (b, 0, k))
+        .chain(later_views(held));
+    for (b, l, k) in views {
+        let state = at.states.get(b, k);
+        let fitting = fitting_faces(&state, &entities);
+        if fitting.len() < 2 {
+            continue;
+        }
+        let mut candidates = Vec::new();
+        for i in &fitting {
+            let mut one = Fingerprint {
+                object_type: fp.object_type.clone(),
+                ..Fingerprint::default()
+            };
+            if fill_face(&state, *i, &mut one).is_ok() {
+                candidates.push(one);
+            }
+        }
+        if candidates.len() < 2 {
+            continue;
+        }
+        let n = candidates.len();
+        let entry = &blobs[b].entry;
+        if let Some(f) = fp.f3d.as_mut() {
+            f.candidates = Some(candidates);
+            f.component = Some(component);
+            f.found = Some(match l {
+                0 => format!(
+                    "{entry} (the side's component's history) at item {position}: {n} faces fit \
+                     the names, kept for the row's frame"
+                ),
+                l => format!(
+                    "{entry} (the side's component's history) {l} states after item {position}: \
+                     {n} faces fit the names, kept for the row's frame"
+                ),
+            });
+        }
+        return;
+    }
+}
+
+/// The faces of a state that carry every name of a face recipe's first
+/// entity (the face itself), of those the ones next to the most faces the
+/// recipe lists around it ([`NamedState::faces_around`]); in the order of
+/// the state's faces.
+fn fitting_faces(state: &NamedState, entities: &[Vec<EntityName>]) -> Vec<usize> {
+    let Some(first) = entities.first().filter(|f| !f.is_empty()) else {
+        return Vec::new();
+    };
+    let full: Vec<usize> = (0..state.faces.len())
+        .filter(|&i| {
+            first
+                .iter()
+                .all(|n| state.faces[i].names.iter().any(|m| m.is(n)))
+        })
+        .collect();
+    let around = |i: usize| state.faces_around(i, entities);
+    let best = full.iter().map(|&i| around(i)).max().unwrap_or(0);
+    full.into_iter().filter(|&i| around(i) == best).collect()
+}
+
+/// The blobs [`find_in_side_components`] looks into for a side: those no
+/// component is linked to (`links`, by blob), and those linked to `linked`
+/// where it is given (the side's component), for which `state` gives the
+/// side's component's state at the item, with that state.
+fn side_blobs(
+    links: &[Option<u64>],
+    linked: Option<u64>,
+    state: impl Fn(usize) -> Option<usize>,
+) -> Vec<(usize, usize)> {
+    (0..links.len())
+        .filter(|&b| links[b].is_none() || (linked.is_some() && links[b] == linked))
+        .filter_map(|b| Some((b, state(b)?)))
+        .collect()
+}
+
+/// The states after the item that [`find_in_side_components`] looks into
+/// (mitcad#5238), as `(blob, l, state)` views: for each blob and its state
+/// `k` at the item (newest first, [`side_blobs`]), the state `l` after it
+/// (`k - l`), the nearest first, up to [`EARLIER`] states after it and the
+/// newest state (0) where that is further.
+fn later_views(held: &[(usize, usize)]) -> Vec<(usize, usize, usize)> {
+    let mut views = Vec::new();
+    let longest = held.iter().map(|&(_, k)| k).max().unwrap_or(0);
+    for l in 1..=longest.min(EARLIER) {
+        views.extend(
+            held.iter()
+                .filter(|&&(_, k)| l <= k)
+                .map(|&(b, k)| (b, l, k - l)),
+        );
+    }
+    views.extend(
+        held.iter()
+            .filter(|&&(_, k)| k > EARLIER)
+            .map(|&(b, k)| (b, k, 0)),
+    );
+    views
+}
+
+/// For `MITCAD_TRACE_RELATIONSHIP_SIDES` (mitcad#4985): each relationship
+/// side the histories at the item's point do not have, with the blobs whose
+/// newest states have its names (any blob, also one of no component the
+/// timeline links), and (mitcad#5238) the side's component as its
+/// occurrence names it, the blobs linked to it and its state at the item in
+/// each blob that holds its operations.
+fn trace_sides_left(at: &At, lists: &mut [SideList], components: &[Option<u64>]) {
+    if std::env::var_os("MITCAD_TRACE_RELATIONSHIP_SIDES").is_none() {
+        return;
+    }
+    let blobs = at.blobs.get(at.doc);
+    let links = at.timeline.links(blobs);
+    for ((row, key, refs), component) in lists.iter_mut().zip(components) {
+        if let Some(c) = *component
+            && refs.iter_mut().any(|r| named_side(r).is_some())
+        {
+            let states: Vec<String> = (0..blobs.len())
+                .filter_map(|b| {
+                    let k = at.timeline.state_of(blobs, b, c, at.position)?;
+                    let link = links.get(b).copied().flatten();
+                    Some(format!(
+                        "{} (component {link:?}): {k} of {}",
+                        blobs[b].entry,
+                        blobs[b].history.states.len()
+                    ))
+                })
+                .collect();
+            eprintln!(
+                "decode: relationship side at item {} row {} {key}: its component {c}, \
+                 its states at the item: {states:?}",
+                at.position,
+                *row + 1,
+            );
+        }
+        for r in refs.iter_mut() {
+            let edge = matches!(r, Reference::Edge(_));
+            let Some(f) = named_side(r).and_then(|fp| fp.f3d.as_ref()) else {
+                continue;
+            };
+            let entities = f.entities.clone().unwrap_or_default();
+            let held: Vec<String> = (0..blobs.len())
+                .filter_map(|b| {
+                    let state = at.states.get(b, 0);
+                    let n = if edge {
+                        usize::from(state.find_edge(&entities).is_ok())
+                    } else {
+                        entities
+                            .iter()
+                            .map(|e| state.faces_named(e).len())
+                            .min()
+                            .unwrap_or(0)
+                    };
+                    (n > 0).then(|| {
+                        let link = links.get(b).copied().flatten();
+                        format!("{} (component {link:?}): {n}", blobs[b].entry)
+                    })
+                })
+                .collect();
+            eprintln!(
+                "decode: relationship side at item {} row {} {key} not found ({:?}), \
+                 document {:?}; newest states with its names: {held:?}",
+                at.position,
+                *row + 1,
+                f.found,
+                f.document,
+            );
+            if let Some(c) = *component
+                && !edge
+            {
+                trace_side_states(at, blobs, links, c, &entities);
+            }
+        }
+    }
+}
+
+/// [`trace_sides_left`]'s look at a face side not found (mitcad#5238): its
+/// names (`tag[operations]` per entity, the face's own first), and in each
+/// history of its component (linked to it or to none) every state from the
+/// item's to the newest (at most [`EARLIER`] + 1 of them, the newest among
+/// them): how many faces each entity's names give, what the face lookup
+/// says, and the names of the faces the first entity gives.
+fn trace_side_states(
+    at: &At,
+    blobs: &[Blob],
+    links: &[Option<u64>],
+    component: u64,
+    entities: &[Vec<EntityName>],
+) {
+    let names = |e: &[EntityName]| {
+        e.iter()
+            .map(|n| format!("{}{:?}", n.tag, n.ops))
+            .collect::<Vec<_>>()
+    };
+    let wanted: Vec<Vec<String>> = entities.iter().map(|e| names(e)).collect();
+    eprintln!("decode: relationship side names: {wanted:?}");
+    let first = entities.first().map(Vec::as_slice).unwrap_or_default();
+    let held = side_blobs(links, Some(component), |b| {
+        at.timeline.state_of(blobs, b, component, at.position)
+    });
+    for (b, k) in held {
+        let mut states: Vec<usize> = (0..=k).rev().take(EARLIER + 1).collect();
+        if k > EARLIER {
+            states.push(0);
+        }
+        for s in states {
+            let state = at.states.get(b, s);
+            let counts: Vec<usize> = entities
+                .iter()
+                .map(|e| state.faces_named(e).len())
+                .collect();
+            let lookup = match state.find_face_surface(entities) {
+                Ok(i) => format!("face {i}"),
+                Err(e) => e,
+            };
+            let faces: Vec<Vec<String>> = state
+                .faces_named(first)
+                .into_iter()
+                .take(4)
+                .map(|i| {
+                    state.faces[i]
+                        .names
+                        .iter()
+                        .map(|n| format!("{}{:?}", n.tag, n.ops))
+                        .collect()
+                })
+                .collect();
+            eprintln!(
+                "decode: relationship side state: {} state {s} ({} after the item): faces per entity {counts:?}, \
+                 lookup: {lookup}; the faces of the first entity's names: {faces:?}",
+                blobs[b].entry,
+                k - s,
+            );
+        }
+    }
+}
+
+/// The side references of each row of a relationship's detail
+/// ([`resolve_relationship_sides`]); a list with an entry that is no
+/// reference (a side the decoder could not name) is not among them.
+fn relationship_side_lists(map: &Map<String, Value>) -> Vec<SideList> {
+    let Some(Value::Array(rows)) = map.get("rows") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        for key in ["entitiesOne", "entitiesTwo"] {
+            let Some(Value::Array(list)) = row.get(key) else {
+                continue;
+            };
+            let refs = list
+                .iter()
+                .map(|v| match v {
+                    Value::Object(m) => Some(Reference::from_map(m.clone())),
+                    _ => None,
+                })
+                .collect::<Option<Vec<Reference>>>();
+            if let Some(refs) = refs {
+                out.push((i, key, refs));
+            }
+        }
+    }
+    out
+}
+
+/// A relationship side's face or edge that carries names and no geometry
+/// yet ([`resolve_relationship_sides`]).
+fn named_side(r: &mut Reference) -> Option<&mut Fingerprint> {
+    if is_undecoded(r) {
+        return None;
+    }
+    match r {
+        Reference::Edge(fp) if fp.mid_point.is_none() && fp.f3d.is_some() => Some(&mut **fp),
+        Reference::Face(fp) if fp.point_on_face.is_none() && fp.f3d.is_some() => Some(&mut **fp),
+        _ => None,
+    }
+}
+
+/// Writes the side lists back into their rows ([`resolve_relationship_sides`]).
+fn write_relationship_sides(map: &mut Map<String, Value>, lists: Vec<SideList>) {
+    let Some(Value::Array(rows)) = map.get_mut("rows") else {
+        return;
+    };
+    for (i, key, refs) in lists {
+        if let Some(Value::Object(row)) = rows.get_mut(i) {
+            row.insert(
+                key.to_owned(),
+                serde_json::to_value(&refs).expect("serializes"),
+            );
+        }
     }
 }
 
@@ -5618,5 +6175,158 @@ mod tests {
             &edge(-102.3654, 4.7124),
             &edge(-102.3654, 2.8730)
         ));
+    }
+
+    /// A relationship's side references (mitcad#4985): its rows' faces and
+    /// edges with names and no geometry are looked for; what is found goes
+    /// back into their rows, each reference's other fields (the placement
+    /// it was picked in) kept. A face that already has its geometry is not
+    /// looked for again, and a list with an entry that is no reference
+    /// stays as it is.
+    #[test]
+    fn a_relationships_side_references_are_looked_for_and_written_back() {
+        use serde_json::json;
+        let context = json!([
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0]
+        ]);
+        let named = |kind: &str, object: &str, tag: &str| {
+            json!({"kind": kind, "objectType": object,
+                "_f3d": {"recipe": kind, "object_id": 7, "context": context,
+                         "entities": [[{"tag": tag, "kind": 0, "ops": [5]}]]}})
+        };
+        let mut with_geometry = named("face", "BRepFace", "3");
+        with_geometry["point_on_face"] = json!([1.0, 2.0, 3.0]);
+        let mut map = Map::new();
+        map.insert(
+            "rows".to_owned(),
+            json!([
+                {"type": "align",
+                 "entitiesOne": [named("edge", "BRepEdge", "6")],
+                 "entitiesTwo": [named("face", "BRepFace", "2")]},
+                {"type": "align", "entitiesOne": [with_geometry], "entitiesTwo": [null]}
+            ]),
+        );
+        let mut lists = relationship_side_lists(&map);
+        let shape: Vec<(usize, &str, usize)> =
+            lists.iter().map(|(i, k, r)| (*i, *k, r.len())).collect();
+        assert_eq!(
+            shape,
+            vec![
+                (0, "entitiesOne", 1),
+                (0, "entitiesTwo", 1),
+                (1, "entitiesOne", 1)
+            ]
+        );
+        let mut looked_for: Vec<&mut Fingerprint> = lists
+            .iter_mut()
+            .flat_map(|(_, _, refs)| refs.iter_mut())
+            .filter_map(named_side)
+            .collect();
+        assert_eq!(looked_for.len(), 2);
+        // What the history gives them.
+        looked_for[0].mid_point = Some([0.5, 0.0, 0.0]);
+        looked_for[1].point_on_face = Some([0.0, 0.5, 0.0]);
+        if let Some(f) = looked_for[1].f3d.as_mut() {
+            f.found = Some("state 4".to_owned());
+            f.component = Some(20);
+        }
+        write_relationship_sides(&mut map, lists);
+        let rows = &map["rows"];
+        let edge = &rows[0]["entitiesOne"][0];
+        assert_eq!(edge["kind"], json!("edge"));
+        assert_eq!(edge["mid_point"], json!([0.5, 0.0, 0.0]));
+        let face = &rows[0]["entitiesTwo"][0];
+        assert_eq!(face["kind"], json!("face"));
+        assert_eq!(face["point_on_face"], json!([0.0, 0.5, 0.0]));
+        assert_eq!(face["_f3d"]["found"], json!("state 4"));
+        assert_eq!(face["_f3d"]["component"], json!(20));
+        assert_eq!(face["_f3d"]["context"], context);
+        assert_eq!(
+            rows[1]["entitiesOne"][0]["point_on_face"],
+            json!([1.0, 2.0, 3.0])
+        );
+        assert_eq!(rows[1]["entitiesTwo"], json!([null]));
+    }
+
+    /// Where a relationship side's faces are looked for besides the
+    /// histories linked to components (mitcad#5238): the component the
+    /// side's occurrence path ends in (`occurrenceOne` for `entitiesOne`,
+    /// `occurrenceTwo` for `entitiesTwo`), the item's own where the path is
+    /// empty, none for a path into another document (no component of this
+    /// design); and, of the history blobs, only those no component is
+    /// linked to that hold an operation of that component, with its state
+    /// there; for the states after the item, the component's linked
+    /// histories too, the nearest state first.
+    #[test]
+    fn a_relationship_sides_component_history_is_looked_into() {
+        use serde_json::json;
+        let occurrence = |path: Value, component: Option<u64>| {
+            let mut v = json!({"kind": "occurrence", "_f3d": {"path": path}});
+            if let Some(c) = component {
+                v["_f3d"]["component_object"] = json!(c);
+            }
+            v
+        };
+        let mut map = Map::new();
+        map.insert(
+            "rows".to_owned(),
+            json!([
+                {"type": "angle",
+                 "occurrenceOne": occurrence(json!([]), None),
+                 "occurrenceTwo": occurrence(json!([31]), Some(40))},
+                {"type": "align",
+                 "occurrenceOne": occurrence(json!([null]), None)}
+            ]),
+        );
+        // The item's own component (7) for the empty path, the occurrence's
+        // component for the other side.
+        assert_eq!(side_component(&map, 0, "entitiesOne", Some(7)), Some(7));
+        assert_eq!(side_component(&map, 0, "entitiesTwo", Some(7)), Some(40));
+        // A level in another document: no component of this design.
+        assert_eq!(side_component(&map, 1, "entitiesOne", Some(7)), None);
+        // No occurrence decoded for the side.
+        assert_eq!(side_component(&map, 1, "entitiesTwo", Some(7)), None);
+        assert_eq!(side_component(&map, 2, "entitiesOne", Some(7)), None);
+        // Blobs 0 and 2 are linked to components (the main body's history
+        // among them, which holds the side's component's few operation
+        // numbers too); blob 1 to none, blob 3 to none but without an
+        // operation of the side's component.
+        let links = [Some(7), None, Some(9), None];
+        let state = |b: usize| match b {
+            0 => Some(120),
+            1 => Some(2),
+            2 => Some(5),
+            _ => None,
+        };
+        assert_eq!(side_blobs(&links, None, state), vec![(1, 2)]);
+        assert_eq!(side_blobs(&[], None, state), Vec::new());
+        // For the states after the item, the side's component's own linked
+        // history too (component 9 here).
+        assert_eq!(side_blobs(&links, Some(9), state), vec![(1, 2), (2, 5)]);
+        // The states after the item, the nearest first: blob 1 is at its
+        // state 2 (two states before its newest), blob 2 at 5.
+        assert_eq!(
+            later_views(&[(1, 2), (2, 5)]),
+            vec![
+                (1, 1, 1),
+                (2, 1, 4),
+                (1, 2, 0),
+                (2, 2, 3),
+                (2, 3, 2),
+                (2, 4, 1),
+                (2, 5, 0)
+            ]
+        );
+        // At the newest state already: none after it.
+        assert!(later_views(&[(1, 0)]).is_empty());
+        // Further than EARLIER states: the nearest EARLIER ones and the
+        // newest.
+        let far = later_views(&[(3, EARLIER + 10)]);
+        assert_eq!(far.len(), EARLIER + 1);
+        assert_eq!(far.first(), Some(&(3, 1, EARLIER + 9)));
+        assert_eq!(far.last(), Some(&(3, EARLIER + 10, 0)));
     }
 }

@@ -64,6 +64,7 @@
 #include <Geom_Line.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_Plane.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
@@ -154,6 +155,49 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kMaxTolerance = 0.5;
 // Messages kept per body.
 constexpr std::size_t kMaxMessages = 30;
+
+// Where a body's build before healing went, for the import's trace
+// (mitcad#4954; kept whether the trace is on or not, a clock read per
+// geometry list, blend and face): its curves and its surfaces made, the
+// rolling-ball blends walked for them (also those made inside another
+// surface or curve: a blend's supports, a contact track's surface), and its
+// faces' loops walked (walk_face_curves).
+struct BuildClock {
+  double curves = 0.0;
+  double surfaces = 0.0;
+  int blends = 0;
+  double blend_seconds = 0.0;
+  double loops = 0.0;
+};
+thread_local BuildClock build_clock;
+// Whether a rolling-ball blend's walk on this thread is being timed: the
+// blends made inside it are counted, their time is in its own.
+thread_local bool timing_blend = false;
+
+double seconds_since(std::chrono::steady_clock::time_point start) {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// Counts a rolling-ball blend made and, the outermost one, times it.
+class BlendTiming {
+public:
+  BlendTiming() {
+    ++build_clock.blends;
+    timing_blend = true;
+  }
+  BlendTiming(const BlendTiming&) = delete;
+  BlendTiming& operator=(const BlendTiming&) = delete;
+  ~BlendTiming() {
+    if (m_outermost) {
+      timing_blend = false;
+      build_clock.blend_seconds += seconds_since(m_started);
+    }
+  }
+
+private:
+  bool m_outermost = !timing_blend;
+  std::chrono::steady_clock::time_point m_started = std::chrono::steady_clock::now();
+};
 
 // Sequential reader of one curve's or surface's slice of the data arrays.
 class Reader {
@@ -567,6 +611,7 @@ Handle(Geom_Surface) make_surface(Reader& in, int kind) {
   }
   case kSurfaceRollingBall: {
     // A rolling-ball blend stored without its approximation (mitcad#621).
+    const BlendTiming timing;
     const double radius = in.real();
     const double v0 = in.real();
     const double v1 = in.real();
@@ -2040,12 +2085,15 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
   // Curves and surfaces the reader could not decode stay null without
   // counting as failed (the reader's issues say so; mitcad_private#198), and
   // so do their edges and faces.
+  auto clock_start = std::chrono::steady_clock::now();
   const auto curves = build_all<Handle(Geom_Curve)>(
       body, body.curves, "curve", report.curves_failed, report,
       [](Reader& in, int kind, std::size_t) {
         return kind == kCurveUnknown ? Handle(Geom_Curve)() : make_curve(in, kind);
       },
       preset != nullptr ? &curve_needed : nullptr);
+  build_clock.curves += seconds_since(clock_start);
+  clock_start = std::chrono::steady_clock::now();
   const auto unknown_curve = [&body](std::uint32_t curve) {
     return curve < body.curves.size() && body.curves[curve].kind == kCurveUnknown;
   };
@@ -2071,6 +2119,7 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
         return s;
       },
       preset != nullptr ? &surface_needed : nullptr);
+  build_clock.surfaces += seconds_since(clock_start);
   const double tol = options.tolerance;
   BRep_Builder builder;
 
@@ -2816,7 +2865,9 @@ TopoDS_Shape build_topology(const Body& body, const BuildOptions& options, Build
     // Its edges' curves on it where healing would search the whole surface
     // for them (mitcad#4954).
     if (options.fix) {
+      const auto walk_start = std::chrono::steady_clock::now();
       report.walked_curves += walk_face_curves(face, surface, tol);
+      build_clock.loops += seconds_since(walk_start);
     }
     if (f.reversed) {
       face.Reverse();
@@ -2953,6 +3004,27 @@ TopoDS_Shape wires_from_longest_edge(const TopoDS_Shape& shape) {
     }
   }
   return changed ? context->Apply(shape) : shape;
+}
+
+// Whether the check finds a shell of the shape with a face oriented against
+// its neighbours (BRepCheck_BadOrientationOfSubshape on the shell in its
+// solid: an edge two of its faces run along the same way, mitcad#5204).
+bool has_misoriented_faces(const TopoDS_Shape& shape) {
+  const BRepCheck_Analyzer analyzer(shape, true, true);
+  for (TopExp_Explorer ex(shape, TopAbs_SHELL); ex.More(); ex.Next()) {
+    const Handle(BRepCheck_Result)& result = analyzer.Result(ex.Current());
+    if (result.IsNull()) {
+      continue;
+    }
+    for (result->InitContextIterator(); result->MoreShapeInContext(); result->NextShapeInContext()) {
+      for (const BRepCheck_Status status : result->StatusOnShape()) {
+        if (status == BRepCheck_BadOrientationOfSubshape) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // Orients every solid so that its material is inside; returns the result.
@@ -3873,6 +3945,15 @@ std::string projections_text(const TopoDS_Shape& shape) {
       kind = "other";
       break;
     }
+    // (The walk leaves the faces on closed or periodic surfaces to healing:
+    // counted apart, mitcad#4954.)
+    if (kind == "spline" || kind == "extrusion" || kind == "offset") {
+      const Handle(Geom_Surface) surface = BRep_Tool::Surface(face);
+      if (!surface.IsNull() &&
+          (surface->IsUPeriodic() || surface->IsVPeriodic() || surface->IsUClosed() || surface->IsVClosed())) {
+        kind = "closed " + kind;
+      }
+    }
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
       double a = 0.0;
@@ -3889,12 +3970,51 @@ std::string projections_text(const TopoDS_Shape& shape) {
   return text.empty() ? "no projections" : text + " projected";
 }
 
-// What a body's build took, step by step, on stderr when the import's
-// trace is on (mitcad#4882: a part's stored bodies took minutes to build,
-// in healing's projections and in the volume integrals).
+// The largest tolerance of the body's edges as healed, and of the edges of
+// its faces on offsets of linear extrusions (mitcad#5259: a shell's inner
+// faces made as such offsets, whose edges were kept on approximations up to
+// 0.072 mm off them, and healing widened their tolerances to that).
+std::string edge_tolerances_text(const TopoDS_Shape& shape) {
+  double largest = 0.0;
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    largest = std::max(largest, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+  }
+  double on_extrusions = 0.0;
+  int faces = 0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    Handle(Geom_Surface) surface = BRep_Tool::Surface(face);
+    if (const Handle(Geom_RectangularTrimmedSurface) trimmed =
+            Handle(Geom_RectangularTrimmedSurface)::DownCast(surface);
+        !trimmed.IsNull()) {
+      surface = trimmed->BasisSurface();
+    }
+    const Handle(Geom_OffsetSurface) offset = Handle(Geom_OffsetSurface)::DownCast(surface);
+    if (offset.IsNull() || Handle(Geom_SurfaceOfLinearExtrusion)::DownCast(offset->BasisSurface()).IsNull()) {
+      continue;
+    }
+    ++faces;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      on_extrusions = std::max(on_extrusions, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+    }
+  }
+  std::ostringstream text;
+  text << "largest edge tolerance " << largest << " mm";
+  if (faces > 0) {
+    text << ", on " << faces << " offsets of extrusions " << on_extrusions << " mm";
+  }
+  return text.str();
+}
+
+// What a body's build took, step by step: in the build's report
+// (BuildReport::steps, mitcad#5286; BuildReport::build_steps in words,
+// mitcad#4954), and on stderr when the import's trace is on (mitcad#4882: a
+// part's stored bodies took minutes to build, in healing's projections and
+// in the volume integrals).
 class BuildTrace {
 public:
-  explicit BuildTrace(std::size_t faces) : m_on(build_traced()), m_faces(faces) {}
+  BuildTrace(std::size_t faces, BuildReport& report)
+      : m_on(build_traced()), m_faces(faces), m_report(report), m_steps(report.steps) {}
   BuildTrace(const BuildTrace&) = delete;
   BuildTrace& operator=(const BuildTrace&) = delete;
 
@@ -3902,9 +4022,6 @@ public:
 
   // The time since the last mark, added to `step`'s.
   void mark(const char* step) {
-    if (!m_on) {
-      return;
-    }
     const auto now = std::chrono::steady_clock::now();
     const double seconds = std::chrono::duration<double>(now - m_last).count();
     m_last = now;
@@ -3920,9 +4037,6 @@ public:
   void note(std::string text) { m_notes.push_back(std::move(text)); }
 
   ~BuildTrace() {
-    if (!m_on) {
-      return;
-    }
     std::string text;
     for (const auto& [name, seconds] : m_steps) {
       char line[96];
@@ -3932,22 +4046,38 @@ public:
     for (const std::string& n : m_notes) {
       text += "; " + n;
     }
-    std::fprintf(stderr, "brep build trace: a body of %zu stored faces: %s\n", m_faces, text.c_str());
-    std::fflush(stderr);
+    m_report.build_steps = text;
+    if (m_on) {
+      std::fprintf(stderr, "brep build trace: a body of %zu stored faces: %s\n", m_faces, text.c_str());
+      std::fflush(stderr);
+    }
   }
 
 private:
   bool m_on;
   std::size_t m_faces;
+  BuildReport& m_report;
   std::chrono::steady_clock::time_point m_last = std::chrono::steady_clock::now();
-  std::vector<std::pair<std::string, double>> m_steps;
+  std::vector<std::pair<std::string, double>>& m_steps;
   std::vector<std::string> m_notes;
 };
+
+// Where the build before healing went (BuildClock), for the trace.
+std::string clock_text(const BuildClock& clock) {
+  char text[256];
+  std::snprintf(text, sizeof text,
+                "curves made in %.2f s, surfaces in %.2f s (%d rolling-ball blends walked, %.2f s), faces' loops "
+                "walked in %.2f s",
+                clock.curves, clock.surfaces, clock.blends, clock.blend_seconds, clock.loops);
+  return text;
+}
 
 // build_body without its check of the memory.
 void build_into(const Body& body, const BuildOptions& options, BuildResult& result) {
   BuildReport& report = result.report;
-  BuildTrace trace(body.faces.size());
+  BuildTrace trace(body.faces.size(), report);
+  build_clock = BuildClock{};
+  timing_blend = false;
   try {
     // Large bodies keep and reuse what was healed (mitcad#181).
     const bool reusing = options.fix && !options.measure && body.faces.size() >= options.reuse_min_faces &&
@@ -3970,7 +4100,8 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
     TopoDS_Shape shape = build_topology(body, options, report, all_solid, nullptr, &parts);
     shape = apply_transform(shape, body.transform);
     trace.mark("built");
-    if (options.fix && trace.on()) {
+    trace.note(clock_text(build_clock));
+    if (options.fix) {
       trace.note(std::to_string(report.walked_curves) + " curves on faces walked; " + projections_text(shape));
       trace.mark("counted");
     }
@@ -4005,6 +4136,10 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
           split.insert(i);
         }
       }
+      trace.mark("healed again");
+      // Each repair below under a step of its own (mitcad#5341: "healed
+      // again" took 13-17 s of a valid body's 20 s build, and the report
+      // did not say which repair ran).
       if (!split.empty() && count_of(shape, TopAbs_FACE) > built_faces) {
         BuildReport scratch;
         bool unused = false;
@@ -4016,26 +4151,32 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
           keep = false;
           note(report, "healed again with the seams of faces round closed surfaces where they do not cut them");
         }
+        trace.mark("healed again: seams");
       }
       // (The checks run on OCCT's thread pool, mitcad#181: checking a body
       // of 23 000 faces took 37 s on one thread, more than healing it.)
-      if ((touching || crowded) && !BRepCheck_Analyzer(shape, true, true).IsValid()) {
-        BuildReport scratch;
-        bool unused = false;
-        TopoDS_Shape again = apply_transform(build_topology(body, options, scratch, unused), body.transform);
-        again = heal(again, options, !touching, crowded);
-        const auto solid_volume = [](const TopoDS_Shape& s) {
-          return count_of(s, TopAbs_SOLID) > 0 ? std::abs(analysed_volume_of(orient_solids(s))) : 0.0;
-        };
-        if (BRepCheck_Analyzer(again, true, true).IsValid()) {
-          const double before = solid_volume(shape);
-          const double after = solid_volume(again);
-          if (std::abs(after - before) <= 1e-6 * std::max(before, after)) {
-            shape = again;
-            keep = false;
-            note(report, std::string("healed again") + (touching ? ", wires touching at a vertex kept" : "") +
-                             (crowded ? ", shells split at edges of more than two faces" : ""));
+      if (touching || crowded) {
+        const bool healed_valid = BRepCheck_Analyzer(shape, true, true).IsValid();
+        trace.mark("checked: touching or crowded");
+        if (!healed_valid) {
+          BuildReport scratch;
+          bool unused = false;
+          TopoDS_Shape again = apply_transform(build_topology(body, options, scratch, unused), body.transform);
+          again = heal(again, options, !touching, crowded);
+          const auto solid_volume = [](const TopoDS_Shape& s) {
+            return count_of(s, TopAbs_SOLID) > 0 ? std::abs(analysed_volume_of(orient_solids(s))) : 0.0;
+          };
+          if (BRepCheck_Analyzer(again, true, true).IsValid()) {
+            const double before = solid_volume(shape);
+            const double after = solid_volume(again);
+            if (std::abs(after - before) <= 1e-6 * std::max(before, after)) {
+              shape = again;
+              keep = false;
+              note(report, std::string("healed again") + (touching ? ", wires touching at a vertex kept" : "") +
+                               (crowded ? ", shells split at edges of more than two faces" : ""));
+            }
           }
+          trace.mark("healed again: touching or crowded");
         }
       }
       // Valid as it is kept, its solids oriented (below): orienting a solid
@@ -4044,7 +4185,9 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
       // wires as built (heal_keeping_wires).
       const bool solids = all_solid && count_of(shape, TopAbs_SOLID) > 0;
       oriented = solids ? orient_solids(shape) : shape;
+      trace.mark("oriented");
       bool valid = BRepCheck_Analyzer(oriented, true, true).IsValid();
+      trace.mark("checked");
       if (!valid) {
         BuildReport scratch;
         bool unused = false;
@@ -4078,6 +4221,27 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
           note(report, "healed again with the blends' contact edges on their iso lines");
         }
       }
+      // A face stored the other way round from its neighbours (the shell's
+      // check: a sub-shape badly oriented, every face's area as stored):
+      // the faces kept as the model gave them, the solid's volume is not
+      // its own (a wall of 12 055 mm³ read 15 073, mitcad#5204). Healed
+      // again with ShapeFix orienting the faces of each shell alike, taken
+      // when that is valid and keeps every face, shell and solid (it splits
+      // a shell where it cannot orient it whole).
+      if (!valid && has_misoriented_faces(oriented)) {
+        const TopoDS_Shape again = heal(shape, options, true, true);
+        const TopoDS_Shape oriented_again = solids ? orient_solids(again) : again;
+        if (count_of(again, TopAbs_FACE) == count_of(shape, TopAbs_FACE) &&
+            count_of(again, TopAbs_SHELL) == count_of(shape, TopAbs_SHELL) &&
+            count_of(again, TopAbs_SOLID) == count_of(shape, TopAbs_SOLID) &&
+            BRepCheck_Analyzer(oriented_again, true, true).IsValid()) {
+          shape = again;
+          oriented = oriented_again;
+          keep = false;
+          valid = true;
+          note(report, "healed again with the faces of each shell oriented alike");
+        }
+      }
       if (valid) {
         report.valid = true;
       } else {
@@ -4091,7 +4255,10 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
         }
       }
     }
-    trace.mark("checked and healed again");
+    trace.mark("healed again");
+    if (trace.on()) {
+      trace.note(edge_tolerances_text(shape));
+    }
     report.solid = all_solid && count_of(shape, TopAbs_SOLID) > 0;
     const TopoDS_Shape unoriented = shape;
     bool area_measured = false;
@@ -4128,22 +4295,34 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
       report.area = analysis::surface_properties(shape).Mass();
       trace.mark("measured");
     }
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(shape, box, false, false);
-    if (!box.IsVoid()) {
-      box.Get(report.bbox[0], report.bbox[1], report.bbox[2], report.bbox[3], report.bbox[4], report.bbox[5]);
+    if (options.box) {
+      Bnd_Box box;
+      BRepBndLib::AddOptimal(shape, box, false, false);
+      if (!box.IsVoid()) {
+        box.Get(report.bbox[0], report.bbox[1], report.bbox[2], report.bbox[3], report.bbox[4], report.bbox[5]);
+      }
+      trace.mark("boxed");
     }
     report.faces = count_of(shape, TopAbs_FACE);
     report.edges = count_of(shape, TopAbs_EDGE);
     report.vertices = count_of(shape, TopAbs_VERTEX);
-    BRepCheck_Analyzer analyzer(shape, true, true);
-    report.valid = analyzer.IsValid();
-    if (!report.valid) {
-      for (std::string& p : check_problems(analyzer, shape)) {
-        note(report, "check: " + p);
+    // The healed body was checked above as it is here (its solids
+    // oriented, `oriented`): valid there, it is not checked again
+    // (mitcad#5286: on a body whose faces are exact offset surfaces the
+    // check is costly; orienting and checking a 139-face wall with 29 such
+    // faces took 5.7 s of its 8 s build).
+    // Otherwise, and without healing, the check here gives the report its
+    // problems.
+    if (!(options.fix && report.valid)) {
+      BRepCheck_Analyzer analyzer(shape, true, true);
+      report.valid = analyzer.IsValid();
+      if (!report.valid) {
+        for (std::string& p : check_problems(analyzer, shape)) {
+          note(report, "check: " + p);
+        }
       }
+      trace.mark("checked again");
     }
-    trace.mark("boxed and checked");
     report.built = true;
     result.shape = shape;
   } catch (const Standard_OutOfMemory&) {

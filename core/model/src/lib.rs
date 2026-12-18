@@ -677,3 +677,5 @@ pub use document::SharingBlocker;
 // A project's design policy and the user's own design presets
 // (mitcad#4973).
 pub mod project_policy;
+// Optimize Design: unused resources and their removal (mitcad#5143).
+pub use document::{RemovedResources, ResourceKind, ResourceRef, UnusedResource};

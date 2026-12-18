@@ -741,9 +741,13 @@ fn in_place_notice(reference: &CutReference) -> String {
         CutKind::Point => "its point on the assembly",
         CutKind::Axis => "its axis on the assembly",
         CutKind::Profile => "its profiles of the assembly's sketch",
+        CutKind::Path => "its path along the assembly's curve",
     };
     if reference.frozen {
         format!("{name}: {what} is fixed where it is now; it will not follow the assembly")
+    } else if let Some(reason) = &reference.reason {
+        // Why (mitcad#5456).
+        format!("{name}: {what} is left out ({reason}); the design must open on its own")
     } else {
         format!("{name}: {what} is left out; the design must open on its own")
     }

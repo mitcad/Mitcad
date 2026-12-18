@@ -902,6 +902,46 @@ void ChatController::notice(const QString& text, NoticeLevel level, bool keep) {
   }
 }
 
+void ChatController::bridgeFailed(const QJsonObject& event, const QString& bridge) {
+  if (event.value(QStringLiteral("bridge_full")).toBool()) {
+    // MitCad's listener took no more assistants (mitcad#5208): the cause in
+    // words, and what the user can do.
+    notice(tr("MitCad's tools did not start in %1: MitCad has too many assistants connected. Close some of them, or "
+              "disconnect them in the assistant indicator's menu, then start a new conversation.")
+               .arg(m_agent->name()),
+           NoticeLevel::Error);
+    return;
+  }
+  const QString why = event.value(QStringLiteral("bridge_error")).toString();
+  notice(tr("MitCad's tools did not start in %1: %2")
+             .arg(m_agent->name(), why.isEmpty() ? tr("the bridge is %1").arg(bridge) : why),
+         NoticeLevel::Error);
+}
+
+void ChatController::otherServerStarted(const QString& name) {
+  if (name.isEmpty() || m_otherServers.contains(name)) {
+    return;
+  }
+  m_otherServers << name;
+  if (m_otherServersSaid || m_otherServersPending) {
+    return;
+  }
+  // The agent starts its servers together: those that come within a moment
+  // are said in one notice.
+  m_otherServersPending = true;
+  QTimer::singleShot(2000, this, [this] {
+    m_otherServersPending = false;
+    if (m_otherServersSaid || m_otherServers.isEmpty()) {
+      return;
+    }
+    m_otherServersSaid = true;
+    notice(tr("%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad's, and the "
+              "chat's Approvals do not apply to them.")
+               .arg(m_agent->name(), m_otherServers.join(QStringLiteral(", "))),
+           NoticeLevel::Warning, false);
+  });
+}
+
 int ChatController::toolIndex(const QString& id) const {
   // Only the running process's calls: a call id is unique only within the
   // agent's process, and a new process (after Stop on Windows, a crash or a
@@ -966,6 +1006,8 @@ QByteArray ChatController::conversationHistory() const {
 
 void ChatController::loadHistory() {
   m_entries.clear();
+  m_otherServers.clear();
+  m_otherServersSaid = false;
   m_toolsFrom = 0;
   m_answer = -1;
   m_session.clear();
@@ -1558,6 +1600,8 @@ void ChatController::resetConversation() {
   m_resumable = false;
   resetEffortState();
   m_entries.clear();
+  m_otherServers.clear();
+  m_otherServersSaid = false;
   m_toolsFrom = 0;
   m_answer = -1;
   m_resumeAgent.clear();
@@ -2290,10 +2334,7 @@ void ChatController::onEvent(const QJsonObject& event) {
     // went with the start.
     m_handoff = Handoff();
     if (bridge != QStringLiteral("connected") && bridge != QStringLiteral("pending")) {
-      const QString why = event.value(QStringLiteral("bridge_error")).toString();
-      notice(tr("MitCad's tools did not start in %1: %2")
-                 .arg(m_agent->name(), why.isEmpty() ? tr("the bridge is %1").arg(bridge) : why),
-             NoticeLevel::Error);
+      bridgeFailed(event, bridge);
     }
     if (m_activity == Activity::Starting) {
       setActivity(m_turn.active ? Activity::Working : Activity::Idle);
@@ -2393,10 +2434,7 @@ void ChatController::onEvent(const QJsonObject& event) {
     const QString bridge = event.value(QStringLiteral("bridge")).toString();
     qInfo().noquote() << QStringLiteral("Chat: MitCad's tools %1 in %2").arg(bridge, m_agent->name());
     if (bridge == QStringLiteral("failed")) {
-      const QString why = event.value(QStringLiteral("bridge_error")).toString();
-      notice(tr("MitCad's tools did not start in %1: %2")
-                 .arg(m_agent->name(), why.isEmpty() ? tr("the bridge is %1").arg(bridge) : why),
-             NoticeLevel::Error);
+      bridgeFailed(event, bridge);
     }
   } else if (kind == QStringLiteral("efforts")) {
     // A custom command's levels (kept by its agent) and the one it reports
@@ -2422,6 +2460,10 @@ void ChatController::onEvent(const QJsonObject& event) {
     }
     if (event.value(QStringLiteral("subtype")).toString() == QStringLiteral("pictures_left_out")) {
       notice(tr("%1 takes no pictures: the message went without them.").arg(m_agent->name()), NoticeLevel::Warning);
+    }
+    if (event.value(QStringLiteral("subtype")).toString() == QStringLiteral("other_mcp_server") &&
+        event.value(QStringLiteral("state")).toString() == QStringLiteral("ready")) {
+      otherServerStarted(event.value(QStringLiteral("server")).toString());
     }
   } else if (kind == QStringLiteral("output")) {
     qDebug().noquote() << QStringLiteral("Chat: %1 wrote: %2").arg(m_agent->name(), event.value(QStringLiteral("text")).toString());

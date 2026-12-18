@@ -224,6 +224,39 @@ Snap at(const Snap& snap, const V2& position) {
   return free;
 }
 
+// Horizontal or vertical for a two-click tool's second click at `p`, from
+// its first click `from` (the Midpoint Line tool, mitcad#1393, and the
+// straight slots, mitcad#5470), as the Line tool infers: within 6 px of
+// level (or plumb) while the cursor snapped onto nothing (or the grid) or
+// a length is typed, exactly otherwise; nothing within 4 px of `from`.
+QString stepAxisInference(const SketchController& c, const Snap& snap, const V2& from, const V2& p,
+                          bool lengthTyped) {
+  const bool free = snap.kind == Snap::Kind::None || snap.kind == Snap::Kind::Grid;
+  const V2 d = p - from;
+  const double px = c.pixel();
+  if (norm(d) < 4.0 * px) {
+    return QString();
+  }
+  const double tolerance = (free || lengthTyped ? 6.0 : 1e-6) * px;
+  if (std::abs(d.y) <= tolerance && std::abs(d.y) <= std::abs(d.x)) {
+    return QStringLiteral("horizontal");
+  }
+  if (std::abs(d.x) <= tolerance) {
+    return QStringLiteral("vertical");
+  }
+  return QString();
+}
+
+// `p` moved level (horizontal) or plumb (vertical) with `from`.
+V2 levelOrPlumb(const V2& from, V2 p, const QString& inferred) {
+  if (inferred == QStringLiteral("horizontal")) {
+    p.y = from.y;
+  } else if (inferred == QStringLiteral("vertical")) {
+    p.x = from.x;
+  }
+  return p;
+}
+
 void refuse(SketchController& c, SketchOp& op, const QString& what) {
   const QString reason = op.error();
   op.rollback();
@@ -1188,20 +1221,7 @@ protected:
     if (clicked() == 0 || m_c.fieldValue(QStringLiteral("angle"))) {
       return QString();
     }
-    const bool free = m_snap.kind == Snap::Kind::None || m_snap.kind == Snap::Kind::Grid;
-    const V2 d = p - click(0);
-    const double px = m_c.pixel();
-    if (norm(d) < 4.0 * px) {
-      return QString();
-    }
-    const double tolerance = (free || m_c.fieldValue(QStringLiteral("length")) ? 6.0 : 1e-6) * px;
-    if (std::abs(d.y) <= tolerance && std::abs(d.y) <= std::abs(d.x)) {
-      return QStringLiteral("horizontal");
-    }
-    if (std::abs(d.x) <= tolerance) {
-      return QStringLiteral("vertical");
-    }
-    return QString();
+    return stepAxisInference(m_c, m_snap, click(0), p, m_c.fieldValue(QStringLiteral("length")).has_value());
   }
 
   V2 cursor() const override {
@@ -1220,12 +1240,7 @@ protected:
       }
       p = middle + direction * std::max(0.0, dot(p - middle, direction));
     } else {
-      const QString inferred = inference(p);
-      if (inferred == QStringLiteral("horizontal")) {
-        p.y = middle.y;
-      } else if (inferred == QStringLiteral("vertical")) {
-        p.x = middle.x;
-      }
+      p = levelOrPlumb(middle, p, inference(p));
       direction = unit(p - middle);
     }
     if (length) {
@@ -2682,6 +2697,14 @@ public:
       preview.line(click(clicked() - 1), cursor(), Style::Guide);
       if (!arcSlot() && clicked() == 1) {
         fieldLength(preview, m_c, QStringLiteral("length"), click(0), cursor());
+        // The inferred direction of the centre line, at the guide's middle,
+        // as the Midpoint Line tool shows it; not while Add constraints
+        // while drawing is off (mitcad#5470).
+        const QString inferred = inference(m_snap.at);
+        if (!inferred.isEmpty() && addConstraintsWhileDrawing()) {
+          preview.glyph = inferred;
+          preview.glyphAt = (click(0) + cursor()) / 2.0;
+        }
       }
       if (arcSlot() && clicked() == 2) {
         if (const auto axis = axisArc(cursor())) {
@@ -2766,9 +2789,20 @@ protected:
     return {};
   }
 
+  // A straight slot's second click within 6 px of level (or plumb) with
+  // the first, as the Midpoint Line tool infers (mitcad#5470): the click
+  // lands level, so its centre line gets Horizontal (Vertical) at commit.
+  QString inference(const V2& p) const {
+    if (arcSlot() || clicked() != 1) {
+      return QString();
+    }
+    return stepAxisInference(m_c, m_snap, click(0), p, m_c.fieldValue(QStringLiteral("length")).has_value());
+  }
+
   V2 cursor() const override {
     V2 p = m_snap.at;
     if (!arcSlot() && clicked() == 1) {
+      p = levelOrPlumb(click(0), p, inference(p));
       if (const auto length = m_c.fieldValue(QStringLiteral("length"))) {
         p = click(0) + unit(p - click(0)) * *length;
       }

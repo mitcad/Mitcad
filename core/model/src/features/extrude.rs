@@ -16,6 +16,7 @@ use super::base::apply_tool;
 use super::curve_loop::{self, ProfileCurves};
 use super::path::{self, SketchCurves};
 use super::reference::{Across, ExtentObject};
+use super::sheet_curves::SheetCurves;
 // Surface extrusions (mitcad#455).
 use super::surface_sweeps;
 use super::{
@@ -303,9 +304,11 @@ pub struct ExtrudeDef<P = ParamId> {
     /// profiles: open chains or closed loops. A 3D sketch's curves out of
     /// its sketch plane only along a `direction` (mitcad#2829): each is
     /// swept straight along it where it lies; so are its listed reference
-    /// curves (mitcad#2856), each where its source's curve lies.
+    /// curves (mitcad#2856), each where its source's curve lies. Or a
+    /// curve feature's curve (`{"feature": "F7"}`, mitcad#5021), along a
+    /// `direction` only, where the feature has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub curves: Option<SketchCurves>,
+    pub curves: Option<SheetCurves>,
     /// The profiles wrapped onto this cylindrical or conical face (mitcad#473),
     /// as an emboss wraps them, and grown along its normals by the distance:
     /// out of the material, or into it with `flip` or a negative distance.
@@ -578,7 +581,7 @@ impl<P> ExtrudeDef<P> {
             .first()
             .map(|p| p.sketch)
             .or_else(|| self.wall_curves().map(|c| c.sketch))
-            .or_else(|| self.curves.as_ref().map(|c| c.sketch))
+            .or_else(|| self.curves.as_ref().and_then(SheetCurves::sketch))
             .or_else(|| self.profile_curves.first().map(|c| c.sketch))
     }
 
@@ -1085,7 +1088,8 @@ impl FeatureInfo for ExtrudeDef {
             Some(curves) => curves.check_in_plane(ctx)?,
             // Along a direction of its own a surface extrusion takes a 3D
             // sketch's reference curves too (mitcad#2856).
-            None => surface_sweeps::check_inputs(
+            // A curve feature's curve too, along a direction (mitcad#5021).
+            None => surface_sweeps::check_sheet_inputs(
                 ctx,
                 self.surface,
                 self.operation,
@@ -1808,6 +1812,8 @@ impl ExtrudeDef {
         // sketch plane plays no part, so the direction may lie in it.
         let spatial_sheet = match sheet {
             Some(Sheet::Curves(curves)) if self.direction.is_some() => curves.leaves_plane(ctx)?,
+            // A curve feature's curve (mitcad#5021) lies in no sketch plane.
+            Some(Sheet::Feature(_)) => true,
             _ => false,
         };
         // A point or a line object stands for the plane through it parallel
@@ -2087,6 +2093,13 @@ impl ExtrudeDef {
                 true,
             )?),
             Some(Sheet::Curves(curves)) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
+            // A curve feature's curve (mitcad#5021), where the feature has
+            // it now.
+            Some(Sheet::Feature(pieces)) => Some(path::sheet_chains(
+                pieces.to_vec(),
+                &frame,
+                self.curves_as_drawn,
+            )?),
             // A profile of curves' chains (mitcad#3212), where they lie.
             Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),
             None => None,
@@ -2140,19 +2153,45 @@ impl ExtrudeDef {
             let tool = self.tool(ctx, &sketch, &regions, &[], &Transform::IDENTITY, uid)?;
             sheets.push(surface_sweeps::walls(ctx, &tool)?);
         }
-        if let Some(curves) = &self.curves {
-            let sketch = ctx.sketch(curves.sketch)?;
-            sheets.push(self.tool_with(
-                ctx,
-                &sketch.frame,
-                &[],
-                &[],
-                &Transform::IDENTITY,
-                uid,
-                Some(Sheet::Curves(curves)),
-                None,
-                None,
-            )?);
+        match &self.curves {
+            Some(SheetCurves::Sketch(curves)) => {
+                let sketch = ctx.sketch(curves.sketch)?;
+                sheets.push(self.tool_with(
+                    ctx,
+                    &sketch.frame,
+                    &[],
+                    &[],
+                    &Transform::IDENTITY,
+                    uid,
+                    Some(Sheet::Curves(curves)),
+                    None,
+                    None,
+                )?);
+            }
+            // A curve feature's curve (mitcad#5021), along the direction
+            // (checked): in a frame across it at the curve's start.
+            Some(SheetCurves::Feature(feature)) => {
+                let pieces = feature.pieces(ctx)?;
+                let direction = self.direction.ok_or_else(|| {
+                    "a curve feature's curve is extruded along a direction of its own".to_owned()
+                })?;
+                let frame = super::sheet_curves::frame_across(
+                    super::sheet_curves::first_point(&pieces),
+                    direction,
+                )?;
+                sheets.push(self.tool_with(
+                    ctx,
+                    &frame,
+                    &[],
+                    &[],
+                    &Transform::IDENTITY,
+                    uid,
+                    Some(Sheet::Feature(&pieces)),
+                    None,
+                    None,
+                )?);
+            }
+            None => {}
         }
         // A profile of curves of one sketch or several (mitcad#3212): its
         // loops and open chains swept.
@@ -2185,6 +2224,8 @@ impl ExtrudeDef {
 enum Sheet<'a> {
     /// Curves of its sketch, each where its sketch places it.
     Curves(&'a SketchCurves),
+    /// A curve feature's pieces (mitcad#5021), where the feature has them.
+    Feature(&'a [crate::sweeps::PathCurve]),
     /// The loops and open chains of a profile of curves (mitcad#3212),
     /// where they lie.
     Chains(&'a [Vec<crate::sweeps::PathCurve>]),

@@ -52,12 +52,6 @@
         <translation>    未比較: %1</translation>
     </message>
     <message>
-        <source>    outer loop
-</source>
-        <translation>    外側のループ
-</translation>
-    </message>
-    <message>
         <source>    principal moments (kg mm2): %1, %2, %3</source>
         <translation>    主慣性モーメント (kg mm2): %1、%2、%3</translation>
     </message>
@@ -1258,6 +1252,10 @@ MitCadのコンポーネントライブラリです(%2)。MitCadの「ライブ�
     <message>
         <source>%1 (%2) makes no curve</source>
         <translation>%1(%2)は曲線を作成しません</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: the curves are a sketch&apos;s curves or a curve feature&apos;s curve</source>
+        <translation>%1(%2)は曲線を作成しません。曲線はスケッチの曲線か曲線フィーチャーの曲線です</translation>
     </message>
     <message>
         <source>%1 (%2) makes no curve: the curves are a sketch&apos;s or an intersection curve&apos;s</source>
@@ -6802,6 +6800,10 @@ MitCadのコンポーネントライブラリです(%2)。MitCadの「ライブ�
         <translation>%1: Curaプロジェクトはフィラメント交換や高さでの一時停止を保持しないため、書き出しません; Curaで追加してください(Extensions, Post Processing: Filament ChangeまたはPause at Height): %2</translation>
     </message>
     <message>
+        <source>%1: a Flat Pattern view has no projected, auxiliary or section views</source>
+        <translation>%1: 展開図には投影ビュー、補助ビュー、断面ビューがありません</translation>
+    </message>
+    <message>
         <source>%1: a and b are on the same occurrence (%2)</source>
         <translation>%1: aとbが同じオカレンス上にあります(%2)</translation>
     </message>
@@ -6960,6 +6962,10 @@ MitCadのコンポーネントライブラリです(%2)。MitCadの「ライブ�
     <message>
         <source>%1: a linked curve known only by its points (projected onto a face)</source>
         <translation>%1: 点のみで分かるリンク曲線(面に投影)</translation>
+    </message>
+    <message>
+        <source>%1: a local section is cut in a base, projected or auxiliary view</source>
+        <translation>%1: 部分断面はベースビュー、投影ビュー、または補助ビューで切断します</translation>
     </message>
     <message>
         <source>%1: a name every system can hold is needed</source>
@@ -15702,6 +15708,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
 </translation>
     </message>
     <message>
+        <source>  ASM history: %1 states, not used: the replay was not checked against them, and they did not choose the profiles, edges and bodies the decoded definitions leave open</source>
+        <translation>  ASM 履歴: %1 個の状態、未使用: 再生はそれらと照合されず、デコードした定義が未確定のままにするプロファイル、エッジ、ボディの選択にも使われませんでした</translation>
+    </message>
+    <message>
         <source>  boxes: %1 of %2 parts within their stored boxes
 </source>
         <translation>  ボックス: 部品%2個中%1個が保存されたボックス内
@@ -15754,6 +15764,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation> (またはオーバーサイズまで)</translation>
     </message>
     <message>
+        <source> Diameter Slot</source>
+        <translation> 径指定スロット</translation>
+    </message>
+    <message>
+        <source> Dowel Slot</source>
+        <translation> ダウエルスロット</translation>
+    </message>
+    <message>
+        <source> Tapped Slot</source>
+        <translation> タップスロット</translation>
+    </message>
+    <message>
         <source> The replay first deviates from the file at timeline item %1.</source>
         <translation> 再現結果が最初にファイルと異なるのはタイムライン項目%1です。</translation>
     </message>
@@ -15770,6 +15792,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation> このデザインはまだポリシーに適合していないため、ポリシーに近づく変更のみが受け付けられます。</translation>
     </message>
     <message>
+        <source> This design does not match the policy yet, so only steps toward it or back to how it was are taken.</source>
+        <translation> このデザインはまだポリシーに適合していないため、ポリシーに近づく手順か元の状態に戻す手順のみが実行されます。</translation>
+    </message>
+    <message>
         <source> Where the replay first deviates is not known: the file&apos;s history does not show it.</source>
         <translation> 再現結果が最初に異なる位置は不明です。ファイルの履歴に示されていません。</translation>
     </message>
@@ -15780,6 +15806,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source> of opening %1</source>
         <translation> 開口部 %1 の</translation>
+    </message>
+    <message>
+        <source> the file&apos;s outlines:</source>
+        <translation> ファイルの輪郭:</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is no point or curve id like &quot;p3&quot; or &quot;c4&quot;</source>
@@ -15890,6 +15920,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1(%2)に曲線%3がありません</translation>
     </message>
     <message>
+        <source>%1 (%2) makes no curve to project; pick a curve feature (an intersection, helix, equation, offset or composite curve and the other curve tools), a cosmetic weld or a Move of curves</source>
+        <translation>%1(%2)には投影する曲線がありません。曲線フィーチャー(交線、らせん、方程式曲線、オフセット曲線、複合曲線、その他の曲線ツール)、表示のみの溶接、または曲線の移動を指定してください</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a path names a feature that makes one, a curve feature (an intersection, helix, equation, offset or composite curve and the other curve tools), a cosmetic weld or a Move of curves</source>
+        <translation>%1(%2)は曲線を作成しません。パスには、曲線を作成するフィーチャー、曲線フィーチャー(交線、らせん、方程式曲線、オフセット曲線、複合曲線、その他の曲線ツール)、表示のみの溶接、または曲線の移動を指定します</translation>
+    </message>
+    <message>
         <source>%1 (%2) now measures the circle&apos;s depth across the line, %3 instead of %4: %5 use it</source>
         <translation>%1(%2)は円が線を越える深さを測るようになりました。%4ではなく%3です。%5がこれを使っています</translation>
     </message>
@@ -15900,6 +15938,26 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 (the geometry kernel&apos;s first note: %2)</source>
         <translation>%1(ジオメトリカーネルの最初のメモ: %2)</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states after item %3</source>
+        <translation>%1(その側のコンポーネントの履歴)、項目%3より後の状態%2件</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states after item %3: %4 faces fit the names, kept for the row&apos;s frame</source>
+        <translation>%1(その側のコンポーネントの履歴)、項目%3より後の状態%2件: 面%4枚の名前が一致し、行のフレーム用に保持</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states before item %3</source>
+        <translation>%1(その側のコンポーネントの履歴)、項目%3より前の状態%2件</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) at item %2</source>
+        <translation>%1(その側のコンポーネントの履歴)、項目%2での状態</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) at item %2: %3 faces fit the names, kept for the row&apos;s frame</source>
+        <translation>%1(その側のコンポーネントの履歴)、項目%2での状態: 面%3枚の名前が一致し、行のフレーム用に保持</translation>
     </message>
     <message>
         <source>%1 (the sketch was edited after the item was made, so no region of the sketch is its profile); %2</source>
@@ -15988,6 +16046,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 block references are left out: explode them in the drawing to bring their lines and texts.</source>
         <translation>ブロックインスタンス%1個は除外されました。線とテキストを取り込むには、図面上でブロックを分解してください。</translation>
+    </message>
+    <message>
+        <source>%1 cannot be built again with %2: its copies keep its own sizes</source>
+        <translation>%1は%2で再構築できません。コピーは元のサイズのままです</translation>
     </message>
     <message>
         <source>%1 cannot be copied</source>
@@ -16122,6 +16184,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>スケッチ平面外の点どうしの距離または長さ%1件を、ファイルの空間内距離としてそのまま保持</translation>
     </message>
     <message>
+        <source>%1 does not allow the parameter&apos;s value</source>
+        <translation>%1ではパラメーターの値を使用できません</translation>
+    </message>
+    <message>
         <source>%1 does not change the work offset within a program.</source>
         <translation>%1はプログラム内のワークオフセットを変更しません。</translation>
     </message>
@@ -16158,6 +16224,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>データ内の面%1個、名前%2個</translation>
     </message>
     <message>
+        <source>%1 faces the file&apos;s names fit give its %2 where the file&apos;s frame is</source>
+        <translation>ファイルの名前に一致する面%1枚から、ファイルのフレームの位置にある%2が得られます</translation>
+    </message>
+    <message>
         <source>%1 filled areas are left out.</source>
         <translation>塗りつぶし領域%1個は除外されました。</translation>
     </message>
@@ -16176,6 +16246,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
         <translation>%1 はオフセットに従っています。オフセットのすべての曲線を選択してまとめて削除するか、リンクされていないスケッチジオメトリに変換 を使ってください</translation>
+    </message>
+    <message>
+        <source>%1 follows its original pieces (curve fit %2)</source>
+        <translation>%1は元の部分に従います（曲線フィット %2）</translation>
     </message>
     <message>
         <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
@@ -16200,6 +16274,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 had a chat conversation saved in it: the version and the project&apos;s file leave it out, and it is kept in a copy of the design outside the project, %2</source>
         <translation>%1には会話が保存されていました: バージョンとプロジェクトのファイルには含めず、プロジェクトの外にあるデザインのコピー%2に保管します</translation>
+    </message>
+    <message>
+        <source>%1 has %2 mm of flute, the spot needs %3 mm from the stock top, %4 mm over the holes&apos; top.</source>
+        <translation>%1 の刃長は %2 mm で、センタリングには素材上面から %3 mm、穴の上端より %4 mm 上が必要です。</translation>
+    </message>
+    <message>
+        <source>%1 has %2 mm of flute, the spot needs %3 mm.</source>
+        <translation>%1 の刃長は %2 mm で、センタリングには %3 mm が必要です。</translation>
     </message>
     <message>
         <source>%1 has %2 values of %3 for %4 triangles</source>
@@ -16346,6 +16428,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1に画面サイズはありません。画面サイズを保持できるのは構築平面と構築軸のみです</translation>
     </message>
     <message>
+        <source>%1 has no solved geometry</source>
+        <translation>%1には解決済みのジオメトリがありません</translation>
+    </message>
+    <message>
         <source>%1 has no such thread list</source>
         <translation>%1にそのねじリストはありません</translation>
     </message>
@@ -16364,6 +16450,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 has too much detail for a table.</source>
         <translation>%1はテーブルとして使うには詳細が多すぎます。</translation>
+    </message>
+    <message>
+        <source>%1 has two choices of hidden and tangent edges</source>
+        <translation>%1に隠れエッジと接線エッジの指定が2つあります</translation>
     </message>
     <message>
         <source>%1 holds a chat conversation saved in it that could not be kept in a copy outside the project, so the design was not saved: %2</source>
@@ -16446,6 +16536,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1はスケッチ自身の曲線です(%2)</translation>
     </message>
     <message>
+        <source>%1 is a cut sheet: its parts are drawn as cut lines</source>
+        <translation>%1はカットシートなので、部品は切断線として描画されます</translation>
+    </message>
+    <message>
         <source>%1 is a cut sheet: its parts are not cut by sections</source>
         <translation>%1はカットシートなので、部品は断面になりません</translation>
     </message>
@@ -16462,12 +16556,28 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1はライブラリ部品です。ライブラリ内でのみ変更できます</translation>
     </message>
     <message>
+        <source>%1 is a link or a special file</source>
+        <translation>%1はリンクまたは特殊ファイルです</translation>
+    </message>
+    <message>
         <source>%1 is a linked circuit board, which is linked whole; choose which holes, copper and silkscreen it shows with its board options</source>
         <translation>%1はリンクされた回路基板で、全体としてリンクされます。表示する穴、銅箔、シルクスクリーンは基板オプションで選択してください</translation>
     </message>
     <message>
         <source>%1 is a linked circuit board; it changes in its board file, and Update Link reads it again</source>
         <translation>%1はリンクされた回路基板です。変更は基板ファイルで行い、「リンクを更新」で再度読み込みます</translation>
+    </message>
+    <message>
+        <source>%1 is a number or Auto</source>
+        <translation>%1は数値または Auto です</translation>
+    </message>
+    <message>
+        <source>%1 is a result of a linked Convert to Curve</source>
+        <translation>%1はリンクされた曲線への変換の結果です</translation>
+    </message>
+    <message>
+        <source>%1 is a text and cannot be stepped</source>
+        <translation>%1はテキストのため、増分できません</translation>
     </message>
     <message>
         <source>%1 is a user parameter already</source>
@@ -16540,6 +16650,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 is measured between one pick and one second pick</source>
         <translation>%1は1つ目の指定と2つ目の指定の間で測定されます</translation>
+    </message>
+    <message>
+        <source>%1 is measured by its sketch and cannot be stepped</source>
+        <translation>%1はスケッチで測定される値のため、増分できません</translation>
     </message>
     <message>
         <source>%1 is measured on one pick; several are added together as a total length or a total area</source>
@@ -16728,6 +16842,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 is not a parameter. Did you mean %2?</source>
         <translation>%1はパラメーターではありません。%2のことですか？</translation>
+    </message>
+    <message>
+        <source>%1 is not a path inside the project</source>
+        <translation>%1はプロジェクト内のパスではありません</translation>
     </message>
     <message>
         <source>%1 is not a planar face</source>
@@ -16990,6 +17108,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>この箇所では%1が工具の軸を動かすため、プログラムで使用できません</translation>
     </message>
     <message>
+        <source>%1 must be a finite number</source>
+        <translation>%1には有限の数値を指定してください</translation>
+    </message>
+    <message>
         <source>%1 must be greater than zero</source>
         <translation>%1は0より大きくしてください</translation>
     </message>
@@ -17000,6 +17122,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 must be zero or more.</source>
         <translation>%1は0以上にしてください。</translation>
+    </message>
+    <message>
+        <source>%1 names %2, which a linked Convert to Curve computes</source>
+        <translation>%1は%2を指しており、リンクされた曲線への変換がこれを計算します</translation>
     </message>
     <message>
         <source>%1 needs the namespace of its prefix %2</source>
@@ -17044,6 +17170,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 of area %2</source>
         <translation>%1(面積 %2)</translation>
+    </message>
+    <message>
+        <source>%1 of its %2 rows left out</source>
+        <translation>%2行のうち%1行を除外</translation>
     </message>
     <message>
         <source>%1 of its bodies are not in the design at the timeline marker: edit the check to choose its bodies again</source>
@@ -17206,6 +17336,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1は%2 %3の購入品を引き継ぎます</translation>
     </message>
     <message>
+        <source>%1 takes tools 1 to 100 in its spindle; give %2 a number from 1 to 100.</source>
+        <translation>%1 の主軸で使える工具は 1～100 番です。%2 に 1～100 の番号を付けてください。</translation>
+    </message>
+    <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
         <translation>%1個の歯が面を一周して閉じ、溝と交差する方向のピッチは%2 mm</translation>
     </message>
@@ -17366,6 +17500,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1の工具交換装置は工具1から%2までを扱います。%3には1から%4までの番号を指定してください。</translation>
     </message>
     <message>
+        <source>%1, and its regions keep no box</source>
+        <translation>%1。またその領域は境界ボックスを保持していません</translation>
+    </message>
+    <message>
         <source>%1. The Corner Relief of the sheet rules does not fit at this flange&apos;s corner: make Corner Relief Width smaller, or give the flange a relief of its own</source>
         <translation>%1。板材ルールのコーナー逃がしが、このフランジの角に収まりません。「コーナー逃がし幅」を小さくするか、このフランジに固有の逃がしを指定してください</translation>
     </message>
@@ -17400,6 +17538,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: %2 has no sub-spindle here.</source>
         <translation>%1：%2にはここで使用できる副主軸がありません。</translation>
+    </message>
+    <message>
+        <source>%1: %2 has two choices of hidden and tangent edges</source>
+        <translation>%1: %2に隠れエッジと接線エッジの指定が2つあります</translation>
     </message>
     <message>
         <source>%1: %2 instances; at most %3</source>
@@ -17498,6 +17640,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: タイムライン項目%2件: パラメトリック%3件、一部再現%4件、保存された形状で代用%5件、対象外%6件; %7</translation>
     </message>
     <message>
+        <source>%1: %2, a number or &quot;auto&quot;</source>
+        <translation>%1：%2、数値または「auto」</translation>
+    </message>
+    <message>
         <source>%1: %2, not simulated or read back</source>
         <translation>%1：%2、シミュレーションと読み戻しの対象外</translation>
     </message>
@@ -17534,10 +17680,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1：展開形状はベースビューに表示します</translation>
     </message>
     <message>
-        <source>%1: a Flat Pattern view has no projected or section views</source>
-        <translation>%1：展開図には投影ビューや断面図を作成できません</translation>
-    </message>
-    <message>
         <source>%1: a body it moved is gone</source>
         <translation>%1：移動したボディがなくなりました</translation>
     </message>
@@ -17546,8 +17688,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: %2の選択肢に空のものがあります</translation>
     </message>
     <message>
+        <source>%1: a curve is not a spline by control points</source>
+        <translation>%1：曲線は制御点によるスプラインではありません</translation>
+    </message>
+    <message>
+        <source>%1: a curve lists a piece that is not on the path</source>
+        <translation>%1：曲線がパス上にない部分を挙げています</translation>
+    </message>
+    <message>
         <source>%1: a detail has one letter</source>
         <translation>%1: 詳細ビューの文字は1つです</translation>
+    </message>
+    <message>
+        <source>%1: a direction applies to sketch curves, not a curve feature&apos;s curve</source>
+        <translation>%1: 方向を指定できるのはスケッチ曲線だけです。曲線フィーチャーの曲線には指定できません</translation>
     </message>
     <message>
         <source>%1: a direction or axis has no length</source>
@@ -17588,10 +17742,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: a live tool turns at a constant speed.</source>
         <translation>%1：回転工具は一定の回転速度で動作します。</translation>
-    </message>
-    <message>
-        <source>%1: a local section is cut in a base or projected view</source>
-        <translation>%1: 部分断面はベースビューまたは投影ビューに作成します</translation>
     </message>
     <message>
         <source>%1: a local section&apos;s depth is picked on another view, one that looks across it</source>
@@ -17682,6 +17832,22 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: 角度が0だとコピーが元のものと重なります</translation>
     </message>
     <message>
+        <source>%1: an auxiliary view has one letter</source>
+        <translation>%1: 補助ビューの文字は1つです</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view has one viewing arrow</source>
+        <translation>%1: 補助ビューの矢視矢印は1つです</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view looks along a direction square to its parent&apos;s</source>
+        <translation>%1: 補助ビューは親ビューの方向に垂直な方向を見ます</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view looks along a unit direction from a point</source>
+        <translation>%1: 補助ビューは点から単位方向に沿って見ます</translation>
+    </message>
+    <message>
         <source>%1: an equation curve follows its formulas and has no tangent handles</source>
         <translation>%1: 方程式曲線は数式に従い、接線ハンドルはありません</translation>
     </message>
@@ -17718,6 +17884,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: build.connector.fasteners[%2].frames[%3]が指すフレーム%4は穴ではありません(種類%5、holeではありません)</translation>
     </message>
     <message>
+        <source>%1: c%2 is not a spline by control points</source>
+        <translation>%1：c%2は制御点によるスプラインではありません</translation>
+    </message>
+    <message>
+        <source>%1: c%2 lists a piece that is not on the path</source>
+        <translation>%1：c%2がパス上にない部分を挙げています</translation>
+    </message>
+    <message>
         <source>%1: cannot read %2 (%3)</source>
         <translation>%1：%2を読み取れません(%3)</translation>
     </message>
@@ -17744,6 +17918,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: it moves nothing</source>
         <translation>%1：移動する項目がありません</translation>
+    </message>
+    <message>
+        <source>%1: it needs two pieces or more and a spline</source>
+        <translation>%1：2つ以上の部分とスプラインが必要です</translation>
     </message>
     <message>
         <source>%1: its %2 cannot be found (%3)</source>
@@ -17804,6 +17982,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: its local sections overlap</source>
         <translation>%1: 部分断面が重なっています</translation>
+    </message>
+    <message>
+        <source>%1: its path along %2, %3</source>
+        <translation>%1: その経路は %2、%3 に沿います</translation>
     </message>
     <message>
         <source>%1: its pieces: %2</source>
@@ -17894,6 +18076,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: 線に回転されるのは横断面だけです</translation>
     </message>
     <message>
+        <source>%1: only a plane can be offset, not a curve feature&apos;s curve</source>
+        <translation>%1: オフセットできるのは平面だけです。曲線フィーチャーの曲線はオフセットできません</translation>
+    </message>
+    <message>
         <source>%1: only a section view has arrows on a cutting line</source>
         <translation>%1: 矢印を持つ切断線は断面ビューだけです</translation>
     </message>
@@ -17918,12 +18104,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: パラメーター %2 には有限の値またはテキストが必要です</translation>
     </message>
     <message>
+        <source>%1: piece a curve is not a curve</source>
+        <translation>%1：部分「曲線」は曲線ではありません</translation>
+    </message>
+    <message>
+        <source>%1: piece c%2 is not a curve</source>
+        <translation>%1：部分 c%2 は曲線ではありません</translation>
+    </message>
+    <message>
         <source>%1: point %2 does not exist</source>
         <translation>%1: 点%2は存在しません</translation>
     </message>
     <message>
         <source>%1: points are not consecutive control points of %2</source>
         <translation>%1: 点は %2 の連続する制御点ではありません</translation>
+    </message>
+    <message>
+        <source>%1: position or tangent</source>
+        <translation>%1：位置または接線</translation>
     </message>
     <message>
         <source>%1: reading configuration %2</source>
@@ -18150,22 +18348,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1段付き (座ぐりØ%2): 穴あけのみ。座ぐりは後で行います。</translation>
     </message>
     <message>
-        <source>%1a hollow loft that is closed, along a center line or through rails</source>
-        <translation>%1閉じた中空ロフト、中心線に沿う中空ロフト、またはガイドレールを通る中空ロフト</translation>
-    </message>
-    <message>
-        <source>%1a hollow loft through more than two sections</source>
-        <translation>%1三つ以上の断面を通る中空ロフト</translation>
-    </message>
-    <message>
-        <source>%1a surface loft through sections with holes</source>
-        <translation>%1穴のある断面を通るサーフェスロフト</translation>
-    </message>
-    <message>
-        <source>%1end conditions of a hollow loft</source>
-        <translation>%1中空ロフトの端部条件</translation>
-    </message>
-    <message>
         <source>%1the sketch&apos;s face unrolls flat, but its straight lines neither meet in one point nor run side by side</source>
         <translation>%1スケッチの面は平面に展開できますが、その直線は一点で交わらず、互いに平行でもありません</translation>
     </message>
@@ -18390,6 +18572,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>この曲線は、面から自動生成したスケッチ輪郭の曲線ではありません</translation>
     </message>
     <message>
+        <source>A curve is not a spline by control points</source>
+        <translation>曲線は制御点によるスプラインではありません</translation>
+    </message>
+    <message>
         <source>A curve is not solved as a spline through its fit points</source>
         <translation>曲線が通過点を通るスプラインとして解かれていません</translation>
     </message>
@@ -18444,6 +18630,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>A face for a height must be flat and level with the work plane.</source>
         <translation>高さの指定に使う面は、平らでワーク平面と水平でなければなりません。</translation>
+    </message>
+    <message>
+        <source>A face of the operation cannot be meshed.</source>
+        <translation>加工操作の面をメッシュ化できません。</translation>
     </message>
     <message>
         <source>A face of the operation goes all round the part: turn it (grooving) instead.</source>
@@ -19130,6 +19320,30 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>C&apos;Sink Dia.</translation>
     </message>
     <message>
+        <source>CAM machine</source>
+        <translation>CAM工作機械</translation>
+    </message>
+    <message>
+        <source>CAM post</source>
+        <translation>CAMポスト</translation>
+    </message>
+    <message>
+        <source>CBORE SLOT for </source>
+        <translation>座ぐりスロット: </translation>
+    </message>
+    <message>
+        <source>CBORE for </source>
+        <translation>座ぐり: </translation>
+    </message>
+    <message>
+        <source>CSK SLOT for </source>
+        <translation>皿穴スロット: </translation>
+    </message>
+    <message>
+        <source>CSK for </source>
+        <translation>皿穴: </translation>
+    </message>
+    <message>
         <source>CW Edge-</source>
         <translation>CW Edge-</translation>
     </message>
@@ -19160,6 +19374,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Change Spline Tangent in %1</source>
         <translation>%1のスプライン接線を変更</translation>
+    </message>
+    <message>
+        <source>Choose at least one unused item to remove.</source>
+        <translation>削除する未使用の項目を1つ以上選択してください。</translation>
     </message>
     <message>
         <source>Choose the operation the rest machining follows.</source>
@@ -19386,6 +19604,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>操作のエッジが異なる高さで交わっています: 高さごとのエッジを、それぞれ別の操作で面取りしてください。</translation>
     </message>
     <message>
+        <source>Edit Convert to Curve in %1</source>
+        <translation>%1で曲線への変換を編集</translation>
+    </message>
+    <message>
         <source>Edit Gear Drive</source>
         <translation>歯車駆動を編集</translation>
     </message>
@@ -19410,12 +19632,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%2の%1のハッチングを編集</translation>
     </message>
     <message>
+        <source>Edit hidden and tangent edges in view %1 of %2</source>
+        <translation>%2のビュー%1の隠れエッジと接線エッジを編集</translation>
+    </message>
+    <message>
         <source>Edit in Place</source>
         <translation>その場で編集</translation>
     </message>
     <message>
         <source>Edit in Place %1</source>
         <translation>%1をその場で編集</translation>
+    </message>
+    <message>
+        <source>Edit rectangle %1 of %2</source>
+        <translation>%2 の矩形 %1 を編集</translation>
     </message>
     <message>
         <source>Edit the section line of view %1 of %2</source>
@@ -19632,6 +19862,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Gear Train</source>
         <translation>歯車列</translation>
+    </message>
+    <message>
+        <source>Getting the files</source>
+        <translation>ファイルを取得しています</translation>
     </message>
     <message>
         <source>Give the plane&apos;s angles, or pick a planar face or a hole the plane is square to.</source>
@@ -19862,6 +20096,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>リンクされたコンポーネントのため除外しています。このアセンブリ内のオカレンスだけを加工するにはチェックを入れてください。元のデザインは変更されません。</translation>
     </message>
     <message>
+        <source>Linked needs Keep Originals: a linked spline follows the original pieces, which must stay</source>
+        <translation>リンクには「元の図形を残す」が必要です：リンクされたスプラインは元の部分に従うため、それらを残す必要があります</translation>
+    </message>
+    <message>
         <source>Live Mount</source>
         <translation>回転工具の取付</translation>
     </message>
@@ -19954,6 +20192,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>表面マスク開口</translation>
     </message>
     <message>
+        <source>Maximum Control Points</source>
+        <translation>最大制御点数</translation>
+    </message>
+    <message>
         <source>Megabytes read</source>
         <translation>読み込んだメガバイト</translation>
     </message>
@@ -19972,6 +20214,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Mist coolant: the cutting speed is 0.9 of flood&apos;s in steel.</source>
         <translation>ミストクーラント: 鋼材での切削速度は注水時の0.9倍です。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud answered with an address that is not its own</source>
+        <translation>MitCad Cloudが、自身のものではないアドレスで応答しました</translation>
     </message>
     <message>
         <source>MitCad cannot read a title block from this file: it is no DWG or DXF drawing and holds none. Export the template as a DWG or DXF drawing and import that file.</source>
@@ -20020,6 +20266,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Move the mount of %1</source>
         <translation>%1の取り付けを移動</translation>
+    </message>
+    <message>
+        <source>Move to origin and Find Repeated Parts cannot both be part of one import</source>
+        <translation>原点に移動と同じ部品を検索は同じインポートで併用できません</translation>
     </message>
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
@@ -20096,6 +20346,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>No spot drill or chamfer mill for a Ø%1 spot in the places searched: the spotting is made without a tool.</source>
         <translation>検索した場所にØ%1のスポット用のスポットドリルまたは面取りカッターがありません。スポット加工は工具なしで作成されます。</translation>
+    </message>
+    <message>
+        <source>No spot drill or chamfer mill with flutes long enough for a Ø%1 spot: %2</source>
+        <translation>Ø%1 のセンタリングに十分な刃長のセンタードリルまたは面取りミルがありません: %2</translation>
     </message>
     <message>
         <source>No Ø%1 %2 long enough: the %3 %4 %5 mm of flute, %6 has %7 mm.</source>
@@ -20198,8 +20452,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>外形線に沿ってランプダウンできるのは輪郭加工だけです。</translation>
     </message>
     <message>
+        <source>Only open is served here.</source>
+        <translation>ここでは「開く」のみ利用できます。</translation>
+    </message>
+    <message>
         <source>Only turning tools and boring bars take an insert and a holder.</source>
         <translation>インサートとホルダーを使用するのは、旋削工具とボーリングバーだけです。</translation>
+    </message>
+    <message>
+        <source>Optimize Design</source>
+        <translation>デザインを最適化</translation>
     </message>
     <message>
         <source>Order by Step is for pockets.</source>
@@ -20256,6 +20518,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Physical Properties Precision</source>
         <translation>物理プロパティの精度</translation>
+    </message>
+    <message>
+        <source>Piano destro</source>
+        <translation>右平面</translation>
+    </message>
+    <message>
+        <source>Piano frontale</source>
+        <translation>前平面</translation>
+    </message>
+    <message>
+        <source>Piano superiore</source>
+        <translation>上平面</translation>
     </message>
     <message>
         <source>Pick the holes: points, round edges or holes&apos; faces.</source>
@@ -20570,6 +20844,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1に置き換え</translation>
     </message>
     <message>
+        <source>Replaces the bodies of earlier features: changes before it do not show</source>
+        <translation>以前のフィーチャーのボディを置き換えます。それより前の変更は表示されません</translation>
+    </message>
+    <message>
         <source>Replayed, but its bodies differ from those stored in the file.</source>
         <translation>再現しましたが、ボディがファイルに保存されたものと異なります。</translation>
     </message>
@@ -20822,6 +21100,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>ボディを閉じたピース1個に分割しました（%1 mm³）</translation>
     </message>
     <message>
+        <source>Spots left out: %1 of %2. T%3 has %4 mm of flute, the deepest spot needs %5 mm from the stock top. Choose a spot tool with longer flutes.</source>
+        <translation>省略したセンタリング: %2 件中 %1 件。T%3 の刃長は %4 mm で、最も深いセンタリングには素材上面から %5 mm が必要です。刃長の長いセンタリング工具を選んでください。</translation>
+    </message>
+    <message>
         <source>Stock Contours cannot reach part of the area from outside the stock: the tool would have to come down onto uncut material there. Widen the narrow way in to that part, or clear it with a Pocket of its own.</source>
         <translation>「ストック輪郭」では、領域の一部にストックの外側から到達できません。その部分では工具が未切削の材料の上に下降することになります。その部分への狭い入口を広げるか、別のポケット加工で加工してください。</translation>
     </message>
@@ -20918,6 +21200,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>操作のコピーはセッティングプログラムにない。</translation>
     </message>
     <message>
+        <source>The %1 %2 is in use: nothing was removed.</source>
+        <translation>%1 %2は使用中です: 何も削除されませんでした。</translation>
+    </message>
+    <message>
         <source>The %1 materials list is empty: keep at least one material.</source>
         <translation>%1の材料リストが空です。材料を1つ以上残してください。</translation>
     </message>
@@ -21006,6 +21292,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>「ランプの最小径」は0より大きくしてください。</translation>
     </message>
     <message>
+        <source>The Mode is Joints: components move only along their joints, assembly constraints and rigid groups. Choose Full under Mode to move this component freely.</source>
+        <translation>モードが「ジョイント」です。コンポーネントはジョイント、アセンブリ拘束、剛体グループに沿ってのみ動きます。このコンポーネントを自由に動かすには、「モード」で「自由」を選択してください。</translation>
+    </message>
+    <message>
+        <source>The Mode is Play, which keeps no change of the design: choose Joints or Full under Mode to keep moves of components.</source>
+        <translation>モードが「試行」のため、デザインへの変更は保持されません。コンポーネントの移動を保持するには、「モード」で「ジョイント」または「自由」を選択してください。</translation>
+    </message>
+    <message>
         <source>The No-Engagement Feedrate must be more than 0.</source>
         <translation>「エアカット送り速度」は0より大きくしてください。</translation>
     </message>
@@ -21016,6 +21310,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>The Ramp Clearance Height must be zero or more.</source>
         <translation>「ランプのクリアランス高さ」は0以上にしてください。</translation>
+    </message>
+    <message>
+        <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
+        <translation>センタリングを省略しました: T%1 の刃長は %2 mm で、センタリングには素材上面から %3 mm が必要です。刃長の長いセンタリング工具を選んでください。</translation>
     </message>
     <message>
         <source>The Stock Offset must be zero or more.</source>
@@ -21040,6 +21338,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>The X limit must not be negative.</source>
         <translation>X限界は負の値にできません。</translation>
+    </message>
+    <message>
+        <source>The added material fills a relief beside a bend: the relief is cut again, so the body stays sheet metal.</source>
+        <translation>追加した材料が曲げの隣の逃がしを埋めています。逃がしは再度切り直されるので、ボディは板金のままです。</translation>
+    </message>
+    <message>
+        <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
+        <translation>追加した材料が、間に曲げのない板材の別の壁にぶつかっています。その壁からは板材のコーナーの隙間（板厚）で切り離されるので、ボディは板金のままです。</translation>
     </message>
     <message>
         <source>The area is outside the stock or too narrow for the tool: Stock Contours has nothing to clear.</source>
@@ -21246,6 +21552,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>このファイルはMitCadの切削データファイルではありません。</translation>
     </message>
     <message>
+        <source>The design cannot be read to find what it uses.</source>
+        <translation>使用中の項目を調べるためのデザインの読み取りに失敗しました。</translation>
+    </message>
+    <message>
+        <source>The design has no %1 %2.</source>
+        <translation>デザインに%1 %2はありません。</translation>
+    </message>
+    <message>
         <source>The design has no feature</source>
         <translation>設計にフィーチャーがありません</translation>
     </message>
@@ -21278,8 +21592,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>このデザインは%1を上にしてモデリングされ、Zを上にして立てる前にインポートが停止したため、モデリングされたままの向きです。デザインの向きを変更で回転できます</translation>
     </message>
     <message>
+        <source>The design&apos;s policy keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
+        <translation>デザインのポリシーでは、コンポーネントの移動は保持されません。セッション中のポーズのみ可能です。「デザインポリシー…」の「移動」の設定で、より多くの動作を許可できます。</translation>
+    </message>
+    <message>
+        <source>The design&apos;s policy lets its components move only along their joints, assembly constraints and rigid groups. Its Movement setting in Design Policy… allows more.</source>
+        <translation>デザインのポリシーでは、コンポーネントはジョイント、アセンブリ拘束、剛体グループに沿ってのみ動かせます。「デザインポリシー…」の「移動」の設定で、より多くの動作を許可できます。</translation>
+    </message>
+    <message>
         <source>The dovetail bit&apos;s sides meet below its cutting length: make it shorter or its angle smaller.</source>
         <translation>蟻溝ビットの側面が刃長より下で交わります。刃長を短くするか角度を小さくしてください。</translation>
+    </message>
+    <message>
+        <source>The drag would move a component that no joint holds. %1</source>
+        <translation>このドラッグでは、どのジョイントにも保持されていないコンポーネントが動いてしまいます。%1</translation>
     </message>
     <message>
         <source>The drawing does not show the sheet&apos;s edge: the frame is placed in the middle of a sheet of size %1.</source>
@@ -21394,8 +21720,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>面を平らに展開できません: 輪郭がありません。</translation>
     </message>
     <message>
+        <source>The face has no direction to be seen along.</source>
+        <translation>この面には、沿って見る方向がありません。</translation>
+    </message>
+    <message>
         <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
         <translation>面は球やトーラスのように2方向に曲がっているため、引き伸ばさずには平らに展開できません: 「面をDXFでエクスポート」は平面、円筒面、円錐面を対象とします</translation>
+    </message>
+    <message>
+        <source>The face is no longer on its body.</source>
+        <translation>この面はもうボディ上にありません。</translation>
     </message>
     <message>
         <source>The face picked as the work zero must be flat across the spindle axis.</source>
@@ -21406,8 +21740,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>面のボディがなくなりました。</translation>
     </message>
     <message>
+        <source>The face&apos;s body is no longer in the design.</source>
+        <translation>この面のボディはもうデザインにありません。</translation>
+    </message>
+    <message>
+        <source>The face&apos;s edges cannot be read: %1.</source>
+        <translation>面のエッジを読み取れません: %1。</translation>
+    </message>
+    <message>
         <source>The faces around lie on the same surfaces as the deleted faces and close over them, so the body&apos;s shape is unchanged: only the edges around the deleted faces are gone.</source>
         <translation>周囲の面は削除した面と同じ曲面上にあり、その上を覆うため、ボディの形状は変わりません。削除した面の周囲のエッジだけがなくなります。</translation>
+    </message>
+    <message>
+        <source>The faces picked as the Boundary cover no area seen from above (walls seen edge-on): pick faces that face up or down, or a sketch profile.</source>
+        <translation>境界として選んだ面は上から見て範囲を覆いません (真横から見える壁)。上向きか下向きの面、またはスケッチのプロファイルを選んでください。</translation>
     </message>
     <message>
         <source>The feed height must not be above the retract height.</source>
@@ -21444,6 +21790,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>The file is not a machine file.</source>
         <translation>ファイルは工作機械ファイルではありません。</translation>
+    </message>
+    <message>
+        <source>The file&apos;s history was not used: it did not choose the profiles, edges and bodies the decoded definitions leave open, so the replay may differ from the file.</source>
+        <translation>ファイルの履歴は使われませんでした。デコードした定義が未確定のままにするプロファイル、エッジ、ボディを選択しなかったため、再生がファイルと異なる可能性があります。</translation>
     </message>
     <message>
         <source>The finishing stepdown must be more than zero.</source>
@@ -21866,6 +22216,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>エッジを囲む輪郭が角で別の輪郭と接しています。エッジを1つずつ選択してください。</translation>
     </message>
     <message>
+        <source>The parameter it refers to is %1; shown as written</source>
+        <translation>参照先のパラメーターは%1です。記述のまま表示します</translation>
+    </message>
+    <message>
+        <source>The parameters refer to each other: nothing was removed.</source>
+        <translation>パラメーターが互いに参照しています: 何も削除されませんでした。</translation>
+    </message>
+    <message>
         <source>The part cannot be cut at the contour&apos;s depths to check its leads and its tangential extension.</source>
         <translation>輪郭の各深さでワークを切断できないため、進入・退出経路と接線方向の延長を確認できません。</translation>
     </message>
@@ -21986,6 +22344,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>垂直進入の角度は0～90度にしてください。</translation>
     </message>
     <message>
+        <source>The policy of the component that holds it keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
+        <translation>それを含むコンポーネントのポリシーでは、コンポーネントの移動は保持されません。セッション中のポーズのみ可能です。「デザインポリシー…」の「移動」の設定で、より多くの動作を許可できます。</translation>
+    </message>
+    <message>
+        <source>The policy of the component that holds it lets its components move only along their joints, assembly constraints and rigid groups. Its Movement setting in Design Policy… allows more.</source>
+        <translation>それを含むコンポーネントのポリシーでは、コンポーネントはジョイント、アセンブリ拘束、剛体グループに沿ってのみ動かせます。「デザインポリシー…」の「移動」の設定で、より多くの動作を許可できます。</translation>
+    </message>
+    <message>
         <source>The post file cannot be written: %1</source>
         <translation>ポストファイルを書き込めません: %1</translation>
     </message>
@@ -22074,8 +22440,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>プロジェクトのデザインポリシーでは、%1 %2のデザインのみ許可されています。新しいデザインを%3で開始することはできません。</translation>
     </message>
     <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: redoing this step would allow %3, which the %4 preset does not.</source>
+        <translation>プロジェクトのデザインポリシーでは、%1 %2のデザインだけが許可されています。この手順をやり直すと%3が許可されることになりますが、プリセット「%4」では許可されません。</translation>
+    </message>
+    <message>
         <source>The project&apos;s design policy allows only designs of the %1 %2: this change would allow %3, which the %4 preset does not.</source>
         <translation>プロジェクトのデザインポリシーでは、%1 %2のデザインのみ許可されています。この変更では%3が許可されますが、%4プリセットでは許可されていません。</translation>
+    </message>
+    <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: undoing this step would allow %3, which the %4 preset does not.</source>
+        <translation>プロジェクトのデザインポリシーでは、%1 %2のデザインだけが許可されています。この手順を元に戻すと%3が許可されることになりますが、プリセット「%4」では許可されません。</translation>
     </message>
     <message>
         <source>The query %1 has no field &quot;%2&quot;; it takes %3</source>
@@ -22458,6 +22832,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>コピー%1はありません。パターンのコピーは%2個です。</translation>
     </message>
     <message>
+        <source>There is no kind of unused item called %1: the kinds are %2.</source>
+        <translation>%1という未使用項目の種類はありません。種類は%2です。</translation>
+    </message>
+    <message>
         <source>There is no operation %1.</source>
         <translation>加工操作%1はありません。</translation>
     </message>
@@ -22534,12 +22912,28 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>このコマンド</translation>
     </message>
     <message>
+        <source>This design&apos;s project is not public, so it is not opened without a copy.</source>
+        <translation>このデザインのプロジェクトは公開されていないため、コピーなしでは開きません。</translation>
+    </message>
+    <message>
+        <source>This download link has expired. Open the design again.</source>
+        <translation>このダウンロードリンクは期限切れです。デザインをもう一度開いてください。</translation>
+    </message>
+    <message>
         <source>This drawing has no lines: it holds no frame or title block to make a template of.</source>
         <translation>この図面には線がありません。テンプレートにするフレームも表題欄もありません。</translation>
     </message>
     <message>
         <source>This drawing&apos;s sheet is too small or too large for a MitCad sheet (10 mm to 10 m a side).</source>
         <translation>この図面のシートは、MitCadのシート(1辺10 mm～10 m)には小さすぎるか大きすぎます。</translation>
+    </message>
+    <message>
+        <source>This face cannot be written alone: %1.</source>
+        <translation>この面だけを書き出すことはできません: %1。</translation>
+    </message>
+    <message>
+        <source>This face is not flat: This face only writes a flat face&apos;s own outline.</source>
+        <translation>この面は平らではありません: 「この面のみ」は平らな面自身の輪郭だけを書き出します。</translation>
     </message>
     <message>
         <source>This file is a damaged archive: MitCad cannot read what it holds.</source>
@@ -22714,6 +23108,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>To offset</source>
         <translation>終端オフセット</translation>
+    </message>
+    <message>
+        <source>Too many designs opened today without an account.</source>
+        <translation>今日はアカウントなしで開いたデザインが多すぎます。</translation>
     </message>
     <message>
         <source>Took theirs: %1</source>
@@ -23306,6 +23704,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>「ツール」›「ライブラリ...」でインストール済みのgitを使用する設定が有効ですが、gitが見つかりません。gitをインストールするか（Windowsでは https://git-scm.com からGit for Windowsを入手）、設定を無効にしてください。 https:// 経由のライブラリはgitがなくても取得できます。</translation>
     </message>
     <message>
+        <source>Use view style in view %1 of %2</source>
+        <translation>%2のビュー%1でビュースタイルを使用</translation>
+    </message>
+    <message>
         <source>User Defined</source>
         <translation>ユーザー定義</translation>
     </message>
@@ -23666,8 +24068,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>`dependents`と`suppressed: false`が指定されています。それを参照するフィーチャーの抑制は1つずつ解除してください</translation>
     </message>
     <message>
+        <source>`movement` must be free, joints or play</source>
+        <translation>`movement`はfree、joints、playのいずれかにしてください</translation>
+    </message>
+    <message>
         <source>`of` goes with `at`</source>
         <translation>`of`には`at`も指定します</translation>
+    </message>
+    <message>
+        <source>`refs` gives one reference, or null, for each of its four corners</source>
+        <translation>`refs` は4つの角それぞれに1つの参照、または null を与えます</translation>
     </message>
     <message>
         <source>`refs` gives one reference, or null, for each of its points</source>
@@ -24144,6 +24554,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
         <translation>T字接合には「手前側」、「奥側」、または「直角」を指定します。%2の端部%1が%3の側面に接します</translation>
+    </message>
+    <message>
+        <source>a Taper Angle is not taken with the Parallel orientation, which keeps the profile&apos;s direction along the path: set Orientation to Perpendicular or the Taper Angle to 0</source>
+        <translation>テーパー角度は、プロファイルの向きをパスに沿わせる方向「平行」では指定できません: 「方向」を「直角」にするか、テーパー角度を0にしてください</translation>
     </message>
     <message>
         <source>a V mullion of no size</source>
@@ -25262,6 +25676,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>制御装置がこの場所で読み取れない文字です(表示可能なASCII文字のみ。タブは使用できません)</translation>
     </message>
     <message>
+        <source>a choice of hidden and tangent edges chooses hidden or tangent edges</source>
+        <translation>隠れエッジと接線エッジの指定では、隠れエッジまたは接線エッジを選びます</translation>
+    </message>
+    <message>
+        <source>a choice of hidden and tangent edges names a body or an occurrence</source>
+        <translation>隠れエッジと接線エッジの指定では、ボディまたはオカレンスを指定します</translation>
+    </message>
+    <message>
         <source>a chosen body is not in the design at the end of its timeline: untick it</source>
         <translation>選択したボディが、タイムライン末尾のデザインにありません。チェックを外してください</translation>
     </message>
@@ -25368,6 +25790,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a circular pattern has one count, got %1</source>
         <translation>円形パターンに指定できる個数は1つです（実際の値: %1）</translation>
+    </message>
+    <message>
+        <source>a circular pattern&apos;s copy placed by hand takes angles, not offsets</source>
+        <translation>円形状パターンの手動配置コピーにはオフセットではなく角度を指定します</translation>
     </message>
     <message>
         <source>a clearance applies only when the operation is Cut</source>
@@ -25850,6 +26276,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 mmの等高線間隔では%2本の等高線になり、一度に作成できる%3本を超えます。間隔を大きくしてください</translation>
     </message>
     <message>
+        <source>a contour it lists does not close</source>
+        <translation>それが列挙する輪郭が閉じていません</translation>
+    </message>
+    <message>
         <source>a contour line (%1 mm) is not longer than the setbacks of its bends (%2 mm)</source>
         <translation>輪郭線の長さ(%1 mm)が、曲げのセットバック(%2 mm)以下です</translation>
     </message>
@@ -25862,8 +26292,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>輪郭の線分が短すぎて、中心に配置した壁を作成できません。コーナーの面が交差します</translation>
     </message>
     <message>
+        <source>a contour names a curve the sketch no longer has</source>
+        <translation>輪郭が、スケッチにもう存在しない曲線を指定しています</translation>
+    </message>
+    <message>
         <source>a contour of a glyph the text does not have</source>
         <translation>テキストにないグリフの輪郭</translation>
+    </message>
+    <message>
+        <source>a contour roll about an axis needs its rolled angle</source>
+        <translation>軸まわりの輪郭ロールにはロール角度が必要です</translation>
+    </message>
+    <message>
+        <source>a contour roll along a path has no rolled angle: the path&apos;s arcs give its turns</source>
+        <translation>パスに沿った輪郭ロールにロール角度はありません。回転はパスの円弧で決まります</translation>
+    </message>
+    <message>
+        <source>a contour roll along a path makes a sheet of its own: it does not join another sheet&apos;s edge</source>
+        <translation>パスに沿った輪郭ロールは独自の板材を作成します。ほかの板材のエッジには接合しません</translation>
     </message>
     <message>
         <source>a contour roll is not rebuilt by the sheet construction</source>
@@ -25880,6 +26326,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a contour roll needs a profile of at least one sketch line or arc</source>
         <translation>輪郭ロールには、スケッチの線分または円弧が1つ以上あるプロファイルが必要です</translation>
+    </message>
+    <message>
+        <source>a contour roll needs an axis line to turn about, or a path to run along</source>
+        <translation>輪郭ロールには、回転の軸となる線分か、沿って進むパスが必要です</translation>
+    </message>
+    <message>
+        <source>a contour roll turns about an axis or runs along a path, not both</source>
+        <translation>輪郭ロールは軸まわりの回転かパスに沿った送りのどちらかで、両方は指定できません</translation>
     </message>
     <message>
         <source>a contour roll&apos;s material lies on one side of its profile, right or left</source>
@@ -25954,6 +26408,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1内のコピー</translation>
     </message>
     <message>
+        <source>a copy is placed by hand twice</source>
+        <translation>同じコピーが2回手動配置されています</translation>
+    </message>
+    <message>
         <source>a copy its multistory stair places on level %1 (stair %2): it moved %3 mm up</source>
         <translation>複数階の階段がレベル%1に配置するコピー(階段%2): 上に%3 mm移動しました</translation>
     </message>
@@ -25984,6 +26442,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a copy out of range</source>
         <translation>範囲外のコピー</translation>
+    </message>
+    <message>
+        <source>a copy placed by hand has more offsets than the pattern has directions</source>
+        <translation>手動配置コピーのオフセット数がパターンの方向数より多くなっています</translation>
+    </message>
+    <message>
+        <source>a copy placed by hand has steps along %1 directions, the pattern has %2</source>
+        <translation>手動配置コピーのステップは%1方向分ですが、パターンの方向は%2です</translation>
     </message>
     <message>
         <source>a copy reaches before the start</source>
@@ -26182,6 +26648,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>曲線は他の曲線につながっていません。3Dスケッチのパスの曲線がつながるのは、共有点または一致拘束で同じ位置にした点だけです</translation>
     </message>
     <message>
+        <source>a curve feature&apos;s curve is extruded along a direction of its own</source>
+        <translation>曲線フィーチャーの曲線は、それ専用の方向に押し出されます</translation>
+    </message>
+    <message>
+        <source>a curve feature&apos;s curve lies in no sketch plane to project the axis into: turn it about the axis as it is</source>
+        <translation>曲線フィーチャーの曲線は、軸を投影するスケッチ平面上にありません。軸まわりにそのまま回転してください</translation>
+    </message>
+    <message>
+        <source>a curve feature&apos;s curve lies in no sketch plane: give the direction to extrude it along</source>
+        <translation>曲線フィーチャーの曲線はどのスケッチ平面上にもありません。押し出す方向を指定してください</translation>
+    </message>
+    <message>
         <source>a curve has no solved geometry</source>
         <translation>曲線に計算済みの形状がありません</translation>
     </message>
@@ -26296,6 +26774,22 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve of the network is not one continuous curve: its pieces do not join end to end</source>
         <translation>ネットワークの曲線が1本の連続した曲線ではありません。各部分が端から端までつながっていません</translation>
+    </message>
+    <message>
+        <source>a curve of the path has no length</source>
+        <translation>パスの曲線に長さがありません</translation>
+    </message>
+    <message>
+        <source>a curve of the path is no longer in its sketch</source>
+        <translation>パスの曲線がスケッチ内にありません</translation>
+    </message>
+    <message>
+        <source>a curve of the path is not a line or an arc: a contour roll&apos;s path is made of lines and arcs joined end to end</source>
+        <translation>パスの曲線が線分でも円弧でもありません。輪郭ロールのパスは、端どうしがつながった線分と円弧で構成します</translation>
+    </message>
+    <message>
+        <source>a curve of the path is picked more than once</source>
+        <translation>パスの曲線が複数回指定されています</translation>
     </message>
     <message>
         <source>a curve of the path is tighter than the router bit&apos;s radius</source>
@@ -26806,12 +27300,28 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>寸法に値がありません</translation>
     </message>
     <message>
+        <source>a dimension holds the handle&apos;s length here: drag its tip around the point</source>
+        <translation>寸法がここでハンドルの長さを固定しています: 先端を点の周りでドラッグしてください</translation>
+    </message>
+    <message>
         <source>a dimension holds the path: delete it first, then convert</source>
         <translation>寸法がパスを拘束しています: 先に削除してから変換してください</translation>
     </message>
     <message>
         <source>a dimension is used more than once or is k0</source>
         <translation>寸法が複数回使用されているか、k0です</translation>
+    </message>
+    <message>
+        <source>a dimension or relation holds the handle&apos;s direction here: drag its tip along the handle, away from the point</source>
+        <translation>寸法または関係がここでハンドルの方向を固定しています: 先端をハンドルに沿って、点から離れる方向にドラッグしてください</translation>
+    </message>
+    <message>
+        <source>a dimension parallel or perpendicular to an edge needs that edge: pick a straight edge of its view</source>
+        <translation>エッジに平行または直角な寸法にはそのエッジが必要です: ビューの直線エッジを選択</translation>
+    </message>
+    <message>
+        <source>a dimension re-attached is a linear, an angle, a radius or a diameter dimension, or %1 for the one its picks choose, not %2</source>
+        <translation>再アタッチする寸法は、長さ寸法、角度寸法、半径寸法、直径寸法のいずれか、または選択から決まる %1 で、%2 ではありません</translation>
     </message>
     <message>
         <source>a dimension shows at most %1 decimals</source>
@@ -26912,6 +27422,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a distance or an angle needs a second pick</source>
         <translation>距離または角度には2つ目の指定が必要です</translation>
+    </message>
+    <message>
+        <source>a distance step needs Distance Type Spacing</source>
+        <translation>距離の増分には「距離タイプ」の「間隔」が必要です</translation>
     </message>
     <message>
         <source>a distance to a circle or arc is not supported</source>
@@ -27368,6 +27882,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 cannot be laid flat: %2</source>
         <translation>%1の面を平らに展開できません: %2</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be written alone: %2</source>
+        <translation>%1の面を単独で書き出せません: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -27912,6 +28430,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a fixed line has no length</source>
         <translation>固定された線分の長さがゼロです</translation>
+    </message>
+    <message>
+        <source>a fixed path cannot hold one of its curves</source>
+        <translation>固定パスは自身のカーブを保持できません</translation>
     </message>
     <message>
         <source>a fixed path needs a curve</source>
@@ -28738,6 +29260,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>ハイポサイクロイド円板にリムを付けられるのは、そのペアが作るピンリングの場合だけです</translation>
     </message>
     <message>
+        <source>a join of curve fit %1 is %2 mm apart</source>
+        <translation>曲線フィット %1 の接合部が %2 mm離れています</translation>
+    </message>
+    <message>
         <source>a join or cut extrude needs the &quot;body&quot; it modifies</source>
         <translation>接合または切り取りの押し出しには、変更対象の&quot;body&quot;が必要です</translation>
     </message>
@@ -29280,10 +29806,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a live command or message is a JSON object</source>
         <translation>ライブコマンドまたはメッセージはJSONオブジェクトで指定します</translation>
-    </message>
-    <message>
-        <source>a local section is cut in a base or projected view</source>
-        <translation>部分断面はベースビューまたは投影ビューに作成します</translation>
     </message>
     <message>
         <source>a local section&apos;s boundary crosses itself</source>
@@ -30026,6 +30548,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>新しい板材の面は平面です</translation>
     </message>
     <message>
+        <source>a new type or another view is given with the picks it is re-attached to</source>
+        <translation>新しいタイプや別のビューは、再アタッチ先の選択と一緒に指定します</translation>
+    </message>
+    <message>
         <source>a new_body extrude has no &quot;body&quot;</source>
         <translation>new_bodyの押し出しには&quot;body&quot;を指定しません</translation>
     </message>
@@ -30226,6 +30752,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>平行ロフトは中心線に沿って断面を移動します。中心線を指定してください</translation>
     </message>
     <message>
+        <source>a parameter a step names is no longer in the design</source>
+        <translation>増分で指定したパラメーターはもう設計にありません</translation>
+    </message>
+    <message>
         <source>a parameter group %1 already exists</source>
         <translation>パラメーターグループ%1はすでに存在します</translation>
     </message>
@@ -30236,6 +30766,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a parameter of the pattern does not exist</source>
         <translation>パターンのパラメータが存在しません</translation>
+    </message>
+    <message>
+        <source>a parameter step must name a parameter of the design or of the patterned features</source>
+        <translation>パラメーターの増分には、設計またはパターン化するフィーチャーのパラメーターを指定してください</translation>
     </message>
     <message>
         <source>a parameter target names the parameter</source>
@@ -30546,6 +31080,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>取り付け済みコンポーネントのパターンに他のフィールドは指定できません</translation>
     </message>
     <message>
+        <source>a pattern of components has no increments, boundary or copies placed by hand</source>
+        <translation>コンポーネントのパターンには増分、境界、手動配置コピーを使用できません</translation>
+    </message>
+    <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
         <translation>コンポーネントのパターンは「間隔」または「範囲」で配置します</translation>
     </message>
@@ -30800,6 +31338,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a piece of the path</source>
         <translation>パスの一部</translation>
+    </message>
+    <message>
+        <source>a piece of the path is a spline that follows its original pieces: unlink it first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>パスの一部が元の部分に従うスプラインです：先にリンクを解除してください（リンクされていないスケッチジオメトリに変換）</translation>
     </message>
     <message>
         <source>a piece of the path is an equation curve, which its formulas place</source>
@@ -31890,8 +32432,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>長方形には、対角の2点`points`とペンだけを指定します</translation>
     </message>
     <message>
+        <source>a rectangle&apos;s corners are given with their references only</source>
+        <translation>矩形の角は参照だけで指定します</translation>
+    </message>
+    <message>
+        <source>a rectangle&apos;s corners are points</source>
+        <translation>矩形の角は点です</translation>
+    </message>
+    <message>
         <source>a rectangular pattern has no angle or center</source>
         <translation>矩形パターンには角度や中心を指定しません</translation>
+    </message>
+    <message>
+        <source>a rectangular pattern&apos;s copy placed by hand takes offsets, not angles</source>
+        <translation>矩形パターンの手動配置コピーには角度ではなくオフセットを指定します</translation>
     </message>
     <message>
         <source>a rectangular pattern: %1</source>
@@ -31996,6 +32550,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a region key like &quot;r%1&quot;</source>
         <translation>&quot;r%1&quot;のような領域キー</translation>
+    </message>
+    <message>
+        <source>a region lists no edge</source>
+        <translation>領域がエッジを列挙していません</translation>
+    </message>
+    <message>
+        <source>a region names a curve the sketch no longer has</source>
+        <translation>領域が、スケッチにもう存在しない曲線を指定しています</translation>
     </message>
     <message>
         <source>a region needs a lasso, a brush stroke or triangles</source>
@@ -32108,6 +32670,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a reset takes no angle, spacing or sectioned: the drawing&apos;s own hatching comes back</source>
         <translation>リセットでは角度、間隔、sectionedを指定しません。図面自体のハッチングに戻ります</translation>
+    </message>
+    <message>
+        <source>a reset takes no hidden or tangent: the view&apos;s own come back</source>
+        <translation>リセットには隠れエッジも接線エッジも指定できません。ビュー自体の設定に戻ります</translation>
     </message>
     <message>
         <source>a reset takes no width or pattern: the view&apos;s own lines come back</source>
@@ -32458,6 +33024,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>スクリプトはステップを並べたJSON配列です</translation>
     </message>
     <message>
+        <source>a seam gap is for a full turn about an axis: a roll along a path has no seam</source>
+        <translation>シームの隙間は軸まわりの1回転に対する設定です。パスに沿ったロールにシームはありません</translation>
+    </message>
+    <message>
         <source>a seam gap is for a full turn: a roll of a smaller angle has no seam</source>
         <translation>継ぎ目の隙間は1回転の場合に使用します。それより小さい角度のロールには継ぎ目がありません</translation>
     </message>
@@ -32492,6 +33062,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a second imported body is not translated yet</source>
         <translation>2つ目のインポートしたボディの変換にはまだ対応していません</translation>
+    </message>
+    <message>
+        <source>a section K-factor is for the Section K-Factor unroll method</source>
+        <translation>断面のK係数は、展開方法「断面のK係数」で使用します</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -32982,6 +33556,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>別のコンポーネントのスケッチ</translation>
     </message>
     <message>
+        <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
+        <translation>ロールのスケッチが曲面上にあります。輪郭ロールのプロファイルとパスはスケッチ平面上に置いてください</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>曲面上のスケッチのプロファイルは、同じコンポーネントのフィーチャーでのみ使用できます</translation>
     </message>
@@ -33198,6 +33776,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>スプラインの長さを計測するにはスプラインを指定します</translation>
     </message>
     <message>
+        <source>a spline made by Convert to Curve no longer follows its original pieces: %1</source>
+        <translation>曲線への変換で作られたスプラインは元の部分に従わなくなりました：%1</translation>
+    </message>
+    <message>
         <source>a spline needs degree 1 or more and degree + 1 control points</source>
         <translation>スプラインには1以上の次数と、次数+1個の制御点が必要です</translation>
     </message>
@@ -33216,6 +33798,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline of degree %1, %2 poles and %3 knots</source>
         <translation>次数%1、制御点%2個、ノット%3個のスプライン</translation>
+    </message>
+    <message>
+        <source>a spline of the conversion is gone</source>
+        <translation>変換のスプラインがなくなりました</translation>
     </message>
     <message>
         <source>a spline out of the sketch&apos;s plane</source>
@@ -33356,6 +33942,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a step of the drive made nothing</source>
         <translation>駆動のステップで何も作成されませんでした</translation>
+    </message>
+    <message>
+        <source>a stepped value does not fit: %1</source>
+        <translation>増分した値が合いません: %1</translation>
+    </message>
+    <message>
+        <source>a stepped value reaches zero or less there</source>
+        <translation>増分した値がそこで0以下になります</translation>
     </message>
     <message>
         <source>a stored body: no body record names it</source>
@@ -33730,6 +34324,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>テーブルのレイアウトは各行から決まります(tables::lay_out_table)</translation>
     </message>
     <message>
+        <source>a table lists what its own view shows: it stays on its view</source>
+        <translation>表はそれ自身のビューが示す内容を一覧にします: 表はそのビューに留まります</translation>
+    </message>
+    <message>
         <source>a table&apos;s place is a point</source>
         <translation>テーブルの位置は点で指定します</translation>
     </message>
@@ -33922,6 +34520,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>テキスト(文字の輪郭は現在の位置に固定されます。新しいテキストやフォントにしても変わりません)</translation>
     </message>
     <message>
+        <source>a text along a path whose path is not decoded</source>
+        <translation>パスに沿ったテキストで、そのパスは解読されていません</translation>
+    </message>
+    <message>
         <source>a text cannot go into a block</source>
         <translation>文字はブロックに含められません</translation>
     </message>
@@ -33992,6 +34594,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a text was made while the block was open</source>
         <translation>ブロックの編集中に文字が作成されました</translation>
+    </message>
+    <message>
+        <source>a text without a position</source>
+        <translation>位置のないテキスト</translation>
     </message>
     <message>
         <source>a text&apos;s elevation is not finite</source>
@@ -34842,6 +35448,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>種類が%1の要素を除外しました</translation>
     </message>
     <message>
+        <source>an %1: not translated yet</source>
+        <translation>%1: 未翻訳</translation>
+    </message>
+    <message>
         <source>an IFC model: %1 products, %2 bodies</source>
         <translation>IFCモデル: 製品%1個、ボディ%2個</translation>
     </message>
@@ -35068,6 +35678,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an annotation %1 exists</source>
         <translation>注釈%1が存在します</translation>
+    </message>
+    <message>
+        <source>an annotation is re-attached to a view of its own sheet: the sheet has no such view</source>
+        <translation>注記は同じシートのビューに再アタッチします: そのシートにはそのようなビューがありません</translation>
     </message>
     <message>
         <source>an annotation or a line drawn in a view needs its view: copy them together to paste it into another drawing</source>
@@ -36382,6 +36996,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>オカレンスの移動には回転と平行移動だけを指定できます</translation>
     </message>
     <message>
+        <source>an occurrence of a component of another document made flexible for it</source>
+        <translation>そのために柔軟化した、別のドキュメントのコンポーネントのオカレンス</translation>
+    </message>
+    <message>
         <source>an occurrence sent whole is an occurrence, not the design</source>
         <translation>オカレンスを全体で送信した場合も、デザインではなくオカレンスとして扱います</translation>
     </message>
@@ -36636,6 +37254,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an origin: MitCad&apos;s own origin stands for it</source>
         <translation>原点: MitCad自身の原点を使用します</translation>
+    </message>
+    <message>
+        <source>an original piece of the spline is gone</source>
+        <translation>スプラインの元の部分がなくなりました</translation>
     </message>
     <message>
         <source>an original that was not read</source>
@@ -41236,18 +41858,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>second end</source>
         <translation>第2端点</translation>
-    </message>
-    <message>
-        <source>section %1: %2a loft section with more than one hole</source>
-        <translation>断面%1: %2穴が2つ以上あるロフト断面</translation>
-    </message>
-    <message>
-        <source>section %1: %2the section has no hole, and a hollow loft needs one in every section</source>
-        <translation>断面%1: %2断面に穴がありません。中空ロフトではすべての断面に穴が1つ必要です</translation>
-    </message>
-    <message>
-        <source>section %1: %2the section is not a sketch profile, and a hollow loft needs a profile with one hole in every section</source>
-        <translation>断面%1: %2断面がスケッチプロファイルではありません。中空ロフトではすべての断面に穴が1つのプロファイルが必要です</translation>
     </message>
     <message>
         <source>section type</source>
@@ -46366,6 +46976,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>先端径</translation>
     </message>
     <message>
+        <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
+        <translation>面に巻き付けるには、スケッチ平面が円錐の軸に平行か円錐に接している必要があります</translation>
+    </message>
+    <message>
+        <source>to wrap onto face %1, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
+        <translation>面 %1 に巻き付けるには、スケッチ平面が円錐の軸に平行か円錐に接している必要があります</translation>
+    </message>
+    <message>
         <source>too many nodes</source>
         <translation>ノードが多すぎます</translation>
     </message>
@@ -46712,14 +47330,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>hanging flex items</source>
         <translation>吊り下げたフレックス要素</translation>
-    </message>
-    <message>
-        <source>has the driven dimension reference %1, which %2 uses; a 3D sketch&apos;s driven dimensions have no reference parameters</source>
-        <translation>%2が使用する従動寸法の参照%1があります。3Dスケッチの従動寸法には参照パラメーターがありません</translation>
-    </message>
-    <message>
-        <source>has the driven dimension reference %1, which the parameters %2 use; a 3D sketch&apos;s driven dimensions have no reference parameters</source>
-        <translation>パラメーター%2が使用する従動寸法の参照%1があります。3Dスケッチの従動寸法には参照パラメーターがありません</translation>
     </message>
     <message>
         <source>images of a material without a base colour image are not read: the material keeps its values</source>
@@ -53614,14 +54224,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>&quot;geometry&quot; lists faces and bodies: [{&quot;body&quot;: …, &quot;face&quot;: …}, …]</source>
         <translation>&quot;geometry&quot;には面とボディを列挙します。例: [{&quot;body&quot;: …, &quot;face&quot;: …}, …]</translation>
-    </message>
-    <message>
-        <source>%1 (%2) makes no curve to project; pick an intersection curve or a helix curve</source>
-        <translation>%1(%2)は投影できる曲線を作りません。交線またはらせん曲線を指定してください</translation>
-    </message>
-    <message>
-        <source>%1 (%2) makes no curve: a path names an intersection curve or a helix curve</source>
-        <translation>%1(%2)は曲線を作りません。パスには交線またはらせん曲線を指定します</translation>
     </message>
     <message>
         <source>%1 gives no direction</source>
@@ -61856,10 +62458,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 (数式)</translation>
     </message>
     <message>
-        <source>%1 cannot be built again with a row&apos;s values: its copies keep its own sizes</source>
-        <translation>%1は行の値で再構築できません: そのコピーは自身のサイズを保持します</translation>
-    </message>
-    <message>
         <source>%1 close on themselves</source>
         <translation>%1 はそれ自身で閉じています</translation>
     </message>
@@ -64338,6 +64936,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>内側のノットが次数より多く繰り返されています</translation>
     </message>
     <message>
+        <source>a local section is cut in a base, projected or auxiliary view</source>
+        <translation>部分断面はベースビュー、投影ビュー、または補助ビューで切断します</translation>
+    </message>
+    <message>
         <source>a part is a top-level folder of the project</source>
         <translation>パートはプロジェクトの最上位フォルダーです</translation>
     </message>
@@ -64442,6 +65044,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>スライダーには最小値と最大値が必要です</translation>
     </message>
     <message>
+        <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
+        <translation>ソリッド%1にはプロファイルが必要で、%2(%3)の曲線は使えません。曲線フィーチャーの曲線をスイープできるのはサーフェス%4だけです</translation>
+    </message>
+    <message>
+        <source>a solid %1 takes sketch profiles: a curve feature&apos;s curve is turned into a surface only; make it a surface, or draw the profile in a sketch</source>
+        <translation>ソリッド%1にはスケッチプロファイルが必要です。曲線フィーチャーの曲線はサーフェスにしかなりません。サーフェスにするか、スケッチでプロファイルを描いてください</translation>
+    </message>
+    <message>
         <source>a spline of the sketch cannot be built by the geometry kernel, so it is not shown and bounds no profile: %1</source>
         <translation>スケッチのスプラインをジオメトリカーネルで作成できないため、表示されず、プロファイルも囲みません: %1</translation>
     </message>
@@ -64512,6 +65122,22 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an attachment has no upload</source>
         <translation>添付ファイルにアップロードがありません</translation>
+    </message>
+    <message>
+        <source>an auxiliary view has one viewing arrow, the first</source>
+        <translation>補助ビューの矢視矢印は1つ、最初のものだけです</translation>
+    </message>
+    <message>
+        <source>an auxiliary view is taken square to a straight edge of its parent: what was picked is no straight line there</source>
+        <translation>補助ビューは親ビューの直線エッジに垂直に作成します。選択したものはそこでは直線ではありません</translation>
+    </message>
+    <message>
+        <source>an auxiliary view looks along a direction square to its parent&apos;s</source>
+        <translation>補助ビューは親ビューの方向に垂直な方向を見ます</translation>
+    </message>
+    <message>
+        <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
+        <translation>補助ビューには、垂直に作成する基準となる親ビュー上の直線エッジが必要です</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -64780,6 +65406,14 @@ ament_package()
         <translation>キーを作成できませんでした</translation>
     </message>
     <message>
+        <source>curve feature</source>
+        <translation>曲線フィーチャー</translation>
+    </message>
+    <message>
+        <source>cuts&apos; material on the bodies</source>
+        <translation>ボディ上のカットの材料</translation>
+    </message>
+    <message>
         <source>cylindrical interpolation while the main spindle turns: stop it (M5) first</source>
         <translation>主軸が回転中の円筒補間: 先に停止してください(M5)</translation>
     </message>
@@ -64846,6 +65480,10 @@ ament_package()
     <message>
         <source>filament changes</source>
         <translation>フィラメント交換</translation>
+    </message>
+    <message>
+        <source>first use</source>
+        <translation>最初の使用</translation>
     </message>
     <message>
         <source>fit classes other than h are tabulated up to 500 mm: use h for so large a spline</source>
@@ -65002,6 +65640,10 @@ ament_package()
     <message>
         <source>it is to a world plane, and the component is placed elsewhere</source>
         <translation>ワールド座標系の平面が指定されていますが、コンポーネントの配置位置が異なります</translation>
+    </message>
+    <message>
+        <source>it lists no contour</source>
+        <translation>輪郭が列挙されていません</translation>
     </message>
     <message>
         <source>it undoes a change made before the script</source>
@@ -65252,6 +65894,10 @@ ament_package()
         <translation>線分`%1`の長さがゼロです</translation>
     </message>
     <message>
+        <source>lines crossed</source>
+        <translation>交差した線</translation>
+    </message>
+    <message>
         <source>lines with more than two values, whose third and later values are ignored: %1 (the first: a line)</source>
         <translation>値が3つ以上ある行: %1行。3つ目以降の値は無視しました(最初は1行)</translation>
     </message>
@@ -65330,6 +65976,10 @@ ament_package()
     <message>
         <source>no host in the MitCad Cloud address</source>
         <translation>MitCad Cloudのアドレスにホストがありません</translation>
+    </message>
+    <message>
+        <source>no item</source>
+        <translation>項目なし</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -65562,6 +66212,10 @@ ament_package()
     <message>
         <source>only a project or a file can be opened</source>
         <translation>開けるのはプロジェクトかファイルだけです</translation>
+    </message>
+    <message>
+        <source>only a section, a detail or an auxiliary view has a letter to move</source>
+        <translation>文字を移動できるのは断面ビュー、詳細ビュー、補助ビューだけです</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -69786,10 +70440,6 @@ ament_package()
         <translation>ボディに巻き付ける三角形がありません</translation>
     </message>
     <message>
-        <source>the bodies have too many vertices for one STL file</source>
-        <translation>1つのSTLファイルにはボディの頂点が多すぎます</translation>
-    </message>
-    <message>
         <source>the bodies left are not the state&apos;s others</source>
         <translation>残りのボディがその状態の他のボディと一致しません</translation>
     </message>
@@ -73180,6 +73830,10 @@ ament_package()
         <translation>板厚%1 mm、半径%2 mm、%3°</translation>
     </message>
     <message>
+        <source>%1 must be computed again before it can be patterned or mirrored</source>
+        <translation>%1 はパターン化またはミラーする前に再計算が必要です</translation>
+    </message>
+    <message>
         <source>%1 names a curve: its id is a curve</source>
         <translation>%1は曲線を指します。そのIDは曲線です</translation>
     </message>
@@ -73292,6 +73946,10 @@ ament_package()
         <translation>%1: %2 はスプラインまたは楕円のオフセットから計算されます。使えるのは、スケッチの点の一致(曲線上または端点)、円または円弧とその曲線の接線、スケッチの線分の垂直のみです。残りは元の図形を拘束してください</translation>
     </message>
     <message>
+        <source>%1: %2 is left out (%3); the design must open on its own</source>
+        <translation>%1: %2 は除外されています (%3)。デザインは単独で開ける必要があります</translation>
+    </message>
+    <message>
         <source>%1: %2 of the bodies this part names are not in its design in these options</source>
         <translation>%1: この部品が指定するボディのうち%2個は、このオプションではデザインにありません</translation>
     </message>
@@ -73346,6 +74004,18 @@ ament_package()
     <message>
         <source>%1: %2: the part %3 names the mount frame %4, which the design does not have</source>
         <translation>%1: %2: 部品%3は取付フレーム%4を指定していますが、デザインにはありません</translation>
+    </message>
+    <message>
+        <source>%1: %2a hollow loft that is closed, along a center line or through rails</source>
+        <translation>%1: %2閉じた中空ロフト(中心線に沿うもの、またはレールを通るもの)</translation>
+    </message>
+    <message>
+        <source>%1: %2a hollow loft through more than two sections</source>
+        <translation>%1: %2断面が3つ以上の中空ロフト</translation>
+    </message>
+    <message>
+        <source>%1: %2end conditions of a hollow loft</source>
+        <translation>%1: %2中空ロフトの端部条件</translation>
     </message>
     <message>
         <source>%1: a Build component is placed whole; it has no parts</source>
@@ -75256,6 +75926,10 @@ ament_package()
         <translation>その間で別のフィーチャーがボディを変更しています</translation>
     </message>
     <message>
+        <source>another quantity</source>
+        <translation>別の量</translation>
+    </message>
+    <message>
         <source>another size of the list has this designation: a designation is unique within its list</source>
         <translation>リスト内の別のサイズがこの呼びを持っています: 呼びはリスト内で一意です</translation>
     </message>
@@ -75348,12 +76022,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1は線分ではありません。「スケッチフィレット」は線分が交わるコーナーを丸めます</translation>
     </message>
     <message>
+        <source>c%1 is not a spline by control points</source>
+        <translation>c%1は制御点によるスプラインではありません</translation>
+    </message>
+    <message>
         <source>c%1 is not a spline: points are inserted into splines only</source>
         <translation>c%1はスプラインではありません。点を挿入できるのはスプラインだけです</translation>
     </message>
     <message>
         <source>c%1 is not a spline: points are removed from splines only</source>
         <translation>c%1はスプラインではありません。点を削除できるのはスプラインだけです</translation>
+    </message>
+    <message>
+        <source>cannot make a folder of the publication</source>
+        <translation>公開作品のフォルダーを作成できません</translation>
+    </message>
+    <message>
+        <source>cannot make the publication&apos;s folder</source>
+        <translation>公開作品のフォルダーを作成できません</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the publication</source>
+        <translation>公開作品のファイルを書き込めません</translation>
     </message>
     <message>
         <source>click the hole the shaft goes into</source>
@@ -75364,6 +76054,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>穴に入る%1の円形の面をクリックしてください: 軸フレームがありません</translation>
     </message>
     <message>
+        <source>components in the root moved along their joints</source>
+        <translation>ルート内のコンポーネントがジョイントに沿って移動しました</translation>
+    </message>
+    <message>
+        <source>components in the root moved freely</source>
+        <translation>ルート内のコンポーネントが自由に移動しました</translation>
+    </message>
+    <message>
+        <source>components in the root only posed</source>
+        <translation>ルート内のコンポーネントにはポーズだけが付けられました</translation>
+    </message>
+    <message>
         <source>constraints or dimensions stay on the old geometry: check them</source>
         <translation>拘束または寸法が古いジオメトリに残っています。確認してください</translation>
     </message>
@@ -75372,8 +76074,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>構築点 %1</translation>
     </message>
     <message>
+        <source>contour %1 has %2 counters, the file&apos;s outline %3 has %4 (%5)</source>
+        <translation>輪郭 %1 には内側の輪郭が %2 個あり、ファイルの輪郭 %3 には %4 個あります(%5)</translation>
+    </message>
+    <message>
+        <source>contour %1 has no counterpart</source>
+        <translation>輪郭 %1 に対応するものがありません</translation>
+    </message>
+    <message>
+        <source>contour %1 is no glyph&apos;s</source>
+        <translation>輪郭 %1 はどのグリフのものでもありません</translation>
+    </message>
+    <message>
+        <source>contour %1 paired twice</source>
+        <translation>輪郭 %1 が二重に対応付けられました</translation>
+    </message>
+    <message>
+        <source>contour %1&apos;s area %2 and the file&apos;s outline %3&apos;s %4 differ more than %5 times</source>
+        <translation>輪郭 %1 の面積 %2 とファイルの輪郭 %3 の面積 %4 が %5 倍を超えて異なります</translation>
+    </message>
+    <message>
         <source>copies of edges</source>
         <translation>エッジのコピー</translation>
+    </message>
+    <message>
+        <source>copy %1 is left out: %2</source>
+        <translation>コピー%1を除外しました: %2</translation>
     </message>
     <message>
         <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
@@ -75388,8 +76114,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%2のコピー%1はプロファイルのどの側面にも配置されません: 取り付け済みコンポーネントのパターンは、各コピーをプロファイルの側面に配置します (プロファイルの軸まわりの回転、フレームの平面に対するミラー、またはプロファイルに沿った繰り返し)</translation>
     </message>
     <message>
+        <source>copy %1: %2, so it is without it</source>
+        <translation>コピー%1: %2。そのため、このコピーには適用していません</translation>
+    </message>
+    <message>
         <source>copy the size to the other place</source>
         <translation>サイズをもう一方の場所へコピー</translation>
+    </message>
+    <message>
+        <source>corner gap</source>
+        <translation>コーナーの隙間</translation>
     </message>
     <message>
         <source>corner_relief.type: the rule&apos;s %1 corner has no MitCad relief type</source>
@@ -75406,6 +76140,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>curve %1 of %2 of a way of the network is an inner curve: it has no continuity and no face to meet</source>
         <translation>ネットワークの方向の%2の曲線%1は内側の曲線です。連続性も、接する面もありません</translation>
+    </message>
+    <message>
+        <source>curve fit %1</source>
+        <translation>曲線フィット %1</translation>
+    </message>
+    <message>
+        <source>curve fit %1 does not exist</source>
+        <translation>曲線フィット %1 は存在しません</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is a closed loop</source>
+        <translation>曲線フィット %1 は閉じたループです</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is no longer linked to its original pieces</source>
+        <translation>曲線フィット %1 は元の部分にリンクされなくなりました</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is used more than once or is k0</source>
+        <translation>曲線フィット %1 が複数回使われているか、k0 です</translation>
+    </message>
+    <message>
+        <source>curve fit %1 of %2 does not exist</source>
+        <translation>%2の曲線フィット %1 は存在しません</translation>
+    </message>
+    <message>
+        <source>curve fit %1: </source>
+        <translation>曲線フィット %1：</translation>
+    </message>
+    <message>
+        <source>curve fit %1: the pieces group as %2, the splines were fitted to %3</source>
+        <translation>曲線フィット %1：部分は %2 としてまとまり、スプラインは %3 にフィットされました</translation>
     </message>
     <message>
         <source>curve on face: %1</source>
@@ -75448,6 +76214,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>寸法%1は半径でも直径でもありません</translation>
     </message>
     <message>
+        <source>dimensions hold this handle&apos;s length and direction; change their values to change the tangent</source>
+        <translation>寸法がこのハンドルの長さと方向を固定しています: 値を変更すると接線が変わります</translation>
+    </message>
+    <message>
+        <source>direction %1 has a distance step, which needs Distance Type Spacing</source>
+        <translation>方向%1に距離の増分がありますが、これには「距離タイプ」の「間隔」が必要です</translation>
+    </message>
+    <message>
         <source>drawing_snap snaps a command or a point, not both</source>
         <translation>drawing_snap はコマンドか点のどちらか一方をスナップします。両方はできません</translation>
     </message>
@@ -75484,6 +76258,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>面のコピーはすべて面のある位置に配置されるため、ボディは変わりません</translation>
     </message>
     <message>
+        <source>every piece of curve fit %1 has zero length</source>
+        <translation>曲線フィット %1 のすべての部分の長さがゼロです</translation>
+    </message>
+    <message>
         <source>fabrication outline</source>
         <translation>ファブリケーション外形</translation>
     </message>
@@ -75506,6 +76284,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>face %1 is not planar: Thin Extrude follows a planar face</source>
         <translation>面 %1 は平面ではありません。薄肉押し出しは平面に沿います</translation>
+    </message>
+    <message>
+        <source>face %1 of %2 cannot be written alone: %3</source>
+        <translation>%2の面%1を単独で書き出せません: %3</translation>
     </message>
     <message>
         <source>face %1: its edges meet inside it at or after its line across %2 of %3 along the strip, not on a rung (every %4th line); split the face where its edges meet</source>
@@ -75600,6 +76382,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ベクトルとジオメトリのどちらか一方を指定してください</translation>
     </message>
     <message>
+        <source>give hidden or tangent, or reset the choice</source>
+        <translation>隠れエッジまたは接線エッジを指定するか、指定をリセットしてください</translation>
+    </message>
+    <message>
         <source>give one of &quot;tangent&quot;, &quot;to&quot; or &quot;automatic&quot;</source>
         <translation>&quot;tangent&quot;、&quot;to&quot;、&quot;automatic&quot;のいずれかを指定してください</translation>
     </message>
@@ -75652,8 +76438,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>接着した接合部</translation>
     </message>
     <message>
+        <source>glyph %1 (counted from 0) has %2 pieces, which have no order among the file&apos;s (%3)</source>
+        <translation>グリフ %1(0 から数える)には %2 個のピースがあり、ファイルのピース(%3)の中で順序がありません</translation>
+    </message>
+    <message>
         <source>guide curves are for a boundary loop; a network runs through its curves</source>
         <translation>ガイド曲線は境界ループに使用します。ネットワーク面は指定した曲線を通ります</translation>
+    </message>
+    <message>
+        <source>handed over</source>
+        <translation>引き渡し済み</translation>
+    </message>
+    <message>
+        <source>handle dimensions or relations hold the tangent of a curve at a point</source>
+        <translation>ハンドルの寸法または関係が、点での曲線の接線を固定しています</translation>
+    </message>
+    <message>
+        <source>handle dimensions or relations hold the tangent of c%1 at p%2</source>
+        <translation>ハンドルの寸法または関係が、p%2でのc%1の接線を固定しています</translation>
+    </message>
+    <message>
+        <source>history states counted</source>
+        <translation>履歴状態を集計済み</translation>
     </message>
     <message>
         <source>holes with a cut_scope cut no modelled or taper thread; make the thread cosmetic</source>
@@ -75666,6 +76472,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>in the group %1</source>
         <translation>グループ %1 内</translation>
+    </message>
+    <message>
+        <source>inputs inferred: %1</source>
+        <translation>推定された入力: %1</translation>
     </message>
     <message>
         <source>invalid allowance: %1</source>
@@ -75696,12 +76506,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>板材に材料を追加します。ロフトフランジの板材に作成できるのは、板厚全体を貫く穴と切り取りです</translation>
     </message>
     <message>
+        <source>it bends sharp edges of the body: only the insert bends of a curved wall are translated yet</source>
+        <translation>ボディの鋭いエッジを曲げます。今のところ曲面壁の挿入曲げだけが変換されます</translation>
+    </message>
+    <message>
         <source>it cannot be a curve of the sketch itself, which its solve moves: pick a plane, an edge, an axis or another sketch&apos;s line, or none for the sketch&apos;s own</source>
         <translation>ソルブで移動してしまうスケッチ自身の曲線は使えません: 平面、エッジ、軸、または別のスケッチの線を選ぶか、なしにしてスケッチ自身のものを使ってください</translation>
     </message>
     <message>
         <source>it changes the sheet other than by holes and cuts through its thickness from the front</source>
         <translation>表側から板厚全体を貫く穴や切り取り以外の方法で板材が変更されます</translation>
+    </message>
+    <message>
+        <source>it holds only with a part moved inside a component of another document</source>
+        <translation>別のドキュメントのコンポーネント内で部品を移動した場合にのみ成立する</translation>
     </message>
     <message>
         <source>it is a tap without its pitch</source>
@@ -75716,6 +76534,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>刃長のないテーパーミルです</translation>
     </message>
     <message>
+        <source>it is inside a component of another document whose occurrences are not here</source>
+        <translation>オカレンスがここにない、別のドキュメントのコンポーネント内にある</translation>
+    </message>
+    <message>
+        <source>it is on a component of another document that is not here (fixed geometry with the file&apos;s frame)</source>
+        <translation>ここにない別のドキュメントのコンポーネント上にある(ファイルのフレームを使った固定形状)</translation>
+    </message>
+    <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>ロフトフランジの板材が複数に分かれます。板材は 1 枚のままにしてください</translation>
     </message>
@@ -75726,6 +76552,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>置き換えたコンポーネントのボディを使用していますが、置き換え先にはそのボディがありません。別のボディを指定してください</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: the regions it takes are not read (%1), it is given the whole sketch</source>
+        <translation>前のフィーチャーも使用するスケッチを使用しています: 取り込む領域を読み取れないため (%1)、スケッチ全体を指定します</translation>
     </message>
     <message>
         <source>its %1 does not evaluate: %2</source>
@@ -75772,6 +76602,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>アセンブリ上の軸</translation>
     </message>
     <message>
+        <source>its body has faces that are neither flat, cylindrical nor conical: only a curved wall&apos;s insert bends are read</source>
+        <translation>ボディに平面でも円筒でも円錐でもない面があります。曲面壁の挿入曲げだけが読み取られます</translation>
+    </message>
+    <message>
+        <source>its body has no cylindrical or conical face: only a curved wall&apos;s insert bends are read</source>
+        <translation>ボディに円筒面も円錐面もありません。曲面壁の挿入曲げだけが読み取られます</translation>
+    </message>
+    <message>
+        <source>its body is not the one stored body: the wall it bends is not read</source>
+        <translation>ボディが保存された唯一のボディではありません。曲げる壁は読み取られません</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces do not share one axis</source>
+        <translation>ボディの曲面が1本の軸を共有していません</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces show %1 walls: only one wall is read</source>
+        <translation>ボディの曲面に壁が%1個あります。読み取られる壁は1個だけです</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces show no wall of a sheet&apos;s thickness</source>
+        <translation>ボディの曲面に板厚の壁がありません</translation>
+    </message>
+    <message>
         <source>its cells are not cut (mode `%1`), and MitCad&apos;s cell grid cuts</source>
         <translation>セルは切り詰められていません(モード `%1`)が、MitCad のセルグリッドでは切り詰めます</translation>
     </message>
@@ -75784,8 +76638,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>そのセンターマークは、側面から見た円形の面上にはなくなりました</translation>
     </message>
     <message>
+        <source>its contours cross</source>
+        <translation>輪郭が交差しています</translation>
+    </message>
+    <message>
+        <source>its curves have no result to freeze</source>
+        <translation>そのカーブには固定する結果がありません</translation>
+    </message>
+    <message>
+        <source>its curves make no loop that only they close</source>
+        <translation>曲線だけで閉じるループを形成していません</translation>
+    </message>
+    <message>
         <source>its cut of the assembly</source>
         <translation>アセンブリへの切り取り</translation>
+    </message>
+    <message>
+        <source>its definitions are not evaluated: a rounding or bevel always changes the body it is made on, and in the file its operation left every body as it was</source>
+        <translation>定義は評価されません: フィレットや面取りは常に作成元のボディを変更しますが、ファイルではその操作でどのボディも変化していません</translation>
+    </message>
+    <message>
+        <source>its depth is the sheet&apos;s thickness, which it is linked to</source>
+        <translation>その深さは、リンクされている板厚です</translation>
     </message>
     <message>
         <source>its designation is also the designation of %1 in the same list</source>
@@ -75802,6 +76676,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its edge&apos;s length was not found</source>
         <translation>エッジの長さが見つかりませんでした</translation>
+    </message>
+    <message>
+        <source>its edges are pieces of the sketch&apos;s curves</source>
+        <translation>エッジがスケッチの曲線の一部分です</translation>
+    </message>
+    <message>
+        <source>its edges do not close into loops</source>
+        <translation>エッジが閉じたループになっていません</translation>
+    </message>
+    <message>
+        <source>its edges lie on loops that bound no one region</source>
+        <translation>エッジが1つの領域を囲まないループ上にあります</translation>
     </message>
     <message>
         <source>its extrusions up to an object mirrored as they are (a guess the history checks)</source>
@@ -75848,6 +76734,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>長さが不完全です</translation>
     </message>
     <message>
+        <source>its loops cross</source>
+        <translation>ループが交差しています</translation>
+    </message>
+    <message>
         <source>its margin is left out: the file keeps one only with whole cells, not %1</source>
         <translation>余白を省略しました。ファイルに余白を保持できるのはセルが完全な場合で、%1 の場合は保持できません</translation>
     </message>
@@ -75862,6 +76752,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its member has no planar end face on the end&apos;s plane</source>
         <translation>部材の端部平面上に平らな端面がありません</translation>
+    </message>
+    <message>
+        <source>its offset holds in either sense where the file places the occurrences</source>
+        <translation>オフセットは、ファイルがオカレンスを配置した位置ではどちらの向きでも成立する</translation>
     </message>
     <message>
         <source>its offset is by formula (%1), calculated from its expression</source>
@@ -75884,8 +76778,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>オフセットはパラメータ %1 で、%2 でも使用されています</translation>
     </message>
     <message>
+        <source>its outer surface lies %1 mm beyond the edge and its bend&apos;s axis %2 mm: neither flush with the edge nor bent from it</source>
+        <translation>外側の面はエッジから%1 mm先にあり、曲げの軸は%2 mmです。エッジと面一でも、エッジから曲げられてもいません</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>パラメータがどのヘム形状にも当てはまりません</translation>
+    </message>
+    <message>
+        <source>its path along the assembly&apos;s curve</source>
+        <translation>その経路はアセンブリの曲線に沿います</translation>
     </message>
     <message>
         <source>its plane on the assembly</source>
@@ -75908,6 +76810,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>範囲の開始値と終了値の単位が異なります (%1、%2)</translation>
     </message>
     <message>
+        <source>its reference edge is not found: %1</source>
+        <translation>その参照エッジが見つかりません: %1</translation>
+    </message>
+    <message>
+        <source>its region lies round the outside of the sketch</source>
+        <translation>領域がスケッチの外側を囲んでいます</translation>
+    </message>
+    <message>
         <source>its result comes close to the file&apos;s by volume only (%1 % off), and %2</source>
         <translation>結果がファイルに近いのは体積だけで(%1 %の差)、さらに%2</translation>
     </message>
@@ -75916,12 +76826,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>その円形の面は側面から見えなくなりました: それに沿って通る中心線はありません</translation>
     </message>
     <message>
+        <source>its sides along the edge were not seen on the stored bodies</source>
+        <translation>エッジに沿った側面が保存されたボディに見つかりませんでした</translation>
+    </message>
+    <message>
         <source>its sizes must be a list</source>
         <translation>サイズはリストでなければなりません</translation>
     </message>
     <message>
         <source>its snap inset is left out: MitCad does not move edges onto the lattice</source>
         <translation>スナップの内寄せを省略しました。MitCad ではエッジを格子に合わせて移動しません</translation>
+    </message>
+    <message>
+        <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
+        <translation>開始条件を読み取れません: スケッチの平面から開始します</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -75960,12 +76878,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>変数の単位 %1 はインポートに対応していません</translation>
     </message>
     <message>
+        <source>its wall and thickness from the stored body</source>
+        <translation>保存されたボディからの壁と厚さ</translation>
+    </message>
+    <message>
         <source>its wall runs to an object with an offset: MitCad&apos;s flange runs to the object itself</source>
         <translation>壁がオフセット付きのオブジェクトまで伸びています: MitCadのフランジはオブジェクト自体まで伸びます</translation>
     </message>
     <message>
+        <source>its wall square to the sheet&apos;s width was not seen on the stored bodies</source>
+        <translation>板の幅に直角な壁が保存されたボディに見つかりませんでした</translation>
+    </message>
+    <message>
         <source>its wall&apos;s ends are offset from picked faces, points or planes: MitCad&apos;s flange runs between picked objects only without an offset</source>
         <translation>壁の両端が選択した面・点・平面からオフセットされています: MitCadのフランジはオフセットなしの選択オブジェクト間のみを結びます</translation>
+    </message>
+    <message>
+        <source>its wall&apos;s thickness is no sheet thickness the file keeps</source>
+        <translation>壁の厚さがファイルに保存された板厚ではありません</translation>
     </message>
     <message>
         <source>its width of %1 mm does not reach into the slots (%2 mm between the profiles)</source>
@@ -76000,6 +76930,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ランタン歯形はランタン歯車を駆動する平歯車用です。%1には使用できません</translation>
     </message>
     <message>
+        <source>later use</source>
+        <translation>以降の使用</translation>
+    </message>
+    <message>
         <source>left hand</source>
         <translation>左勝手</translation>
     </message>
@@ -76018,6 +76952,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>line or segment</source>
         <translation>線またはセグメント</translation>
+    </message>
+    <message>
+        <source>linked without keep_originals</source>
+        <translation>keep_originals なしのリンク</translation>
     </message>
     <message>
         <source>live tool</source>
@@ -76220,6 +77158,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>スケッチ平面に垂直な平らな面または補助平面が、寸法の距離にありません</translation>
     </message>
     <message>
+        <source>no point inside its outer face was read</source>
+        <translation>外側の面の内側の点が読み取られませんでした</translation>
+    </message>
+    <message>
         <source>no profile in the file rebuilds its stored result: %1 (the sketch was edited after the item was made), and no region of the sketch the import tried, alone or with others, gives that result</source>
         <translation>ファイル内のどのプロファイルも保存された結果を再現しません: %1 (アイテムを作成した後にスケッチが編集されました)。また、インポートが単独または他と組み合わせて試したスケッチのどの領域も、その結果になりません</translation>
     </message>
@@ -76260,6 +77202,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>項目の状態(%1)も再生の状態(%2)もありません</translation>
     </message>
     <message>
+        <source>no straight edge there to set the direction: click a straight edge of the same view</source>
+        <translation>方向を決める直線エッジがそこにありません: 同じビューの直線エッジをクリック</translation>
+    </message>
+    <message>
         <source>no thread of the design has a newer library size</source>
         <translation>新しいライブラリサイズを持つねじがデザインにありません</translation>
     </message>
@@ -76286,6 +77232,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>non_printable is true or false, not %1</source>
         <translation>non_printable には %1 ではなく true または false を指定してください</translation>
+    </message>
+    <message>
+        <source>none of the %1 faces the file&apos;s names fit is on the side&apos;s bodies here</source>
+        <translation>ファイルの名前に一致する面%1枚のうち、この側のボディ上にあるものはありません</translation>
     </message>
     <message>
         <source>none of the pieces to keep is left (%1): pick the pieces to keep again</source>
@@ -76366,6 +77316,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>nothing of the outline is left</source>
         <translation>輪郭が残っていません</translation>
+    </message>
+    <message>
+        <source>nothing of the side&apos;s bodies gives its %1 where the file&apos;s frame is (fixed geometry with the frame)</source>
+        <translation>側のボディのどれにも、ファイルのフレームの位置に対応する%1がない(フレームを使った固定形状)</translation>
     </message>
     <message>
         <source>nothing to align: pick point pairs, start by the shape, or use the best fit</source>
@@ -76452,6 +77406,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>チェック対象のボディの 1 つがタイムラインマーカーの位置でデザインに存在しません。チェックを編集してボディを選択し直してください</translation>
     </message>
     <message>
+        <source>one of its edges is a curve the export cannot write</source>
+        <translation>エッジの1つが、エクスポートで書き出せない曲線です</translation>
+    </message>
+    <message>
+        <source>one of its edges is a helix, which does not lie in a plane</source>
+        <translation>エッジの1つがらせんで、平面内にありません</translation>
+    </message>
+    <message>
+        <source>one of its edges is an ellipse the export cannot write</source>
+        <translation>エッジの1つが、エクスポートで書き出せない楕円です</translation>
+    </message>
+    <message>
         <source>one of its edges is gone</source>
         <translation>エッジの1つがありません</translation>
     </message>
@@ -76492,6 +77458,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>エッジを切断するのは詳細ビューの円だけです</translation>
     </message>
     <message>
+        <source>only a dimension parallel or perpendicular to an edge keeps a reference edge</source>
+        <translation>参照エッジを保持するのは、エッジに平行または直角な寸法だけです</translation>
+    </message>
+    <message>
         <source>only a draft from a parting line drafts the faces on the other side</source>
         <translation>パーティングラインからの抜き勾配だけが反対側の面に抜き勾配を付けます</translation>
     </message>
@@ -76502,6 +77472,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a helix is a helix curve</source>
         <translation>らせん曲線にできるのはらせんだけです</translation>
+    </message>
+    <message>
+        <source>only a linear, an angle, a radius or a diameter dimension takes another type when it is re-attached, not a %1</source>
+        <translation>再アタッチ時に別のタイプにできるのは、長さ寸法、角度寸法、半径寸法、直径寸法のみで、%1 はできません</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -76524,8 +77498,8 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>親ビューの破断を引き継げるのは、親ビューの横、上、下に位置をそろえた投影ビューだけです</translation>
     </message>
     <message>
-        <source>only a section view or a detail view has a letter to move</source>
-        <translation>移動する文字があるのは断面ビューまたは詳細ビューだけです</translation>
+        <source>only a rectangle drawn with the Rectangle tool takes its corners</source>
+        <translation>矩形ツールで描いた矩形だけが角を取ります</translation>
     </message>
     <message>
         <source>only a sheet cut to a plane names a plane and faces to trim</source>
@@ -76572,12 +77546,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>角度寸法だけが、その線のもう一方の角を測定します</translation>
     </message>
     <message>
+        <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
+        <translation>選択から描かれたビュー上の注記だけを、別のタイプまたはビューに再アタッチできます</translation>
+    </message>
+    <message>
+        <source>only an auxiliary view is taken square to an edge</source>
+        <translation>エッジに垂直に作成されるのは補助ビューだけです</translation>
+    </message>
+    <message>
         <source>only an edge of a flat face of the sheet can be extended</source>
         <translation>延長できるのは板材の平らな面のエッジだけです</translation>
     </message>
     <message>
         <source>only construction planes and axes have a display size</source>
         <translation>表示サイズがあるのは構築平面と構築軸だけです</translation>
+    </message>
+    <message>
+        <source>only copies of features take parameter steps: bodies and faces are copied as they are</source>
+        <translation>パラメーターの増分を使えるのはフィーチャーのコピーだけです。ボディと面はそのままコピーされます</translation>
     </message>
     <message>
         <source>only curves of the face&apos;s outline that the sketch got when it was made can be chosen to bound profiles</source>
@@ -76614,6 +77600,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>open or non-planar edges make a surface only: use Surface Revolve</source>
         <translation>開いたエッジまたは平面でないエッジはサーフェスだけを作ります：サーフェスを回転を使用してください</translation>
+    </message>
+    <message>
+        <source>opening the publication needs a MitCad Cloud account</source>
+        <translation>公開作品を開くにはMitCad Cloudアカウントが必要です</translation>
     </message>
     <message>
         <source>openings are for a shell; an offset has none</source>
@@ -76680,6 +77670,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>パラメーター: 測定パラメーターは自身のパラメーターを設定します。“%1”ではなく、新しい名前と最初の値(“名前 = 値”)を指定してください</translation>
     </message>
     <message>
+        <source>participant options</source>
+        <translation>参加ボディのオプション</translation>
+    </message>
+    <message>
         <source>patterns among the features</source>
         <translation>フィーチャーの中にパターンがあります</translation>
     </message>
@@ -76720,6 +77714,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pieces ではフィーチャーのボディを uid で指定するため、uid も指定してください</translation>
     </message>
     <message>
+        <source>pieces of copied faces</source>
+        <translation>コピーした面の断片</translation>
+    </message>
+    <message>
         <source>pieces: %1 is neither the body split (%2) nor a body of %3</source>
         <translation>pieces: %1 はボディの分割 (%2) でも %3 のボディでもありません</translation>
     </message>
@@ -76744,6 +77742,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>点のペアを初期位置に使うには、`start` を省略するか `pairs` に設定してください</translation>
     </message>
     <message>
+        <source>points classified</source>
+        <translation>分類した点</translation>
+    </message>
+    <message>
         <source>points profile</source>
         <translation>点列プロファイル</translation>
     </message>
@@ -76756,8 +77758,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>XY 平面 (G17) 以外での極座標補間</translation>
     </message>
     <message>
+        <source>policy: `movement` must be free, joints or play</source>
+        <translation>ポリシー: `movement`はfree、joints、playのいずれかにしてください</translation>
+    </message>
+    <message>
         <source>print settings can only be updated in My library without merging separate materials</source>
         <translation>造形設定の更新は「自分のライブラリ」で行ってください。別々の材料を統合する場合は更新できません</translation>
+    </message>
+    <message>
+        <source>project_axis with a curve feature&apos;s curve and no sketch profiles</source>
+        <translation>project_axisで曲線フィーチャーの曲線を使い、スケッチプロファイルがない場合</translation>
     </message>
     <message>
         <source>projected along the direction, the curves do not meet the faces or bodies: pick another direction, or faces the curves lie over</source>
@@ -76788,6 +77798,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>面またはボディに投影した曲線が分岐しています。曲線は分岐のない1本でなければなりません。曲線または面の数を減らしてください</translation>
     </message>
     <message>
+        <source>property type</source>
+        <translation>プロパティの種類</translation>
+    </message>
+    <message>
         <source>proven by the item&apos;s history step</source>
         <translation>項目の履歴ステップで確認済み</translation>
     </message>
@@ -76808,6 +77822,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>半径指定モード (G8) ですが、プログラムが X を直径で記述しています</translation>
     </message>
     <message>
+        <source>reference compared</source>
+        <translation>参照を比較済み</translation>
+    </message>
+    <message>
         <source>references from other components to the root</source>
         <translation>他のコンポーネントからルートへの参照</translation>
     </message>
@@ -76822,6 +77840,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>region %1: a sketch profile it marks is no longer in its sketch</source>
         <translation>領域 %1: マークするスケッチプロファイルが、スケッチ内に存在しなくなりました</translation>
+    </message>
+    <message>
+        <source>region sets</source>
+        <translation>領域セット</translation>
+    </message>
+    <message>
+        <source>regions by the stored bodies</source>
+        <translation>保存されたボディによる領域</translation>
     </message>
     <message>
         <source>replace face carrying its tangent faces</source>
@@ -76872,6 +77898,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>切り裂きエッジ%1の位置では、曲げを挟まずに板材の2つの壁が接していません</translation>
     </message>
     <message>
+        <source>samples must be from 1 to 4000 points along a view</source>
+        <translation>サンプルはビューに沿って1から4000点にしてください</translation>
+    </message>
+    <message>
         <source>saving over this design drops the field %1 that a newer MitCad wrote and this MitCad did not read</source>
         <translation>このデザインを上書き保存すると、新しいバージョンのMitCadが書き込み、このMitCadで読み取れなかったフィールド%1が削除されます</translation>
     </message>
@@ -76898,6 +77928,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>screw %1 is %2 mm from the end of %3: at least %4 mm</source>
         <translation>ねじ%1は%3の端から%2 mmの位置にあります。%4 mm以上必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
+        <translation>断面%1: 穴はロフトされません: 中空ロフトにはすべての断面に穴が必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs a sketch profile with a hole in every section</source>
+        <translation>断面%1: 穴はロフトされません: 中空ロフトにはすべての断面に穴を持つスケッチプロファイルが必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs one hole in every section</source>
+        <translation>断面%1: 穴はロフトされません: 中空ロフトにはすべての断面に穴が1つずつ必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a surface loft goes through the outer outlines</source>
+        <translation>断面%1: 穴はロフトされません: サーフェスロフトは外側の外形線を通ります</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs a hole in every section</source>
+        <translation>断面%1: 複数の穴はロフトされません: 中空ロフトにはすべての断面に穴が必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs a sketch profile with a hole in every section</source>
+        <translation>断面%1: 複数の穴はロフトされません: 中空ロフトにはすべての断面に穴を持つスケッチプロファイルが必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs one hole in every section</source>
+        <translation>断面%1: 複数の穴はロフトされません: 中空ロフトにはすべての断面に穴が1つずつ必要です</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a surface loft goes through the outer outlines</source>
+        <translation>断面%1: 複数の穴はロフトされません: サーフェスロフトは外側の外形線を通ります</translation>
     </message>
     <message>
         <source>section line</source>
@@ -76948,8 +78010,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>sheet_bend_tableにはrules、allowance、presetのいずれか1つを指定します</translation>
     </message>
     <message>
+        <source>side %1&apos;s %2 found by its frame: %3</source>
+        <translation>フレームで検出した側%1の%2: %3</translation>
+    </message>
+    <message>
         <source>silkscreen outline</source>
         <translation>シルクスクリーン外形</translation>
+    </message>
+    <message>
+        <source>sketch block</source>
+        <translation>スケッチブロック</translation>
     </message>
     <message>
         <source>sketch curve</source>
@@ -76984,12 +78054,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>投影スケッチの一部の曲線が、新しいスケッチのどの曲線にも確実には対応しません。これらは削除されます。必要な場合は個別に投影してください</translation>
     </message>
     <message>
+        <source>some faces in colours of their own need more filaments than the slicer paints with, so they print in the body&apos;s own filament: use fewer colours or fewer materials</source>
+        <translation>独自の色を持つ一部のフェースは、スライサーが塗り分けられる数より多くのフィラメントを必要とするため、ボディ自身のフィラメントで印刷されます。色または材料の数を減らしてください</translation>
+    </message>
+    <message>
         <source>some faces or sketch profiles of support regions are no longer on their bodies, so the slicer does not get their marks</source>
         <translation>サポート領域の面またはスケッチプロファイルの一部がボディ上に存在しなくなったため、スライサーにマークが渡されません</translation>
     </message>
     <message>
         <source>space is for tracks; an explode view&apos;s placements are its own</source>
         <translation>space はトラック用です。分解図には独自の配置があります</translation>
+    </message>
+    <message>
+        <source>splitting faces along curves on them</source>
+        <translation>面上の曲線に沿った面の分割</translation>
     </message>
     <message>
         <source>square butt</source>
@@ -77018,6 +78096,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>状態%1のボディは状態%2にありません(%3)</translation>
+    </message>
+    <message>
+        <source>stepped values</source>
+        <translation>増分した値</translation>
     </message>
     <message>
         <source>sub-assemblies nested too deeply</source>
@@ -77052,6 +78134,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ビュー %2 上の文字 %1</translation>
     </message>
     <message>
+        <source>text height not decoded</source>
+        <translation>テキストの高さは解読されていません</translation>
+    </message>
+    <message>
+        <source>text not decoded</source>
+        <translation>テキストは解読されていません</translation>
+    </message>
+    <message>
         <source>text t%1 has an outline piece that is neither a line nor a Bézier curve</source>
         <translation>文字 t%1 の輪郭に直線でもベジェ曲線でもない部分があります</translation>
     </message>
@@ -77080,6 +78170,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>基板ファイルにもプロジェクトファイルにもない変数を指すテキストは、書かれたとおりに描画されます: %1</translation>
     </message>
     <message>
+        <source>texture of the library appearance</source>
+        <translation>ライブラリ外観のテクスチャ</translation>
+    </message>
+    <message>
         <source>that is no valid thread size id</source>
         <translation>有効なねじサイズのIDではありません</translation>
     </message>
@@ -77106,6 +78200,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the %1 condition perpendicular needs the face that the 3D sketch&apos;s curves lie on: give it as the condition&apos;s face</source>
         <translation>%1 の条件 perpendicular には 3D スケッチの曲線が載っている面が必要です。条件の面として指定してください</translation>
+    </message>
+    <message>
+        <source>the %1 condition perpendicular needs the face that the curve feature&apos;s curve lies on: give it as the condition&apos;s face</source>
+        <translation>%1の直角条件には、曲線フィーチャーの曲線がある面が必要です。条件の面として指定してください</translation>
     </message>
     <message>
         <source>the %1 condition tangent takes a face only at a chain of a body&apos;s edges</source>
@@ -77192,6 +78290,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 に指定できるのはボディの面です</translation>
     </message>
     <message>
+        <source>the %1 the file names does not give its %2 where the file&apos;s frame is</source>
+        <translation>ファイルが指定する%1から、ファイルのフレームの位置にある%2が得られない</translation>
+    </message>
+    <message>
         <source>the %1 word, an axis the program does not drive on this control</source>
         <translation>ワード %1: この制御装置ではプログラムが駆動しない軸</translation>
     </message>
@@ -77236,12 +78338,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>JPEGファイルの画像データが壊れています</translation>
     </message>
     <message>
+        <source>the Neutral Radius unroll method is for a roll about one axis: each arc of a path has its own radius</source>
+        <translation>展開方法「中立半径」は1本の軸まわりのロール用です。パスの円弧にはそれぞれ固有の半径があります</translation>
+    </message>
+    <message>
         <source>the PLY element %1 has items but no properties</source>
         <translation>PLY 要素 %1 には項目があるものの、プロパティがありません</translation>
     </message>
     <message>
         <source>the PNG file&apos;s colour type is not one of the standard&apos;s</source>
         <translation>PNGファイルのカラータイプが規格のものではありません</translation>
+    </message>
+    <message>
+        <source>the Taper Angle cannot be carried round a corner where the path turns back on itself</source>
+        <translation>パスが折り返す角では、テーパー角度を角の周囲に回せません</translation>
+    </message>
+    <message>
+        <source>the Taper Angle closes the profile, or a part of it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>テーパー角度がスイープの終わりより前にプロファイルまたはその一部を閉じています; テーパー角度を0に近づけるか、パスを短くしてください</translation>
+    </message>
+    <message>
+        <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
+        <translation>テーパー角度をパスの角の周囲に回せませんでした: 角の間のスイープ区間を接合できませんでした</translation>
     </message>
     <message>
         <source>the added material does not go through the sheet&apos;s whole thickness</source>
@@ -77270,6 +78388,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the added material touches no flat face of the sheet in its plane</source>
         <translation>追加した材料が、その平面内で板材の平らな面に接していません</translation>
+    </message>
+    <message>
+        <source>the added material would have to give up material to stay sheet metal</source>
+        <translation>追加した材料が板金のままでいるには、材料を手放す必要があります</translation>
     </message>
     <message>
         <source>the added material&apos;s copies reach nothing</source>
@@ -77312,6 +78434,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>角度が空です</translation>
     </message>
     <message>
+        <source>the angle to bend through must be above 0 degrees and at most 360 degrees</source>
+        <translation>曲げ角度は 0 度より大きく 360 度以下にしてください</translation>
+    </message>
+    <message>
         <source>the arrow cannot slide further along its edge</source>
         <translation>矢印はこれ以上エッジに沿って滑らせられません</translation>
     </message>
@@ -77338,6 +78464,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the axis lies on the neutral face: pick an axis off the face, as far from it as the radius to bend round</source>
         <translation>軸が中立面上にあります: 面から曲げ半径と同じ距離だけ離れた軸を選択してください</translation>
+    </message>
+    <message>
+        <source>the axis lies on the neutral face: pick an axis off the face, on the side the bodies are to bend towards</source>
+        <translation>軸が中立面上にあります: 面から離れた、ボディを曲げたい側にある軸を選択してください</translation>
     </message>
     <message>
         <source>the axis picks no free edge</source>
@@ -77404,6 +78534,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>選択時に使用した曲げ線が %1 の展開形状からなくなりました</translation>
     </message>
     <message>
+        <source>the bend radius (the wall has no sharp edge to bend: the thickness)</source>
+        <translation>曲げ半径（壁に曲げる鋭いエッジがありません。厚さを使います）</translation>
+    </message>
+    <message>
         <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
         <translation>面の曲げの端の隣にある曲げ逃がしが、シートの端で隣の曲げに達しています。端がその曲げからさらに離れて終わる面、またはシートのルールのより狭い曲げ逃がしにすると、その曲げは残ります</translation>
     </message>
@@ -77460,6 +78594,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>かさ歯車のペア: %1</translation>
     </message>
     <message>
+        <source>the blank is %1 mm long and %2 mm wide</source>
+        <translation>ブランクは長さ%1 mm、幅%2 mmです</translation>
+    </message>
+    <message>
+        <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
+        <translation>ブランクは長さ%1 mm、幅%2 mmです。パスの円弧を中立半径%3でロールしています</translation>
+    </message>
+    <message>
         <source>the blend curve</source>
         <translation>ブレンド曲線</translation>
     </message>
@@ -77500,8 +78642,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>基板のプロジェクトファイルを読み込めないため、そのテキスト変数は挿入されません</translation>
     </message>
     <message>
+        <source>the bodies before crossed</source>
+        <translation>交差前のボディ</translation>
+    </message>
+    <message>
         <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
         <translation>ボディの面数は%1で、トレースが切断する%2を超えています</translation>
+    </message>
+    <message>
+        <source>the bodies have %1 triangles, more than a binary STL file can hold: choose a coarser refinement, fewer bodies or a text STL file</source>
+        <translation>ボディの三角形が%1個あり、バイナリSTLファイルに収まる数を超えています。より粗い細分化を選ぶか、ボディを減らすか、テキストSTLファイルを使用してください</translation>
+    </message>
+    <message>
+        <source>the bodies have no width across the axis: there is nothing to bend through the angle</source>
+        <translation>ボディに軸を横切る方向の幅がありません: この角度で曲げるものがありません</translation>
+    </message>
+    <message>
+        <source>the bodies measured</source>
+        <translation>測定したボディ</translation>
     </message>
     <message>
         <source>the bodies the assembly made in it</source>
@@ -77510,6 +78668,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bodies turned into the box&apos;s frame: %1</source>
         <translation>直方体の座標系に変換したボディ: %1</translation>
+    </message>
+    <message>
+        <source>the bodies wrap through %1 degrees about the axis at a radius of %2 mm</source>
+        <translation>ボディは軸の周りに%1度、半径 %2 mm でラップされます</translation>
     </message>
     <message>
         <source>the bodies wrap through %1 degrees about the axis: %2 copies close a full turn</source>
@@ -77608,6 +78770,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>選択したボディには、移動する面の前方に平行な平面がありません。ボディの面、頂点、または平面を選択してください</translation>
     </message>
     <message>
+        <source>the body reaches the axis at the radius this angle gives: bend through a smaller angle, or pick the neutral face on the axis&apos; side of the body</source>
+        <translation>この角度から求まる半径ではボディが軸に達します: より小さい角度で曲げるか、軸側にある面を中立面に選択してください</translation>
+    </message>
+    <message>
         <source>the body reaches the axis: move the axis farther from the neutral face, or pick the neutral face on the axis&apos; side of the body</source>
         <translation>ボディが軸に達しています: 軸を中立面からさらに離すか、軸側にある面を中立面に選択してください</translation>
     </message>
@@ -77654,6 +78820,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the boundary curves do not make one loop: they close into several</source>
         <translation>境界曲線が複数の閉ループを形成しています</translation>
+    </message>
+    <message>
+        <source>the boundary face has no edges</source>
+        <translation>境界の面にエッジがありません</translation>
+    </message>
+    <message>
+        <source>the boundary face is no longer in the design</source>
+        <translation>境界の面はもう設計にありません</translation>
+    </message>
+    <message>
+        <source>the boundary face&apos;s edges: %1</source>
+        <translation>境界の面のエッジ: %1</translation>
+    </message>
+    <message>
+        <source>the boundary face: %1</source>
+        <translation>境界の面: %1</translation>
+    </message>
+    <message>
+        <source>the boundary must be a planar face or a sketch profile</source>
+        <translation>境界には平らな面またはスケッチプロファイルを指定してください</translation>
+    </message>
+    <message>
+        <source>the boundary profile is no longer in its sketch</source>
+        <translation>境界のプロファイルはもうスケッチにありません</translation>
     </message>
     <message>
         <source>the box joint&apos;s fingers (%1 mm) must be wider than twice the clearance</source>
@@ -77848,6 +79038,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>補助形状セットの名前を指定してください</translation>
     </message>
     <message>
+        <source>the contours of glyph %1 cross (%2)</source>
+        <translation>グリフ %1 の輪郭が交差しています(%2)</translation>
+    </message>
+    <message>
         <source>the copied sketch is after the timeline marker: move the marker past it to paste it</source>
         <translation>コピーしたスケッチがタイムラインマーカーより後にあります。貼り付けるにはマーカーをその後に移動してください</translation>
     </message>
@@ -77884,6 +79078,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>要素%1のコピーがボディから外れています</translation>
     </message>
     <message>
+        <source>the copy has no axis to turn about</source>
+        <translation>コピーに回転の軸がありません</translation>
+    </message>
+    <message>
         <source>the copy of %1 at element %2 has no place</source>
         <translation>要素%2の%1のコピーには配置場所がありません</translation>
     </message>
@@ -77894,6 +79092,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the copy of the sketch cannot be added: %1</source>
         <translation>スケッチのコピーを追加できません: %1</translation>
+    </message>
+    <message>
+        <source>the corner angle</source>
+        <translation>コーナーの角度</translation>
     </message>
     <message>
         <source>the corner angle must be from 1 to 179 degrees</source>
@@ -77926,6 +79128,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corner where the router bit turns within its reach</source>
         <translation>ルータービットが到達範囲内で向きを変えるコーナー</translation>
+    </message>
+    <message>
+        <source>the corners of the original pieces changed: they would make other splines</source>
+        <translation>元の部分のコーナーが変わりました：別のスプラインになってしまいます</translation>
     </message>
     <message>
         <source>the corridor follows the middle of a thin stroke</source>
@@ -78004,6 +79210,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1の曲線 (%2)</translation>
     </message>
     <message>
+        <source>the curve of %1 (%2) has no pieces</source>
+        <translation>%1(%2)の曲線には構成片がありません</translation>
+    </message>
+    <message>
         <source>the curve of %1 (%2) in the loop has no continuity: the surface runs through it</source>
         <translation>ループ内の%1(%2)の曲線には連続性がありません; サーフェスはその曲線を通ります</translation>
     </message>
@@ -78068,10 +79278,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>切断を中止しました: %1</translation>
     </message>
     <message>
-        <source>the cut was stopped: the import was stopped or memory got tight</source>
-        <translation>切断を中止しました。インポートが中止されたか、メモリーが不足しています</translation>
-    </message>
-    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>切り取りのスケッチがロフトフランジの平面部分の表側または裏側にありません</translation>
     </message>
@@ -78130,6 +79336,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the decal&apos;s face: %1</source>
         <translation>デカールの面: %1</translation>
+    </message>
+    <message>
+        <source>the decoded loops&apos; regions</source>
+        <translation>デコードしたループの領域</translation>
     </message>
     <message>
         <source>the dedendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm for these teeth, got %3</source>
@@ -78212,8 +79422,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>詳細ビューの円はエッジの始点側でエッジを切断しません</translation>
     </message>
     <message>
+        <source>the developed length is too short for the path: its arcs would be laid flat at no radius</source>
+        <translation>展開長がパスに対して短すぎます。円弧が半径なしで平らに延ばされてしまいます</translation>
+    </message>
+    <message>
         <source>the diameter is a length above 0</source>
         <translation>直径は0より大きい長さです</translation>
+    </message>
+    <message>
+        <source>the dimension has no reference edge to measure parallel or perpendicular to</source>
+        <translation>この寸法には、平行または直角に測る基準の参照エッジがありません</translation>
     </message>
     <message>
         <source>the dimensions kept at their values can&apos;t hold on the scaled geometry: scale them with the geometry instead</source>
@@ -78612,6 +79830,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>面が円形ではありません: %1</translation>
     </message>
     <message>
+        <source>the face it converts from was not decoded</source>
+        <translation>変換元の面がデコードされませんでした</translation>
+    </message>
+    <message>
+        <source>the face it converts from was not found in the replay</source>
+        <translation>変換元の面が再生の中に見つかりませんでした</translation>
+    </message>
+    <message>
         <source>the face it stands on is</source>
         <translation>配置先の面は</translation>
     </message>
@@ -78840,6 +80066,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>面 %1 から得た面群を三角形分割で展開できませんでした: %2</translation>
     </message>
     <message>
+        <source>the faces in colours of their own are sent as colours of the geometry only and print in one filament: choose a material for the body to send a print project that prints each colour with a filament of its own</source>
+        <translation>独自の色を持つフェースはジオメトリの色としてのみ送信され、1本のフィラメントで印刷されます。ボディに材料を選択すると、各色を専用のフィラメントで印刷するプリントプロジェクトを送信できます</translation>
+    </message>
+    <message>
         <source>the faces it removes are found with the history</source>
         <translation>除去する面は履歴から特定します</translation>
     </message>
@@ -79004,6 +80234,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>フィーチャーはカスタムねじではありません</translation>
     </message>
     <message>
+        <source>the feature links a sketch or curve of another component that none of its paths runs along</source>
+        <translation>この機能は、別のコンポーネントのスケッチまたは曲線にリンクしていますが、どの経路もそれに沿っていません</translation>
+    </message>
+    <message>
         <source>the feature name is empty</source>
         <translation>フィーチャー名が空です</translation>
     </message>
@@ -79016,8 +80250,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>パラメトリックなフィーチャー</translation>
     </message>
     <message>
+        <source>the feature that folds its bends back was not found after it</source>
+        <translation>曲げを折り戻すフィーチャーがその後に見つかりませんでした</translation>
+    </message>
+    <message>
         <source>the feature that made the face is not in the timeline</source>
         <translation>面を作成したフィーチャーがタイムラインにありません</translation>
+    </message>
+    <message>
+        <source>the feature tree of parts of this version is not read yet</source>
+        <translation>このバージョンのパーツのフィーチャーツリーはまだ読み込めません</translation>
     </message>
     <message>
         <source>the feature&apos;s direction is zero</source>
@@ -79392,12 +80634,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ファイルの</translation>
     </message>
     <message>
+        <source>the file&apos;s %1 is in another component&apos;s history than the side&apos;s</source>
+        <translation>ファイルの%1は、側とは別のコンポーネントの履歴にある</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is not found in the history the file keeps</source>
+        <translation>ファイルの%1が、ファイルに保持された履歴に見つからない</translation>
+    </message>
+    <message>
         <source>the file&apos;s %1 is not in the replay</source>
         <translation>ファイルの %1 が再現結果にありません</translation>
     </message>
     <message>
+        <source>the file&apos;s %1 is not on the side&apos;s bodies here</source>
+        <translation>ファイルの%1は、ここでは側のボディ上にない</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is on a component of another document and is not found in that document&apos;s history</source>
+        <translation>ファイルの%1は別のドキュメントのコンポーネント上にあり、そのドキュメントの履歴に見つかりません</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is on a component of another document: the file keeps its names but not that document&apos;s history, which is in the document&apos;s own file</source>
+        <translation>ファイルの%1は別のドキュメントのコンポーネント上にある: ファイルは名前を保持するが、そのドキュメントの履歴は保持しない(履歴はそのドキュメント自身のファイルにある)</translation>
+    </message>
+    <message>
         <source>the file&apos;s `format` is not a string</source>
         <translation>ファイルの `format` が文字列ではありません</translation>
+    </message>
+    <message>
+        <source>the file&apos;s angle holds both ways round where it places the occurrences</source>
+        <translation>ファイルの角度は、オカレンスを配置した位置ではどちら向きでも成立する</translation>
     </message>
     <message>
         <source>the file&apos;s base feature: its bodies as the file stores them (it has no history in the file)</source>
@@ -79428,8 +80694,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ファイルに保存されたメッシュボディをベースフィーチャーとして取り込みます(メッシュに履歴はありません)</translation>
     </message>
     <message>
+        <source>the file&apos;s outlines about the text cross (%1)</source>
+        <translation>テキスト周りのファイルの輪郭が交差しています(%1)</translation>
+    </message>
+    <message>
         <source>the file&apos;s placements kept, not the recorded one</source>
         <translation>記録した配置の代わりにファイル内の配置を保持しました</translation>
+    </message>
+    <message>
+        <source>the file&apos;s reference to it is no face or edge</source>
+        <translation>ファイルのその参照は面でもエッジでもない</translation>
+    </message>
+    <message>
+        <source>the file&apos;s reference to it is not decoded</source>
+        <translation>ファイルのその参照はデコードされていない</translation>
     </message>
     <message>
         <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
@@ -79926,6 +81204,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>隙間に負の値は指定できません（指定値 %1）</translation>
+    </message>
+    <message>
+        <source>the gap of its rip (%1 mm) is no value the file keeps</source>
+        <translation>切り開きの隙間（%1 mm）がファイルに保存された値ではありません</translation>
     </message>
     <message>
         <source>the gear has too few teeth for its profile shift</source>
@@ -80588,6 +81870,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>インポート中にメモリが不足しました %1 (%2)。定義の評価を打ち切るか省略し、%3 個のモデリング項目にファイル内のボディを使用しました</translation>
     </message>
     <message>
+        <source>the import ran low on memory (%1 when last measured)</source>
+        <translation>インポートのメモリが不足しました(最後の測定時 %1)</translation>
+    </message>
+    <message>
         <source>the import ran low on memory on it in an earlier try</source>
         <translation>前回のインポートではこの項目でメモリが不足しました</translation>
     </message>
@@ -80638,6 +81924,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import; the stored bodies come in without the timeline</source>
         <translation>タイムラインを再現せず、保存済みのボディをインポートします</translation>
+    </message>
+    <message>
+        <source>the imported file could not be moved to the origin: %1</source>
+        <translation>インポートしたファイルを原点に移動できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>the imported file has nothing with an extent to move to the origin</source>
+        <translation>インポートしたファイルには原点に移動できる大きさを持つものがありません</translation>
     </message>
     <message>
         <source>the infill must be a fraction from 0 to 1, got %1</source>
@@ -81556,6 +82850,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 の部材は同じ軸に沿っているため、そこに %2 がありません</translation>
     </message>
     <message>
+        <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
+        <translation>使用中のメモリがインポートの上限の %1 % に達しました。先行して行う作業もここで停止します(最後の測定時 %2)</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>メッシュボディのデータが配置情報の手前で終わっています</translation>
     </message>
@@ -82056,6 +83354,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>固定エッジの名前を読み込めませんでした</translation>
     </message>
     <message>
+        <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>狭まるテーパー角度が、スイープの終わりより前、プロファイルからパスに沿って%1 mm進んだ位置でプロファイルまたはその一部を閉じています; テーパー角度を0に近づけるか、パスを短くしてください</translation>
+    </message>
+    <message>
         <source>the nearest edge of the replay, %1 of %2, is %3 mm from it and %4 mm long</source>
         <translation>再現結果で最も近いエッジは %2 の %1 で、元のエッジから %3 mm 離れ、長さは %4 mm です</translation>
     </message>
@@ -82504,6 +83806,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>原点%1</translation>
     </message>
     <message>
+        <source>the original cannot be placed by hand</source>
+        <translation>元の形状は手動で配置できません</translation>
+    </message>
+    <message>
+        <source>the original pieces have no length</source>
+        <translation>元の部分に長さがありません</translation>
+    </message>
+    <message>
+        <source>the original pieces no longer join into the path the spline was fitted to</source>
+        <translation>元の部分は、スプラインがフィットされたパスをもう形成していません</translation>
+    </message>
+    <message>
         <source>the other document has no history</source>
         <translation>もう一方のドキュメントに履歴がありません</translation>
     </message>
@@ -82566,6 +83880,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline of face %1 is not one region (%2 found)</source>
         <translation>面 %1 の輪郭が 1 つの領域になっていません(%2 個見つかりました)</translation>
+    </message>
+    <message>
+        <source>the outline of the Flat Pattern could not be measured</source>
+        <translation>展開の輪郭を測定できませんでした</translation>
+    </message>
+    <message>
+        <source>the outline of the Flat Pattern of %1: %2</source>
+        <translation>%1の展開の輪郭: %2</translation>
     </message>
     <message>
         <source>the outline of the face the sketch projects did not come in</source>
@@ -82710,6 +84032,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parameter group %1 has no subgroup %2</source>
         <translation>パラメーターグループ%1にサブグループ%2はありません</translation>
+    </message>
+    <message>
+        <source>the parameter is %1</source>
+        <translation>パラメーター: %1</translation>
     </message>
     <message>
         <source>the parameter of column %1 does not exist</source>
@@ -82900,6 +84226,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>パスが自分自身と交差または接触しているため、それに沿うスイープがそこで自己交差します。自己交差しないよう曲線の数式または範囲を変更してください</translation>
     </message>
     <message>
+        <source>the path does not leave the profile&apos;s plane square to it: its first curve runs at right angles to the profile&apos;s sketch</source>
+        <translation>パスがプロファイルの平面から垂直に出ていません。最初の曲線はプロファイルのスケッチに対して直角に走ります</translation>
+    </message>
+    <message>
+        <source>the path does not start on the profile&apos;s plane: one end of the path lies in the plane of the profile&apos;s sketch</source>
+        <translation>パスがプロファイルの平面から始まっていません。パスの一端はプロファイルのスケッチの平面上にあります</translation>
+    </message>
+    <message>
+        <source>the path has no arc: a developed length is laid along the path&apos;s arcs, and its lines keep their lengths</source>
+        <translation>パスに円弧がありません。展開長はパスの円弧に割り当てられ、線分の長さは変わりません</translation>
+    </message>
+    <message>
         <source>the path has no curves</source>
         <translation>パスに曲線がありません</translation>
     </message>
@@ -82916,12 +84254,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>パスの長さがゼロです</translation>
     </message>
     <message>
+        <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
+        <translation>パスがプロファイルのスケッチ内にあります。パスはプロファイルのスケッチに垂直なスケッチ内に置いてください</translation>
+    </message>
+    <message>
         <source>the path must be longer than zero, got %1</source>
         <translation>パスの長さは0より大きくしてください（実際の値: %1）</translation>
     </message>
     <message>
+        <source>the path needs at least one sketch line or arc</source>
+        <translation>パスにはスケッチの線分または円弧が1つ以上必要です</translation>
+    </message>
+    <message>
+        <source>the path runs along no sketch&apos;s curves</source>
+        <translation>パスはどのスケッチのカーブにも沿っていません</translation>
+    </message>
+    <message>
         <source>the path tree is corrupt</source>
         <translation>パスツリーが破損しています</translation>
+    </message>
+    <message>
+        <source>the path turns a sharp corner where its curves %1 and %2 meet: a contour roll&apos;s path runs on tangent from each curve to the next; round the corner with an arc</source>
+        <translation>パスの曲線%1と%2の接続部が鋭角に曲がっています。輪郭ロールのパスは、各曲線から次の曲線へ接線方向でつながります。角は円弧で丸めてください</translation>
+    </message>
+    <message>
+        <source>the path turns a sharp corner where its curves meet: a contour roll&apos;s path runs on tangent from each curve to the next; round the corner with an arc</source>
+        <translation>パスの曲線の接続部が鋭角に曲がっています。輪郭ロールのパスは、各曲線から次の曲線へ接線方向でつながります。角は円弧で丸めてください</translation>
+    </message>
+    <message>
+        <source>the path&apos;s arcs were miscounted</source>
+        <translation>パスの円弧の数を正しく数えられませんでした</translation>
     </message>
     <message>
         <source>the path&apos;s curves are not connected: %1 does not join the others</source>
@@ -82930,6 +84292,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the path&apos;s curves are not connected: a curve does not join the others</source>
         <translation>パスの曲線がすべてつながっていません。ほかの曲線から離れた曲線があります</translation>
+    </message>
+    <message>
+        <source>the path&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>パスの曲線が、指定した順序で端どうしつながっていません</translation>
     </message>
     <message>
         <source>the path&apos;s sketch did not come in</source>
@@ -83006,6 +84372,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the pattern was removed with its last copy</source>
         <translation>最後のコピーと一緒にパターンを削除しました</translation>
+    </message>
+    <message>
+        <source>the pattern&apos;s originals have no place to measure from</source>
+        <translation>パターンの元の形状に測定の基準となる位置がありません</translation>
     </message>
     <message>
         <source>the pattern: %1</source>
@@ -83140,6 +84510,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>指定したものはデザインのどのボディ上にもありません</translation>
     </message>
     <message>
+        <source>the picked curve feature has no curve: it was suppressed, removed or failed</source>
+        <translation>選択した曲線フィーチャーに曲線がありません。抑制、削除、または生成の失敗が原因です</translation>
+    </message>
+    <message>
         <source>the picked edge is not in its chain</source>
         <translation>選択したエッジはそのチェーンにありません</translation>
     </message>
@@ -83154,6 +84528,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the picked faces are not of one body</source>
         <translation>選択した面が同じボディにありません</translation>
+    </message>
+    <message>
+        <source>the picked feature makes no curve: pick sketch curves or a curve feature&apos;s curve</source>
+        <translation>選択したフィーチャーは曲線を作成しません。スケッチ曲線または曲線フィーチャーの曲線を選択してください</translation>
     </message>
     <message>
         <source>the picked point must be finite</source>
@@ -84048,6 +85426,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>プロファイル点はMitCadが曲線をサンプリングする位置に配置されます</translation>
     </message>
     <message>
+        <source>the profile read from its result in the file&apos;s history (its sketch no longer has the curves it was made of)</source>
+        <translation>ファイルの履歴にある結果から読み取ったプロファイル（そのスケッチには、作成元の曲線がもうありません）</translation>
+    </message>
+    <message>
         <source>the profile read from its result in the file&apos;s history (the file no longer has its sketch)</source>
         <translation>ファイルの履歴にある結果から読み取ったプロファイル（ファイルにはそのスケッチがもうありません）</translation>
     </message>
@@ -84424,6 +85806,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>プロパティ名 %1 に中かっこが含まれています</translation>
     </message>
     <message>
+        <source>the publication has no MitCad design to open</source>
+        <translation>公開作品に開けるMitCadデザインがありません</translation>
+    </message>
+    <message>
+        <source>the publication is larger than MitCad takes</source>
+        <translation>公開作品がMitCadの受け付けるサイズを超えています</translation>
+    </message>
+    <message>
+        <source>the publication&apos;s files cannot be read: %1</source>
+        <translation>公開作品のファイルを読み取れません: %1</translation>
+    </message>
+    <message>
         <source>the pull direction</source>
         <translation>抜き方向</translation>
     </message>
@@ -84632,6 +86026,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>記録された変換が剛体変換ではありません</translation>
     </message>
     <message>
+        <source>the rectangle has lost a side: its lines are edited one by one</source>
+        <translation>矩形の辺が1つ失われました。その線は1本ずつ編集します</translation>
+    </message>
+    <message>
         <source>the rectangle has no area</source>
         <translation>長方形に面積がありません</translation>
     </message>
@@ -84642,6 +86040,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the reference diameter must be greater than zero, got %1</source>
         <translation>基準径は0より大きくしてください（指定値 %1）</translation>
+    </message>
+    <message>
+        <source>the reference edge is a straight edge of the model, picked whole</source>
+        <translation>参照エッジは、モデルの直線エッジを丸ごと選択したものです</translation>
+    </message>
+    <message>
+        <source>the reference edge is not found on the view: %1</source>
+        <translation>参照エッジがビュー上に見つかりません: %1</translation>
+    </message>
+    <message>
+        <source>the reference edge is not straight in this view: only a straight edge sets the direction</source>
+        <translation>参照エッジはこのビューでは直線ではありません: 方向を決められるのは直線エッジだけです</translation>
+    </message>
+    <message>
+        <source>the reference edge is not straight: only a straight edge sets the direction</source>
+        <translation>参照エッジは直線ではありません: 方向を決められるのは直線エッジだけです</translation>
+    </message>
+    <message>
+        <source>the reference edge is seen end on: it sets no direction in this view</source>
+        <translation>参照エッジは端面方向から見えています: このビューでは方向を決められません</translation>
     </message>
     <message>
         <source>the reference edges of the placement are parallel</source>
@@ -85440,6 +86858,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>セクション %1 は %3 バイトのファイルから %2 バイトを要求しています</translation>
     </message>
     <message>
+        <source>the section K-factor must be from 0 (the roll&apos;s inside) to 1 (its outside), got %1: for a neutral radius outside the section give the neutral radius or the developed length</source>
+        <translation>断面のK係数は0 (ロールの内側) から1 (外側) の範囲で指定してください。受け取った値は%1です。断面の外側に中立半径を置く場合は、中立半径または展開長を指定してください</translation>
+    </message>
+    <message>
         <source>the section is drawn at the profile&apos;s dimensions now (they follow no parameter)</source>
         <translation>現在のプロファイル寸法で断面を作図しています(パラメータには連動しません)</translation>
     </message>
@@ -85458,6 +86880,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the section plane&apos;s normal is zero</source>
         <translation>断面平面の法線がゼロです</translation>
+    </message>
+    <message>
+        <source>the section reaches the center of an arc of the path: the arc&apos;s radius must be more than the section&apos;s width on the arc&apos;s inside</source>
+        <translation>断面がパスの円弧の中心に達しています。円弧の半径は、円弧の内側にある断面の幅より大きくしてください</translation>
     </message>
     <message>
         <source>the section size must be greater than zero, got %1</source>
@@ -85828,6 +87254,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>ピクセルの大きさは0より大きくしてください（指定値 %1）</translation>
+    </message>
+    <message>
+        <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
+        <translation>ステップごとのサイズは0 %より大きくする必要があるため、パターンはコピーを作成しません</translation>
     </message>
     <message>
         <source>the sketch %1 is gone</source>
@@ -86242,12 +87672,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>スプライン(%1 mm)が端面(%2 mm)より厚くなっています</translation>
     </message>
     <message>
+        <source>the spline follows its original pieces: edit them, or unlink it</source>
+        <translation>スプラインは元の部分に従っています：それらを編集するか、リンクを解除してください</translation>
+    </message>
+    <message>
         <source>the spline has no standard</source>
         <translation>スプラインに規格がありません</translation>
     </message>
     <message>
         <source>the spline has too few teeth for its module</source>
         <translation>スプラインの歯数がモジュールに対して少なすぎます</translation>
+    </message>
+    <message>
+        <source>the spline is no longer linked to its original pieces</source>
+        <translation>スプラインは元の部分にリンクされなくなりました</translation>
+    </message>
+    <message>
+        <source>the spline no longer follows its original pieces</source>
+        <translation>スプラインは元の部分に従わなくなりました</translation>
     </message>
     <message>
         <source>the spline passes through a control point there already</source>
@@ -86394,6 +87836,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>選択した保存済みボディ</translation>
     </message>
     <message>
+        <source>the stored bodies crossed</source>
+        <translation>交差した保存されたボディ</translation>
+    </message>
+    <message>
         <source>the stored body could not be read: %1</source>
         <translation>保存されたボディを読み込めませんでした: %1</translation>
     </message>
@@ -86516,6 +87962,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the surface analysis: %1</source>
         <translation>サーフェス解析: %1</translation>
+    </message>
+    <message>
+        <source>the surface extrusion of the curve of %1 has no direction: a curve feature&apos;s curve is extruded along a direction of its own</source>
+        <translation>%1の曲線のサーフェス押し出しに方向がありません。曲線フィーチャーの曲線はそれ専用の方向に押し出されます</translation>
     </message>
     <message>
         <source>the surface has no profiles or curves to sweep</source>
@@ -86814,6 +88264,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>テキストは%1バイト; 上限は%2バイト</translation>
     </message>
     <message>
+        <source>the text has no contour</source>
+        <translation>テキストに輪郭がありません</translation>
+    </message>
+    <message>
         <source>the text has no outlines stored for its font file %1 as it is now, and a font file named by the design is not read</source>
         <translation>フォントファイル%1の現在の内容に対応する文字の輪郭が保存されていません。デザインで指定したフォントファイルは読み込まれません</translation>
     </message>
@@ -86846,8 +88300,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1で指定したテキストに文字がありません</translation>
     </message>
     <message>
+        <source>the text within [%1, %2]..[%3, %4], reach %5; its contours:</source>
+        <translation>[%1, %2]..[%3, %4] 内のテキスト、到達範囲 %5。その輪郭:</translation>
+    </message>
+    <message>
         <source>the text&apos;s %1 is %2</source>
         <translation>テキストの%1は%2です</translation>
+    </message>
+    <message>
+        <source>the text&apos;s glyphs make %1 letters&apos; pieces, the file&apos;s %2 outlines within reach of %3 make %4 (%5)</source>
+        <translation>テキストのグリフは文字の断片 %1 個を作り、到達範囲 %3 内のファイルの輪郭 %2 個は %4 を作ります(%5)</translation>
     </message>
     <message>
         <source>the text&apos;s height is %1 mm</source>
@@ -87490,6 +88952,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ビューに%1の接合部エッジが1つも表示されていません</translation>
     </message>
     <message>
+        <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
+        <translation>このビューは親ビューのスタイルを使用します。隠れエッジと接線エッジは親ビューで指定してください</translation>
+    </message>
+    <message>
         <source>the view&apos;s eye must differ from its target</source>
         <translation>ビューの視点と注視点は異なること</translation>
     </message>
@@ -87550,6 +89016,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>壁が薄すぎてリベットナット%1には使えません: 壁厚は%2 mmですが、このリベットナットが固定できる壁厚は%3~%4 mmです。別のサイズか、ドリル穴またはタップ穴を選択してください</translation>
     </message>
     <message>
+        <source>the wall its bend runs along was not found among the contour&apos;s lines</source>
+        <translation>曲げが沿う壁が輪郭の線の中に見つかりませんでした</translation>
+    </message>
+    <message>
         <source>the wall lies under none of them</source>
         <translation>壁がどの対象の下にもない</translation>
     </message>
@@ -87572,6 +89042,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the warning stays with the names found</source>
         <translation>警告は見つかった名前に紐付けて保持</translation>
+    </message>
+    <message>
+        <source>the watchdog gave the import up</source>
+        <translation>ウォッチドッグがインポートを断念しました</translation>
     </message>
     <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
@@ -87628,6 +89102,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the whole body, or faces and edges of it</source>
         <translation>ボディ全体、またはその面とエッジ</translation>
+    </message>
+    <message>
+        <source>the widening Taper Angle closes a hole or a notch of the profile %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>広がるテーパー角度が、スイープの終わりより前、プロファイルからパスに沿って%1 mm進んだ位置でプロファイルの穴または切り欠きを閉じています; テーパー角度を0に近づけるか、パスを短くしてください</translation>
     </message>
     <message>
         <source>the word %1 is not one it reads</source>
@@ -87820,6 +89298,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>there is no body to %1</source>
         <translation>%1の対象ボディがありません</translation>
+    </message>
+    <message>
+        <source>there is no body to bend</source>
+        <translation>曲げるボディがありません</translation>
     </message>
     <message>
         <source>there is no body to cut the cells from</source>
@@ -88366,20 +89848,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>それらの面に投影する場合: %1</translation>
     </message>
     <message>
-        <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis</source>
-        <translation>面にラップするには、スケッチ平面が円錐の軸と平行であること</translation>
-    </message>
-    <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cylinder&apos;s axis</source>
         <translation>面にラップするには、スケッチ平面が円筒の軸と平行であること</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch&apos;s origin must lie beside the cone, not beyond its apex</source>
         <translation>面にラップするには、スケッチの原点が円錐の側方にあり、その頂点を越えないこと</translation>
-    </message>
-    <message>
-        <source>to wrap onto face %1, the sketch plane must be parallel to the cone&apos;s axis</source>
-        <translation>面%1にラップするには、スケッチ平面が円錐の軸と平行であること</translation>
     </message>
     <message>
         <source>to wrap onto face %1, the sketch plane must be parallel to the cylinder&apos;s axis</source>
@@ -88508,6 +89982,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>tool diameter</source>
         <translation>工具径</translation>
+    </message>
+    <message>
+        <source>tool holder</source>
+        <translation>工具ホルダー</translation>
     </message>
     <message>
         <source>tool table</source>
@@ -88882,6 +90360,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>単位の指数が範囲外です</translation>
     </message>
     <message>
+        <source>units, properties and material</source>
+        <translation>単位、プロパティ、材料</translation>
+    </message>
+    <message>
         <source>units: %1 is no quantity: density, stress, temperature or expansion</source>
         <translation>units: %1は物理量ではない: density、stress、temperatureまたはexpansionを指定</translation>
     </message>
@@ -89064,6 +90546,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown modifier %1 at %2</source>
         <translation>%2に不明な修飾子%1</translation>
+    </message>
+    <message>
+        <source>unknown movement level `%1` (play, joints or full)</source>
+        <translation>不明な移動レベル`%1`です(play、joints、fullのいずれか)</translation>
     </message>
     <message>
         <source>unknown origin %1 “%2”</source>
@@ -89282,8 +90768,8 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>パターン、オフセット、またはテキストで使用中</translation>
     </message>
     <message>
-        <source>uses %1, a driven dimension&apos;s reference, which a 3D sketch&apos;s driven dimensions do not have</source>
-        <translation>従動寸法の参照%1を使用しているが、3Dスケッチの従動寸法にはその参照がない</translation>
+        <source>user parameter</source>
+        <translation>ユーザーパラメーター</translation>
     </message>
     <message>
         <source>uses it: %1</source>
@@ -89652,6 +91138,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>what it is pinned to cannot be read</source>
         <translation>固定先を読み取れない</translation>
+    </message>
+    <message>
+        <source>what the added material gives up to stay sheet metal splits the body</source>
+        <translation>追加した材料が板金のままでいるために手放すものが、ボディを分割します</translation>
     </message>
     <message>
         <source>what the drive made: %1</source>

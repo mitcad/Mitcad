@@ -1,0 +1,22 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The UI saved Sketch1 after Edit Text put the text \"HI\" on the line c1 with Vertical Alignment Middle (mitcad#5231): the path's valign is middle."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"texts":[
+    {"text":"HI","path":{"curve":"c1","valign":"middle"}}
+  ]}}},
+  {"comment":"Centred on the line as defined: a text without a path anchored at the line's start (-25, 0), Vertical Alignment Middle, in the same font and height, lies exactly where the path text lies (the line runs along x, so the path text's row is laid out as that text's, its middle on the line). The first corner of each letter's first contour (H, then I) compared."},
+  {"cmd":"sketch.add_text","sketch":"F1","text":"HI","at":[-25,0],"height":5,"font":"Droid Sans","valign":"middle"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.0.curves.0.start.0","keep":"h_x"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.1.outline.0.curves.0.start.0","value_kept":"h_x"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.0.curves.0.start.1","keep":"h_y"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.1.outline.0.curves.0.start.1","value_kept":"h_y"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.1.curves.0.start.0","keep":"i_x"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.1.outline.1.curves.0.start.0","value_kept":"i_x"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.1.curves.0.start.1","keep":"i_y"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.1.outline.1.curves.0.start.1","value_kept":"i_y"}},
+  {"comment":"The text follows the line: the line moved 5 mm up moves the text 5 mm up, along x it stays."},
+  {"cmd":"sketch.move","sketch":"F1","entities":["c1"],"by":[0,5]},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.0.curves.0.start.1","value_kept":"h_y","added":5}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.0.curves.0.start.0","value_kept":"h_x"}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"at":"texts.0.outline.1.curves.0.start.1","value_kept":"i_y","added":5}}
+]

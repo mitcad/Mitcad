@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Toolpath patterns in the application (PT2; core/model-api/src/commands-2.md
-// "CAM: toolpath patterns (PT1)", app/COMMANDS.md "Pattern"): the panel that
+// Toolpath patterns in the application (PT2; core/model-api/src/reference/manufacturing.md
+// "Toolpath patterns", app/COMMANDS.md "Pattern"): the panel that
 // puts some of a mill setup's operations (Pattern… on their Browser rows) in
 // a new pattern, or edits a pattern (its Browser row's Edit). The copies go
 // along the setup's work X or Y, the spacing left empty the stock's size

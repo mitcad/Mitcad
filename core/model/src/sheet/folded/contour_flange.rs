@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Contour Flange on an edge (mitcad#3127, GitHub mitcad/Mitcad#877;
-//! commands.md, "Contour Flange on an edge"): a cross-section's bends and
+//! reference/sheet-metal.md, "Contour Flange on an edge"): a cross-section's bends and
 //! walls added to a sheet along a straight free edge, built as a flange
 //! whose bends and walls the section gives.
 //!

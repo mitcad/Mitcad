@@ -61,7 +61,9 @@ import os
 import subprocess
 import sys
 
-TIMEOUT = 900
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(900)
 
 W, D, H = 200.0, 120.0, 25.0  # the tray, x by y by z
 T, R, K = 2.0, 1.0, 0.4  # thickness, inside radius, K-factor

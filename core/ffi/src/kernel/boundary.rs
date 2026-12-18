@@ -241,6 +241,7 @@ pub(super) fn boundary_body(
         tidied: Default::default(),
         check: Default::default(),
         stored_blends: Vec::new(),
+        offsets: Default::default(),
     };
     let source = Source {
         document: "",

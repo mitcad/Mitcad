@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: hr [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Početak 'Čvrsta tijela' Površine 'Limeni dijelovi' Sklop Izrada '3D ispis' Laser CNC Upravljanje
+expect-ribbon-labels Početak 'Čvrsta tijela' Površine Mreža 'Limeni dijelovi' Sklop Izrada '3D ispis' Laser CNC Upravljanje
 
 command tools.search
 focus-widget commandSearchInput

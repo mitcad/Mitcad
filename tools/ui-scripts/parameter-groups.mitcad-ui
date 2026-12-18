@@ -23,7 +23,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] width, depth, height [[]Model Parameters[]]$'
 wait-idle
 
@@ -36,7 +36,7 @@ focus-widget parameterGroupName
 type Cabinet
 key Return
 wait-log '^Parameter group added: Cabinet$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]User Parameters[]] width, depth, height [[]Model Parameters[]]; selected group Cabinet$'
 wait-log '^Parameters group Cabinet at '
 wait-idle
@@ -74,11 +74,11 @@ wait-log '^Parameters order: [^;]+; collapsed Table; selected group Table$'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Table[]] width, depth [[]User Parameters[]] height [[]Model Parameters[]]; collapsed Table'
 wait-log '^Parameters group Table at '
 wait-idle
@@ -93,10 +93,10 @@ focus-dialog '^Delete Group$|^Delete the group Table[?] '
 wait-log '^Delete parameter group Table asked: 2 parameter[(]s[)]$'
 button '^Delete Group$'
 wait-log '^Parameter group Table deleted: width, depth moved to User Parameters$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] width, depth, height [[]Model Parameters[]]; selected width$'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

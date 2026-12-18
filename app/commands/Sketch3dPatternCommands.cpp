@@ -8,7 +8,7 @@
 // a quantity and a total angle each), picked in the design or chosen of the
 // sketch's own frame, and run `sketch3d.mirror`,
 // `sketch3d.rectangular_pattern` or `sketch3d.circular_pattern`
-// (commands.md "Mirror and patterns in a 3D sketch"). The preview is the
+// (reference/sketch-3d.md "Mirror and patterns in a 3D sketch"). The preview is the
 // command applied and taken back (CommandDef::sketchCommand); OK keeps it
 // as one undo step.
 //
@@ -57,7 +57,7 @@ namespace {
 
 using Controller = std::function<sketch::Sketch3dController*()>;
 
-// The pattern types of the model's query (commands.md).
+// The pattern types of the model's query (reference/sketch-3d.md).
 const QString kMirrorType = QStringLiteral("mirror");
 const QString kRectangularType = QStringLiteral("rectangular");
 const QString kCircularType = QStringLiteral("circular");

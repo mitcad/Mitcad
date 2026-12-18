@@ -96,3 +96,6 @@ mod measured_parameter_4787_tests;
 // body's section runs long, the section going on past the cancel
 // (mitcad#4163).
 mod section_read_4163_tests;
+// A sheet body's Flat Pattern boundary lengths in the measure query
+// (mitcad#5421).
+mod measure_flat_pattern_5421_tests;

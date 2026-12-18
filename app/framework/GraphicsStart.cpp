@@ -2,6 +2,7 @@
 // The graphics check at start on Linux (mitcad#2292): see GraphicsStart.hpp.
 #include "framework/GraphicsStart.hpp"
 #include "framework/ViewRendererChoice.hpp"
+#include "framework/OutsideProgram.hpp"
 
 // EGL's headers without Xlib's, whose macros (None, Bool, Status) clash
 // with Qt's names (as in OcctViewer.cpp).
@@ -550,15 +551,15 @@ QString startAgainWithGraphicsFallback(std::vector<std::string> arguments, const
   if (arguments.empty()) {
     return QStringLiteral("no command line");
   }
-  qputenv("QT_QPA_PLATFORM", fallback.platform.toLocal8Bit());
+  setOwnVariable("QT_QPA_PLATFORM", fallback.platform.toLocal8Bit());
   // Native Wayland leaves Qt's X11 integration as it was, for a later
   // start on X11.
   if (!fallback.xcbGlIntegration.isEmpty()) {
-    qputenv("QT_XCB_GL_INTEGRATION", fallback.xcbGlIntegration.toLocal8Bit());
+    setOwnVariable("QT_XCB_GL_INTEGRATION", fallback.xcbGlIntegration.toLocal8Bit());
   }
-  qputenv(kGraphicsFallbackVariable, note.toUtf8());
-  qputenv(kGraphicsRestartsVariable, QByteArray::number(restarts + 1));
-  qputenv(kGraphicsTriedVariable, tried.join(QLatin1Char(',')).toUtf8());
+  setOwnVariable(kGraphicsFallbackVariable, note.toUtf8());
+  setOwnVariable(kGraphicsRestartsVariable, QByteArray::number(restarts + 1));
+  setOwnVariable(kGraphicsTriedVariable, tried.join(QLatin1Char(',')).toUtf8());
   std::vector<char*> argv;
   argv.reserve(arguments.size() + 1);
   for (std::string& argument : arguments) {

@@ -1,13 +1,13 @@
 # The built-in woods' and panels' textures
 
 The texture sets of the library's woods and panels (mitcad#2186,
-`src/appearance/wood_textures.rs`, commands.md "Built-in wood and panel
+`src/appearance/wood_textures.rs`, reference/app-and-agents.md "Built-in wood and panel
 textures"), shipped with MitCad as files and read at run time
 (mitcad#2218).
 
 These procedural sets stay the looks' textures until the design gets the
 look's real texture from the internet (mitcad#4092,
-`src/appearance/online_textures.rs`, commands.md "Library textures"): a
+`src/appearance/online_textures.rs`, reference/linked-designs.md "Library textures"): a
 CC0 set fetched by the application when the look is set and embedded in
 the design, which then shows it instead. Nothing of those sets is shipped
 here.

@@ -56,7 +56,7 @@ expect_volume() {
 # edit_cell "row column" text: a click on a cell of the table's grid,
 # the text typed over it, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_click_logged "Tables cell $1"
   ui_sync
   xdotool type --delay 40 -- "$2"
@@ -65,7 +65,7 @@ edit_cell() {
 
 # edit_header column name: a column's name in the grid's header.
 edit_header() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_click_logged "Tables column $1 name"
   ui_sync
   ui_key ctrl+a
@@ -82,7 +82,7 @@ ui_expect_new "Parameters tab Tables at" "the Tables tab's place is logged"
 
 echo "--- A new table: its columns and cells"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "the Tables tab"                 ui_click_logged "Parameters tab Tables"
 ui_expect_new "Parameters tab shown: Tables" "the Tables tab"
 ui_expect_new "Tables: none" "no tables yet"
@@ -106,12 +106,12 @@ ui_mark
 ui_step "column 2: dk"                   edit_header 2 dk
 ui_expect_new "Table Screws column 2 renamed: Value -> dk" "the second column renamed"
 ui_expect_new "Table Screws columns: Size [Text], dk [mm]" "the header follows"
-ui_focus_dialog '^Parameters$' # Enter in a column's name left the dialog open
+ui_focus_dialog '^Parameters( |$)' # Enter in a column's name left the dialog open
 ui_mark
 ui_step "a comment, Enter"               ui_type_in "Tables comment" "Socket head cap screws"
 ui_key Return
 ui_expect_new "Table Screws comment: Socket head cap screws" "Enter applies the comment"
-ui_focus_dialog '^Parameters$' # and leaves the dialog open
+ui_focus_dialog '^Parameters( |$)' # and leaves the dialog open
 
 echo "--- The unit box: the wheel changes nothing, a choice in its list does"
 ui_mark
@@ -127,7 +127,7 @@ ui_expect_new "Table Screws column dk unit: mm -> cm" "a choice in the list chan
 ui_expect_new "Table Screws: dk: mm → cm, the numbers kept." "the status bar says what it did"
 ui_expect_new "Table Screws columns: Size [Text], dk [cm]" "the header follows"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "dk's unit: its list"            ui_click_logged "Tables column 2 unit"
 ui_sync
 ui_step "mm (Up, Enter)"                 ui_key Up Return
@@ -141,7 +141,7 @@ ui_step "7"                              edit_cell "1 2" "7"
 ui_expect_new "Table Screws row 1 dk: 7" "a number cell"
 ui_expect_new 'Table Screws rows: [["M4",7]]' "the row as the model keeps it"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Add Row"                        ui_click_logged "Tables add row"
 ui_expect_new 'Table Screws rows: [["M4",7],[null,null]]' "a new empty row after it"
 ui_expect_new "Tables cell 2 2 at" "the new row's cells are logged"
@@ -161,12 +161,12 @@ ui_expect_new "Table Screws refused cells: none" "nothing refused any more"
 
 echo "--- A dimension through XLOOKUP"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "the Model Parameters tab"       ui_click_logged "Parameters tab Model Parameters"
 ui_expect_new "Parameters tab shown: Model Parameters" "the Model Parameters tab (d3 is the model's)"
 ui_expect_log "Parameters d3 expression at" "d3's cells are logged"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "d3's expression"                ui_double_click_logged "Parameters d3 expression"
 ui_sync
 ui_key ctrl+a
@@ -177,7 +177,7 @@ ui_step "Enter"                          ui_key Return
 ui_expect_new "Parameter d3 expression: XLOOKUP('M5'; Screws.Size; Screws.dk) = 8.5 mm" "d3 looks its value up"
 expect_volume 20400 "the block 60 x 40 x 8.5"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "the Tables tab"                 ui_click_logged "Parameters tab Tables"
 ui_expect_new "Table Screws used by: d3" "the table says d3 uses it"
 ui_mark
@@ -188,7 +188,7 @@ expect_volume 24000 "the block 60 x 40 x 10"
 
 echo "--- Import CSV..."
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Import CSV..."                  ui_click_logged "Tables import"
 ui_step "type the path, Enter"           ui_type_path "Import Table from CSV" "$WORK/Screws.csv"
 ui_focus_dialog '^Import Table$'
@@ -206,7 +206,7 @@ expect_volume 21600 "the block 60 x 40 x 9"
 
 echo "--- The Formula Editor completes Screws."
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "the Model Parameters tab"       ui_click_logged "Parameters tab Model Parameters"
 ui_expect_new "Parameters tab shown: Model Parameters" "the Model Parameters tab (d3 is the model's)"
 ui_expect_new "Parameters d3 name at" "d3's cells are logged again"
@@ -233,7 +233,7 @@ ui_expect_new "XLOOKUP('M6'; Screws.Size; Screws.dk) = 10 mm" "d3 looks M6 up"
 expect_volume 24000 "the block 60 x 40 x 10"
 
 echo "--- Undo"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK (the table)"                 ui_click_logged "Parameters OK"
 ui_focus_main
 ui_mark

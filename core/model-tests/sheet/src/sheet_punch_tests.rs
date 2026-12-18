@@ -220,7 +220,8 @@ fn the_flat_pattern_draws_the_forms_as_each_punch_says_and_the_dxf_follows() {
     assert_eq!(forms[0]["form"], "louver");
     assert_eq!(forms[0]["flat"], "formed");
     assert_eq!(forms[0]["direction"], "up");
-    assert_eq!(forms[0]["points"], json!(FOUR));
+    // Seen from the front, below the plate (mitcad#4967): mirrored.
+    assert_eq!(forms[0]["points"], json!(FOUR.map(|p| [-p[0], p[1]])));
     // Formed: each louver's outline and the two creases of its ends, where
     // the 45-degree ramps reach the height 4: 11 mm from the point.
     let curves = forms[0]["curves"].as_array().unwrap();
@@ -229,8 +230,16 @@ fn the_flat_pattern_draws_the_forms_as_each_punch_says_and_the_dxf_follows() {
         curves.contains(&json!({"type":"line","start":a,"end":b}))
             || curves.contains(&json!({"type":"line","start":b,"end":a}))
     };
-    assert!(crease([19.0, 15.0], [19.0, 25.0]), "{}", forms[0]["curves"]);
-    assert!(crease([41.0, 15.0], [41.0, 25.0]), "{}", forms[0]["curves"]);
+    assert!(
+        crease([-19.0, 15.0], [-19.0, 25.0]),
+        "{}",
+        forms[0]["curves"]
+    );
+    assert!(
+        crease([-41.0, 15.0], [-41.0, 25.0]),
+        "{}",
+        forms[0]["curves"]
+    );
     // Each dimple's lip and the edge of its flat top.
     assert_eq!(forms[1]["curves"].as_array().unwrap().len(), 2 * 2);
     let drawing = export(&mut doc, "formed.dxf");
@@ -267,7 +276,7 @@ fn the_flat_pattern_draws_the_forms_as_each_punch_says_and_the_dxf_follows() {
     assert_eq!(flat["forms"][0]["curves"].as_array().unwrap().len(), 8);
     assert_eq!(
         flat["forms"][0]["curves"][0],
-        json!({"type":"line","start":[27.5,20.0],"end":[32.5,20.0]})
+        json!({"type":"line","start":[-27.5,20.0],"end":[-32.5,20.0]})
     );
     let drawing = export(&mut doc, "mark.dxf");
     assert_eq!(on_layer(&drawing, "FORM"), 8 + 4);
@@ -279,7 +288,7 @@ fn the_flat_pattern_draws_the_forms_as_each_punch_says_and_the_dxf_follows() {
     );
     let back = query(&doc, json!({"query":"flat_pattern","body":body}));
     assert_eq!(back["forms"][0]["direction"], "down");
-    assert_eq!(back["forms"][0]["points"][0], json!([-30.0, 20.0]));
+    assert_eq!(back["forms"][0]["points"][0], json!([30.0, 20.0]));
 }
 
 #[test]

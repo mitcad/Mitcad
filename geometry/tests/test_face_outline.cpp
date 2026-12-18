@@ -3,17 +3,27 @@
 // cylinder's, a tube's or a cone's side face gives the rectangle or the
 // trapezoid it is seen as, its seam only where it is on the outline; seen
 // along the axis only the circles; a part of a cylinder the generators its
-// angle holds; another curved face OCCT's outline.
+// angle holds; another curved face OCCT's outline, its hidden parts too
+// (mitcad#5041).
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRep_Tool.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_Surface.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
@@ -266,6 +276,122 @@ void test_a_spheres_outline_is_its_great_circle() {
   CHECK(mitcad::geometry::face_silhouettes(flat, gp_Dir(0.0, 1.0, 0.0)).empty());
 }
 
+// Points along a curve (a line, a conic or a B-spline), its ends included.
+std::vector<gp_Pnt> points_along(const ModelCurve& c) {
+  constexpr int kSteps = 16;
+  std::vector<gp_Pnt> points;
+  if (c.kind == ModelCurveKind::Line) {
+    for (int i = 0; i <= kSteps; ++i) {
+      points.emplace_back(c.start.XYZ() + (c.end.XYZ() - c.start.XYZ()) * (i / static_cast<double>(kSteps)));
+    }
+  } else if (c.kind == ModelCurveKind::Conic) {
+    const gp_Vec x(c.x_axis);
+    const gp_Vec y = gp_Vec(c.normal).Crossed(x);
+    for (int i = 0; i <= kSteps; ++i) {
+      const double t = c.first + (c.last - c.first) * (i / static_cast<double>(kSteps));
+      points.push_back(c.center.Translated(x * (c.major * std::cos(t)) + y * (c.minor * std::sin(t))));
+    }
+  } else if (c.kind == ModelCurveKind::BSpline && !c.poles.empty()) {
+    std::vector<double> distinct;
+    std::vector<int> mults;
+    for (const double k : c.knots) {
+      if (!distinct.empty() && std::abs(k - distinct.back()) <= 1e-12) {
+        ++mults.back();
+      } else {
+        distinct.push_back(k);
+        mults.push_back(1);
+      }
+    }
+    NCollection_Array1<gp_Pnt> poles(1, static_cast<int>(c.poles.size()));
+    for (std::size_t i = 0; i < c.poles.size(); ++i) {
+      poles.SetValue(static_cast<int>(i) + 1, c.poles[i]);
+    }
+    NCollection_Array1<double> knots(1, static_cast<int>(distinct.size()));
+    NCollection_Array1<int> multiplicities(1, static_cast<int>(distinct.size()));
+    for (std::size_t i = 0; i < distinct.size(); ++i) {
+      knots.SetValue(static_cast<int>(i) + 1, distinct[i]);
+      multiplicities.SetValue(static_cast<int>(i) + 1, mults[i]);
+    }
+    occ::handle<Geom_BSplineCurve> spline;
+    if (c.weights.empty()) {
+      spline = new Geom_BSplineCurve(poles, knots, multiplicities, c.degree);
+    } else {
+      NCollection_Array1<double> weights(1, static_cast<int>(c.weights.size()));
+      for (std::size_t i = 0; i < c.weights.size(); ++i) {
+        weights.SetValue(static_cast<int>(i) + 1, c.weights[i]);
+      }
+      spline = new Geom_BSplineCurve(poles, weights, knots, multiplicities, c.degree);
+    }
+    const double first = spline->FirstParameter();
+    const double last = spline->LastParameter();
+    for (int i = 0; i <= kSteps; ++i) {
+      points.push_back(spline->Value(first + (last - first) * (i / static_cast<double>(kSteps))));
+    }
+  }
+  return points;
+}
+
+// Whether a curve's points lie on the face's surface (within off_surface,
+// mm) where its normal is at right angles to the view (the cosine between
+// them within off_square): an outline.
+bool on_outline(const ModelCurve& c, const TopoDS_Face& face, const gp_Dir& view, double off_surface,
+                double off_square) {
+  const std::vector<gp_Pnt> points = points_along(c);
+  if (points.empty()) {
+    return false;
+  }
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  for (const gp_Pnt& p : points) {
+    GeomAPI_ProjectPointOnSurf projection(p, surface);
+    if (projection.NbPoints() == 0 || projection.LowerDistance() > off_surface) {
+      return false;
+    }
+    double u = 0.0;
+    double v = 0.0;
+    projection.LowerDistanceParameters(u, v);
+    gp_Pnt at;
+    gp_Vec du;
+    gp_Vec dv;
+    surface->D1(u, v, at, du, dv);
+    const gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() > 1e-12 && std::abs(normal.Normalized().Dot(gp_Vec(view))) > off_square) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void test_a_free_form_faces_outline_is_its_contour_whole() {
+  // Another curved face (mitcad#5041): the contour lines where its normal
+  // is at right angles to the view, seen and hidden parts alike. A torus
+  // as a B-spline face (a free-form face) seen slanted: its outer outline
+  // runs round it, partly behind the torus's near side; all of it is
+  // there, on the surface, the normal square to the view along it.
+  const TopoDS_Shape torus = BRepPrimAPI_MakeTorus(20.0, 5.0).Shape();
+  const TopoDS_Shape nurbs = BRepBuilderAPI_NurbsConvert(torus, true).Shape();
+  const Shape shape = named(nurbs, [](const TopoDS_Face& face) { return is_kind(face, GeomAbs_BSplineSurface); });
+  const TopoDS_Face& face = shape.face(shape.find_faces("F1:side").front());
+  const gp_Dir view(0.0, std::sin(0.6), std::cos(0.6));
+  const std::vector<ModelCurve> curves = mitcad::geometry::face_silhouettes(face, view);
+  CHECK(!curves.empty());
+  // Near the eye and far from it along the view: the parts the near side
+  // hides are kept too.
+  double nearest = 0.0;
+  double farthest = 0.0;
+  for (const ModelCurve& c : curves) {
+    CHECK(on_outline(c, face, view, 1e-2, 1e-2));
+    for (const gp_Pnt& p : points_along(c)) {
+      const double along = gp_Vec(p.XYZ()).Dot(gp_Vec(view));
+      nearest = std::max(nearest, along);
+      farthest = std::min(farthest, along);
+    }
+  }
+  CHECK(nearest > 5.0);
+  CHECK(farthest < -5.0);
+  // The face is left as it is: asked again, the same curves.
+  CHECK(mitcad::geometry::face_silhouettes(face, view).size() == curves.size());
+}
+
 } // namespace
 
 void face_outline_tests() {
@@ -279,6 +405,7 @@ void face_outline_tests() {
   guarded("test_a_cylinder_cut_slanted_is_clipped_to_its_boundary",
           test_a_cylinder_cut_slanted_is_clipped_to_its_boundary);
   guarded("test_a_spheres_outline_is_its_great_circle", test_a_spheres_outline_is_its_great_circle);
+  guarded("test_a_free_form_faces_outline_is_its_contour_whole", test_a_free_form_faces_outline_is_its_contour_whole);
 }
 
 } // namespace test

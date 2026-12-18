@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Point cloud tools (mitcad#2516; app/COMMANDS.md "Point Cloud Tools";
-// commands.md "Point cloud tools"):
+// reference/import-export.md "Point clouds"):
 // - Align Point Cloud moves a cloud onto a body (some of its faces, or a
 //   mesh body's triangles) or another cloud, from where it is, from its
 //   shape or from point pairs clicked in the view (mitcad#2565: a shown

@@ -14,7 +14,7 @@
 namespace mitcad::cli {
 
 const char* const kCloudUsage = R"(  mitcad-cli cloud command <json>
-      Runs a MitCad Cloud command (core/model-api/src/commands.md, "MitCad
+      Runs a MitCad Cloud command (core/model-api/src/reference/documents.md, "MitCad
       Cloud") and prints its JSON answer; exit status 1 when the answer has
       an error. A sign-in lives as long as the process: use "resume" with a
       refresh token first, in the same JSON array of commands

@@ -12,7 +12,11 @@ cmake_minimum_required(VERSION 3.24)
 #                                        of the reported preview (the Fillet
 #                                        panel's remembered radius, from the
 #                                        report's log): refused in words,
-#                                        no stand-in result;
+#                                        or (since port patch 4141,
+#                                        mitcad#4141) built by the kernel's
+#                                        own rounding at that size, valid
+#                                        and meshed whole; never a stand-in
+#                                        result (see "radius" below);
 #   fillet_letter_reported_default.json  the same with the default 2 mm:
 #                                        refused in words, no stand-in
 #                                        result;
@@ -27,7 +31,8 @@ cmake_minimum_required(VERSION 3.24)
 # The B's and the I's bodies are found by their top faces' names
 # (mitcad-cli info --names), not by their order.
 # The 0.25 mm rounding is also previewed as the Fillet panel previews it
-# (mitcad-cli run --preview): its answer is the refusal, not ok.
+# (mitcad-cli run --preview): its answer is the refusal where the build was
+# refused, ok where it was built.
 # The wall time of each opening, rounding and export is printed.
 # Each letter that was rounded is meshed as the view meshes it, as a whole
 # and face by face (test_probe_face_meshing, each stopped after 10 s): the
@@ -96,6 +101,7 @@ function(probe_letter case brep)
   execute_process(COMMAND "${PROBE}" "${WORK}/${brep}" --seconds 10 --dump "${WORK}/faces-${case}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 900)
   message(STATUS "${case}: the view's meshing of the rounded letter:\n${out}${err}")
+  set(probe_letter_out "${out}" PARENT_SCOPE)
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "${case}: the probe failed (${status})")
   endif()
@@ -113,9 +119,9 @@ function(probe_letter case brep)
 endfunction()
 
 # The design opened and rounded with the script at `script` (a path), in
-# `out_var` the output; the wall time of the opening, the rounding and the
-# export (what the preview waits for before its meshing) printed. Further
-# arguments go to mitcad-cli run.
+# `out_var` the output, in `round_letter_err` the error output; the wall
+# time of the opening, the rounding and the export (what the preview waits
+# for before its meshing) printed. Further arguments go to mitcad-cli run.
 function(round_letter case script out_var)
   string(TIMESTAMP start "%s%f")
   execute_process(COMMAND "${CLI}" run "${script}" --open "${design}" ${ARGN}
@@ -127,6 +133,7 @@ function(round_letter case script out_var)
     message(FATAL_ERROR "${case} failed (${status}):\n${out}${err}")
   endif()
   set(${out_var} "${out}" PARENT_SCOPE)
+  set(round_letter_err "${err}" PARENT_SCOPE)
 endfunction()
 
 # A radius the rounding refuses: refused in words, with no result standing
@@ -146,24 +153,93 @@ function(refused case script)
   message(STATUS "ok   ${case} (refused: ${line})")
 endfunction()
 
-# A radius that fits: built, and meshed whole.
+# A radius that fits: built, and meshed whole. Its tries are traced and
+# printed (MITCAD_DRESSUP_TRIES, MITCAD_DRESSUP_TRACE) as the reference for
+# the 0.25 mm case's below: what a rounding the kernel builds at once shows.
+set(ENV{MITCAD_DRESSUP_TRIES} 1)
+set(ENV{MITCAD_DRESSUP_TRACE} 1)
 round_letter(fits "${SCRIPTS}/fillet_letter_reported_fits.json" out)
+unset(ENV{MITCAD_DRESSUP_TRIES})
+unset(ENV{MITCAD_DRESSUP_TRACE})
+string(REGEX MATCHALL "dressup-[a-z]+: [^\n]*" fits_trace "${round_letter_err}")
+string(REPLACE ";" "\n" fits_trace_text "${fits_trace}")
+message(STATUS "fits: the tries of the rounding:\n${fits_trace_text}")
 probe_letter(fits letter-fits.brep)
 message(STATUS "ok   fits")
 
 # The reported preview's radius, 0.25 mm (the Fillet panel's remembered
-# radius; the report's log): refused in words. The geometry kernel built
-# the corner at the A's inner apex malformed there, an edge with a
+# radius; the report's log). Without port patch 4141 the geometry kernel
+# built the corner at the A's inner apex malformed, an edge with a
 # tolerance of 3.8e9 mm on which the meshing did not end; such a result is
 # refused (refuse_runaway_edges in geometry/src/dressup.cpp), and the
-# refusal ends the operation (mitcad#3479).
-refused(radius fillet_letter_reported_radius.json)
+# refusal ends the operation (mitcad#3479). With the patch (mitcad#4141:
+# a guide adjusted at one end keeps its extended other end; a corner's cut
+# line no longer hooks back over its end) the rounding came out built
+# (bundle check 725; which part does it, and whether the result was valid,
+# that check did not show). Either is accepted where it is the operation
+# asked for:
+# - refused in words, as before; or
+# - built by the kernel's own rounding at 0.25 mm: with the tries traced
+#   (MITCAD_DRESSUP_TRIES, MITCAD_DRESSUP_TRACE; the trace is printed),
+#   no try left by an exception (nothing failed, so none of the ways round
+#   a failure ran), no try at a smaller size, no rings, no narrow faces
+#   continued, no groups apart, no cut-outs, no rounding ended, carried on
+#   or rolled past built; the A written is valid and its meshing ends,
+#   whole and face by face (probe_letter), with more faces than the A
+#   not rounded (20; rounded with 0.2 mm it has 41).
+set(ENV{MITCAD_DRESSUP_TRIES} 1)
+set(ENV{MITCAD_DRESSUP_TRACE} 1)
+round_letter(radius "${SCRIPTS}/fillet_letter_reported_radius.json" out)
+unset(ENV{MITCAD_DRESSUP_TRIES})
+unset(ENV{MITCAD_DRESSUP_TRACE})
+string(REGEX MATCHALL "dressup-[a-z]+: [^\n]*" radius_trace "${round_letter_err}")
+string(REPLACE ";" "\n" radius_trace_text "${radius_trace}")
+message(STATUS "radius: the tries of the rounding:\n${radius_trace_text}")
+string(REGEX MATCH "F3 [^\n]*\\(fillet\\): [^\n]*" radius_line "${out}")
+if(radius_line STREQUAL "")
+  message(FATAL_ERROR "radius: no line of the fillet in the report:\n${out}")
+endif()
+if(radius_line MATCHES "\\(fillet\\): error: ")
+  set(radius_built FALSE)
+  message(STATUS "ok   radius (refused: ${radius_line})")
+elseif(radius_line MATCHES "\\(fillet\\): ok")
+  set(radius_built TRUE)
+  if(radius_trace STREQUAL "")
+    message(FATAL_ERROR "radius: built, but no tries were traced (MITCAD_DRESSUP_TRIES):\n${out}${round_letter_err}")
+  endif()
+  if(radius_trace_text MATCHES "dressup-tries: [^\n]*left by an exception")
+    message(FATAL_ERROR "radius: built after a try failed (a way round a failure may stand in for the rounding "
+                        "asked for), see the tries above:\n${out}")
+  endif()
+  foreach(way IN ITEMS ", scaled" " rings: returned" "past the narrow faces: returned"
+                       "groups of edges apart: returned" "over the cut-outs: returned")
+    if(radius_trace_text MATCHES "dressup-tries: [^\n]*${way}")
+      message(FATAL_ERROR "radius: built by a way round a failure ('${way}'), not by the rounding asked "
+                          "for; see the tries above:\n${out}")
+    endif()
+  endforeach()
+  if(radius_trace_text MATCHES "dressup-tries: [^\n]*(ran past|carried on past|rolled past)[^\n]*: built")
+    message(FATAL_ERROR "radius: the kernel's rounding reshaped after it was built; see the tries above:\n${out}")
+  endif()
+  probe_letter(radius letter-radius.brep)
+  set(radius_probe "${probe_letter_out}")
+  if(NOT radius_probe MATCHES "faces=([0-9]+)")
+    message(FATAL_ERROR "radius: the probe gave no face count")
+  endif()
+  if(CMAKE_MATCH_1 LESS_EQUAL 20)
+    message(FATAL_ERROR "radius: the A written has ${CMAKE_MATCH_1} faces: it was not rounded")
+  endif()
+  message(STATUS "ok   radius (built by the kernel's own rounding at 0.25 mm, valid, meshed whole: ${radius_line})")
+else()
+  message(FATAL_ERROR "radius: neither refused nor built:\n${out}")
+endif()
 
 # The default radius: refused in words.
 refused(default fillet_letter_reported_default.json)
 
 # The 0.25 mm rounding as the Fillet panel previews it: the preview's
-# answer is the refusal (status not ok, the error in words).
+# answer is what the build was: the refusal (status not ok, the error in
+# words) where the build was refused, ok where it was built.
 file(WRITE "${WORK}/nothing.json"
      "[{\"comment\": \"SPDX-License-Identifier: MIT. Nothing: the design as it was opened.\"}]\n")
 file(WRITE "${WORK}/preview-radius.json"
@@ -177,11 +253,19 @@ endif()
 file(READ "${WORK}/preview-radius-answer.json" answer)
 string(JSON preview_status ERROR_VARIABLE json_error GET "${answer}" status)
 string(JSON preview_error ERROR_VARIABLE error_missing GET "${answer}" error)
-if(json_error OR preview_status STREQUAL "ok" OR error_missing OR preview_error STREQUAL ""
-   OR preview_error STREQUAL "null")
-  message(FATAL_ERROR "preview-radius: the preview was not the refusal:\n${answer}")
+if(json_error)
+  message(FATAL_ERROR "preview-radius: the preview's answer has no status:\n${answer}")
 endif()
-message(STATUS "ok   preview-radius (${preview_status}: ${preview_error})")
+if(radius_built)
+  if(NOT preview_status STREQUAL "ok")
+    message(FATAL_ERROR "preview-radius: the rounding was built, its preview not:\n${answer}")
+  endif()
+  message(STATUS "ok   preview-radius (ok, as the build)")
+elseif(preview_status STREQUAL "ok" OR error_missing OR preview_error STREQUAL "" OR preview_error STREQUAL "null")
+  message(FATAL_ERROR "preview-radius: the preview was not the refusal:\n${answer}")
+else()
+  message(STATUS "ok   preview-radius (${preview_status}: ${preview_error})")
+endif()
 
 # The body of the letter whose top face is `face`, in `out_var`: the first
 # body listed with that face (`Faces of <body>: [...]`, before any edge

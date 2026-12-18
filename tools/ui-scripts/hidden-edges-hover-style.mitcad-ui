@@ -11,9 +11,11 @@
 #      bar: saved as the style (view/style 7); nothing under the pointer,
 #      drawn as Shaded (1-shaded.png).
 #   3. Body1's top face under the pointer: the face is the idle hover and
-#      Body1 is revealed (drawn see-through in the hover colour with its
-#      edges, those behind its faces too; 2-revealed.png shows how the
-#      face's hover lies on the revealed body's tint).
+#      Body1 is revealed (mitcad#5425: in its own colour under a faint veil
+#      of it, its edges behind its faces in HoverHiddenEdge, those in sight
+#      in the Body edge color, the look logged; 2-revealed.png shows the
+#      face's hover tint on it, with the default Hover color on the light
+#      background).
 #   4. The pointer leaves the view: the reveal ends (3-left.png); back on
 #      Body1's top face it shows again.
 #   5. Body2's top face: Body2 revealed instead.
@@ -25,6 +27,13 @@
 #   8. A click on Body1's top face selects it as in the other styles.
 #   9. Body1 revealed, then Shaded with Visible Edges Only again: the reveal
 #      ends with the style.
+#  10. The look with other colors (mitcad#5425): the style again, a light
+#      Hover color (#ffc8ff) chosen in Preferences › Display, Body1
+#      revealed (4-light-hover.png); the dark background, Body1 revealed
+#      (5-dark-light-hover.png); the default Hover color again, Body1
+#      revealed on the dark background (6-dark.png). The background, the
+#      Hover color and Shaded with Visible Edges Only are put back, so that
+#      the next layout's run starts as this one did.
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -59,6 +68,7 @@ mark
 expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
 wait-log '^Idle hover: face F1:top of F1[.]b0$' 20
 wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-log '^View hover reveal look: faces #[0-9a-f]{6} with a veil at 25%, edges behind faces #4436a0, edges in sight #[0-9a-f]{6} [0-9.]+ px$' 20
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/2-revealed.png'
 
@@ -129,6 +139,92 @@ mark
 command view.style.visible_edges
 wait-log '^Visual style Shaded with Visible Edges Only$' 20
 wait-log '^View hover reveal: hidden$' 20
+expect-setting view/style 1
+wait-idle
+
+# 10. The look with a light Hover color and on the dark background
+# (mitcad#5425), then the colors and the style put back. The pointer off
+# the bodies first (the style change of step 9 may already have ended the
+# face's hover, so no new "Idle hover: nothing" is waited for).
+mark
+view-pointer move 50 50 none
+wait-idle
+mark
+command view.style.hidden_edges_hover
+wait-log '^Visual style Shaded with Hidden Edges on Hover$' 20
+expect-setting view/style 7
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget hoverColor
+key space
+focus-dialog '^Hover Color$'
+key alt+h
+type '#ffc8ff'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences hover color chosen: #ffc8ff$'
+focus-widget selectedLineWidth
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: hover color #ffc8ff$'
+wait-idle
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/4-light-hover.png'
+mark
+view-pointer move 50 50 none
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+mark
+command view.environment.dark
+expect-view-background dark
+wait-idle
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/5-dark-light-hover.png'
+mark
+view-pointer move 50 50 none
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget hoverColor
+key space
+focus-dialog '^Hover Color$'
+key alt+h
+type '#e040e0'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences hover color chosen: #e040e0$'
+focus-widget selectedLineWidth
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: hover color #e040e0$'
+wait-idle
+mark
+expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^View hover reveal: F1[.]b0 shown$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/6-dark.png'
+mark
+view-pointer move 50 50 none
+wait-log '^View hover reveal: hidden$' 20
+wait-idle
+mark
+command view.environment.automatic
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 20
 expect-setting view/style 1
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

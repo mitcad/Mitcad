@@ -131,7 +131,11 @@ bool menuSortable(const QMenu* menu);
 // itself as it opens (the browser's Material and its appearances) shows
 // what it got, sorted; a copy's aboutToHide, triggered and hovered are
 // also the source's (the browser's menu's "when it closes"). A submenu's
-// row keeps the source row's state, checked included.
+// row keeps the source row's state, checked included. A refill keeps the
+// copy of each submenu the source still has (never deleting one that is
+// open or opening, mitcad#5273), and a shown copy fills again from the
+// main loop when its source's entries change after it opened (a submenu
+// filled once the model can be read, fillMenuWhenShown).
 QMenu* sortedMenuCopy(QMenu* menu);
 
 // What execMenu shows for the menu: its sorted copy (sortedMenuCopy) while

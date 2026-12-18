@@ -59,7 +59,7 @@ struct AppearanceMap {
 
 // The maps of a texture's set besides the base colour, in the order of
 // AppearanceTexture::maps: the names the model uses ("normal",
-// "roughness", "metalness", "occlusion"; commands.md "Texture map sets";
+// "roughness", "metalness", "occlusion"; reference/app-and-agents.md "Texture map sets";
 // "displacement", mitcad#4093).
 constexpr int kTextureMapCount = 5;
 const std::array<const char*, kTextureMapCount>& textureMapNames();

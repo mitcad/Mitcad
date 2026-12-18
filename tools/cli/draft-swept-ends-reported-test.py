@@ -29,8 +29,8 @@ design, a Draft added after Extrude1 as the reporter's panel was set:
   meet no face of each other's);
 - the two ends alone are each other's mirror images: their volumes agree
   within 1e-6 of Body1's (mitcad#4642: they differed by 148 mm3, 0.21 %,
-  leaning out, see core/model-api/src/commands.md "Draft of a swept
-  body's ends").
+  leaning out, see core/model-api/src/reference/face-features.md "Draft: features,
+  roundings and hollows in the way").
 
 Skipped when the folder or the design is not there.
 

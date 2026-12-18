@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's own lights (mitcad#5368, GitHub mitcad/Mitcad#1713),
+# on a new design with the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1), started with the theme and Light sources
+# that tools/ui-cube-own-lights-test.sh saved for the run
+# (MITCAD_CUBE_LIGHTS_RUN names it). The pointer off the cube, the view's
+# own pixel at three faces, three edges and the corner, in the order below,
+# logged ("TestDriver: view pixel #rrggbb at x,y"), first in the Glass style
+# and then in Plain (Preferences > Display > Style, OK); the test compares
+# them between the runs. The view's pictures go to ${MITCAD_TEST_WORK}.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube front at ' 30
+expect-ever '^Orientation cube right at ' 30
+expect-ever '^Orientation cube top at ' 30
+expect-ever '^Orientation cube front-top at ' 30
+expect-ever '^Orientation cube right-top at ' 30
+expect-ever '^Orientation cube front-right at ' 30
+expect-ever '^Orientation cube front-right-top at ' 30
+
+# 1. Glass, the default.
+view-pointer move 25 60 none
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_CUBE_LIGHTS_RUN}-glass.png'
+capture-view-pixel glassFront '^Orientation cube front at '
+capture-view-pixel glassRight '^Orientation cube right at '
+capture-view-pixel glassTop '^Orientation cube top at '
+capture-view-pixel glassFrontTop '^Orientation cube front-top at '
+capture-view-pixel glassRightTop '^Orientation cube right-top at '
+capture-view-pixel glassFrontRight '^Orientation cube front-right at '
+capture-view-pixel glassCorner '^Orientation cube front-right-top at '
+
+# 2. Plain, saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeStyle currentIndex 0
+qt-choice preferencesCubeStyle Plain
+wait-log '^Orientation cube style plain$'
+key Return
+wait-log '^Preferences: orientation cube style plain$'
+focus-main
+view-pointer move 25 60 none
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_CUBE_LIGHTS_RUN}-plain.png'
+capture-view-pixel plainFront '^Orientation cube front at '
+capture-view-pixel plainRight '^Orientation cube right at '
+capture-view-pixel plainTop '^Orientation cube top at '
+capture-view-pixel plainFrontTop '^Orientation cube front-top at '
+capture-view-pixel plainRightTop '^Orientation cube right-top at '
+capture-view-pixel plainFrontRight '^Orientation cube front-right at '
+capture-view-pixel plainCorner '^Orientation cube front-right-top at '
+expect-never 'OCCT view event failed|TestDriver: FAIL'

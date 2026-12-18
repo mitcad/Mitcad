@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
+#include <iostream>
 #include <limits>
 #include <optional>
 #include <string>
@@ -27,6 +29,7 @@
 #include <Geom_Curve.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_Plane.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -169,10 +172,21 @@ struct Round {
 
 // The face's surface round an axis: a surface of revolution, a cylinder,
 // cone, sphere or torus, periodic in u with a period of a turn. None for
-// any other surface.
-std::optional<Round> round_of(const TopoDS_Face& face) {
+// any other surface. With `untrimmed` (mitcad#5417) a surface trimmed to a
+// range of parameters is taken for the surface it trims (the same
+// parameters): the merge after a boolean leaves a face across the seam line
+// that does not go round the axis on such a trimmed copy, not periodic.
+std::optional<Round> round_of(const TopoDS_Face& face, bool untrimmed = false) {
   Round round;
   round.surface = BRep_Tool::Surface(face, round.location);
+  while (untrimmed && !round.surface.IsNull()) {
+    const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+        occ::down_cast<Geom_RectangularTrimmedSurface>(round.surface);
+    if (trimmed.IsNull()) {
+      break;
+    }
+    round.surface = trimmed->BasisSurface();
+  }
   if (round.surface.IsNull() || !round.surface->IsUPeriodic() ||
       std::abs(round.surface->UPeriod() - kTurn) > 1e-9) {
     return std::nullopt;
@@ -1717,6 +1731,199 @@ ShapePtr seams_moved_from_near_edges(const Shape& body, double distance, std::st
     at = current.get();
   }
   return current;
+}
+
+namespace {
+
+// (mitcad#5417) How far (radians) inside a face's range of u the surface's
+// line at a whole turn must lie for the face to lie across it: a face whose
+// edge only touches the line keeps it.
+constexpr double kAcrossLine = 1e-6;
+
+// (mitcad#5417) The middle of the face's range of u where the face (forward)
+// lies on its surface round an axis across the line at a whole turn without
+// going round the axis: none of its edges a seam or degenerate, its range of
+// u narrower than a turn, a whole turn inside it. None for any other face;
+// `why` then says why not (for a trace).
+std::optional<double> across_line(const TopoDS_Face& face, std::string* why = nullptr) {
+  int edges = 0;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    ++edges;
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+      if (why != nullptr) {
+        *why = BRep_Tool::Degenerated(edge) ? "a degenerate edge" : "a seam edge";
+      }
+      return std::nullopt;
+    }
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const std::string range = std::to_string(edges) + " edges, u " + std::to_string(u0) + " to " + std::to_string(u1);
+  if (!(u1 - u0 < kTurn - 2.0 * kAcrossLine)) {
+    if (why != nullptr) {
+      *why = "goes round the axis: " + range;
+    }
+    return std::nullopt;
+  }
+  const double line = kTurn * std::ceil((u0 + kAcrossLine) / kTurn);
+  if (line >= u1 - kAcrossLine) {
+    if (why != nullptr) {
+      *why = "beside the line: " + range;
+    }
+    return std::nullopt;
+  }
+  if (why != nullptr) {
+    *why = "across the line: " + range;
+  }
+  return 0.5 * (u0 + u1);
+}
+
+// (mitcad#5417) The face (forward, of a working copy) rebuilt on its surface
+// turned by `theta` about the axis: its wires as they are, each edge given a
+// curve on the new face, its curve on `face` moved by -theta (the same for
+// every edge, so the loops stay closed). Null where it cannot be or the new
+// face is not valid; `why` then says why (for a trace).
+TopoDS_Face turned_patch(const TopoDS_Face& face, const Round& round, double theta, std::string& why) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const occ::handle<Geom_Surface> turned = turned_by(round, theta, v0, v1);
+  if (turned.IsNull()) {
+    why = "the surface could not be turned";
+    return TopoDS_Face();
+  }
+  BRep_Builder builder;
+  TopoDS_Face made;
+  builder.MakeFace(made, turned, round.location, BRep_Tool::Tolerance(face));
+  for (TopoDS_Iterator wires(face); wires.More(); wires.Next()) {
+    // A face with a lone vertex or edge inside is left as it is.
+    if (wires.Value().ShapeType() != TopAbs_WIRE) {
+      why = "a lone vertex or edge inside";
+      return TopoDS_Face();
+    }
+    for (TopExp_Explorer it(wires.Value(), TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+      if (pcurve.IsNull()) {
+        why = "an edge without a curve on the face";
+        return TopoDS_Face();
+      }
+      const occ::handle<Geom2d_Curve> moved =
+          occ::down_cast<Geom2d_Curve>(pcurve->Translated(gp_Vec2d(-theta, 0.0)));
+      if (moved.IsNull()) {
+        why = "an edge's curve on the face could not be moved";
+        return TopoDS_Face();
+      }
+      builder.UpdateEdge(edge, moved, made, BRep_Tool::Tolerance(edge));
+    }
+    builder.Add(made, wires.Value());
+  }
+  if (!BRepCheck_Analyzer(made, true, true).IsValid()) {
+    why = "the turned face is not valid";
+    return TopoDS_Face();
+  }
+  why = "turned by " + std::to_string(theta * 360.0 / kTurn) + " degrees";
+  return made;
+}
+
+} // namespace
+
+ShapePtr patches_turned_off_seams(const Shape& body) {
+  try {
+    OCC_CATCH_SIGNALS
+    // The faces across their surface's line, looked for on the body itself
+    // (nothing is written into it).
+    const bool tracing = seam_turn_tracing();
+    std::vector<int> found;
+    for (int f = 0; f < body.face_count(); ++f) {
+      const TopoDS_Face face = TopoDS::Face(body.face(f).Oriented(TopAbs_FORWARD));
+      const bool round = round_of(face, true).has_value();
+      std::string why = "not round an axis";
+      if (round && across_line(face, &why)) {
+        found.push_back(f);
+      }
+      if (tracing) {
+        const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+        const std::string kind = surface.IsNull() ? std::string("no surface") : surface->DynamicType()->Name();
+        seam_turn_trace("number " + std::to_string(f) + " of " + std::to_string(body.face_count()) + " (" + kind +
+                        "): " + why);
+      }
+    }
+    if (found.empty()) {
+      return nullptr;
+    }
+    // On a copy whose edges have p-curves of their own: the rebuilt faces'
+    // edges get p-curves on the turned surfaces.
+    const ShapePtr own = working_copy(body);
+    own_pcurves(own->occt());
+    const occ::handle<ShapeBuild_ReShape> reshape = new ShapeBuild_ReShape;
+    bool turned = false;
+    for (const int f : found) {
+      const TopoDS_Face face = TopoDS::Face(own->face(f).Oriented(TopAbs_FORWARD));
+      const std::optional<Round> round = round_of(face, true);
+      const std::optional<double> middle = across_line(face);
+      if (!round || !middle) {
+        continue;
+      }
+      // The face's middle to half a turn: the line lies opposite it.
+      std::string why;
+      TopoDS_Face made = turned_patch(face, *round, *middle - 0.5 * kTurn, why);
+      if (tracing) {
+        seam_turn_trace("number " + std::to_string(f) + ": " + why);
+      }
+      if (made.IsNull()) {
+        continue;
+      }
+      made.Orientation(TopAbs_FORWARD);
+      reshape->Replace(face, made);
+      turned = true;
+    }
+    if (!turned) {
+      return nullptr;
+    }
+    const TopoDS_Shape result = reshape->Apply(own->occt());
+    if (result.IsNull() || !BRepCheck_Analyzer(result, true, true).IsValid()) {
+      if (tracing) {
+        seam_turn_trace("the body with its faces turned is not valid");
+      }
+      return nullptr;
+    }
+    FaceNamer namer(result);
+    namer.carry(*reshape->History(), *own);
+    namer.finish();
+    namer.set_valid(true); // checked above
+    namer.set_unified(body.unified());
+    ShapePtr out = namer.shape();
+    if (out->face_count() != body.face_count()) {
+      if (tracing) {
+        seam_turn_trace("the body with its faces turned has another number of faces");
+      }
+      return nullptr;
+    }
+    out->copy_notes(body);
+    return out;
+  } catch (const Standard_Failure& failure) {
+    if (seam_turn_tracing()) {
+      seam_turn_trace(std::string("the kernel failed turning faces: ") + failure.what());
+    }
+    return nullptr;
+  }
+}
+
+bool seam_turn_tracing() {
+  return std::getenv("MITCAD_SEAM_TURN_TRACE") != nullptr;
+}
+
+void seam_turn_trace(const std::string& line) {
+  std::cerr << "seam turn: " << line << '\n';
 }
 
 } // namespace mitcad::geometry::detail

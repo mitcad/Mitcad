@@ -32,6 +32,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/MenuFill.hpp"
 #include "../print/MaterialMenuChoices.hpp"
 #include "../print/MaterialTargets.hpp"
 #include "../print/MaterialsDialog.hpp"
@@ -43,7 +44,6 @@
 namespace mitcad {
 namespace {
 
-const char* kFilled = "materialMenuFilled";
 // A menu whose picks run after it has closed (queueMaterialPicks).
 const char* kQueued = "materialMenuQueued";
 
@@ -76,6 +76,15 @@ QStringList offeredAppearances(const LibraryItem& item, const QJsonArray& design
 QString menuLabel(QString text) {
   text.replace(QLatin1Char('&'), QStringLiteral("&&"));
   return text;
+}
+
+// How Material ▸'s reads meet the model's jobs (fillMenuWhenShown).
+MenuReads modelReads(DocumentHost& host) {
+  MenuReads reads;
+  reads.now = [&host] { return host.modelReadsWithoutWaiting(); };
+  reads.held = [&host] { return host.modelBusy(); };
+  reads.whenIdle = [&host](QObject* context, std::function<void()> call) { host.whenIdle(context, std::move(call)); };
+  return reads;
 }
 
 } // namespace
@@ -122,13 +131,13 @@ QMenu* BrowserController::materialMenu(QWidget* owner, const QStringList& bodies
     });
     submenu->addAction(defaults);
   }
-  connect(submenu, &QMenu::aboutToShow, submenu, [this, submenu, more, bodies, component, several] {
-    if (submenu->property(kFilled).toBool()) {
-      return;
-    }
-    submenu->setProperty(kFilled, true);
-    fillMaterialMenu(submenu, more, bodies, component, several);
-  });
+  // Filled once, as it opens, or right after while a job computes the
+  // model (mitcad#5273): its reads must not wait inside Qt's opening of the
+  // submenu.
+  fillMenuWhenShown(submenu, QStringLiteral("Material"), modelReads(m_host),
+                    [this, submenu, more, bodies, component, several] {
+                      fillMaterialMenu(submenu, more, bodies, component, several);
+                    });
   return submenu;
 }
 

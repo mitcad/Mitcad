@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Weld symbols proposed from BUILD's joints (mitcad#2350; commands.md,
+//! Weld symbols proposed from BUILD's joints (mitcad#2350; reference/drawing-annotations.md,
 //! "Weld symbols on drawing views"): the command `propose_drawing_welds`.
 //!
 //! For a drawing of a BUILD design, each joint (`build_junctions`) of the

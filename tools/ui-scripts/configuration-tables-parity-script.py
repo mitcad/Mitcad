@@ -149,7 +149,7 @@ press("Delete Row", "configurationsDeleteRow")
 add("expect-log '^Configurations deleted row: M5$'", "wait-idle",
     "expect-model-bodies 1 2000", "expect-undo-depth ${beforeRowRepair} 1")
 press("Close")
-add("focus-main", "command solid.parameters", "focus-dialog '^Parameters$'")
+add("focus-main", "command solid.parameters", "focus-dialog '^Parameters( |$)'")
 add("native-choice parametersTabs Tables" if native else "dialog-click-logged 'Parameters tab Tables'")
 add("capture-undo-depth beforeImport", "mark")
 
@@ -171,7 +171,7 @@ def import_csv():
     if native:
         add("expect-native-visible tableImportChanges true", "expect-native-visible tableImportAccept true")
     press("Import", "tableImportAccept")
-    add("focus-dialog '^Parameters$'", "wait-idle")
+    add("focus-dialog '^Parameters( |$)'", "wait-idle")
 
 
 # Removed M5 falls back to M3, and the same import moves Length too.

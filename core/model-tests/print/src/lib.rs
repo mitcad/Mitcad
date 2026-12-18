@@ -58,3 +58,6 @@ mod print_orientation_tests;
 // Support Regions: support enforcers and blockers written as the slicers'
 // support painting in 3MF (mitcad#4406).
 mod support_regions_4406_tests;
+// Faces coloured on their own as a slicer's multi-filament painting
+// (mitcad#4348).
+mod painted_faces_tests;

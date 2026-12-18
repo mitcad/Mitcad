@@ -7,6 +7,7 @@
 #include "files/SyncState.hpp"
 #include "files/VersionQueue.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
@@ -112,14 +113,18 @@ void asideTests() {
   // On a thread of its own; this thread's timers go on meanwhile.
   QThread* uiThread = QThread::currentThread();
   QThread* ran = nullptr;
-  int ticks = 0;
+  std::atomic<int> ticks{0};
   QTimer timer;
   timer.setInterval(10);
   QObject::connect(&timer, &QTimer::timeout, [&ticks] { ++ticks; });
   timer.start();
-  runAside(QStringLiteral("test"), [&ran] {
+  // Until this thread's timer has ticked five times (at most 5 s), not a
+  // fixed 300 ms (mitcad#5182).
+  runAside(QStringLiteral("test"), [&ran, &ticks] {
     ran = QThread::currentThread();
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    for (int waited = 0; ticks.load() < 5 && waited < 5000; waited += 5) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
   });
   timer.stop();
   CHECK(ran != nullptr && ran != uiThread);

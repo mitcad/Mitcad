@@ -9,7 +9,7 @@ expect-model-bodies 1 16000
 expect-model-parameter result 1
 capture-undo-depth formulaBaseline
 command solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 # Enter through the actual Expression cell, as the shared Parameters flow.
 native-pointer-click parameter.result.2
 expect-native-enabled parametersFormula true
@@ -44,7 +44,7 @@ type '2 mm; 3 mm'
 expect-native-text formulaText '^10 mm [+] MAX[(]2 mm; 3 mm[)] [+] 5 mm$'
 native-key-event Ctrl+Return
 expect-native-dialog-gone '^Formula Editor$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-parameter result 18
 expect-undo-depth ${formulaBaseline} 1
 
@@ -65,7 +65,7 @@ expect-native-focus formulaText
 screenshot-screen '${MITCAD_TEST_WORK}/template-${MITCAD_TEST_COLOR_SCHEME}.png'
 native-key-event Ctrl+Return
 expect-native-dialog-gone '^Formula Editor$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-parameter result 40
 expect-undo-depth ${formulaBaseline} 2
 expect-native-text parameter.result.2 '^10 mm [+] length / [(]count - 1[)] [+] 5 mm$'
@@ -86,7 +86,7 @@ expect-undo-depth ${formulaBaseline} 2
 screenshot-screen '${MITCAD_TEST_WORK}/refused-${MITCAD_TEST_COLOR_SCHEME}.png'
 native-key-event Escape
 expect-native-dialog-gone '^Formula Editor$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-parameter result 40
 expect-undo-depth ${formulaBaseline} 2
 
@@ -145,12 +145,12 @@ expect-widget-property formulaText plainText pitch
 expect-native-focus formulaText
 native-key-event Ctrl+Return
 expect-native-dialog-gone '^Formula Editor$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-parameter result 8
 expect-undo-depth ${formulaBaseline} 3
 expect-model-bodies 1 16000
 native-pointer-click parametersOK
-expect-native-dialog-gone '^Parameters$'
+expect-native-dialog-gone '^Parameters( |$)'
 focus-main
 native-key-event Ctrl+s
 expect-log 'Saved .*formula-input[.]mitcad'

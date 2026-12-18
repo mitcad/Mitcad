@@ -34,18 +34,20 @@
 # and 0.222 mm2, where the file has one of 16.689, and their corner
 # patches splines where the file has spheres (the replay's faces in
 # pieces, mitcad#4831; not the file's splits, mitcad#4832).
-# A suppressed rounding (#37) whose set has a tangency weight, wider than
-# the narrow face beside its edge, is built as the rolling ball with its
-# own ways and re-cut with the weighted conic (mitcad#5074); before, its
-# weighted tries took about 60 s and it came in as a placeholder.
+# A suppressed rounding (#37) whose set has a tangency weight, of the
+# valleys where tubes meet at a node narrower than its radius, is to come
+# in suppressed with its weight: the valleys' roundings run on through the
+# node, each re-cut with its weighted conic, in the weighted fillet's
+# first pass (mitcad#5074). The kernel's rolling ball fails at the node.
 face difference: 2
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#43,#44,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-5
 check time: 19
-# Out of the test (mitcad#5073, 15.12.2026): the suppressed rounding #37,
-# whose tangent set the import gives its tangency weight since
-# mitcad#4862, fails as the weighted rounding and comes in skipped after
-# about 60 s of retries (the bundle checks from bundle-dev-911 on: 70-117 s
-# against 17-24 s before). It returns with mitcad#5074, whose branch takes
-# the line below out.
-out of the test: item #37 comes in skipped until mitcad#5074
+# Out of the test (mitcad#5073, 15.12.2026; again 17.12.2026): the
+# suppressed rounding #37 still comes in skipped. In bundle-dev-1005 the
+# valleys' construction through the node refused it ("a valley's fill is 4
+# solids, not one"), its first pass took 147 s and the retry 110 s, the
+# item's time ran out and the design took 386 s against its check time of
+# 19 s, running its part out of time. The line goes when #37 builds with
+# its weight within the design's time (mitcad#5074).
+out of the test: item #37 comes in skipped after minutes of tries until mitcad#5074

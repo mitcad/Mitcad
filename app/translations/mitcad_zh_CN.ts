@@ -707,6 +707,11 @@ m/min</translation>
 <context>
     <name>Choice</name>
     <message>
+        <source>Normal</source>
+        <comment>A hole&apos;s fit: the medium one, between Fine and Coarse</comment>
+        <translation>中等</translation>
+    </message>
+    <message>
         <source>Choose an operation</source>
         <translation>选择操作</translation>
     </message>
@@ -1333,6 +1338,10 @@ m/min</translation>
     <message>
         <source>As Shown</source>
         <translation>按显示</translation>
+    </message>
+    <message>
+        <source>As Stored</source>
+        <translation>按存储的样子</translation>
     </message>
     <message>
         <source>Plunge</source>
@@ -4079,6 +4088,10 @@ m/min</translation>
         <translation>中性层半径</translation>
     </message>
     <message>
+        <source>Section K-Factor</source>
+        <translation>截面 K 因子</translation>
+    </message>
+    <message>
         <source>From Component</source>
         <translation>来自零部件</translation>
     </message>
@@ -4449,6 +4462,18 @@ m/min</translation>
     <message>
         <source>Blocker</source>
         <translation>阻挡</translation>
+    </message>
+    <message>
+        <source>Body along the face</source>
+        <translation>沿面方向的实体</translation>
+    </message>
+    <message>
+        <source>This face only</source>
+        <translation>仅此面</translation>
+    </message>
+    <message>
+        <source>Axis Distance</source>
+        <translation>轴距离</translation>
     </message>
 </context>
 <context>
@@ -5717,6 +5742,14 @@ m/min</translation>
         <translation>半径</translation>
     </message>
     <message>
+        <source>Parallel to Edge</source>
+        <translation>平行于边</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>垂直于边</translation>
+    </message>
+    <message>
         <source>Diameter</source>
         <translation>直径</translation>
     </message>
@@ -5799,10 +5832,6 @@ m/min</translation>
     <message>
         <source>Draws a centerline through two circles or between two edges</source>
         <translation>绘制穿过两个圆或位于两条边之间的中心线</translation>
-    </message>
-    <message>
-        <source>Click two circles, or two parallel edges</source>
-        <translation>单击两个圆，或两条平行边</translation>
     </message>
     <message>
         <source>Drawn</source>
@@ -6173,6 +6202,22 @@ m/min</translation>
         <translation>从视图向外拖动，或单击放置下一个视图的位置</translation>
     </message>
     <message>
+        <source>Auxiliary View</source>
+        <translation>辅助视图</translation>
+    </message>
+    <message>
+        <source>Projects a view square to an edge of a view</source>
+        <translation>投影出与某视图的一条边垂直的视图</translation>
+    </message>
+    <message>
+        <source>Click a straight edge on a view, then where the auxiliary view goes</source>
+        <translation>单击视图上的一条直边，然后单击放置辅助视图的位置</translation>
+    </message>
+    <message>
+        <source>Click where the auxiliary view goes</source>
+        <translation>单击放置辅助视图的位置</translation>
+    </message>
+    <message>
         <source>Section View</source>
         <translation>剖视图</translation>
     </message>
@@ -6267,6 +6312,10 @@ m/min</translation>
     <message>
         <source>Straight</source>
         <translation>直线</translation>
+    </message>
+    <message>
+        <source>Click two circles, or two parallel edges (edge-on circles count as edges)</source>
+        <translation>单击两个圆，或两条平行边（侧视的圆视为边）</translation>
     </message>
     <message>
         <source>Puts a surface finish symbol on a face or on the sheet</source>
@@ -12247,10 +12296,6 @@ m/min</translation>
         <translation>各零部件的数量、供应商和零件编号，可导出为 CSV 或 PDF</translation>
     </message>
     <message>
-        <source>Select items of one sketch.</source>
-        <translation>选择同一草图中的项目。</translation>
-    </message>
-    <message>
         <source>Select edges and faces of one body.</source>
         <translation>选择同一实体的边和面。</translation>
     </message>
@@ -12434,6 +12479,10 @@ m/min</translation>
         <translation>再靠近 %1</translation>
     </message>
     <message>
+        <source>Select one curve feature&apos;s curve by itself.</source>
+        <translation>单独选择某个曲线特征的曲线。</translation>
+    </message>
+    <message>
         <source>Select sketch curves, or one plane, face or body.</source>
         <translation>选择草图曲线，或一个平面、面或实体。</translation>
     </message>
@@ -12486,6 +12535,14 @@ m/min</translation>
         <translation>一个平面、面或实体，或同一草图中的曲线</translation>
     </message>
     <message>
+        <source>A plane, a face, a body, sketch curves of one sketch, or a curve feature&apos;s curve on the surface</source>
+        <translation>平面、面、实体、同一草图的草图曲线，或曲面上某个曲线特征的曲线</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, a plane, a face, a body or sketch curves.</source>
+        <translation>此特征不生成曲线：请选择曲线特征的曲线、平面、面、实体或草图曲线。</translation>
+    </message>
+    <message>
         <source>Moves a plane tool along its normal</source>
         <translation>沿法向移动作为工具的平面</translation>
     </message>
@@ -12504,6 +12561,10 @@ m/min</translation>
     <message>
         <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
         <translation>两个拾取项位于保存该参数的零部件的不同实例中。请在同一个实例中拾取两者。</translation>
+    </message>
+    <message>
+        <source>A curve feature&apos;s curve is no profile: a solid takes sketch profiles. Use %1 for a surface of the curve, or draw the profile in a sketch.</source>
+        <translation>曲线特征的曲线不是轮廓：实心体需要草图轮廓。请用 %1 生成该曲线的曲面，或在草图中绘制轮廓。</translation>
     </message>
     <message>
         <source>Offset Plane</source>
@@ -14951,8 +15012,12 @@ m/min</translation>
         <translation>分割面</translation>
     </message>
     <message>
-        <source>Splits faces along a plane, a face, a body or sketch curves</source>
-        <translation>沿平面、面、实体或草图曲线分割面</translation>
+        <source>Splits faces along a plane, a face, a body, sketch curves or a curve on them</source>
+        <translation>沿平面、面、实体、草图曲线或其上的曲线分割面</translation>
+    </message>
+    <message>
+        <source>Extends a face, sketch curves or a curve on the faces so that the tool cuts through them</source>
+        <translation>延伸面、草图曲线或面上的曲线，使工具完全切穿这些面</translation>
     </message>
     <message>
         <source>Faces to Split</source>
@@ -14965,10 +15030,6 @@ m/min</translation>
     <message>
         <source>Extend Splitting Tool</source>
         <translation>延伸分割工具</translation>
-    </message>
-    <message>
-        <source>Extends a face or sketch curves of the tool so that they cut through the body</source>
-        <translation>延伸工具的面或草图曲线，使其切穿实体</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -18217,6 +18278,62 @@ m/min</translation>
         <translation>%1 上的点</translation>
     </message>
     <message>
+        <source>This sheet is shown as its Flat Pattern, and Measure measures faces, edges and vertices on the folded sheet. Turn off Show Flat Pattern to measure them, or choose Bodies in Selection Filter for the Flat Pattern&apos;s Outer and Inner.</source>
+        <translation>此钣金显示为其展开图，而测量测量的是折弯钣金上的面、边和顶点。关闭显示展开图以测量它们，或在选择过滤器中选择实体以获取展开图的外侧和内侧。</translation>
+    </message>
+    <message>
+        <source>The boundary of the picked faces could not be measured.</source>
+        <translation>无法测量所选面的边界。</translation>
+    </message>
+    <message>
+        <source>The area of a picked face could not be measured.</source>
+        <translation>无法测量所选面的面积。</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 faces</source>
+        <translation>选择 1：%1 个面</translation>
+    </message>
+    <message>
+        <source>The areas of the picked faces added together, each face once</source>
+        <translation>所选面的面积之和，每个面计一次</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>边界长度</translation>
+    </message>
+    <message>
+        <source>The faces&apos; boundary without the edges they share; on a sheet, not the Flat Pattern</source>
+        <translation>面的边界，不含它们共享的边；在钣金上不是展开图</translation>
+    </message>
+    <message>
+        <source>The length of the outer loop of the picked faces&apos; boundary alone</source>
+        <translation>仅所选面边界的外环长度</translation>
+    </message>
+    <message>
+        <source>The loops of the holes in the picked faces added together</source>
+        <translation>所选面中孔的环之和</translation>
+    </message>
+    <message>
+        <source>%1 faces</source>
+        <translation>%1 个面</translation>
+    </message>
+    <message>
+        <source>Body %1: Flat Pattern</source>
+        <translation>实体 %1：展开图</translation>
+    </message>
+    <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds faces and edges</source>
+        <translation>被测项目：面、边、顶点、基准或草图项目；Ctrl+单击添加面和边</translation>
+    </message>
+    <message>
+        <source>A face picked takes the faces that continue it smoothly, up to sharp edges</source>
+        <translation>选中的面会带上与其平滑相接的面，直到尖锐的边</translation>
+    </message>
+    <message>
+        <source>The body measured: its volume and surface area, a sheet&apos;s Flat Pattern outline too</source>
+        <translation>被测实体：其体积和表面积，以及钣金展开图的轮廓</translation>
+    </message>
+    <message>
         <source>Coordinates</source>
         <translation>坐标</translation>
     </message>
@@ -18229,16 +18346,8 @@ m/min</translation>
         <translation>单击所拾取的对象：面、边和顶点、整个实体、草图几何或面上的点</translation>
     </message>
     <message>
-        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds edges</source>
-        <translation>被测项目：面、边、顶点、基准或草图项目；Ctrl+单击添加边</translation>
-    </message>
-    <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>第二项：两者之间的距离和角度；留空：仅第一项</translation>
-    </message>
-    <message>
-        <source>The body measured: its volume and surface area</source>
-        <translation>被测实体：其体积和表面积</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -18263,6 +18372,26 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>设计：位置和方向采用设计的坐标。草图：采用草图自身的坐标</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>配对</translation>
+    </message>
+    <message>
+        <source>Isolate</source>
+        <translation>隔离</translation>
+    </message>
+    <message>
+        <source>Shows only the bodies of the listed pairs until Unisolate</source>
+        <translation>仅显示所列配对中的实体，直到取消隔离</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer %1</source>
+        <translation>展开图外侧 %1</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner %1</source>
+        <translation>展开图内侧 %1</translation>
     </message>
     <message>
         <source>How far the cut plane lies from the plane picked, along its normal</source>
@@ -21317,6 +21446,82 @@ m/min</translation>
         <translation>按编号跳过的副本 (2, 5)：在视图中单击圆点</translation>
     </message>
     <message>
+        <source>Angle Step</source>
+        <translation>角度增量</translation>
+    </message>
+    <message>
+        <source>Added to the angle between copies at each step after the first; negative closes them up</source>
+        <translation>从第一步之后，每步加到副本之间的角度上；负值使副本靠拢</translation>
+    </message>
+    <message>
+        <source>Distance Step</source>
+        <translation>距离增量</translation>
+    </message>
+    <message>
+        <source>Added to the spacing at each step after the first; negative closes the copies up</source>
+        <translation>从第一步之后，每步加到间距上；负值使副本靠拢</translation>
+    </message>
+    <message>
+        <source>Size per Step (%)</source>
+        <translation>每步尺寸 (%)</translation>
+    </message>
+    <message>
+        <source>Size per Step %1 (%)</source>
+        <translation>每步尺寸 %1 (%)</translation>
+    </message>
+    <message>
+        <source>Each copy&apos;s size as a share of the one before it; 100: the same size</source>
+        <translation>每个副本的尺寸占前一个副本的比例；100：尺寸相同</translation>
+    </message>
+    <message>
+        <source>Parameter Steps</source>
+        <translation>参数增量</translation>
+    </message>
+    <message>
+        <source>The parameter each copy steps</source>
+        <translation>每个副本递增的参数</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>增量</translation>
+    </message>
+    <message>
+        <source>Added at each step, in the parameter&apos;s unit; either sign</source>
+        <translation>每步加上的值，以参数的单位计；可正可负</translation>
+    </message>
+    <message>
+        <source>Parameters each copy is built with, stepped along the direction</source>
+        <translation>生成各副本所用的参数，沿方向递增</translation>
+    </message>
+    <message>
+        <source>Click a dot</source>
+        <translation>单击圆点</translation>
+    </message>
+    <message>
+        <source>The copy&apos;s steps along the directions (2, 1): click its dot in the view</source>
+        <translation>副本沿各方向的步数 (2, 1)：在视图中单击其圆点</translation>
+    </message>
+    <message>
+        <source>Turns the copy about its place</source>
+        <translation>绕副本所在位置旋转副本</translation>
+    </message>
+    <message>
+        <source>Overrides</source>
+        <translation>覆盖</translation>
+    </message>
+    <message>
+        <source>Add Override</source>
+        <translation>添加覆盖</translation>
+    </message>
+    <message>
+        <source>Override %1</source>
+        <translation>覆盖 %1</translation>
+    </message>
+    <message>
+        <source>Copies placed by hand: their own offset and angle, no increments</source>
+        <translation>手动放置的副本：使用各自的偏移和角度，不应用增量</translation>
+    </message>
+    <message>
         <source>Pattern Mounted Component</source>
         <translation>阵列已安装的零部件</translation>
     </message>
@@ -21409,12 +21614,52 @@ m/min</translation>
         <translation>沿第三方向的反方向复制</translation>
     </message>
     <message>
+        <source>Increments</source>
+        <translation>递增</translation>
+    </message>
+    <message>
+        <source>Boundary and overrides</source>
+        <translation>边界和覆盖</translation>
+    </message>
+    <message>
+        <source>A planar face or a sketch profile: copies whose place lies outside it are left out</source>
+        <translation>平坦面或草图轮廓：位置在其外部的副本将被跳过</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 1 from its even place</source>
+        <translation>将副本从均布位置沿方向 1 移动</translation>
+    </message>
+    <message>
+        <source>Offset 2</source>
+        <translation>偏移 2</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 2 from its even place</source>
+        <translation>将副本从均布位置沿方向 2 移动</translation>
+    </message>
+    <message>
+        <source>Offset 3</source>
+        <translation>偏移 3</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 3 from its even place</source>
+        <translation>将副本从均布位置沿方向 3 移动</translation>
+    </message>
+    <message>
         <source>Select the face, edge or point to measure from.</source>
         <translation>选择测量起点的面、边或点。</translation>
     </message>
     <message>
         <source>Select the object the last copy reaches.</source>
         <translation>选择最后一个副本到达的对象。</translation>
+    </message>
+    <message>
+        <source>Choose the parameter of each parameter step.</source>
+        <translation>为每个参数增量选择参数。</translation>
+    </message>
+    <message>
+        <source>Click the dot of the copy to override, or type its steps (2, 1).</source>
+        <translation>单击要覆盖的副本的圆点，或输入其步数 (2, 1)。</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -21479,6 +21724,14 @@ m/min</translation>
     <message>
         <source>Join the copies to their original body where they touch</source>
         <translation>在接触处将副本与原实体合并</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the axis from its even place</source>
+        <translation>使副本从均布位置绕轴进一步旋转</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the second axis from its even place</source>
+        <translation>使副本从均布位置绕第二轴进一步旋转</translation>
     </message>
     <message>
         <source>Pattern on Path</source>
@@ -22349,6 +22602,22 @@ m/min</translation>
     <message>
         <source>The closed curves of %1 cross each other, so which areas are meant is not clear: click the areas you want in the view.</source>
         <translation>%1 的闭合曲线互相交叉，无法确定要用哪些区域：在视图中单击所需的区域。</translation>
+    </message>
+    <message>
+        <source>The selection holds areas of %1: select areas of one sketch.</source>
+        <translation>所选内容包含 %1 的区域：请选择同一草图中的区域。</translation>
+    </message>
+    <message>
+        <source>The selection holds curves of %1: select curves of one sketch.</source>
+        <translation>所选内容包含 %1 的曲线：请选择同一草图中的曲线。</translation>
+    </message>
+    <message>
+        <source>The selection holds points of %1: select points of one sketch.</source>
+        <translation>所选内容包含 %1 的点：请选择同一草图中的点。</translation>
+    </message>
+    <message>
+        <source>The selection holds items of %1: select items of one sketch.</source>
+        <translation>所选内容包含 %1 的项目：请选择同一草图中的项目。</translation>
     </message>
     <message>
         <source>Pulley</source>
@@ -23383,6 +23652,14 @@ m/min</translation>
         <translation>同一草图中首尾相连的直线和圆弧</translation>
     </message>
     <message>
+        <source>Roll Along</source>
+        <translation>旋压基准</translation>
+    </message>
+    <message>
+        <source>Axis: turned about a line of its sketch; Path: carried along lines and arcs</source>
+        <translation>轴：绕其草图中的一条直线旋转；路径：沿直线和圆弧推进</translation>
+    </message>
+    <message>
         <source>New Body: a sheet of its own; Join: added to the sheet at the profile&apos;s edge</source>
         <translation>新建实体：独立的板材；合并：在轮廓所在的边处添加到板材</translation>
     </message>
@@ -23393,6 +23670,10 @@ m/min</translation>
     <message>
         <source>A line of the profile&apos;s sketch the profile turns about</source>
         <translation>轮廓所在草图中的一条直线，轮廓绕其旋转</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of another sketch, from the profile&apos;s plane, square to it</source>
+        <translation>另一草图中的直线和圆弧，从轮廓所在平面起，垂直于该平面</translation>
     </message>
     <message>
         <source>Rolled Angle</source>
@@ -23421,6 +23702,14 @@ m/min</translation>
     <message>
         <source>How the length along the roll is laid flat</source>
         <translation>沿旋压方向的长度如何展开</translation>
+    </message>
+    <message>
+        <source>Section K-Factor</source>
+        <translation>截面 K 因子</translation>
+    </message>
+    <message>
+        <source>Where the roll&apos;s neutral line lies across the section, from the inside (0 to 1)</source>
+        <translation>旋压中性线在截面上的位置，从内侧起算（0 至 1）</translation>
     </message>
     <message>
         <source>Developed Length</source>
@@ -23453,6 +23742,14 @@ m/min</translation>
     <message>
         <source>The gap at a full turn&apos;s seam, at the neutral radius</source>
         <translation>整圈接缝处的间隙，在中性层半径处测量</translation>
+    </message>
+    <message>
+        <source>Select the path&apos;s lines and arcs in one sketch.</source>
+        <translation>请在同一草图中选择路径的直线和圆弧。</translation>
+    </message>
+    <message>
+        <source>Select the path in a sketch other than the profile&apos;s.</source>
+        <translation>请在轮廓所在草图之外的草图中选择路径。</translation>
     </message>
     <message>
         <source>Select a line of the profile&apos;s sketch as the axis.</source>
@@ -25371,10 +25668,6 @@ m/min</translation>
         <translation>各行在锚点或框中的对齐方式；在路径上，从曲线起点开始放置</translation>
     </message>
     <message>
-        <source>Which height of the text is at the anchor or the frame: baseline, top, middle or bottom</source>
-        <translation>文字的哪个高度位于锚点或框处：基线、顶部、中间或底部</translation>
-    </message>
-    <message>
         <source>Extra space between the characters, in percent of the height; 0: the font&apos;s</source>
         <translation>字符之间的额外空间，占高度的百分比；0：字体自身的间距</translation>
     </message>
@@ -25385,10 +25678,6 @@ m/min</translation>
     <message>
         <source>Mirrors the text upside down; on a path, to the curve&apos;s other side</source>
         <translation>将文字上下镜像；在路径上，镜像到曲线的另一侧</translation>
-    </message>
-    <message>
-        <source>The baseline on the curve, the text on its left; off: it hangs on the right</source>
-        <translation>基线在曲线上，文字在其左侧；关闭：悬挂在右侧</translation>
     </message>
     <message>
         <source>Spreads the text over the whole length of the curve</source>
@@ -25419,6 +25708,14 @@ m/min</translation>
         <translation>将各段保留为构造几何,连同其约束和尺寸</translation>
     </message>
     <message>
+        <source>Linked</source>
+        <translation>已链接</translation>
+    </message>
+    <message>
+        <source>The curve follows the kept pieces when they change</source>
+        <translation>当保留的部分改变时，曲线会跟随它们</translation>
+    </message>
+    <message>
         <source>Keep Sharp Corners</source>
         <translation>保留尖角</translation>
     </message>
@@ -25445,6 +25742,36 @@ m/min</translation>
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>转角角度必须在 0 到 180 度之间。</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>编辑转换为曲线</translation>
+    </message>
+    <message>
+        <source>The tolerance and the other settings of a curve that follows its original pieces</source>
+        <translation>跟随其原始部分的曲线的容差和其他设置</translation>
+    </message>
+    <message>
+        <source>A curve that follows its original pieces</source>
+        <translation>跟随其原始部分的曲线</translation>
+    </message>
+    <message>
+        <source>Tangent keeps the direction of the end pieces at the path&apos;s ends</source>
+        <translation>相切保持路径两端的端部分方向</translation>
+    </message>
+    <message>
+        <source>Pick a curve that follows its original pieces.</source>
+        <translation>选择一条跟随其原始部分的曲线。</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve in %1</source>
+        <translation>在 %1 中编辑转换为曲线</translation>
+    </message>
+    <message numerus="yes">
+        <source>Follows %n original pieces</source>
+        <translation>
+            <numerusform>跟随原始部分：%n</numerusform>
+        </translation>
     </message>
     <message>
         <source>Extend to Meet</source>
@@ -25859,10 +26186,6 @@ m/min</translation>
         <translation>文本沿此曲线排列</translation>
     </message>
     <message>
-        <source>Above Path</source>
-        <translation>路径上方</translation>
-    </message>
-    <message>
         <source>Fit on Path</source>
         <translation>适合路径</translation>
     </message>
@@ -26101,6 +26424,10 @@ m/min</translation>
     <message>
         <source>The distance, side or corners of an offset, picked by one of the curves it made</source>
         <translation>更改偏移距离、方向或拐角；先选择偏移生成的一条曲线</translation>
+    </message>
+    <message>
+        <source>Which height of the text is at the anchor, in the frame, or on the path</source>
+        <translation>文字的哪个高度位于锚点、框或路径上</translation>
     </message>
     <message>
         <source>Text: click where it starts, type it and its height</source>
@@ -26431,10 +26758,6 @@ m/min</translation>
         <translation>由边生成修补面时，指定修补面与相邻面的接合方式</translation>
     </message>
     <message>
-        <source>Sections in order: sketch curves or chains of edges, or profiles and faces; points first or last</source>
-        <translation>按顺序选择截面：草图曲线或边链，或者轮廓和面；点只能作为首末截面</translation>
-    </message>
-    <message>
         <source>Stitch</source>
         <translation>缝合</translation>
     </message>
@@ -26683,8 +27006,36 @@ m/min</translation>
         <translation>选择曲面实体的面，以取用这些面上的开放边</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves, edges of one body, or a curve feature&apos;s curve</source>
+        <translation>轮廓的边界、草图曲线、同一实体的边，或曲线特征的曲线</translation>
+    </message>
+    <message>
+        <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or a curve feature&apos;s curve</source>
+        <translation>轮廓的边界、同一个或多个草图的草图曲线，或曲线特征的曲线</translation>
+    </message>
+    <message>
         <source>Profiles&apos; boundaries and sketch curves, open or closed; curves alone may be of several sketches</source>
         <translation>轮廓边界和草图曲线，开放或闭合均可；仅选曲线时可来自多个草图</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick sketch curves, profiles or a curve feature&apos;s curve.</source>
+        <translation>此特征不生成曲线：请拾取草图曲线、轮廓或曲线特征的曲线。</translation>
+    </message>
+    <message>
+        <source>Pick one curve feature&apos;s curve; join several with Composite Curve.</source>
+        <translation>请拾取一个曲线特征的曲线；要连接多条，请使用“复合曲线”。</translation>
+    </message>
+    <message>
+        <source>Pick sketch curves or a curve feature&apos;s curve, not both.</source>
+        <translation>请拾取草图曲线或曲线特征的曲线，不能同时拾取两者。</translation>
+    </message>
+    <message>
+        <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
+        <translation>曲面的延伸方向：直边、轴、草图直线或平面的法线</translation>
+    </message>
+    <message>
+        <source>Pick a straight edge, an axis, a sketch line or a plane: the surface goes along it.</source>
+        <translation>请拾取直边、轴、草图直线或平面：曲面沿其方向延伸。</translation>
     </message>
     <message>
         <source>A surface through sections in order: curves, profiles, faces or points</source>
@@ -26759,6 +27110,10 @@ m/min</translation>
         <translation>选择要延伸到的对象。</translation>
     </message>
     <message>
+        <source>Extends a face, sketch curves or a curve on the surface so that they cut across it</source>
+        <translation>延伸面、草图曲线或曲面上的曲线，使其完全切过该曲面</translation>
+    </message>
+    <message>
         <source>%1 Face Beside</source>
         <translation>%1 相邻面</translation>
     </message>
@@ -26807,10 +27162,6 @@ m/min</translation>
         <translation>轮廓含有实体的边无法连接的轮廓或草图曲线：请先清空轮廓。</translation>
     </message>
     <message>
-        <source>The way body edges go: a straight edge, an axis or a plane&apos;s normal</source>
-        <translation>实体边的走向：直边、轴或平面的法线</translation>
-    </message>
-    <message>
         <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
         <translation>单侧、双侧（各有一个距离）或对称：每个方向的距离</translation>
     </message>
@@ -26821,6 +27172,14 @@ m/min</translation>
     <message>
         <source>How far side two reaches against the normal; negative: it ends on the other side</source>
         <translation>侧二逆着法向延伸的距离；负值：在另一侧结束</translation>
+    </message>
+    <message>
+        <source>The picked item gives no direction: pick a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>所拾取的项目没有方向：请拾取直边、轴、草图直线或平面。</translation>
+    </message>
+    <message>
+        <source>Select what to extrude the curve feature&apos;s curve along: a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>请选择曲线特征的曲线的拉伸方向参照：直边、轴、草图直线或平面。</translation>
     </message>
     <message>
         <source>Along takes a straight edge, an axis or a plane.</source>
@@ -26841,6 +27200,10 @@ m/min</translation>
     <message>
         <source>Perpendicular turns the profile with the path; Parallel keeps its direction</source>
         <translation>垂直使轮廓随路径转动；平行保持其方向</translation>
+    </message>
+    <message>
+        <source>Sections in order: sketch curves, curve features, edge chains, profiles, faces; points first or last</source>
+        <translation>截面顺序：草图曲线、曲线特征、边链、轮廓、面；点放在最前或最后</translation>
     </message>
     <message>
         <source>Join the sections&apos; other ends, to untwist the loft</source>
@@ -26865,10 +27228,6 @@ m/min</translation>
     <message>
         <source>How the strips meet at the chain&apos;s corners: mitered or rounded</source>
         <translation>带在链的拐角处如何相接：斜接或圆滑</translation>
-    </message>
-    <message>
-        <source>Extends a face or sketch curves of the tool so that they cut across the surface</source>
-        <translation>延伸工具的面或草图曲线，使其切过曲面</translation>
     </message>
     <message>
         <source>The face to restore towards its underlying surface</source>
@@ -28603,6 +28962,10 @@ m/min</translation>
         <translation>剖视图</translation>
     </message>
     <message>
+        <source>Auxiliary View</source>
+        <translation>辅助视图</translation>
+    </message>
+    <message>
         <source>Detail View</source>
         <translation>局部视图</translation>
     </message>
@@ -29303,6 +29666,14 @@ m/min</translation>
     <message>
         <source>There are no visible bodies to export. Show a body, or choose All bodies.</source>
         <translation>没有可导出的可见实体。显示一个实体，或选择“所有实体”。</translation>
+    </message>
+    <message>
+        <source>&amp;Move to origin</source>
+        <translation>移动到原点(&amp;M)</translation>
+    </message>
+    <message>
+        <source>Moves the mesh so its middle is at the origin and its bottom on the XY plane</source>
+        <translation>移动网格，使其中心位于原点、底部位于 XY 平面上</translation>
     </message>
     <message>
         <source>%1 is linked in one of its presets.</source>
@@ -32235,6 +32606,18 @@ Kept together, the components get: %2</source>
         <translation>样条曲线仅与直线垂直：请选择直线</translation>
     </message>
     <message>
+        <source>the point picked is an end of this curve: pick another curve</source>
+        <translation>所选的点是这条曲线的端点：请选择另一条曲线</translation>
+    </message>
+    <message>
+        <source>pick the curve near that end</source>
+        <translation>请在该端附近选择曲线</translation>
+    </message>
+    <message>
+        <source>the point is an end of the curve picked: pick an end of another curve</source>
+        <translation>该点是所选曲线的端点：请选择另一条曲线的端点</translation>
+    </message>
+    <message>
         <source>%1 added: the midpoints of the two curves coincide.</source>
         <translation>已添加 %1：两条曲线的中点重合。</translation>
     </message>
@@ -32421,6 +32804,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
         <translation>两条直线、一条直线与圆、圆弧或样条曲线、两个圆或圆弧，或者样条曲线手柄与直线或另一个手柄</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
+        <translation>两条曲线，或一条曲线的端点和一条曲线：请在应相切的端点附近分别选择</translation>
     </message>
     <message>
         <source>two curves; pick each near the end where it should be tangent</source>
@@ -34513,6 +34900,14 @@ Kept together, the components get: %2</source>
         <translation>视频编码器：</translation>
     </message>
     <message>
+        <source>Higher quality keeps more detail in a larger video file</source>
+        <translation>质量越高，保留的细节越多，视频文件也越大</translation>
+    </message>
+    <message>
+        <source>&amp;Quality:</source>
+        <translation>质量(&amp;Q)：</translation>
+    </message>
+    <message>
         <source>Camera Turn</source>
         <translation>相机旋转</translation>
     </message>
@@ -34689,6 +35084,14 @@ Kept together, the components get: %2</source>
         <translation>取景(&amp;G)：</translation>
     </message>
     <message>
+        <source>&amp;Preview</source>
+        <translation>预览(&amp;P)</translation>
+    </message>
+    <message>
+        <source>Plays the frames once in the 3D view in its visual style; Esc stops it</source>
+        <translation>以 3D 视图的视觉样式播放一次各帧；按 Esc 停止</translation>
+    </message>
+    <message>
         <source>Motion st&amp;udy:</source>
         <translation>运动研究(&amp;U)：</translation>
     </message>
@@ -34719,6 +35122,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>&amp;Folder:</source>
         <translation>文件夹(&amp;F)：</translation>
+    </message>
+    <message>
+        <source>Only a video has a quality: PNG frames keep every pixel</source>
+        <translation>只有视频才有质量：PNG 帧保留每个像素</translation>
+    </message>
+    <message>
+        <source>Stop &amp;Preview</source>
+        <translation>停止预览(&amp;P)</translation>
     </message>
     <message>
         <source>WebM video (*.webm)</source>
@@ -34787,6 +35198,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Could not export the animation: the design cannot be posed here.</source>
         <translation>无法导出动画：此处无法摆放该设计。</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation: the design cannot be posed here.</source>
+        <translation>无法预览动画：此处无法摆放该设计。</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation at frame %1: %2</source>
+        <translation>无法在第 %1 帧预览动画：%2</translation>
     </message>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
@@ -37322,12 +37741,84 @@ Kept together, the components get: %2</source>
         <translation>长度保持不变的平整面或平面</translation>
     </message>
     <message>
-        <source>An axis parallel to the neutral face, at the radius to bend round</source>
-        <translation>与中性面平行的轴，距中性面为弯曲半径</translation>
+        <source>An axis parallel to the neutral face; it sets the bend&apos;s side, and with Axis Distance its radius</source>
+        <translation>与中性面平行的轴；它决定弯曲的一侧，与“轴距离”一起决定弯曲半径</translation>
+    </message>
+    <message>
+        <source>Bend By</source>
+        <translation>弯曲方式</translation>
+    </message>
+    <message>
+        <source>Axis Distance: the axis sets the radius; Angle: the bodies wrap through an angle</source>
+        <translation>轴距离：由轴确定半径；角度：实体按指定角度包覆</translation>
+    </message>
+    <message>
+        <source>How far the bodies wrap round the axis, up to 360 degrees for a closed ring</source>
+        <translation>实体绕轴包覆的程度，闭合环最多 360 度</translation>
     </message>
     <message>
         <source>Bend the other way, round the axis mirrored in the neutral face</source>
         <translation>向相反方向弯曲，绕以中性面镜像后的轴</translation>
+    </message>
+    <message>
+        <source>Why the body&apos;s Flat Pattern cannot be developed</source>
+        <translation>实体的展开图无法生成的原因</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary and all its holes and cut-outs added together</source>
+        <translation>展开图的外边界及其所有孔和切口之和</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary alone: the blank&apos;s outer cutting perimeter</source>
+        <translation>仅展开图的外边界：坯料的外切割周长</translation>
+    </message>
+    <message>
+        <source>The boundaries of all the Flat Pattern&apos;s holes and cut-outs added together</source>
+        <translation>展开图所有孔和切口的边界之和</translation>
+    </message>
+    <message>
+        <source>Edit Named View</source>
+        <translation>编辑命名视图</translation>
+    </message>
+    <message>
+        <source>Sets a named view&apos;s Pitch, Yaw and Roll as numbers</source>
+        <translation>以数值设置命名视图的俯仰、偏航和滚转</translation>
+    </message>
+    <message>
+        <source>How far above the horizon the view looks from: 90° from the top, -90° from below</source>
+        <translation>视图从地平线之上多高处观察：从顶部看为 90°，从下方看为 -90°</translation>
+    </message>
+    <message>
+        <source>Yaw</source>
+        <translation>偏航</translation>
+    </message>
+    <message>
+        <source>The turn about Z: 0° from the front, 90° from the left, -90° from the right</source>
+        <translation>绕 Z 轴的转动：从前方看为 0°，从左侧看为 90°，从右侧看为 -90°</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>滚转</translation>
+    </message>
+    <message>
+        <source>The turn about the line of sight; a positive roll turns the model clockwise</source>
+        <translation>绕视线的转动；正的滚转使模型顺时针转动</translation>
+    </message>
+    <message>
+        <source>Open the named view from its row in the Browser.</source>
+        <translation>在浏览器中从命名视图所在的行打开它。</translation>
+    </message>
+    <message>
+        <source>Pitch: check the value.</source>
+        <translation>俯仰：请检查该值。</translation>
+    </message>
+    <message>
+        <source>Yaw: check the value.</source>
+        <translation>偏航：请检查该值。</translation>
+    </message>
+    <message>
+        <source>Roll: check the value.</source>
+        <translation>滚转：请检查该值。</translation>
     </message>
 </context>
 <context>
@@ -37443,6 +37934,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>The environment&apos;s HDR image cannot be found: choose it again in the Light stage.</source>
         <translation>找不到环境的 HDR 图像：在光源阶段重新选择。</translation>
+    </message>
+    <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>没有勾选要渲染的项：在列表中勾选镜头或视图。</translation>
     </message>
     <message>
         <source>There are no shots yet: save one in the Frame stage.</source>
@@ -37815,6 +38310,10 @@ Kept together, the components get: %2</source>
         <translation>投影</translation>
     </message>
     <message>
+        <source>Auxiliary</source>
+        <translation>辅助</translation>
+    </message>
+    <message>
         <source>Detail</source>
         <translation>局部</translation>
     </message>
@@ -37945,6 +38444,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Align Mesh</source>
         <translation>对齐网格</translation>
+    </message>
+    <message>
+        <source>Combine</source>
+        <translation>组合</translation>
     </message>
     <message>
         <source>Back View</source>
@@ -38935,6 +39438,34 @@ Kept together, the components get: %2</source>
         <translation>投影曲线</translation>
     </message>
     <message>
+        <source>Zoom to Scale</source>
+        <translation>缩放到比例</translation>
+    </message>
+    <message>
+        <source>Optimize</source>
+        <translation>优化</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>选择父级</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>选择子级</translation>
+    </message>
+    <message>
+        <source>Cycle</source>
+        <translation>切换</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>试动</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>联接</translation>
+    </message>
+    <message>
         <source>Capture Position</source>
         <translation>捕获位置</translation>
     </message>
@@ -39108,6 +39639,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Assembly</source>
         <translation>装配</translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation>修复</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>转换</translation>
     </message>
     <message>
         <source>Create</source>
@@ -45166,6 +45705,10 @@ Kept together, the components get: %2</source>
         <translation>保持屏幕尺寸</translation>
     </message>
     <message>
+        <source>Edit Named View…</source>
+        <translation>编辑命名视图…</translation>
+    </message>
+    <message>
         <source>New Point Cloud Deviation</source>
         <translation>新建点云偏差</translation>
     </message>
@@ -45668,6 +46211,12 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
         <translation>%1 的安装现已拆分为独立特征：撤销可将其作为单独的一步撤回。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed %n unused item(s), %1 in all.</source>
+        <translation>
+            <numerusform>已移除 %n 个未使用的项目，共 %1。</numerusform>
+        </translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -51118,10 +51667,6 @@ Undo takes back the edit and the separation together.</source>
         <translation>下移</translation>
     </message>
     <message>
-        <source>Remove</source>
-        <translation>移除</translation>
-    </message>
-    <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>按 Enter 换行，按 %1 确认</translation>
     </message>
@@ -51156,6 +51701,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
         <translation>数值或表达式，例如 20、2 in 或 d1 * 2</translation>
+    </message>
+    <message>
+        <source>Remove highlighted row from selection</source>
+        <translation>从选择中移除突出显示的行</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -55878,6 +56427,70 @@ Fetch them?</source>
         <translation>您已将 %1 的编辑锁移交给 %2。</translation>
     </message>
     <message>
+        <source>someone</source>
+        <translation>某人</translation>
+    </message>
+    <message>
+        <source>an unknown time</source>
+        <translation>未知时间</translation>
+    </message>
+    <message>
+        <source>at an unknown time</source>
+        <translation>未知时间</translation>
+    </message>
+    <message>
+        <source>just now</source>
+        <translation>刚刚</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 分钟前</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1 小时前</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%2 上的 %1</translation>
+    </message>
+    <message>
+        <source>Someone may be editing %1: MitCad cannot read the lock file beside it.</source>
+        <translation>可能有人正在编辑 %1：MitCad 无法读取其旁边的锁文件。</translation>
+    </message>
+    <message>
+        <source>%1 is not locked while you edit it: MitCad cannot write its lock file beside it.</source>
+        <translation>编辑 %1 时不会被锁定：MitCad 无法在其旁边写入锁文件。</translation>
+    </message>
+    <message>
+        <source>Could not take over %1: MitCad cannot write its lock file. %2 still has the design.</source>
+        <translation>无法接管 %1：MitCad 无法写入其锁文件。%2 仍持有该设计。</translation>
+    </message>
+    <message>
+        <source>You have this design open on %1 (since %2, last active %3).</source>
+        <translation>您在 %1 上打开了此设计（自 %2 起，最后活动于 %3）。</translation>
+    </message>
+    <message>
+        <source>It was not used there for a while: that MitCad may no longer run.</source>
+        <translation>该处已有一段时间未使用：那个 MitCad 可能已不再运行。</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>无法重新读取 %1：%2</translation>
+    </message>
+    <message>
+        <source>Updated to the version saved at %1.</source>
+        <translation>已更新为 %1 保存的版本。</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): it cannot be edited in place.</source>
+        <translation>%1 正由 %2 编辑（自 %3 起）：无法进行在位编辑。</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): the changes made in place are not saved to it.</source>
+        <translation>%1 正由 %2 编辑（自 %3 起）：在位编辑所做的更改不会保存到其中。</translation>
+    </message>
+    <message>
         <source>The versions of %1 cannot be sent: the remote has newer versions of files you changed too, and a sync needs your choice.</source>
         <translation>%1 的版本无法发送：远程仓库中有您也更改过的文件的更新版本，同步需要您做出选择。</translation>
     </message>
@@ -56369,6 +56982,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>用恢复的设计覆盖该文件，还是将恢复的设计另存为其他文件？</translation>
     </message>
     <message>
+        <source>%1 has changed since you opened it.</source>
+        <translation>自您打开后，%1 已更改。</translation>
+    </message>
+    <message>
+        <source>Could not compare %1 with the file you opened.</source>
+        <translation>无法将 %1 与您打开的文件进行比较。</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad changed the file. Overwrite replaces those changes with your design; Save As keeps both.</source>
+        <translation>其他程序或其他 MitCad 更改了该文件。“覆盖”会用您的设计替换这些更改；“另存为”则两者都保留。</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad may have changed the file. Overwrite replaces it with your design; Save As keeps both.</source>
+        <translation>其他程序或其他 MitCad 可能更改了该文件。“覆盖”会用您的设计替换它；“另存为”则两者都保留。</translation>
+    </message>
+    <message>
         <source>&amp;Overwrite</source>
         <translation>覆盖(&amp;O)</translation>
     </message>
@@ -56773,6 +57402,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>添加设计或所选内容的工程图并打开其图纸</translation>
     </message>
     <message>
+        <source>Optimize Design…</source>
+        <translation>优化设计…</translation>
+    </message>
+    <message>
+        <source>Lists what nothing in the design uses, with sizes, to remove it</source>
+        <translation>列出设计中无人使用的内容及其大小，以便移除</translation>
+    </message>
+    <message>
         <source>Recompute All</source>
         <translation>全部重新计算</translation>
     </message>
@@ -56799,6 +57436,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>New Pro&amp;ject…</source>
         <translation>新建项目(&amp;J)…</translation>
+    </message>
+    <message>
+        <source>Optimi&amp;ze Design…</source>
+        <translation>优化设计(&amp;Z)…</translation>
     </message>
     <message>
         <source>Open from &amp;Git…</source>
@@ -57711,6 +58352,10 @@ Choose its file to repair the projections?</source>
     <message>
         <source>Save as Copy keeps them in a file of their own; Save as New Version records them as a version of %1 all the same, and Sync then asks which version to keep.</source>
         <translation>另存为副本会将它们保存在单独的文件中；另存为新版本仍会将它们记录为 %1 的一个版本，之后同步会询问保留哪个版本。</translation>
+    </message>
+    <message>
+        <source>Save as Copy keeps them in a file of their own.</source>
+        <translation>“另存为副本”会将它们保存在单独的文件中。</translation>
     </message>
     <message>
         <source>Save as &amp;Copy…</source>
@@ -59075,10 +59720,6 @@ Inserts the saved design.</source>
         <translation>吹气</translation>
     </message>
     <message>
-        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
-        <translation>为主轴加速暂停 {seconds}；留空：不暂停</translation>
-    </message>
-    <message>
         <source>Dwell</source>
         <translation>暂停</translation>
     </message>
@@ -59355,6 +59996,10 @@ Name:</source>
         <translation>实体周围：其方框和边距。固定尺寸：按下方尺寸确定的方框。一个实体：设计中的一个实体</translation>
     </message>
     <message>
+        <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
+        <translation>从上方看刀具中心保持在其内的面或草图轮廓；无：毛坯</translation>
+    </message>
+    <message>
         <source>Which way the spindle turns while the operation cuts</source>
         <translation>工序切削时主轴转动的方向</translation>
     </message>
@@ -59397,6 +60042,10 @@ Name:</source>
     <message>
         <source>How high the tabs stand above the bottom of the cut</source>
         <translation>连接桥高出切削底面的高度</translation>
+    </message>
+    <message>
+        <source>The safety checks did not cover the failed operations: generate again once they are fixed.</source>
+        <translation>安全检查没有覆盖失败的操作:修复后请重新生成。</translation>
     </message>
     <message>
         <source>Paste CAM Operations</source>
@@ -59479,6 +60128,10 @@ Name:</source>
     <message>
         <source>Name</source>
         <translation>名称</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>主轴加速所需的暂停 {seconds} 或 {milliseconds}；留空：不暂停</translation>
     </message>
     <message>
         <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
@@ -60241,10 +60894,6 @@ Name:</source>
     <message>
         <source>Boundary</source>
         <translation>边界</translation>
-    </message>
-    <message>
-        <source>Planar faces or sketch profiles the tool&apos;s center stays within; none: the stock</source>
-        <translation>刀具中心保持在其内的平面面或草图轮廓；无：毛坯</translation>
     </message>
     <message>
         <source>Setup</source>
@@ -62666,6 +63315,14 @@ Name:</source>
         <translation>零部件</translation>
     </message>
     <message>
+        <source>the Mode is Play, which keeps no change</source>
+        <translation>模式为“试动”，不保留任何更改</translation>
+    </message>
+    <message>
+        <source>the Mode is Joints, which poses nothing</source>
+        <translation>模式为“联接”，不产生任何姿态</translation>
+    </message>
+    <message>
         <source>finish what is open first</source>
         <translation>先完成当前打开的操作</translation>
     </message>
@@ -63394,6 +64051,14 @@ Name:</source>
         <translation>根零部件的实体不会移动</translation>
     </message>
     <message>
+        <source>%1 is placed by a pattern: it moves only with its pattern</source>
+        <translation>%1 由阵列放置：只能随其阵列一起移动</translation>
+    </message>
+    <message>
+        <source>%1 is part of a linked design: it moves only with that design</source>
+        <translation>%1 属于链接设计：只能随该设计一起移动</translation>
+    </message>
+    <message>
         <source>Drag to pose %1 (Assembly Pose: no timeline feature)</source>
         <translation>拖动以摆放 %1（装配姿态：不添加时间轴特征）</translation>
     </message>
@@ -63450,6 +64115,10 @@ Name:</source>
         <translation>等计算完成后再拖动零部件</translation>
     </message>
     <message>
+        <source>%1 (Play: shown only, nothing is kept)</source>
+        <translation>%1（试动：仅显示，不保留任何更改）</translation>
+    </message>
+    <message>
         <source>%1 has no joints: it is free in %2, which is flexible, and moves only by joints</source>
         <translation>%1 没有联接，在柔性零部件 %2 内处于自由状态，只能通过联接移动</translation>
     </message>
@@ -63458,8 +64127,28 @@ Name:</source>
         <translation>%1 是 %2 的实体。实体只能随其所属零部件移动，而 %3 在其父零部件中没有联接。“从实体创建零部件”会为每个实体分别创建一个零部件</translation>
     </message>
     <message>
+        <source>its joints move %1: drag it on its own</source>
+        <translation>%1 由其关节带动：请单独拖动它</translation>
+    </message>
+    <message>
+        <source>%1 cannot be posed</source>
+        <translation>无法摆放 %1</translation>
+    </message>
+    <message>
+        <source>The selected components do not drag together: %1</source>
+        <translation>所选组件无法一起拖动：%1</translation>
+    </message>
+    <message>
+        <source>Drag to pose %1 together (Assembly Pose: no timeline feature)</source>
+        <translation>拖动以一起摆放 %1（装配姿态：不添加时间轴特征）</translation>
+    </message>
+    <message>
         <source>Stopped at contact: %1</source>
         <translation>在接触处停止：%1</translation>
+    </message>
+    <message>
+        <source>Assembly Pose</source>
+        <translation>装配姿态</translation>
     </message>
     <message>
         <source>No joint has a free motion to animate.</source>
@@ -63699,12 +64388,32 @@ Name:</source>
         <translation>将面导出为 DXF…</translation>
     </message>
     <message>
-        <source>Writes a flat face&apos;s outline, or a round face laid flat, as DXF</source>
-        <translation>将平面的轮廓，或展平后的圆面，导出为 DXF</translation>
+        <source>Writes a flat face, the body&apos;s outline along it or a round face laid flat as DXF</source>
+        <translation>将平面、沿该面方向的实体外轮廓或展平的曲面写为 DXF</translation>
     </message>
     <message>
-        <source>A flat face: the body&apos;s outline along it; a cylinder or cone: the face laid flat</source>
-        <translation>平面：实体沿其法向的轮廓；圆柱面或圆锥面：展平后的面</translation>
+        <source>A flat face: the body&apos;s outline along it or the face alone; a cylinder or cone: laid flat</source>
+        <translation>平面：沿该面方向的实体外轮廓或仅此面；圆柱面或圆锥面：展平</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>外轮廓</translation>
+    </message>
+    <message>
+        <source>Body along the face: the whole body seen square on to the face; This face only: its own edges</source>
+        <translation>沿面方向的实体：垂直于该面观察的整个实体；仅此面：它自身的边</translation>
+    </message>
+    <message>
+        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it or the face alone, as Outline says; a cylindrical or conical face is laid flat at its own size.</source>
+        <translation>拾取实体的一个面：平面会按“外轮廓”的设置写入沿该面方向的实体外轮廓或仅该面；圆柱面或圆锥面会按自身尺寸展平。</translation>
+    </message>
+    <message>
+        <source>Exported only the selected face of %1 to %2 (in %3).</source>
+        <translation>已将 %1 中仅所选的面导出到 %2（单位：%3）。</translation>
+    </message>
+    <message>
+        <source>Exported the outline of %1 seen along the face to %2 (in %3).</source>
+        <translation>已将 %1 沿面方向的外轮廓导出到 %2（单位：%3）。</translation>
     </message>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -63717,10 +64426,6 @@ Name:</source>
     <message>
         <source>Pick a flat, cylindrical or conical face of a body.</source>
         <translation>拾取实体的平面、圆柱面或圆锥面。</translation>
-    </message>
-    <message>
-        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it, a cylindrical or conical face is laid flat at its own size.</source>
-        <translation>拾取实体的一个面：平面导出沿其法向所见的实体轮廓，圆柱面或圆锥面按其自身尺寸展平。</translation>
     </message>
     <message>
         <source>Face</source>
@@ -63755,10 +64460,6 @@ Name:</source>
     <message>
         <source>Exported the face of %1 laid flat to %2 (in %3).</source>
         <translation>已将 %1 的面展平并导出到 %2（单位：%3）。</translation>
-    </message>
-    <message>
-        <source>Exported the outline of %1 to %2 (in %3).</source>
-        <translation>已将 %1 的轮廓导出到 %2（单位：%3）。</translation>
     </message>
     <message>
         <source>On the bed: %1</source>
@@ -65104,7 +65805,7 @@ Delete all the same? Those changes are lost.</source>
     </message>
     <message>
         <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
-        <translation>对于此公差,模拟的空白分辨率过低。 选择显示 ▸ 空白细节 ▸ 精确 并重新运行仿真。</translation>
+        <translation>公差比毛坯精度所能显示的更精细：请选择“显示 ▸ 毛坯精度 ▸ 精细”，然后重新仿真。</translation>
     </message>
     <message numerus="yes">
         <source>%n move(s) run into the sub-spindle or a zone moving with it.</source>
@@ -67005,6 +67706,90 @@ Delete all the same? Those changes are lost.</source>
         <source>Opens the User Guide at %1 in the web browser</source>
         <translation>在网页浏览器中打开用户指南的 %1</translation>
     </message>
+    <message>
+        <source>%1 changed on disk since you opened it. Save asks before writing over it.</source>
+        <translation>自您打开后，%1 在磁盘上已更改。“保存”会在覆盖前询问。</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>选择父级</translation>
+    </message>
+    <message>
+        <source>Replaces the selection with the bodies and components that hold it</source>
+        <translation>将所选对象替换为包含它的实体和零部件</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>选择子级</translation>
+    </message>
+    <message>
+        <source>Goes back to the selection the last Select Parent replaced</source>
+        <translation>返回上一次“选择父级”所替换的选择</translation>
+    </message>
+    <message>
+        <source>Select a face, edge, vertex, body, sketch item or component to select what holds it.</source>
+        <translation>选择面、边、顶点、实体、草图元素或零部件，以选中包含它的对象。</translation>
+    </message>
+    <message>
+        <source>The selection is at the top of the design: nothing above it holds it.</source>
+        <translation>所选对象已位于设计的最上层：其上没有包含它的对象。</translation>
+    </message>
+    <message>
+        <source>There is no selection to go back to: Select Child goes back through the steps of Select Parent.</source>
+        <translation>没有可返回的选择：“选择子级”会沿“选择父级”的步骤逐步返回。</translation>
+    </message>
+    <message>
+        <source>Select Parent: the bodies and components that hold the selection (%1 + wheel up)</source>
+        <translation>选择父级：包含所选对象的实体和零部件（%1 + 滚轮向上）</translation>
+    </message>
+    <message>
+        <source>Select Child: back to the selection Select Parent replaced (%1 + wheel down)</source>
+        <translation>选择子级：返回“选择父级”所替换的选择（%1 + 滚轮向下）</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>模式</translation>
+    </message>
+    <message>
+        <source>How components move in this window: Play, Joints or Full</source>
+        <translation>零部件在此窗口中的移动方式：试动、联接或自由</translation>
+    </message>
+    <message>
+        <source>Cycle Mode</source>
+        <translation>切换模式</translation>
+    </message>
+    <message>
+        <source>Goes on to the next Mode the window allows: Play, Joints, Full</source>
+        <translation>切换到窗口允许的下一个模式：试动、联接、自由</translation>
+    </message>
+    <message>
+        <source>The Mode is Play, which keeps no change of the design: choose Joints or Full under Mode to change it.</source>
+        <translation>模式为“试动”，不会保留对设计的任何更改：请在“模式”下选择“联接”或“自由”来进行更改。</translation>
+    </message>
+    <message>
+        <source>The Mode is Joints: components move only along their joints and are not posed. Choose Play or Full under Mode to pose them.</source>
+        <translation>模式为“联接”：零部件只能沿其联接移动，不会被摆放。请在“模式”下选择“试动”或“自由”来摆放它们。</translation>
+    </message>
+    <message>
+        <source>%1 keeps changes: %2. %3</source>
+        <translation>%1 会保留更改：%2。%3</translation>
+    </message>
+    <message>
+        <source>%1 is not allowed: %2.</source>
+        <translation>%1 不被允许：%2。</translation>
+    </message>
+    <message>
+        <source>Mode: %1. %2.</source>
+        <translation>模式：%1。%2。</translation>
+    </message>
+    <message>
+        <source>Mode %1: %2</source>
+        <translation>模式 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
+        <translation>%1 以移动后的位置显示（试动）：不保留任何更改，“测量”和其他拾取操作使用零部件的构建位置。“重置姿态”或退出“试动”后，它们会重新显示在构建位置。</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -68235,6 +69020,49 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::MovementLevels</name>
+    <message>
+        <source>Play</source>
+        <translation>试动</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>联接</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>自由</translation>
+    </message>
+    <message>
+        <source>Drag components to try them out, also along their joints; the window keeps no change</source>
+        <translation>拖动零部件进行试动，也可沿其联接拖动；窗口不保留任何更改</translation>
+    </message>
+    <message>
+        <source>Changes are kept; components move only along their joints, assembly constraints and rigid groups</source>
+        <translation>更改会被保留；零部件只能沿其联接、装配约束和刚性组移动</translation>
+    </message>
+    <message>
+        <source>Components move freely: Move/Copy, drags and poses</source>
+        <translation>零部件可自由移动：移动/复制、拖动和摆放</translation>
+    </message>
+    <message>
+        <source>The design policy keeps no moves of components: they can only be posed (Design Policy…)</source>
+        <translation>设计规范不保留零部件的移动：只能摆放它们（设计规范…）</translation>
+    </message>
+    <message>
+        <source>The design policy lets components move only along their joints (Design Policy…)</source>
+        <translation>设计规范只允许零部件沿其联接移动（设计规范…）</translation>
+    </message>
+    <message>
+        <source>The design is open read-only: start editing to keep changes</source>
+        <translation>设计以只读方式打开：开始编辑后才能保留更改</translation>
+    </message>
+    <message>
+        <source>Mode: %1</source>
+        <translation>模式：%1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::NavigationBar</name>
     <message>
         <source>Navigation bar</source>
@@ -68974,6 +69802,85 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>%1: not a number</source>
         <translation>%1：不是有效数字</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::OptimizeDesignDialog</name>
+    <message>
+        <source>Textures of library appearances</source>
+        <translation>库外观的纹理</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Print profiles</source>
+        <translation>打印配置文件</translation>
+    </message>
+    <message>
+        <source>Sketch blocks</source>
+        <translation>草图块</translation>
+    </message>
+    <message>
+        <source>Property types</source>
+        <translation>属性类型</translation>
+    </message>
+    <message>
+        <source>CAM machines</source>
+        <translation>CAM 机床</translation>
+    </message>
+    <message>
+        <source>CAM posts</source>
+        <translation>CAM 后处理器</translation>
+    </message>
+    <message>
+        <source>Tool holders</source>
+        <translation>刀柄</translation>
+    </message>
+    <message>
+        <source>Tables</source>
+        <translation>表格</translation>
+    </message>
+    <message>
+        <source>User parameters</source>
+        <translation>用户参数</translation>
+    </message>
+    <message>
+        <source>Optimize Design</source>
+        <translation>优化设计</translation>
+    </message>
+    <message>
+        <source>Nothing in this design is unused: there is nothing to remove.</source>
+        <translation>此设计中没有未使用的内容：无需移除。</translation>
+    </message>
+    <message>
+        <source>The design keeps these items, but nothing in it uses them. Removing them makes the design file smaller; Undo brings them back.</source>
+        <translation>设计保留着这些项目，但其中没有任何内容使用它们。移除它们可使设计文件变小；撤销可将其恢复。</translation>
+    </message>
+    <message>
+        <source>Something that stays uses it.</source>
+        <translation>保留的内容在使用它。</translation>
+    </message>
+    <message>
+        <source>Unused once %1 is removed too.</source>
+        <translation>在 %1 也被移除后将不再使用。</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Frees %1</source>
+        <translation>释放 %1</translation>
+    </message>
+    <message>
+        <source>Nothing is checked.</source>
+        <translation>未勾选任何项目。</translation>
     </message>
 </context>
 <context>
@@ -70287,6 +71194,30 @@ Click for this session&apos;s messages.</source>
         <translation>传入：其他零部件可以保留指向 %1 几何的链接。双方都必须允许参考。</translation>
     </message>
     <message>
+        <source>Movement</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>Com&amp;ponents move:</source>
+        <translation>零部件移动(&amp;P)：</translation>
+    </message>
+    <message>
+        <source>Freely</source>
+        <translation>自由</translation>
+    </message>
+    <message>
+        <source>Along joints only</source>
+        <translation>仅沿联接</translation>
+    </message>
+    <message>
+        <source>Posed only</source>
+        <translation>仅摆放</translation>
+    </message>
+    <message>
+        <source>Lists the moves of components this setting would not allow now</source>
+        <translation>列出此设置现在不允许的零部件移动</translation>
+    </message>
+    <message>
         <source>A policy governs new work only: changing it removes, moves or detaches nothing. Objects that break a blocked setting are counted next to it and stay editable.</source>
         <translation>规范仅约束新的工作：更改规范不会删除、移动或分离任何内容。违反被禁止设置的对象会在该设置旁计数，并且仍可编辑。</translation>
     </message>
@@ -70343,8 +71274,36 @@ Click for this session&apos;s messages.</source>
         <translation>列出违反此设置的对象</translation>
     </message>
     <message>
+        <source>No move of the components placed directly in %1 is kept: they can only be posed for the session. Its windows offer only the Mode Play.</source>
+        <translation>直接放置在 %1 中的零部件的移动不会保留：它们只能在本次会话中摆放。其窗口只提供“试动”模式。</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move only along their joints, assembly constraints and rigid groups: a drag along joints and Drive Joint are kept; Move/Copy of a component placed before, Capture Position and a placement set are refused. Its windows offer the Modes Play and Joints.</source>
+        <translation>直接放置在 %1 中的零部件只能沿其联接、装配约束和刚性组移动：沿联接的拖动和“驱动联接”会被保留；对先前已放置零部件的“移动/复制”、“捕获位置”和放置位置的设置会被拒绝。其窗口提供“试动”和“联接”模式。</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move freely: Move/Copy, Capture Position, drags and poses.</source>
+        <translation>直接放置在 %1 中的零部件可自由移动：移动/复制、捕获位置、拖动和摆放。</translation>
+    </message>
+    <message>
         <source>%1 (%2 in %3)</source>
         <translation>%1（%3 中的 %2）</translation>
+    </message>
+    <message>
+        <source>%1 moves components in a way this Movement would not allow now; it stays as it is:
+
+%2</source>
+        <translation>%1 移动零部件的方式是此“移动”设置现在不允许的；它保持原样：
+
+%2</translation>
+    </message>
+    <message>
+        <source>This feature</source>
+        <translation>此特征</translation>
+    </message>
+    <message>
+        <source>These features</source>
+        <translation>这些特征</translation>
     </message>
     <message>
         <source>, linked with %1</source>
@@ -72988,6 +73947,34 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>保存渲染的图像</translation>
     </message>
     <message>
+        <source>Front</source>
+        <translation>前视</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>后视</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左视</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右视</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>俯视</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>仰视</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>主视图</translation>
+    </message>
+    <message>
         <source>Done: %1 × %2 pixels, %3 samples in %4.</source>
         <translation>完成：%1 × %2 像素，%3 个采样，用时 %4。</translation>
     </message>
@@ -73112,12 +74099,36 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>还没有镜头：在取景阶段保存一个。</translation>
     </message>
     <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>没有勾选要渲染的项：在列表中勾选镜头或视图。</translation>
+    </message>
+    <message>
         <source>Choose a folder for the images first, or save the design.</source>
         <translation>先选择用于保存图像的文件夹，或保存设计。</translation>
     </message>
     <message>
         <source>The images cannot be saved in that folder: it is not there or not writable.</source>
         <translation>无法将图像保存到该文件夹：文件夹不存在或不可写入。</translation>
+    </message>
+    <message>
+        <source>4 views</source>
+        <translation>4 个视图</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved</source>
+        <translation>2 × 2 图像：未保存</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved: the folder cannot be written</source>
+        <translation>2 × 2 图像：未保存：文件夹不可写入</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: saved as %1</source>
+        <translation>2 × 2 图像：已保存为 %1</translation>
+    </message>
+    <message>
+        <source>Render All Shots: %1 of %2 done</source>
+        <translation>渲染所有镜头：已完成 %1/%2</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -73398,10 +74409,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>渲染所有镜头</translation>
     </message>
     <message>
-        <source>Renders each shot one after the other and saves its image in the folder</source>
-        <translation>逐个渲染每个镜头，并将其图像保存到文件夹中</translation>
-    </message>
-    <message>
         <source>Check</source>
         <translation>检查</translation>
     </message>
@@ -73544,6 +74551,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>已保存的视图</translation>
     </message>
     <message>
+        <source>Also a 2 × 2 image</source>
+        <translation>同时生成 2 × 2 图像</translation>
+    </message>
+    <message>
+        <source>With four rows checked, Render All Shots also saves them two by two in one image</source>
+        <translation>勾选四行时，“渲染所有镜头”还会将它们合并保存为一张 2 × 2 图像</translation>
+    </message>
+    <message>
         <source>Ready to render</source>
         <translation>准备就绪，可渲染</translation>
     </message>
@@ -73593,6 +74608,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>实时视图：其尺寸以及已完成的采样数/总采样数</translation>
     </message>
     <message>
+        <source>Render renders this shot; Render All Shots renders it when checked</source>
+        <translation>“渲染”渲染此镜头；勾选后，“渲染所有镜头”也会渲染它</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders the design&apos;s Home view when checked</source>
+        <translation>勾选后，“渲染所有镜头”会渲染设计的主视图</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
+        <translation>勾选后，“渲染所有镜头”会渲染此视图，并适配可见实体</translation>
+    </message>
+    <message>
         <source>Adds a light at the camera, shining where it looks</source>
         <translation>在相机位置添加光源，照向相机所看的方向</translation>
     </message>
@@ -73637,6 +74664,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>立即检查</translation>
     </message>
     <message>
+        <source>Renders each checked shot or view one after the other and saves its image in the folder</source>
+        <translation>依次渲染每个勾选的镜头或视图，并将其图像保存到文件夹</translation>
+    </message>
+    <message>
         <source>Ready to render.</source>
         <translation>准备就绪，可渲染。</translation>
     </message>
@@ -73663,10 +74694,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The view as it is now</source>
         <translation>当前视图</translation>
-    </message>
-    <message>
-        <source>Render renders this shot</source>
-        <translation>渲染时渲染此镜头</translation>
     </message>
     <message>
         <source>No shot chosen: choose one in the list, or save the view as one. Render renders the view as it is.</source>
@@ -74287,6 +75314,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::ResultRows</name>
     <message>
+        <source>Smallest first; click for the largest first</source>
+        <translation>从小到大；单击改为从大到小</translation>
+    </message>
+    <message>
+        <source>Largest first; click for the smallest first</source>
+        <translation>从大到小；单击改为从小到大</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
@@ -74348,6 +75383,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Assembly: components, joints, constraints, motion and exploded views</source>
         <translation>装配：零部件、联接、约束、运动和爆炸视图</translation>
+    </message>
+    <message>
+        <source>Mesh: mesh bodies inserted, repaired, changed and converted to solids and surfaces</source>
+        <translation>网格：插入、修复、更改网格实体，并将其转换为实心体和曲面</translation>
     </message>
     <message>
         <source>Manage: the design&apos;s parameters, configurations, materials and rules</source>
@@ -76862,13 +77901,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
-    <name>mitcad::TestDriver</name>
-    <message>
-        <source>Preview of %1</source>
-        <translation>%1 的预览</translation>
-    </message>
-</context>
-<context>
     <name>mitcad::TextureAssetModel</name>
     <message>
         <source>Tags: %1</source>
@@ -79325,6 +80357,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>无</translation>
     </message>
     <message>
+        <source>Zoom to Scale…</source>
+        <translation>缩放到比例…</translation>
+    </message>
+    <message>
+        <source>Zooms the view so that the design shows at a typed scale, 1:1 at real size</source>
+        <translation>缩放视图，使设计按输入的比例显示，1:1 为实际大小</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot</source>
+        <translation>快速快照</translation>
+    </message>
+    <message>
+        <source>Saves the view as the next numbered image in the design&apos;s folder, no questions</source>
+        <translation>不经询问，将视图保存为设计文件夹中的下一张编号图像</translation>
+    </message>
+    <message>
         <source>How many decimal places sketch lengths show in new designs in this unit</source>
         <translation>新设计中此单位下草图长度显示的小数位数</translation>
     </message>
@@ -79357,12 +80405,36 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Ctrl+Tab 切换：</translation>
     </message>
     <message>
+        <source>Lock designs outside projects while editing</source>
+        <translation>编辑时锁定项目之外的设计</translation>
+    </message>
+    <message>
+        <source>A hidden file beside the design makes it read-only in another MitCad</source>
+        <translation>设计旁边的隐藏文件会使其在另一个 MitCad 中变为只读</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>MitCad 在没有文件时启动的操作；失败时显示开始页</translation>
     </message>
     <message>
         <source>Start action:</source>
         <translation>启动操作：</translation>
+    </message>
+    <message>
+        <source>PNG</source>
+        <translation>PNG</translation>
+    </message>
+    <message>
+        <source>JPEG</source>
+        <translation>JPEG</translation>
+    </message>
+    <message>
+        <source>The file format Quick Snapshot saves the view in</source>
+        <translation>快速快照保存视图所用的文件格式</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot format:</source>
+        <translation>快速快照格式：</translation>
     </message>
     <message>
         <source>&amp;Hold Ctrl to hide the preview</source>
@@ -79465,6 +80537,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>投影线宽度：</translation>
     </message>
     <message>
+        <source> characters</source>
+        <translation> 个字符</translation>
+    </message>
+    <message>
+        <source>Characters a drawing tool&apos;s value field makes room for before it grows</source>
+        <translation>绘图工具的数值栏在变宽之前预留的字符数</translation>
+    </message>
+    <message>
+        <source>Value field width:</source>
+        <translation>数值栏宽度:</translation>
+    </message>
+    <message>
         <source>&amp;Trim trailing zeros from sketch lengths</source>
         <translation>去除草图长度末尾的零(&amp;T)</translation>
     </message>
@@ -79523,6 +80607,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Drawing tools add the constraints that their snaps and inferences show</source>
         <translation>绘图工具会添加其捕捉和推断所显示的约束</translation>
+    </message>
+    <message>
+        <source>Dark value fields on a dark view</source>
+        <translation>深色视图上使用深色数值框</translation>
+    </message>
+    <message>
+        <source>Draw the value fields of sketch tools and dimensions dark while the view&apos;s background is dark</source>
+        <translation>视图背景为深色时，将草图工具和尺寸的数值框绘制为深色</translation>
     </message>
     <message>
         <source>Collapse previous, collapse target</source>
@@ -79678,6 +80770,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>将命令搜索左移，并将立方体上移到工作区选项卡旁，在右上角留出空间并放置立方体</translation>
     </message>
     <message>
+        <source>Show the orientation cube</source>
+        <translation>显示方向立方体</translation>
+    </message>
+    <message>
+        <source>The cube with its Home button, arrows, Pan and Zoom in a corner of the view</source>
+        <translation>视图一角的立方体，包含“主视图”按钮、箭头、平移和缩放按钮</translation>
+    </message>
+    <message>
         <source>Conv&amp;ergence</source>
         <translation>会聚(&amp;E)</translation>
     </message>
@@ -79820,6 +80920,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
         <translation>关闭：“浮动”布局的消息栏不显示提示；视图 › 消息历史 中会列出这些提示</translation>
+    </message>
+    <message>
+        <source>In place of the timeline</source>
+        <translation>代替时间轴</translation>
+    </message>
+    <message>
+        <source>Above the timeline</source>
+        <translation>时间轴上方</translation>
+    </message>
+    <message>
+        <source>Above the timeline: the timeline stays in sight while a sketch is edited</source>
+        <translation>时间轴上方:编辑草图时时间轴保持可见</translation>
+    </message>
+    <message>
+        <source>Sketch steps:</source>
+        <translation>草图步骤:</translation>
     </message>
     <message>
         <source>Restore Default Layout</source>
@@ -80351,6 +81467,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>平面颜色</translation>
     </message>
     <message>
+        <source>Calibrate…</source>
+        <translation>校准…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler, so that Zoom to Scale shows true sizes</source>
+        <translation>用直尺测量此屏幕上的一条线，使“缩放到比例”显示真实尺寸</translation>
+    </message>
+    <message>
+        <source>Screen size:</source>
+        <translation>屏幕尺寸：</translation>
+    </message>
+    <message>
         <source>Plane color:</source>
         <translation>平面颜色：</translation>
     </message>
@@ -80425,6 +81553,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The commands that fit the selection</source>
         <translation>适用于选中项的命令</translation>
+    </message>
+    <message>
+        <source>%1 + Shift + mouse wheel</source>
+        <translation>%1 + Shift + 鼠标滚轮</translation>
+    </message>
+    <message>
+        <source>Select Parent (up) or Select Child (down) of the selection</source>
+        <translation>对所选对象执行“选择父级”（向上）或“选择子级”（向下）</translation>
     </message>
     <message>
         <source>Middle double-click</source>
@@ -80747,6 +81883,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>转台</translation>
     </message>
     <message>
+        <source>The selection has no axis to turn about.</source>
+        <translation>所选内容没有可绕其旋转的轴。</translation>
+    </message>
+    <message>
         <source>Could not export the turntable: the selection has no axis.</source>
         <translation>无法导出转台动画：选中项没有轴。</translation>
     </message>
@@ -80761,6 +81901,78 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Each component&apos;s row shows its design policy: Hybrid, Component, Assembly or Custom</source>
         <translation>每个零部件的行显示其设计规范：混合、零部件、装配或自定义</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, calibrated</source>
+        <translation>每毫米 %1 像素，已校准</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, from the system</source>
+        <translation>每毫米 %1 像素，来自系统</translation>
+    </message>
+    <message>
+        <source>Screen Calibration</source>
+        <translation>屏幕校准</translation>
+    </message>
+    <message>
+        <source>Hold a ruler to the screen, measure the line below from one tick to the other and type its length. Zoom to Scale then shows true sizes on this screen.</source>
+        <translation>将直尺贴近屏幕，测量下方直线从一个刻度到另一个刻度的长度并输入。之后“缩放到比例”将在此屏幕上显示真实尺寸。</translation>
+    </message>
+    <message>
+        <source>The line&apos;s length as the ruler shows it</source>
+        <translation>直尺上显示的该线长度</translation>
+    </message>
+    <message>
+        <source>&amp;Measured length:</source>
+        <translation>测量长度(&amp;M)：</translation>
+    </message>
+    <message>
+        <source>Now:</source>
+        <translation>当前：</translation>
+    </message>
+    <message>
+        <source>Clear Calibration</source>
+        <translation>清除校准</translation>
+    </message>
+    <message>
+        <source>Use the size the system reports for this screen again</source>
+        <translation>重新使用系统报告的此屏幕尺寸</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale</source>
+        <translation>缩放到比例</translation>
+    </message>
+    <message>
+        <source>Shows the design at this scale on the screen: at 1:1 a length in the design measures the same with a ruler held to the screen.</source>
+        <translation>按此比例在屏幕上显示设计：比例为 1:1 时，用直尺贴着屏幕测量，设计中的长度与实际一致。</translation>
+    </message>
+    <message>
+        <source>Screen length to design length, such as 1:1, 2:1 or 1:2.5</source>
+        <translation>屏幕长度与设计长度之比，如 1:1、2:1 或 1:2.5</translation>
+    </message>
+    <message>
+        <source>&amp;Scale:</source>
+        <translation>比例(&amp;S)：</translation>
+    </message>
+    <message>
+        <source>Calibrate Screen…</source>
+        <translation>校准屏幕…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler so that the scale is true</source>
+        <translation>用直尺测量此屏幕上的一条线，使比例真实准确</translation>
+    </message>
+    <message>
+        <source>Screen:</source>
+        <translation>屏幕：</translation>
+    </message>
+    <message>
+        <source>Type the scale as two numbers with a colon between them, such as 1:1, 2:1 or 1:2.5.</source>
+        <translation>将比例输入为用冒号隔开的两个数字，如 1:1、2:1 或 1:2.5。</translation>
+    </message>
+    <message>
+        <source>Could not zoom to the scale: the view is not shown yet.</source>
+        <translation>无法缩放到该比例：视图尚未显示。</translation>
     </message>
 </context>
 <context>
@@ -81190,6 +82402,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The account check failed: %1</source>
         <translation>账户检查失败：%1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
+        <translation>MitCad 的工具未能在 %1 中启动：连接到 MitCad 的助手过多。请关闭其中一些，或在助手指示器的菜单中断开它们，然后开始新对话。</translation>
+    </message>
+    <message>
+        <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
+        <translation>%1 还启动了您自己配置中的 MCP 服务器：%2。它们的工具不属于 MitCad，对话的操作批准也不适用于它们。</translation>
     </message>
     <message>
         <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
@@ -83382,8 +84602,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>首次打开它需要 MitCad Cloud 账户：请先登录。</translation>
     </message>
     <message>
-        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
-        <translation>其许可证不允许复制，因此 MitCad Cloud 无法提供其文件以供打开。</translation>
+        <source>Its maker has made the project private, so it opens only as a copy in your own projects.</source>
+        <translation>其创建者已将该项目设为私有，因此只能作为副本在您自己的项目中打开。</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>其中没有可打开的设计。</translation>
+    </message>
+    <message>
+        <source>Its files from MitCad Cloud were damaged, so it was not opened.</source>
+        <translation>其来自 MitCad Cloud 的文件已损坏，因此未打开。</translation>
+    </message>
+    <message>
+        <source>It is larger than MitCad takes.</source>
+        <translation>其大小超过了 MitCad 可接受的范围。</translation>
     </message>
     <message>
         <source>%1 and %2</source>
@@ -84339,12 +85571,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>%1 的局部视图边界点</translation>
     </message>
     <message>
+        <source>Edge-on circle of %1</source>
+        <translation>%1 的侧视圆</translation>
+    </message>
+    <message>
         <source>Snap to Grid</source>
         <translation>捕捉到栅格</translation>
     </message>
     <message>
         <source>Views snap to the sheet&apos;s grid, annotations to their view&apos;s grid; Alt places freely</source>
         <translation>视图捕捉到图纸的栅格,注释捕捉到其视图的栅格;按住 Alt 可自由放置</translation>
+    </message>
+    <message>
+        <source>Click a straight edge</source>
+        <translation>单击一条直边</translation>
     </message>
     <message>
         <source>Finding what can be picked on the views…</source>
@@ -84369,6 +85609,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Angled section: click the start of its line on a view, its bend and its end (Shift: no snap)</source>
         <translation>旋转剖：在视图上单击其线的起点、转折点和终点（Shift：不捕捉）</translation>
+    </message>
+    <message>
+        <source>Click the edge that sets the direction (Esc: start again)</source>
+        <translation>单击确定方向的边（Esc：重新开始）</translation>
+    </message>
+    <message>
+        <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
+        <translation>单击要标注尺寸的两条边、圆或角点，再单击确定方向的边</translation>
     </message>
     <message>
         <source>Click a circle, an arc or a rounded face</source>
@@ -84457,6 +85705,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Extra Thick Line Width (%1)</source>
         <translation>特粗线线宽 (%1)</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>辅助视图</translation>
     </message>
     <message>
         <source>Show the blank from the other side of the body&apos;s Seen From</source>
@@ -84591,6 +85843,50 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>该命名视图没有可采用的方向。</translation>
     </message>
     <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>相切</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s hidden edges, whatever the view&apos;s Hidden Edges says</source>
+        <translation>无论视图的隐藏边如何设置，始终绘制该实体的隐藏边</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s tangent edges, whatever the view&apos;s Tangent Edges says</source>
+        <translation>无论视图的相切边如何设置，始终绘制该实体的相切边</translation>
+    </message>
+    <message>
+        <source>Hidden edges chosen for this body</source>
+        <translation>为此实体选定的隐藏边</translation>
+    </message>
+    <message>
+        <source>Hidden edges as the view&apos;s Hidden Edges</source>
+        <translation>隐藏边与视图的隐藏边相同</translation>
+    </message>
+    <message>
+        <source>Tangent edges chosen for this body</source>
+        <translation>为此实体选定的相切边</translation>
+    </message>
+    <message>
+        <source>Tangent edges as the view&apos;s Tangent Edges</source>
+        <translation>相切边与视图的相切边相同</translation>
+    </message>
+    <message>
+        <source>Use View Style</source>
+        <translation>使用视图样式</translation>
+    </message>
+    <message>
+        <source>The row&apos;s hidden and tangent edges as the view&apos;s Hidden Edges and Tangent Edges</source>
+        <translation>此行的隐藏边和相切边与视图的隐藏边和相切边一致</translation>
+    </message>
+    <message>
         <source>Draw the boundary again on the view whose local section it is.</source>
         <translation>在该局部剖视所在的视图上重新绘制边界。</translation>
     </message>
@@ -84601,6 +85897,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The edge is on the middle of the detail: click the edge elsewhere.</source>
         <translation>边位于局部视图的中间：请在别处单击该边。</translation>
+    </message>
+    <message>
+        <source>The edge that sets the direction is on the dimension&apos;s own view: click a straight edge there.</source>
+        <translation>确定方向的边在该尺寸自己的视图上：请在其中单击一条直边。</translation>
+    </message>
+    <message>
+        <source>Only a straight edge sets the direction: click a straight edge of the view.</source>
+        <translation>只有直边才能确定方向：请单击视图的一条直边。</translation>
     </message>
     <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
@@ -84639,12 +85943,40 @@ Signing out also signs out the other Codex programs on this computer that use th
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2</source>
+        <translation>重新附着 %1 %2</translation>
+    </message>
+    <message>
+        <source>Auto: the picks choose it, as for a new dimension</source>
+        <translation>自动：由拾取决定，与新建尺寸相同</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>重新附着 %1 %2：单击第二条边、圆或角点，或单击它们之外的位置以仅标注第一个（Enter：保留已标记的，Esc：取消）</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Esc: cancel)</source>
+        <translation>重新附着 %1 %2：单击第二条边、圆或角点，或单击它们之外的位置以仅标注第一个（Esc：取消）</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
         <translation>重新附着 %1 %2：单击边、圆或角点以拾取第 %3 个（共 %4 个）（Enter：保留，Esc：取消）</translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Esc: cancel)</source>
+        <translation>重新附着 %1 %2：单击边、圆或角点以拾取第 %3 个（共 %4 个）（Esc：取消）</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>重新附着 %1 %2：单击它应使用的边、圆或角点（Esc 取消）</translation>
+    </message>
+    <message>
+        <source>There is no pick to keep here: click an edge, a circle or a corner of the view.</source>
+        <translation>此处没有可保留的拾取：请单击视图的边、圆或角点。</translation>
     </message>
     <message>
         <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
@@ -84653,10 +85985,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Balloon %1 is re-attached and now shows item %2.</source>
         <translation>零件序号 %1 已重新附着，现在显示条目 %2。</translation>
-    </message>
-    <message>
-        <source>Click on the view the annotation is on.</source>
-        <translation>单击注解所在的视图。</translation>
     </message>
     <message>
         <source>An angle takes a straight edge or line there: click one of the view.</source>
@@ -84697,6 +86025,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Aligned</source>
         <translation>对齐</translation>
+    </message>
+    <message>
+        <source>Parallel to Edge</source>
+        <translation>平行于边</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>垂直于边</translation>
     </message>
     <message>
         <source>Direction</source>
@@ -84983,20 +86319,40 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>合并相同零部件</translation>
     </message>
     <message>
-        <source>HOLES</source>
-        <translation>孔</translation>
-    </message>
-    <message>
-        <source>BILL OF MATERIALS</source>
-        <translation>物料清单</translation>
-    </message>
-    <message>
-        <source>BENDS</source>
-        <translation>折弯</translation>
-    </message>
-    <message>
         <source>Title</source>
         <translation>标题</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>顶部</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>底部</translation>
+    </message>
+    <message>
+        <source>Bottom: the header under the rows, the table growing upward</source>
+        <translation>底部：表头在行下方，表格向上增长</translation>
+    </message>
+    <message>
+        <source>Header Row</source>
+        <translation>表头行</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>粗体</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>斜体</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>下划线</translation>
+    </message>
+    <message>
+        <source>Header Style</source>
+        <translation>表头样式</translation>
     </message>
     <message>
         <source>The shown columns in their order on the sheet</source>
@@ -85723,6 +87079,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>左</translation>
     </message>
     <message>
+        <source>Click on the view its other picks are on.</source>
+        <translation>请单击其其他拾取所在的视图。</translation>
+    </message>
+    <message>
         <source>Right</source>
         <translation>右</translation>
     </message>
@@ -86092,6 +87452,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Section View</source>
         <translation>剖视图</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>辅助视图</translation>
     </message>
     <message>
         <source>Linked View</source>
@@ -89276,6 +90640,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>拖动：点会捕捉到点和曲线，并保持在放下的位置（Shift 或 Alt：不捕捉）。</translation>
     </message>
     <message>
+        <source>The handle did not move: %1</source>
+        <translation>控制柄未移动：%1</translation>
+    </message>
+    <message>
         <source>The tangent did not change: a handle needs a length, and where a tangency holds the direction it stays on the side the curve runs to.</source>
         <translation>切线未更改：控制柄需要有长度；在相切约束固定方向的位置，控制柄须保持在曲线延伸的一侧。</translation>
     </message>
@@ -89954,6 +91322,22 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Curvature Comb</source>
         <translation>曲率梳</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>编辑转换为曲线</translation>
+    </message>
+    <message>
+        <source>Changes the tolerance or the other settings so that the curve fits again</source>
+        <translation>更改容差或其他设置，使曲线重新拟合</translation>
+    </message>
+    <message>
+        <source>Convert to Unlinked Sketch Geometry</source>
+        <translation>转换为非链接草图几何</translation>
+    </message>
+    <message>
+        <source>Keeps the curve as it is; it no longer follows its original pieces</source>
+        <translation>保持曲线原样；它不再跟随其原始部分</translation>
     </message>
     <message>
         <source>Keep selection</source>

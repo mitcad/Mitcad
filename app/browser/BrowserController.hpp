@@ -144,6 +144,9 @@ public:
   // Its window once opened, else null (mitcad#564: back to the edit when
   // it closes).
   ParametersDialog* parametersDialog() const;
+  // The design's name as its window's design cue shows it (mitcad#5185):
+  // the Parameters window's title names it, now and when opened later.
+  void setDesignName(const QString& design);
   // Configurations (mitcad#807): the configuration table's window
   // (Options, Rows, Rules); the window follows the model.
   void openConfigurations();
@@ -276,6 +279,10 @@ public:
   // root's property set Summary) and statistics; OK sets the summary's
   // edited fields as one undo step (`set_design_summary`).
   void openDesignProperties();
+  // Optimize Design… (mitcad#5143): the design's unused resources with
+  // their sizes (OptimizeDesignDialog); Remove takes the checked ones out
+  // as one undo step (`remove_unused_resources`, Optimize Design).
+  void openOptimizeDesign();
   // The design's length unit (the browser rows' Change Active Units and
   // Manage › Design › Units…, mitcad#1982): the Units dialog's Design
   // length unit and Sketch length decimal places (mitcad#3401,
@@ -415,8 +422,8 @@ public:
   void deleteFeatures(const QStringList& uids);
   // An unhandled Delete in the view/window uses the same feature selection.
   void deleteSelection(const Selection& items);
-  // Copy and Paste of bodies between designs (mitcad#4094, commands.md
-  // "Copy and Paste of bodies between designs"). copyItems copies the
+  // Copy and Paste of bodies between designs (mitcad#4094, reference/solid-features.md
+  // "copy_bodies" and "paste_bodies"). copyItems copies the
   // bodies (each where it is shown) and the occurrences among the items
   // (other kinds left out) with the model's `copy_bodies` onto the system
   // clipboard, so that the Paste of any design window of the application
@@ -920,6 +927,9 @@ private:
   bool reveal(const QString& uid, bool say = true);
   void updateFailures();
   bool canChange(bool visibilityOnly = false);
+  // What canChange shows when the model cannot change: the design's
+  // read-only reason, else the edit guard's changeBlockedReason.
+  QString changeRefusal() const;
   // Material ▸ (mitcad#1046): its entries when it opens, and a pick.
   void fillMaterialMenu(QMenu* submenu, QAction* more, const QStringList& bodies, const QString& component,
                         const ComponentsMaterial& several);
@@ -966,6 +976,7 @@ private:
   QToolButton* m_warnings = nullptr;
   bool m_compactBadges = false;
   QPointer<ParametersDialog> m_parameters;
+  QString m_designName; // mitcad#5185: the Parameters window's title
   QPointer<ConfigurationsDialog> m_configurations; // mitcad#807
   ConfigurationBar* m_configurationBar = nullptr;   // mitcad#807
   FavoriteParametersCard* m_favoriteParameters = nullptr; // mitcad#2203
@@ -1169,6 +1180,14 @@ private:
   // The undo depth before the last eye press, and its row's path.
   int m_eyeMark = -1;
   QString m_eyeMarkPath;
+  // The eye's signals (the press, the swipe's start, its rows and its end)
+  // connected as follow() connects, their calls run in the order they came
+  // also when the model is busy at the press (mitcad#5186, m_eyeCalls): the
+  // press's step is made before the swipe starts and joins its one step.
+  template <typename Sender, typename... Args>
+  void followInOrder(Sender* sender, void (Sender::*signal)(Args...), void (BrowserController::*slot)(Args...));
+  // The host's modelBusy and whenIdle (the constructor).
+  eye_swipe::InOrder m_eyeCalls;
 };
 
 } // namespace mitcad

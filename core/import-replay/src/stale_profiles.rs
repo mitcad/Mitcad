@@ -12,7 +12,11 @@
 //! profile in the file rebuilds it: the item keeps the bodies the file
 //! stores for it (the fallback), and its note says why in words, naming
 //! what is missing. The rule holds for
-//! every such extrusion and revolution, a cut, a join or a new body.
+//! every such extrusion and revolution, a cut, a join or a new body. An
+//! extrusion none of whose profile's curves its sketch still has also
+//! tries its profile read from its result in the history, in the sketch's
+//! plane (mitcad#5091, `features/history_profiles.rs`), before this note
+//! is its cause.
 //!
 //! Where a definition failed otherwise (the geometry kernel failed on it,
 //! its time ran out, a decoded definition built another result), that

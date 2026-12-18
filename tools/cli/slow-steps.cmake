@@ -24,7 +24,9 @@
 #     lines of each kind, and where the whole log is. A log that holds the
 #     output of `mitcad-cli run --timings` too has its script's steps of 1 s
 #     or more printed as well (its `Timing steps[i] <command>` lines,
-#     mitcad#4916).
+#     mitcad#4916). Where a fillet was tried at tight tolerances for a short
+#     edge beside its selection (mitcad#4855), how many such tries ran and
+#     how many built, whatever their time.
 #
 #   mitcad_slow_items(<label> <report JSON text>)
 #     Prints the items of an import report that took 1 s or more on the
@@ -62,7 +64,17 @@ function(mitcad_slow_steps label log)
   set(tries 0)
   set(definitions 0)
   set(steps 0)
+  set(beside 0)
+  set(beside_built 0)
   foreach(line IN LISTS lines)
+    # (The tries at tight tolerances for a short edge beside the selection,
+    # at any depth and of any time, counted: mitcad#4855.)
+    if(line MATCHES "^dressup-tries: +.* fillet's way: tight, a short edge beside: ([a-z ]+)(,.*)? in [0-9.]+ s$")
+      math(EXPR beside "${beside} + 1")
+      if(CMAKE_MATCH_1 STREQUAL "returned")
+        math(EXPR beside_built "${beside_built} + 1")
+      endif()
+    endif()
     if(line MATCHES "^Timing evaluate (.+): ([0-9.]+) ms$")
       if(CMAKE_MATCH_2 GREATER_EQUAL 1000)
         math(EXPR features "${features} + 1")
@@ -104,6 +116,9 @@ function(mitcad_slow_steps label log)
       string(APPEND more " ${left} more slow ${kind}")
     endif()
   endforeach()
+  if(beside GREATER 0)
+    message("${label}: tries at tight tolerances for a short edge beside the selection: ${beside}, ${beside_built} built")
+  endif()
   message("${label}: the steps' times in ${log}${more}")
 endfunction()
 

@@ -6,7 +6,7 @@
 // of the design, or to the whole design (mitcad#2010), which point an AI
 // agent at the right place. The model
 // keeps them (`add_comment` … `delete_comment`, the `comments` query,
-// core/model-api/src/commands.md "Comments"); this file is what the
+// core/model-api/src/reference/app-and-agents.md "Comments"); this file is what the
 // application makes of the query's answer: each comment's state, its pin's
 // look, the Comments panel's filter, the UI tests' log lines, the target a
 // pick in the view stands for, the two settings, and the pin's picture.

@@ -211,7 +211,7 @@ ui_expect_new "Parameters dialog opened" "the dialog opened"
 ui_expect_new "depth = 6 mm (6 mm)" "depth listed"
 ui_expect_new "gap = 12 mm (12 mm)" "gap listed"
 ui_expect_new "Parameters tab Model Parameters at" "its tabs are logged"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 # d3 is a model parameter: on Model Parameters (mitcad#4492).
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d3 expression at" "its cells are logged"

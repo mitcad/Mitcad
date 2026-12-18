@@ -92,6 +92,14 @@ void test_axes() {
   CHECK(throws_with([&] { revolve(across); }, "crosses the revolve axis"));
   across.axis = gp_Ax1(gp_Pnt(0, 10, 0), gp_Dir(0, 0, 1));
   CHECK(throws_with([&] { revolve(across); }, "passes through profile"));
+  // Square to the sketch plane beside the profile (mitcad#5352): the turn
+  // stays in the plane and sweeps nothing, refused before the kernel's
+  // revolution.
+  RevolveSpec flat = tube(kPi / 2);
+  flat.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
+  CHECK(throws_with([&] { revolve(flat); }, "square to the plane of profile"));
+  flat.angle1 = 2 * kPi;
+  CHECK(throws_with([&] { revolve(flat); }, "square to the plane of profile"));
   // An axis out of the sketch plane, parallel to it: a point at x lies
   // sqrt(x^2 + 25) from it, so the tube's area stays the same.
   RevolveSpec lifted = tube(2 * kPi);

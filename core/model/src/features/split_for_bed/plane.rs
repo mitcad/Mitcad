@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Split for the print bed by a plane (mitcad#3779, GitHub
-//! mitcad/Mitcad#1182; commands.md "Split for the print bed"): the body cut
+//! mitcad/Mitcad#1182; reference/solid-features.md "Split for the print bed"): the body cut
 //! once where the user says, also when it fits the bed (an overhang that
 //! prints without supports, two materials), joined by a connector at each
 //! point the user picks.

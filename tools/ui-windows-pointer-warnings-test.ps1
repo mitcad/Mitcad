@@ -36,6 +36,7 @@ foreach ($chrome in @('floating', 'docked')) {
     Ui-Fail "${chrome}: pointer warnings driver failed (exit code $exitCode)"
   }
   Ui-ExpectLog 'Status error: Finish the command or the sketch first.' "${chrome}: Rename refused while the sketch is open"
+  Ui-ExpectLog 'Browser slow click rename of Root/Bodies/Body1 refused: Finish the command or the sketch first.' "${chrome}: the slow second click refused while the sketch is open (mitcad#5426)"
   Ui-ExpectLog 'Pointer notice: closed' "${chrome}: the notice beside the pointer closed after its time"
   Ui-ExpectLog 'Warning history row 1: error Finish the command or the sketch first.' "${chrome}: the warning history lists the refusal first"
   Ui-ExpectLog 'Warning history: closed' "${chrome}: a click elsewhere closed the warning history"

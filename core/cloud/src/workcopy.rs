@@ -47,7 +47,7 @@ pub const STATE_FILE: &str = ".mitcad/local/cloud.json";
 pub const COPIES_DIR: &str = ".mitcad/local/cloud-copies";
 const FORMAT: &str = "mitcad-cloud-working-copy";
 /// The text of a new project's marker (as `Project::init` writes it).
-const MARKER_TEXT: &str = "{\"format\": \"mitcad-project\", \"version\": 1}\n";
+pub(crate) const MARKER_TEXT: &str = "{\"format\": \"mitcad-project\", \"version\": 1}\n";
 /// The largest file uploaded (the service's own limits are checked there).
 const MAX_FILE: u64 = 2 << 30;
 /// The project's picture, the Community's card (mitcad#2357): the app
@@ -382,7 +382,7 @@ pub(crate) fn has_design(source: &Path, part: Option<&str>) -> bool {
 }
 
 /// `path` inside `root`, checked.
-fn inside(root: &Path, path: &str) -> Result<PathBuf> {
+pub(crate) fn inside(root: &Path, path: &str) -> Result<PathBuf> {
     if !is_cloud_path(path) && !path.starts_with(".mitcad/brep/") && !path.starts_with(COPIES_DIR) {
         return Err(CloudError::invalid(format!(
             "not a path of the project: {path}"

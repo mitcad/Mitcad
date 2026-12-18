@@ -14,7 +14,8 @@
 # box. Fairlead:1 isolated and the root active, Component from Web's test
 # command brings the download in as a new component of the root: it joins
 # the isolation in the insert's undo step and the status bar says so; after
-# OK in Move/Copy the note is said again and the new component is drawn.
+# OK in Move/Copy the note is said again and the new component is drawn,
+# placed as its own placement in the insert's undo step (mitcad#5477).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-isolated-insert-test.sh

@@ -44,6 +44,8 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 FOLDER = "cloud-1827"
 ARCHIVE = "d4b8466a"  # the report's archive
 DESIGN = "d45f2730"  # the design in it
@@ -51,7 +53,7 @@ SKIP = "drawing edge crossing reported: skipped"
 DRAWING = "Drawing1"
 VIEW = 2
 DIMENSION = 15
-TIMEOUT = 900
+TIMEOUT = test_time_scale.limit(900)
 PROTOCOL = "2025-11-25"
 VALUE = 1e-3  # mm: a dimension's value against the sheet's places
 STEP = 1.0  # sheet mm between the presses along the corner's vertical

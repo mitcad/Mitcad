@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands for data exchange: `import_file`, `export` and `export_sketch`
-//! (see `commands.md`).
+//! (see `reference/import-export.md`).
 
 use std::collections::BTreeMap;
 
@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use super::import_to_origin::{ImportedHere, move_to_origin};
 use mitcad_model::Document;
 use mitcad_model::exchange::{
     BedChoice, Coordinates, ExportFormat, ExportOptions, ExportPlacement, Imported, LengthUnit,
@@ -43,6 +44,11 @@ pub(super) struct ImportFileCommand {
     /// design that has content (mitcad#1629).
     #[serde(default)]
     wrap: Option<bool>,
+    /// Move to origin (mitcad#5435): what the file brought moved by one
+    /// translation, its box's middle to the origin in X and Y and its
+    /// lowest point to Z = 0, in the import's undo step.
+    #[serde(default)]
+    to_origin: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -164,7 +170,7 @@ pub(super) struct ExportCommand {
     visible: bool,
 }
 
-/// `export`'s `animation` (mitcad#1597; commands.md, *Animated USDZ*).
+/// `export`'s `animation` (mitcad#1597; reference/import-export.md, *Animated USDZ*).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AnimationInput {
@@ -714,7 +720,16 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         let options = ReadOptions {
             unit_mm: command.unit_mm.unwrap_or(1.0),
         };
+        // Move to origin moves the bodies the import made; Find Repeated
+        // Parts makes some of them occurrences (mitcad#5435).
+        if command.to_origin && command.repeated_parts {
+            return Err(ApiError(
+                "Move to origin and Find Repeated Parts cannot both be part of one import"
+                    .to_owned(),
+            ));
+        }
         let depth = self.undo_depth();
+        let active = self.active_component();
         // A file into a design with content: in a component of its own
         // named after the file (mitcad#1629).
         let wrap = command
@@ -764,6 +779,21 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 "name": wrapper.name,
                 "occurrence": wrapper.occurrence.to_string(),
             });
+        }
+        // Move to origin (mitcad#5435): the moves in the import's undo
+        // step; a failure takes the import back.
+        if command.to_origin {
+            let label = self.undo_label().unwrap_or("Import").to_owned();
+            let here = ImportedHere::of(self, &imported, wrapper.as_ref(), active);
+            let moved = move_to_origin(self, &here);
+            self.merge_undo(depth, &label);
+            match moved {
+                Ok(moved) => out["to_origin"] = moved,
+                Err(error) => {
+                    self.undo();
+                    return Err(error);
+                }
+            }
         }
         // Repeated parts (mitcad#1277): the copies among the imported
         // bodies made occurrences of one component, in the import's undo
@@ -1041,13 +1071,21 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 if let Some(delivery) = exported.delivery {
                     result["delivery"] = json!(delivery.as_str());
                 }
-                result["filaments"] = json!(
-                    exported
-                        .slots
-                        .iter()
-                        .map(|slot| slot + 1)
-                        .collect::<Vec<_>>()
-                );
+                // Each part's slot, then the slots of faces coloured on
+                // their own that no part has (mitcad#4348).
+                let mut filaments: Vec<usize> =
+                    exported.slots.iter().map(|slot| slot + 1).collect();
+                let mut painted: Vec<usize> = exported
+                    .paint_slots
+                    .iter()
+                    .flatten()
+                    .map(|slot| slot + 1)
+                    .filter(|slot| !filaments.contains(slot))
+                    .collect();
+                painted.sort_unstable();
+                painted.dedup();
+                filaments.extend(painted);
+                result["filaments"] = json!(filaments);
                 result["warnings"] = json!(exported.warnings);
                 // Each part's body, name, material and own values written
                 // (mitcad#1052, mitcad#1061).
@@ -1055,9 +1093,17 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                     .parts
                     .iter()
                     .zip(&exported.printed)
-                    .map(|((uid, name), (material, own))| {
-                        json!({"body": uid, "name": name,
-                               "material": material, "own_values": own})
+                    .enumerate()
+                    .map(|(i, ((uid, name), (material, own)))| {
+                        let mut part = json!({"body": uid, "name": name,
+                               "material": material, "own_values": own});
+                        // The slots its faces coloured on their own are
+                        // painted with (mitcad#4348).
+                        if let Some(slots) = exported.paint_slots.get(i).filter(|s| !s.is_empty()) {
+                            part["painted"] =
+                                json!(slots.iter().map(|s| s + 1).collect::<Vec<_>>());
+                        }
+                        part
                     })
                     .collect();
                 // The filament changes and pauses at print heights written

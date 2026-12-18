@@ -8,14 +8,25 @@
 #     block) on it with a revolute joint (Joint1); Fixed:1 held where it is
 #     by a rigid as-built joint to the base (AsBuiltJoint1); Clip:1 in a
 #     rigid group with the base; Plate:1 without joints; Multi:1 with two
-#     bodies (Body5, Body6); a body of the root (Body8).
+#     bodies (Body5, Body6); a body of the root (Body8); Cover:1 without
+#     joints, overlapping a corner of the plate.
 #   - The pointer over the pin: the hint "Drag to move Pin:1 (Joint1: rz)"
-#     (and the move cursor); over the base no hint.
+#     (and the move cursor); over the base no hint; over the plate the
+#     pose hint (mitcad#5166).
 #   - A left drag on each body that cannot be dragged says why in the
 #     status bar ("Drag refused: <why>" in the log): nothing moves and no
 #     window selection starts.
 #   - With a command open, a drag on the pin says to close it.
-#   - The pin still drags; opened read-only, its drag says why not.
+#   - The pin still drags. A component without joints drags at once, its
+#     Assembly Pose off (mitcad#5166): the release poses it for the
+#     session (its Browser row's marker shows the move arrows, the design
+#     stays saved: Ctrl+W closes it without asking); Esc during the drag
+#     puts it back. The plate's and the cover's Browser rows selected
+#     (Ctrl+click), a drag on the cover poses both by the same translation
+#     (mitcad#5418); with the grounded base and the plate selected, a drag
+#     on the plate moves nothing and says the base is grounded. Opened
+#     read-only, the window is at the Mode Play (mitcad#5279): the pin's
+#     drag shows it moved and keeps nothing, the plate is posed.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drag-test.sh
@@ -31,8 +42,14 @@ RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 # Base (C1, O1): F1, F2 (Body1); Pin (C2, O2): F3, F4 (Body2); Fixed (C3,
 # O3): F5, F6 (Body3); Plate (C4, O4): F7, F8 (Body4); Multi (C5, O5): F9,
 # F10 (Body5), F11, F12 (Body6); Clip (C6, O6): F13, F14 (Body7); the
-# root: F15, F16 (Body8). The pin's joint stands it off the base's middle,
-# so that neither hides the other's middle in the view.
+# root: F15, F16 (Body8); Cover (C7, O7): F17, F18 (Body9), over the plate's
+# corner away from the viewer of the fitted view (looking along -1, 1, -1):
+# on the screen each one's middle stays about 11 mm (some 20 pixels) from
+# the other's nearest edge, so that the hover there picks its own body,
+# not the other's edge (over the plate's other corner the cover's top edge
+# came within 7 pixels of the plate's middle). The pin's joint stands it
+# off the base's middle, so that neither hides the other's middle in the
+# view.
 sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
 [
   {"cmd": "create_component", "name": "Base"},
@@ -79,6 +96,12 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
   {"cmd": "sketch.add_rectangle", "sketch": "F15", "corner": [-100, -100], "width": 10, "height": 10},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F15", "region": "RECT"}],
     "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Cover", "transform": {"translation": [118, 118, 0]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F17", "corner": [0, 0], "width": 20, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F17", "region": "RECT"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
   {"cmd": "ground_occurrence", "occurrence": "Base:1"},
   {"cmd": "add_joint", "kind": "revolute", "flip": true,
     "a": {"occurrence": "Pin:1", "geometry": {"body": "F4.b0", "face": "F4:start(RECT)"}},
@@ -113,6 +136,14 @@ refused() {
   echo "ok   nothing moved or selected"
 }
 
+# ctrl_click_logged "text": a Ctrl+click at the last "<text> at x,y" (a
+# Browser row added to the selection).
+ctrl_click_logged() {
+  local at
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
+  xdotool mousemove $at keydown ctrl click 1 keyup ctrl
+}
+
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
@@ -122,7 +153,8 @@ echo "--- The pointer over the bodies: which drag"
 hover "F4.b0 in O2" "Drag to move Pin:1 (Joint1: rz)" "over the pin: its hint"
 hover "F2.b0 in O1" "none" "over the grounded base: no hint"
 hover "F4.b0 in O2" "Drag to move Pin:1 (Joint1: rz)" "over the pin again"
-hover "F8.b0 in O4" "none" "over the plate without joints: no hint"
+hover "F8.b0 in O4" "Drag to pose Plate:1 (Assembly Pose: no timeline feature)" \
+  "over the plate without joints: the pose hint (mitcad#5166)"
 
 echo "--- With Shift, a drag on a body selects with a window"
 ui_mark
@@ -140,7 +172,6 @@ refused "F2.b0 in O1" "Base:1 is grounded" "the base is grounded"
 refused "F14.b0 in O6" "Clip:1 is in a rigid group with Base:1, which is grounded" \
   "the clip moves with the grounded base"
 refused "F6.b0 in O3" "Fixed:1 cannot move: AsBuiltJoint1 is rigid" "the fixed part is held by its rigid joint"
-refused "F8.b0 in O4" "Plate:1 has no joints in its parent component" "the plate has no joints"
 refused "F12.b0 in O5" "Body6 is a body of Multi: bodies move only with their component" \
   "a body of a component with several bodies"
 refused "F16.b0" "Bodies of the root component do not move" "a body of the root"
@@ -163,6 +194,64 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 
+echo "--- A component without joints drags at once, posed for the session (mitcad#5166)"
+hover "F18.b0 in O7" "Drag to pose Cover:1 (Assembly Pose: no timeline feature)" "over the cover: the pose hint"
+ui_mark
+ui_step "drag the plate off the cover"   ui_drag_from "Body F8.b0 in O4" -80 -40
+ui_expect_new "Drag of Plate:1 started at (" "the drag takes the plate, its Assembly Pose off"
+ui_expect_new "Posed Plate:1 by (" "the release poses the plate"
+ui_expect_new "Browser assembly pose marker Root/Plate:1: on" "its Browser row shows the move arrows"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "^(Dragged |Drag refused: |Selected: )"; then
+  ui_fail "the plate's drag was a joint drag, a refusal or a window selection"
+fi
+
+echo "--- Esc during the drag puts the cover back"
+ui_mark
+read -r cx cy <<< "$(ui_logged_at "Body F18.b0 in O7")"
+ui_apart "$cx" "$cy"
+xdotool mousemove "$cx" "$cy" mousedown 1
+for i in 1 2 3 4 5 6; do
+  xdotool mousemove $((cx + 10 * i)) $((cy + 6 * i))
+  sleep 0.08
+done
+ui_expect_new "Drag of Cover:1 started at (" "the drag takes the cover"
+ui_key Escape
+ui_expect_new "Drag of Cover:1 cancelled" "Esc cancels the drag"
+xdotool mousemove $((cx + 80)) $((cy + 48))
+xdotool mouseup 1
+ui_sync
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" |
+  grep -E "^(Posed Cover:1|Browser assembly pose marker Root/Cover:1: on|Selected: |Command .* started)"; then
+  ui_fail "the cancelled drag posed the cover, selected or started something"
+fi
+echo "ok   the cover stays where it is built"
+
+echo "--- Two selected components drag together (mitcad#5418)"
+ui_step "the plate's row"                ui_click_logged "Browser Root/Plate:1"
+ui_expect_new "Selected: 1 component" "the plate selected"
+ui_mark
+ui_step "and the cover's (Ctrl+click)"   ctrl_click_logged "Browser Root/Cover:1"
+ui_expect_new "Selected: 2 components" "the plate and the cover selected"
+hover "F18.b0 in O7" "Drag to pose Plate:1 and Cover:1 together (Assembly Pose: no timeline feature)" \
+  "over the cover: the hint names both"
+ui_mark
+ui_step "drag the cover"                 ui_drag_from "Body F18.b0 in O7" 60 30
+ui_expect_new "Drag of Plate:1, Cover:1 started at (" "the drag takes both, the cover grabbed"
+ui_expect_new "Posed Plate:1, Cover:1 by (" "the release poses both by the same translation"
+ui_expect_new "Browser assembly pose marker Root/Cover:1: on" "the cover's row shows the move arrows"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "^(Dragged |Drag refused: |Posed Cover:1 by |Posed Plate:1 by )"; then
+  ui_fail "the drag of both was a joint drag, a refusal or a pose of one"
+fi
+echo "--- A grounded component in the selection: nothing drags, the status bar says why"
+ui_step "the base's row"                 ui_click_logged "Browser Root/Base:1"
+ui_expect_new "Selected: 1 component" "the base selected"
+ui_mark
+ui_step "and the plate's (Ctrl+click)"   ctrl_click_logged "Browser Root/Plate:1"
+ui_expect_new "Selected: 2 components" "the base and the plate selected"
+refused "F8.b0 in O4" "The selected components do not drag together: Base:1 is grounded" \
+  "the grounded base keeps the plate from dragging with it"
+ui_step "clear the selection (Esc)"      ui_key Escape
+
 echo "--- Read-only: the pin does not drag"
 ui_mark
 # Opening the open design again only brings it forward (mitcad#1172): close
@@ -174,7 +263,21 @@ ui_step "the design"                     ui_type_path "Open Read-Only" "$FILE"
 ui_focus_main
 ui_expect_new "Edit lock: drag.mitcad opened read-only, without an edit lock" "opened read-only" 20
 ui_wait_idle
-refused "F4.b0 in O2" "drag.mitcad is read-only: it was opened without an edit lock." "read-only"
+# A read-only window is at the Mode Play (mitcad#5279): the pin's drag shows
+# it turned on its joint and keeps nothing; the plate is posed, as a pose
+# keeps nothing either.
+ui_expect_log "Mode: Play (the design is read-only)" "the read-only window at Play"
+ui_mark
+ui_step "drag the pin read-only"         ui_drag_from "Body F4.b0 in O2" 80 0
+ui_expect_new "Drag of Pin:1 started at (" "the drag takes the pin"
+ui_expect_new "Play: Pin:1 shown moved along its joints, nothing kept" "shown moved, nothing kept"
+ui_sync
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "^Dragged Pin:1"; then
+  ui_fail "the read-only drag of the pin was kept"
+fi
+ui_mark
+ui_step "drag the plate read-only"       ui_drag_from "Body F8.b0 in O4" -80 -40
+ui_expect_new "Posed Plate:1 by (" "read-only: the plate without joints is posed"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI drag test"

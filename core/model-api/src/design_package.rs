@@ -2,7 +2,7 @@
 //! The `design_package` query (mitcad#1795): the open design and the files
 //! it refers to written into a zip for a report (Help › Send Feedback's
 //! Include the design), [`Document::write_design_package`]. See
-//! `commands.md`, "The design packed for a report".
+//! `reference/app-and-agents.md`, "The design packed for a report".
 
 use std::path::{Path, PathBuf};
 

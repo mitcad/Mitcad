@@ -5,6 +5,7 @@
 # check-all sources: app/MainWindowDocks.cpp app/framework/DockState.cpp app/framework/DockState.hpp
 # check-all sources: app/WindowManager.cpp app/DocumentFrame.cpp app/ViewerVisibility.cpp app/framework/WindowStyle.cpp
 # check-all sources: app/view/ViewController.cpp app/MainWindow.cpp tools/cli
+# check-all sources: app/browser/ParametersDialog.cpp app/browser/BrowserController.cpp
 # check-all sources: tools/ui-scripts/panel-layouts-capture.mitcad-ui tools/ui-scripts/panel-layouts-reopen.mitcad-ui
 # check-all sources: tools/ui-scripts/panel-layouts-screen-gone.mitcad-ui tools/ui-scripts/panel-layouts-windows.mitcad-ui
 # check-all sources: tools/ui-scripts/panel-layouts-new-design.mitcad-ui tools/ui-scripts/panel-layouts-save-as.mitcad-ui
@@ -31,7 +32,9 @@
 #      renamed.mitcad: the floating Browser's title row names renamed at
 #      once, as the tab does; a new design's first save names it too
 #      (mitcad#4330). The floated Browser, Command and Timeline keep their
-#      panel names as their system titles (mitcad#4502).
+#      panel names as their system titles (mitcad#4502). The Parameters
+#      window is titled "Parameters — <design>" and follows Save As while
+#      open; the new design's own one names it (mitcad#5185).
 # What one Xvfb screen cannot show (floating panels on a second monitor,
 # a monitor unplugged while MitCad runs, a window manager's tiling) is in
 # docs/floating-panels-checklist.md.
@@ -141,5 +144,7 @@ run "6. Save As: a floating panel's title row follows the design's name" save-as
 [ -f "$work/fresh.mitcad" ] || ui_fail "6. the new design saved as fresh.mitcad is not there"
 expect_line "^Design cue: 'renamed' .*; floating: browserDock$" "6. the floating Browser names renamed after Save As"
 expect_line "^Design cue: 'fresh' .*; floating: browserDock$" "6. the floating Browser names fresh after the first save"
+expect_line "^Parameters window title: Parameters — renamed$" "6. the open Parameters window names renamed after Save As"
+expect_line "^Parameters window title: Parameters — fresh$" "6. the new design's Parameters window names fresh after the first save"
 
 ui_finish 'UI Docked panel layouts test'

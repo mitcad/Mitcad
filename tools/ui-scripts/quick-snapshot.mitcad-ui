@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# View › Quick Snapshot (mitcad#5432, GitHub mitcad/Mitcad#1728) on
+# render-batch.json, in a 1024 x 768 window: Ctrl+Alt+E saves the view at
+# its own size, without a dialog, as the next numbered file in the
+# design's folder: render-batch_001.png in the Solid tab, _002 in the
+# Render workspace (the rendered view), _003 in the Make workspace.
+# Run by tools/ui-quick-snapshot-test.sh, which checks the sizes.
+expect-ever 'View area' 60
+window-resize 1024 768
+wait-idle 600
+expect-ever '^Ribbon workspace at ' 30
+
+# 1. The Solid tab.
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*render-batch_001[.]png: [0-9]+ x [0-9]+, the view of ' 60
+expect-no-log '^Quick snapshot: no folder yet'
+
+# 2. The Render workspace: the rendered view.
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+key Down
+key Down
+key Return
+wait-log '^Render workspace opened$'
+wait-log '^Rendered view on' 60
+wait-log '^Render live: \d+ x \d+, \d+/\d+ samples' 300
+wait-idle
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*render-batch_002[.]png: [0-9]+ x [0-9]+, the view of ' 60
+
+# 3. The Make workspace.
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [|] Make [|] Render [(]current[)] [|] Drawing$'
+key Up
+key Return
+wait-log '^Ribbon workspace chosen: MAKE$'
+wait-idle
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*render-batch_003[.]png: [0-9]+ x [0-9]+, the view of ' 60
+expect-files "${MITCAD_TEST_WORK}" 'render-batch_*.png' 3 30
+expect-never 'TestDriver: FAIL'

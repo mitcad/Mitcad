@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Texture sets fetched for library appearances (mitcad#4092, see
-//! `commands.md`, "Library textures"): the command `embed_library_texture`,
+//! `reference/linked-designs.md`, "Library textures"): the command `embed_library_texture`,
 //! run by `Document::embed_library_texture`. The `appearances` query lists
 //! each library look's set as `online_texture`.
 

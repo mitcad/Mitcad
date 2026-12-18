@@ -76,7 +76,7 @@ expect-model-parameter thread_flank_clearance 0.1
 expect-undo-depth ${initial} 1
 
 command solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell thread_radial_clearance 4 '^Printed thread fit, radial; depends on dimensional accuracy$' visible
 expect-parameter-cell thread_flank_clearance 4 '^Printed thread fit, flanks; depends on overhang quality$' visible
 click-parameter thread_flank_clearance 2

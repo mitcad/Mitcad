@@ -30,9 +30,10 @@ std::vector<ModelCurve> face_outline(const Shape& shape, const std::string& name
 // view (two of a whole one, as many of a part of one as its angle holds;
 // none seen along its axis, or from inside a cone's angle), worked out
 // exactly and clipped to the face's boundary; other curved faces have the
-// outline curves of OCCT's hidden line removal (visible and hidden ones,
-// each once); a plane, and a face without a surface, none. A silhouette
-// seen end on (a line along `direction`) is left out.
+// outline edges OCCT's hidden line removal starts from (its contour search
+// over the face, made into edges), whole and each once, without the hiding
+// itself (mitcad#5041); a plane, and a face without a surface, none. A
+// silhouette seen end on (a line along `direction`) is left out.
 std::vector<ModelCurve> face_silhouettes(const TopoDS_Face& face, const gp_Dir& direction);
 
 } // namespace mitcad::geometry

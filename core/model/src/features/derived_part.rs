@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Derived part (mitcad#375, `commands.md`, "BUILD: profile assemblies"):
+//! Derived part (mitcad#375, `reference/build.md`, "BUILD: profile assemblies"):
 //! the first body of a component the BUILD tab placed, made from one of
 //! the design's library sources (`crate::build::LibrarySources`). The
 //! source's design is evaluated with the configuration row `config` and

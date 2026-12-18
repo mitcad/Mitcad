@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Exploded views in the window (mitcad#2113; commands.md, "Exploded views";
+// Exploded views in the window (mitcad#2113; reference/assemblies.md, "Exploded views";
 // app/COMMANDS.md, "Exploded views"):
 //   - Explode (the Assemble group): the Explode panel (motion/
 //     ExplodeViewDialog) of the first view, else of none yet: its steps,

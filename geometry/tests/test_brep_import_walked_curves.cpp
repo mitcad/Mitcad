@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -258,11 +259,32 @@ void test_a_b_spline_faces_edges_get_their_curves_by_the_walk() {
   CHECK(top_edges == 4);
 }
 
+// The report says where the build went (mitcad#4954), whether the import's
+// trace is on or not: each step, the build before healing split, and what
+// the walk left healing to project (here nothing).
+void test_the_report_names_the_builds_steps() {
+  const brep::BuildResult built = brep::build_body(domed_box());
+  const std::string& steps = built.report.build_steps;
+  std::printf("  %s\n", steps.c_str());
+  CHECK(built.report.valid);
+  // The steps every healed, measured and boxed build runs (a valid body is
+  // not checked again, mitcad#5286).
+  for (const char* part : {"built ", "healed ", "oriented ", "checked ", "measured ", "boxed ", "curves made in ",
+                           "0 rolling-ball blends walked", "faces' loops walked in ",
+                           "4 curves on faces walked; no projections"}) {
+    if (steps.find(part) == std::string::npos) {
+      std::printf("  missing: %s\n", part);
+      CHECK(false);
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(brep_import_walked_curves) {
   test::guarded("a B-spline face's edges get their curves by the walk",
                 test_a_b_spline_faces_edges_get_their_curves_by_the_walk);
+  test::guarded("the report names the build's steps", test_the_report_names_the_builds_steps);
   if (test::failures == 0) {
     std::puts("test_brep_import_walked_curves: all checks passed");
   }

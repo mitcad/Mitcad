@@ -658,7 +658,7 @@ void MainWindow::setTimelineDetached(bool detached, const QPoint& grab) {
     }
     m_timelineDetached = false;
     settings.setValue(kDetachedKey, false);
-    sizeTimelinePlace(m_sketch->isActive());
+    sizeTimelinePlace(m_sketch->isActive() && sketchStepsReplaceTimeline()); // mitcad#5214
     applyTimelineHidden();
     qInfo().noquote() << QStringLiteral("Timeline back in the design window");
   }

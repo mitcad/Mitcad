@@ -15,10 +15,13 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <functional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include <Adaptor3d_Curve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -37,9 +40,14 @@
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_BezierCurve.hxx>
+#include <Geom_Circle.hxx>
+#include <Geom_Line.hxx>
+#include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <HLRAlgo_BiPoint.hxx>
 #include <HLRAlgo_EdgesBlock.hxx>
 #include <HLRAlgo_PolyAlgo.hxx>
@@ -70,6 +78,7 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
@@ -106,13 +115,15 @@ constexpr double kTurn = 2.0 * kPi;
 // "phases" (mitcad#3296) also prints a line as each phase ends, so that a
 // projection that does not finish (a crash OCCT's handlers turn into an
 // error jumps back past the view's line) shows the phase it was in: the one
-// after the last line.
+// after the last line. "rounds" (mitcad#4961) prints how the quick path drew
+// each run of a round edge (EdgeCurves::trace_round).
 struct TraceMode {
   bool on = false;
   bool compare = false;
   bool parts = false;
   bool edges = false;
   bool phases = false;
+  bool rounds = false;
 };
 
 const TraceMode& trace_mode() {
@@ -139,6 +150,7 @@ const TraceMode& trace_mode() {
     m.parts = text.find("parts") != std::string::npos;
     m.edges = text.find("edges") != std::string::npos;
     m.phases = text.find("phases") != std::string::npos;
+    m.rounds = text.find("rounds") != std::string::npos;
     return m;
   }();
   return mode;
@@ -393,7 +405,7 @@ double normalized_angle(double a) {
 }
 
 // Points along a curve within the deflection, in its own direction.
-std::vector<gp_Pnt> sample(const BRepAdaptor_Curve& curve, double first, double last, double deflection) {
+std::vector<gp_Pnt> sample(const Adaptor3d_Curve& curve, double first, double last, double deflection) {
   std::vector<gp_Pnt> points;
   const GCPnts_TangentialDeflection sampler(curve, first, last, 0.1, deflection, 2);
   for (int i = 1; i <= sampler.NbPoints(); ++i) {
@@ -401,6 +413,65 @@ std::vector<gp_Pnt> sample(const BRepAdaptor_Curve& curve, double first, double 
   }
   if (points.size() < 2) {
     points = {curve.Value(first), curve.Value(last)};
+  }
+  return points;
+}
+
+// Points along a curve within the deflection (sample), each piece between
+// two of them looked at in its middle and halved while the curve lies
+// farther than the deflection from it there (mitcad#4961). The tangential
+// sampler steps by the curve's derivatives: where a projection's derivative
+// all but vanishes (an edge turning back on itself in the view) it can step
+// past the turn, and the points left out the curve's end beyond it.
+std::vector<gp_Pnt> sample_checked(const Adaptor3d_Curve& curve, double first, double last, double deflection) {
+  std::vector<double> at;
+  const GCPnts_TangentialDeflection sampler(curve, first, last, 0.1, deflection, 2);
+  for (int i = 1; i <= sampler.NbPoints(); ++i) {
+    at.push_back(sampler.Parameter(i));
+  }
+  if (at.size() < 2) {
+    at = {first, last};
+  }
+  // How far p lies from the segment a-b.
+  const auto off = [](const gp_Pnt& p, const gp_Pnt& a, const gp_Pnt& b) {
+    const gp_Vec ab(a, b);
+    const gp_Vec ap(a, p);
+    const double length = ab.SquareMagnitude();
+    const double t = length > 0.0 ? std::min(std::max(ap.Dot(ab) / length, 0.0), 1.0) : 0.0;
+    return ap.Subtracted(ab.Multiplied(t)).Magnitude();
+  };
+  struct Span {
+    double from;
+    double to;
+    gp_Pnt a;
+    gp_Pnt b;
+    int depth;
+  };
+  // At most this many halvings of one piece, and points added in all.
+  constexpr int kDepth = 12;
+  constexpr std::size_t kAdded = 4096;
+  std::vector<gp_Pnt> points{curve.Value(at.front())};
+  std::size_t added = 0;
+  std::vector<Span> todo;
+  gp_Pnt a = points.front();
+  for (std::size_t k = 0; k + 1 < at.size(); ++k) {
+    const gp_Pnt b = curve.Value(at[k + 1]);
+    todo.push_back({at[k], at[k + 1], a, b, 0});
+    while (!todo.empty()) {
+      const Span s = todo.back();
+      todo.pop_back();
+      const double middle = 0.5 * (s.from + s.to);
+      const gp_Pnt m = curve.Value(middle);
+      if (s.depth < kDepth && added < kAdded && off(m, s.a, s.b) > deflection) {
+        ++added;
+        // The first half first: the points stay in the curve's order.
+        todo.push_back({middle, s.to, m, s.b, s.depth + 1});
+        todo.push_back({s.from, middle, s.a, m, s.depth + 1});
+        continue;
+      }
+      points.push_back(s.b);
+    }
+    a = b;
   }
   return points;
 }
@@ -432,6 +503,29 @@ occ::handle<Geom_BSplineCurve> as_bspline(const BRepAdaptor_Curve& curve, double
     return spline;
   } catch (const Standard_Failure&) {
     return occ::handle<Geom_BSplineCurve>();
+  }
+}
+
+// A drawn curve as the B-spline `spline` of the view's plane (its poles'
+// x and y; mitcad#853).
+void set_spline(DrawnCurve& drawn, const Geom_BSplineCurve& spline) {
+  drawn.type = DrawnCurve::Type::Spline;
+  drawn.degree = spline.Degree();
+  drawn.poles.clear();
+  drawn.weights.clear();
+  drawn.knots.clear();
+  for (int i = 1; i <= spline.NbPoles(); ++i) {
+    const gp_Pnt p = spline.Pole(i);
+    drawn.poles.push_back({p.X(), p.Y()});
+  }
+  if (spline.IsRational()) {
+    for (int i = 1; i <= spline.NbPoles(); ++i) {
+      drawn.weights.push_back(spline.Weight(i));
+    }
+  }
+  const auto& knots = spline.KnotSequence();
+  for (int i = knots.Lower(); i <= knots.Upper(); ++i) {
+    drawn.knots.push_back(knots(i));
   }
 }
 
@@ -489,20 +583,7 @@ void add_projected(const TopoDS_Edge& edge, bool visible, DrawnKind kind, double
     // it as it is.
     const occ::handle<Geom_BSplineCurve> spline = as_bspline(curve, first, last);
     if (!spline.IsNull()) {
-      drawn.type = DrawnCurve::Type::Spline;
-      drawn.degree = spline->Degree();
-      for (int i = 1; i <= spline->NbPoles(); ++i) {
-        drawn.poles.push_back(flat(spline->Pole(i)));
-      }
-      if (spline->IsRational()) {
-        for (int i = 1; i <= spline->NbPoles(); ++i) {
-          drawn.weights.push_back(spline->Weight(i));
-        }
-      }
-      const auto& knots = spline->KnotSequence();
-      for (int i = knots.Lower(); i <= knots.Upper(); ++i) {
-        drawn.knots.push_back(knots(i));
-      }
+      set_spline(drawn, *spline);
     }
     break;
   }
@@ -554,8 +635,12 @@ struct Circle {
 };
 
 // The circle nearest the points from `from` to `to` (algebraic least
-// squares: x² + y² + Dx + Ey + F = 0), unless they lie on a line or nearly.
-bool fit_circle(const std::vector<Point2>& points, std::size_t from, std::size_t to, Circle& circle) {
+// squares: x² + y² + Dx + Ey + F = 0), unless they lie on a line or nearly:
+// a circle 50 times larger than the points' span, the distance between the
+// first and the last point, or `span` when it is given (points whose ends
+// lie close together, an edge seen almost closed, mitcad#4961).
+bool fit_circle(const std::vector<Point2>& points, std::size_t from, std::size_t to, Circle& circle,
+                double span = -1.0) {
   // About the first point, for precision.
   const Point2 o = points[from];
   double sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0;
@@ -593,9 +678,51 @@ bool fit_circle(const std::vector<Point2>& points, std::size_t from, std::size_t
   circle.center = {o[0] - d / 2.0, o[1] - e / 2.0};
   circle.radius = std::sqrt(r2);
   // A circle much larger than the points' span is a line.
-  const Point2 span = minus2(points[to], points[from]);
-  const double chord = std::hypot(span[0], span[1]);
+  const Point2 ends = minus2(points[to], points[from]);
+  const double chord = span > 0.0 ? span : std::hypot(ends[0], ends[1]);
   return std::isfinite(circle.radius) && (chord < 1e-12 || circle.radius < 50.0 * chord);
+}
+
+// The circle through the points `from` and `to` nearest the points between
+// (mitcad#4961), so that an arc fitted to a run of a chain ends exactly at
+// the chain's points and the next piece starts where it ends: fitted freely,
+// each arc ended up to the tolerance off its run's ends, and neighbouring
+// arcs of one chain neither met nor shared a tangent. Its centre lies on
+// the two points' perpendicular bisector, at the distance s from their
+// middle m that solves |p - m|² - h² = 2 s (p - m)·n for the points between
+// in the least squares (h half their distance, n the bisector's direction).
+// False when the points lie on a line or nearly (a circle much larger than
+// the points' extent).
+bool fit_circle_through(const std::vector<Point2>& points, std::size_t from, std::size_t to, Circle& circle) {
+  const Point2& a = points[from];
+  const Point2& b = points[to];
+  const Point2 d = minus2(b, a);
+  const double chord = std::hypot(d[0], d[1]);
+  if (!(chord > 1e-12)) {
+    return false;
+  }
+  const Point2 middle{0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])};
+  const Point2 n{-d[1] / chord, d[0] / chord};
+  const double h2 = 0.25 * chord * chord;
+  double sab = 0.0;
+  double sbb = 0.0;
+  double extent = chord;
+  for (std::size_t k = from + 1; k < to; ++k) {
+    const Point2 v = minus2(points[k], middle);
+    const double lhs = dot2(v, v) - h2;
+    const double rhs = 2.0 * dot2(v, n);
+    sab += lhs * rhs;
+    sbb += rhs * rhs;
+    const Point2 w = minus2(points[k], a);
+    extent = std::max(extent, std::hypot(w[0], w[1]));
+  }
+  if (!(sbb > 0.0)) {
+    return false;
+  }
+  const double s = sab / sbb;
+  circle.center = {middle[0] + s * n[0], middle[1] + s * n[1]};
+  circle.radius = std::sqrt(h2 + s * s);
+  return std::isfinite(circle.radius) && circle.radius < 50.0 * extent;
 }
 
 // Whether the points from `from` to `to` follow an arc of one circle within
@@ -604,9 +731,11 @@ bool fit_circle(const std::vector<Point2>& points, std::size_t from, std::size_t
 // ends' distance from the circle and the arc's sagitta over it together
 // (mitcad#1671: apart, each within the tolerance, a short line next to an
 // arc was taken into it, the arc twice the tolerance from the line).
+// `through_ends`: the circle passes through the first and the last point
+// (fit_circle_through), else it is the one nearest them all.
 bool on_arc(const std::vector<Point2>& points, std::size_t from, std::size_t to, double tolerance, Circle& circle,
-            double& sweep) {
-  if (!fit_circle(points, from, to, circle)) {
+            double& sweep, bool through_ends = false) {
+  if (!(through_ends ? fit_circle_through(points, from, to, circle) : fit_circle(points, from, to, circle))) {
     return false;
   }
   const auto off = [&](std::size_t k) {
@@ -839,7 +968,8 @@ void add_fitted(Chain chain, bool visible, DrawnKind kind, double tolerance, std
     for (std::size_t j = i + 3; j <= last; ++j) {
       Circle longer;
       double turned = 0.0;
-      if (!on_arc(points, i, j, tolerance, longer, turned)) {
+      // Through the run's ends, so that the pieces meet (mitcad#4961).
+      if (!on_arc(points, i, j, tolerance, longer, turned, true)) {
         break;
       }
       arc_end = j;
@@ -1356,14 +1486,873 @@ private:
   std::vector<Part> parts_;
 };
 
+// A point of the view's plane as a key, on a grid of a millionth of a
+// millimetre: the algorithm gives the points where two of its segments
+// meet the same coordinates in both.
+using PointKey = std::pair<long long, long long>;
+
+PointKey key_of(const Point2& p) { return {std::llround(p[0] * 1e6), std::llround(p[1] * 1e6)}; }
+
+struct PointKeyHash {
+  std::size_t operator()(const PointKey& k) const noexcept {
+    const std::size_t a = std::hash<long long>()(k.first);
+    return a ^ (std::hash<long long>()(k.second) + 0x9e3779b9U + (a << 6) + (a >> 2));
+  }
+};
+
+// --- The polygonal algorithm's lines of round edges as those edges (mitcad#4961)
+
+// How far a segment's ends may lie off the chord they are a piece of (the
+// algorithm cuts its lines out of its chords where they go out of sight).
+constexpr double kOnChord = 1e-6;
+
+// How near a line or a circle every point of an edge's projection lies when
+// the edge is drawn as one.
+constexpr double kExactlyOn = 1e-6;
+
+// How near a circle, as a share of the triangulation's deviation, every
+// point of the projection of an edge that is not a circle lies when the edge
+// is drawn as arcs of it: the drawn lines' tolerance (kFitted), within which
+// its chords were fitted as arcs before (a railing's notch edges on its
+// posts' circles lie within a few micrometres of them).
+constexpr double kOnCircleShare = kFitted;
+
+// How near a fitted line's end lies to a run's end for both to be one point
+// (the algorithm gives a round face's outline and the edge it ends on the
+// same point where the edge goes out of sight).
+constexpr double kSameEnd = 1e-4;
+
+PointKey end_cell(double x, double y) {
+  return {static_cast<long long>(std::floor(x / (2.0 * kSameEnd))),
+          static_cast<long long>(std::floor(y / (2.0 * kSameEnd)))};
+}
+
+// The polygonal algorithm's segments traced back to the edges whose chords
+// they are pieces of, and each run of a round edge's segments drawn as that
+// edge's own projected curve between the run's ends (mitcad#4961), as the
+// exact path draws it (add_projected): a circle seen square as an arc, any
+// other round edge (a circle seen at an angle, an ellipse, a B-spline) as
+// the B-spline of its projection. Fitted to lines and arcs, a circle seen at
+// an angle became arcs of several circles that neither met nor shared a
+// tangent, and a slot's round end, which no one circle fits, chords with
+// corners.
+//
+// An edge is known by its index among the edges of the shapes as loaded (as
+// in keep_true_polygonal_outlines), a segment by the chord of a round edge
+// (not a line) it lies on, found by the chord's ends in the view's plane.
+// The chords' points are the algorithm's points of the triangulation on the
+// edge, in the model's coordinates; projected as HLRBRep_PolyHLRToShape
+// projects them, they are the very points its lines start and end at.
+//
+// A run's ends: where the run ends on a point of the triangulation (an end of
+// the edge, where the next edge's run starts), the curve is made to end
+// exactly there; where it goes out of sight inside a chord, at the curve's
+// point nearest it, where the run on the other side of that point (hidden or
+// seen) starts too. A run whose ends or middle do not lie on the edge's
+// projection within the drawn lines' tolerance, an edge whose projection is
+// a straight line (a circle seen edge on too), and an edge without a curve
+// are fitted as before (add_fitted).
+class EdgeCurves {
+public:
+  // `deflection`: the view's (DrawingViewSpec::deflection);
+  // `mesh_deviation`: the triangulation's (quick_deflection), at least as
+  // coarse.
+  EdgeCurves(HLRBRep_PolyAlgo& algo, const std::vector<TopoDS_Shape>& loaded, double deflection,
+             double mesh_deviation);
+
+  // The index of the round edge the segment is a piece of a chord of; -1
+  // when it is none.
+  int edge_of(const Segment& segment) const;
+
+  // The chain, a run of segments of the edge, drawn as the edge's own curve
+  // into `out`; false when it is not (nothing added).
+  bool draw(int edge, const std::vector<Point2>& points, bool closed, bool visible, DrawnKind kind,
+            double tolerance, std::vector<DrawnCurve>& out);
+
+  // Whether a drawn run ended away from its chain point (draw); `p` then
+  // where the run drawn ends when it is (within kSameEnd) such a point, else
+  // `p` itself. The lines fitted after the runs (the outlines inside round
+  // faces, the runs draw left) end where the runs drawn do.
+  bool any_moved() const { return !moved_.empty(); }
+  Point2 moved(const Point2& p) const;
+
+private:
+  enum class Mode { Unknown, Fitted, Arc, Curve };
+  // A run's end point and where the curve drawn for it ends.
+  struct Moved {
+    Point2 from;
+    Point2 to;
+  };
+  struct Edge {
+    Mode mode = Mode::Unknown;
+    int chords = 0;
+    // The edge's curve in the view's coordinates (its projection: x, y).
+    occ::handle<Geom_Curve> curve;
+    double first = 0.0;
+    double last = 0.0;
+    bool closed = false;
+    double tolerance = 0.0;
+    // Points of the projection at even steps of the parameter.
+    std::vector<double> at;
+    std::vector<Point2> points;
+    Circle circle; // Mode::Arc: the projection's circle
+    // Mode::Arc: the projection is that circle exactly (a circle seen
+    // square), not only within the triangulation's deviation of it.
+    bool exact = false;
+  };
+  struct Chord {
+    Point2 a;
+    Point2 b;
+    int edge;
+  };
+  struct Piece {
+    double from = 0.0;
+    double to = 0.0;
+    const Point2* start = nullptr; // the run's point the piece is to start at exactly
+    const Point2* end = nullptr;
+  };
+
+  Edge& prepare(int index);
+  double nearest(const Edge& e, const Point2& p, double& distance) const;
+  bool on_node(int index, const Point2& p) const;
+  bool add_arc(const Edge& e, const std::vector<Point2>& points, bool closed, double reach, DrawnCurve drawn,
+               std::vector<DrawnCurve>& out, std::vector<Moved>& ends) const;
+  bool add_curve(const Edge& e, int index, const std::vector<Point2>& points, bool closed, double tolerance,
+                 double reach, const DrawnCurve& drawn, std::vector<DrawnCurve>& out,
+                 std::vector<Moved>& ends) const;
+  void record(const Moved& m);
+  void trace_round(int index, const Edge& e, const std::vector<Point2>& points, bool closed, bool visible,
+                   double tolerance, bool done, const std::vector<DrawnCurve>& out, std::size_t before,
+                   const std::vector<Moved>& ends) const;
+
+  // The view's deviation, to which the B-splines drawn are sampled.
+  double deflection_;
+  // The triangulation's deviation (quick_deflection), within which an edge's
+  // projection on a circle is drawn as arcs of it (kOnCircleShare).
+  double mesh_deviation_;
+  gp_Trsf to_view_;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges_;
+  std::vector<Edge> info_;
+  std::vector<Chord> chords_;
+  std::unordered_map<PointKey, std::vector<std::size_t>, PointKeyHash> at_;
+  // Moved ends by cells of 2 kSameEnd, each in every cell its kSameEnd
+  // round it touches.
+  std::unordered_map<PointKey, std::vector<Moved>, PointKeyHash> moved_;
+  // The chords by the cells (cell_ wide) their boxes touch; those across
+  // many cells in long_.
+  PointKey chord_cell(double x, double y) const;
+  double cell_ = 0.0;
+  std::unordered_map<PointKey, std::vector<std::size_t>, PointKeyHash> cells_;
+  std::vector<std::size_t> long_;
+};
+
+// Whether an edge has a curve other than a straight line.
+bool round_edge(const TopoDS_Edge& edge) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  TopLoc_Location location;
+  occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+  for (occ::handle<Geom_TrimmedCurve> t = occ::handle<Geom_TrimmedCurve>::DownCast(curve); !t.IsNull();
+       t = occ::handle<Geom_TrimmedCurve>::DownCast(curve)) {
+    curve = t->BasisCurve();
+  }
+  return !curve.IsNull() && occ::handle<Geom_Line>::DownCast(curve).IsNull();
+}
+
+EdgeCurves::EdgeCurves(HLRBRep_PolyAlgo& algo, const std::vector<TopoDS_Shape>& loaded, double deflection,
+                       double mesh_deviation)
+    : deflection_(deflection), mesh_deviation_(mesh_deviation), to_view_(algo.Projector().Transformation()) {
+  const occ::handle<HLRAlgo_PolyAlgo>& data = algo.Algo();
+  if (data.IsNull()) {
+    return;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  for (const TopoDS_Shape& shape : loaded) {
+    builder.Add(all, shape);
+  }
+  TopExp::MapShapes(all, TopAbs_EDGE, edges_);
+  info_.resize(static_cast<std::size_t>(edges_.Extent()) + 1);
+  std::vector<signed char> is_round(info_.size(), -1);
+  NCollection_Array1<occ::handle<HLRAlgo_PolyShellData>>& shells = data->ChangePolyShell();
+  for (int s = shells.Lower(); s <= shells.Upper(); ++s) {
+    if (shells.Value(s).IsNull()) {
+      continue;
+    }
+    for (NCollection_List<HLRAlgo_BiPoint>::Iterator it(shells.ChangeValue(s)->Edges()); it.More(); it.Next()) {
+      HLRAlgo_BiPoint& chord = it.ChangeValue();
+      const int index = chord.Indices().ShapeIndex;
+      // A line inside a face (its outline) is on no edge.
+      if (chord.IntLine() || index < 1 || index > edges_.Extent()) {
+        continue;
+      }
+      const std::size_t i = static_cast<std::size_t>(index);
+      if (is_round[i] < 0) {
+        is_round[i] = round_edge(TopoDS::Edge(edges_.FindKey(index))) ? 1 : 0;
+      }
+      if (is_round[i] == 0) {
+        continue;
+      }
+      gp_XYZ a = chord.Points().Pnt1;
+      gp_XYZ b = chord.Points().Pnt2;
+      to_view_.Transforms(a);
+      to_view_.Transforms(b);
+      const Chord c{{a.X(), a.Y()}, {b.X(), b.Y()}, index};
+      at_[key_of(c.a)].push_back(chords_.size());
+      at_[key_of(c.b)].push_back(chords_.size());
+      chords_.push_back(c);
+      ++info_[i].chords;
+    }
+  }
+  // The chords by the cells their boxes touch, for the pieces of a chord
+  // between two points where it goes out of sight and back (neither end on
+  // a chord's end); cells twice the chords' mean length.
+  if (chords_.empty()) {
+    return;
+  }
+  double total = 0.0;
+  for (const Chord& c : chords_) {
+    total += std::hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+  }
+  cell_ = 2.0 * total / static_cast<double>(chords_.size());
+  if (!(cell_ > 0.0) || !std::isfinite(cell_)) {
+    cell_ = 0.0;
+    return;
+  }
+  for (std::size_t n = 0; n < chords_.size(); ++n) {
+    const Chord& c = chords_[n];
+    const PointKey low = chord_cell(std::min(c.a[0], c.b[0]), std::min(c.a[1], c.b[1]));
+    const PointKey high = chord_cell(std::max(c.a[0], c.b[0]), std::max(c.a[1], c.b[1]));
+    if ((high.first - low.first + 1) * (high.second - low.second + 1) > 256) {
+      long_.push_back(n);
+      continue;
+    }
+    for (long long x = low.first; x <= high.first; ++x) {
+      for (long long y = low.second; y <= high.second; ++y) {
+        cells_[{x, y}].push_back(n);
+      }
+    }
+  }
+}
+
+PointKey EdgeCurves::chord_cell(double x, double y) const {
+  return {static_cast<long long>(std::floor(x / cell_)), static_cast<long long>(std::floor(y / cell_))};
+}
+
+int EdgeCurves::edge_of(const Segment& segment) const {
+  if (chords_.empty()) {
+    return -1;
+  }
+  const auto contains = [&](const Chord& c) {
+    const Point2 d = minus2(c.b, c.a);
+    const double length = std::hypot(d[0], d[1]);
+    if (!(length > 0.0)) {
+      return false;
+    }
+    for (const Point2& p : segment) {
+      const Point2 v = minus2(p, c.a);
+      const double along = dot2(v, d) / length;
+      if (std::abs(cross2(d, v)) / length > kOnChord || along < -kOnChord || along > length + kOnChord) {
+        return false;
+      }
+    }
+    return true;
+  };
+  // The cell of an end first, then those beside it (a point on a cell's
+  // border may round either way).
+  for (int pass = 0; pass < 2; ++pass) {
+    for (const Point2& p : segment) {
+      const PointKey k = key_of(p);
+      for (long long dx = -1; dx <= 1; ++dx) {
+        for (long long dy = -1; dy <= 1; ++dy) {
+          if ((pass == 0) != (dx == 0 && dy == 0)) {
+            continue;
+          }
+          const auto found = at_.find({k.first + dx, k.second + dy});
+          if (found == at_.end()) {
+            continue;
+          }
+          for (const std::size_t c : found->second) {
+            if (contains(chords_[c])) {
+              return chords_[c].edge;
+            }
+          }
+        }
+      }
+    }
+  }
+  // A piece inside a chord: the chords whose boxes touch the cell of its
+  // middle, which lies on the chord.
+  if (cell_ > 0.0) {
+    const Point2 middle{0.5 * (segment[0][0] + segment[1][0]), 0.5 * (segment[0][1] + segment[1][1])};
+    const auto found = cells_.find(chord_cell(middle[0], middle[1]));
+    if (found != cells_.end()) {
+      for (const std::size_t c : found->second) {
+        if (contains(chords_[c])) {
+          return chords_[c].edge;
+        }
+      }
+    }
+    for (const std::size_t c : long_) {
+      if (contains(chords_[c])) {
+        return chords_[c].edge;
+      }
+    }
+  }
+  return -1;
+}
+
+bool EdgeCurves::on_node(int index, const Point2& p) const {
+  const PointKey k = key_of(p);
+  for (long long dx = -1; dx <= 1; ++dx) {
+    for (long long dy = -1; dy <= 1; ++dy) {
+      const auto found = at_.find({k.first + dx, k.second + dy});
+      if (found == at_.end()) {
+        continue;
+      }
+      for (const std::size_t c : found->second) {
+        const Chord& chord = chords_[c];
+        if (chord.edge == index && (std::hypot(chord.a[0] - p[0], chord.a[1] - p[1]) <= kOnChord ||
+                                    std::hypot(chord.b[0] - p[0], chord.b[1] - p[1]) <= kOnChord)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+void EdgeCurves::record(const Moved& m) {
+  const double shift = std::hypot(m.to[0] - m.from[0], m.to[1] - m.from[1]);
+  if (!(shift > 0.0)) {
+    return;
+  }
+  // The first run's end at a point stays (the runs of one edge on both
+  // sides of a point end at the same parameter).
+  const PointKey own = end_cell(m.from[0], m.from[1]);
+  const auto there = moved_.find(own);
+  if (there != moved_.end()) {
+    for (const Moved& other : there->second) {
+      if (std::hypot(other.from[0] - m.from[0], other.from[1] - m.from[1]) <= kSameEnd) {
+        return;
+      }
+    }
+  }
+  std::vector<PointKey> cells;
+  for (const double dx : {-kSameEnd, kSameEnd}) {
+    for (const double dy : {-kSameEnd, kSameEnd}) {
+      const PointKey k = end_cell(m.from[0] + dx, m.from[1] + dy);
+      if (std::find(cells.begin(), cells.end(), k) == cells.end()) {
+        cells.push_back(k);
+      }
+    }
+  }
+  for (const PointKey& k : cells) {
+    moved_[k].push_back(m);
+  }
+}
+
+Point2 EdgeCurves::moved(const Point2& p) const {
+  const auto found = moved_.find(end_cell(p[0], p[1]));
+  if (found == moved_.end()) {
+    return p;
+  }
+  const Moved* best = nullptr;
+  double nearest = kSameEnd;
+  for (const Moved& m : found->second) {
+    const double d = std::hypot(m.from[0] - p[0], m.from[1] - p[1]);
+    if (d <= nearest) {
+      nearest = d;
+      best = &m;
+    }
+  }
+  return best != nullptr ? best->to : p;
+}
+
+// The edge's projection looked at once: a line (fitted), a circle (drawn as
+// arcs) or another curve (drawn as B-splines), and points along it to find
+// a parameter by (nearest). Mode::Fitted where any of it fails.
+EdgeCurves::Edge& EdgeCurves::prepare(int index) {
+  Edge& e = info_[static_cast<std::size_t>(index)];
+  if (e.mode != Mode::Unknown) {
+    return e;
+  }
+  e.mode = Mode::Fitted;
+  try {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges_.FindKey(index));
+    TopLoc_Location location;
+    double first = 0.0;
+    double last = 0.0;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+    if (curve.IsNull() || !(last > first)) {
+      return e;
+    }
+    for (occ::handle<Geom_TrimmedCurve> t = occ::handle<Geom_TrimmedCurve>::DownCast(curve); !t.IsNull();
+         t = occ::handle<Geom_TrimmedCurve>::DownCast(curve)) {
+      curve = t->BasisCurve();
+    }
+    e.curve = occ::handle<Geom_Curve>::DownCast(curve->Transformed(to_view_.Multiplied(location.Transformation())));
+    if (e.curve.IsNull()) {
+      return e;
+    }
+    e.first = first;
+    e.last = last;
+    TopoDS_Vertex v1;
+    TopoDS_Vertex v2;
+    TopExp::Vertices(edge, v1, v2);
+    e.closed = !v1.IsNull() && v1.IsSame(v2);
+    e.tolerance = BRep_Tool::Tolerance(edge);
+    const int steps = std::min(std::max(2 * e.chords + 8, 16), 256);
+    for (int k = 0; k <= steps; ++k) {
+      const double t = first + (last - first) * k / steps;
+      const gp_Pnt p = e.curve->Value(t);
+      e.at.push_back(t);
+      e.points.push_back({p.X(), p.Y()});
+    }
+    // A straight line in the view (a straight B-spline, a circle seen edge
+    // on): fitted, as lines, when it is straight within the drawn lines'
+    // tolerance (kOnCircleShare of the triangulation's deviation), as its
+    // chords were fitted. A free-form circle seen edge on is not straight
+    // within a micrometre, and its projection runs to one end and back over
+    // itself; drawn as a B-spline, at its ends the projection's derivative
+    // all but vanishes (mitcad#4961: a bearing's edge in a view from above
+    // at 1:2 and 1:5 lost the last 7 mm before its end).
+    const double fitting = std::max(kExactlyOn, kOnCircleShare * mesh_deviation_);
+    const Point2 origin = e.points.front();
+    Point2 farthest = origin;
+    double reach = 0.0;
+    for (const Point2& p : e.points) {
+      const double d = std::hypot(p[0] - origin[0], p[1] - origin[1]);
+      if (d > reach) {
+        reach = d;
+        farthest = p;
+      }
+    }
+    if (!(reach > kExactlyOn)) {
+      return e;
+    }
+    // A circle in the view: arcs, as add_projected draws a circle seen
+    // square, about its own centre (however little of it the edge is); a
+    // B-spline's too, as the triangulation's chords were fitted (the circle
+    // nearest its points, when they all lie on it, below).
+    const occ::handle<Geom_Circle> exact = occ::handle<Geom_Circle>::DownCast(e.curve);
+    if (!exact.IsNull() && std::abs(exact->Axis().Direction().Z()) >= 1.0 - 1e-12) {
+      const gp_Pnt center = exact->Location();
+      e.circle.center = {center.X(), center.Y()};
+      e.circle.radius = exact->Radius();
+      e.exact = true;
+      e.mode = Mode::Arc;
+      return e;
+    }
+    const Point2 u{(farthest[0] - origin[0]) / reach, (farthest[1] - origin[1]) / reach};
+    bool straight = true;
+    for (const Point2& p : e.points) {
+      straight = straight && std::abs(cross2(u, minus2(p, origin))) <= fitting;
+    }
+    if (straight) {
+      return e;
+    }
+    // Not a circle but on one (a notch's B-spline edge on a tube's round,
+    // seen along the tube, an approximation of the intersection): within the
+    // drawn lines' tolerance, as the arcs fitted to its chords drew it. Its
+    // span is the farthest of its points from the first, not its ends'
+    // distance: a projection that runs almost round has its ends close
+    // together.
+    const double on_circle = fitting;
+    Circle circle;
+    if (fit_circle(e.points, 0, e.points.size() - 1, circle, reach)) {
+      bool on = true;
+      for (const Point2& p : e.points) {
+        on = on && std::abs(std::hypot(p[0] - circle.center[0], p[1] - circle.center[1]) - circle.radius) <=
+                       on_circle;
+      }
+      if (on) {
+        e.circle = circle;
+        e.mode = Mode::Arc;
+        return e;
+      }
+    }
+    e.mode = Mode::Curve;
+  } catch (const Standard_Failure&) {
+    e.mode = Mode::Fitted;
+  }
+  return e;
+}
+
+// The parameter of the edge's projection nearest the point, and the distance
+// between them in the view: from the nearest of the points along it, by
+// Newton's steps between the points beside that one.
+double EdgeCurves::nearest(const Edge& e, const Point2& p, double& distance) const {
+  std::size_t best = 0;
+  double best_squared = 1e300;
+  for (std::size_t k = 0; k < e.points.size(); ++k) {
+    const Point2 v = minus2(e.points[k], p);
+    const double squared = dot2(v, v);
+    if (squared < best_squared) {
+      best_squared = squared;
+      best = k;
+    }
+  }
+  const double low = e.at[best > 0 ? best - 1 : 0];
+  const double high = e.at[std::min(best + 1, e.at.size() - 1)];
+  double t = e.at[best];
+  for (int step = 0; step < 16; ++step) {
+    gp_Pnt q;
+    gp_Vec d1;
+    gp_Vec d2;
+    e.curve->D2(t, q, d1, d2);
+    const double ex = q.X() - p[0];
+    const double ey = q.Y() - p[1];
+    const double slope = ex * d1.X() + ey * d1.Y();
+    const double bend = d1.X() * d1.X() + d1.Y() * d1.Y() + ex * d2.X() + ey * d2.Y();
+    if (!(bend > 0.0)) {
+      break;
+    }
+    const double next = std::min(std::max(t - slope / bend, low), high);
+    const bool done = std::abs(next - t) <= 1e-14 * (1.0 + std::abs(t));
+    t = next;
+    if (done) {
+      break;
+    }
+  }
+  const gp_Pnt q = e.curve->Value(t);
+  distance = std::hypot(q.X() - p[0], q.Y() - p[1]);
+  if (distance > std::sqrt(best_squared)) {
+    distance = std::sqrt(best_squared);
+    t = e.at[best];
+  }
+  return t;
+}
+
+// A run of a circle in the view as an arc of it: from the angle of its first
+// point round to that of its last (each at the circle's point on the line
+// from the centre through it), the way the run turns; a closed run whole.
+// An open run of an edge only near a circle on the circle through its ends.
+bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool closed, double reach,
+                         DrawnCurve drawn, std::vector<DrawnCurve>& out, std::vector<Moved>& ends) const {
+  Circle c = e.circle;
+  // An edge only near a circle (not Edge::exact): an open run as an arc of
+  // the circle through the run's two ends, so that it ends exactly where the
+  // next piece starts (another edge's B-spline, a fitted line, the run on the
+  // other side of where the edge goes out of sight). On the edge's own
+  // circle its ends lay up to the triangulation's deviation off those
+  // points: in an isometric view, steps of 5 to 8 micrometres to the next
+  // edge. The circle nearest the run's points between, when its radius is
+  // the edge's within the reach; else the one of the edge's radius, its
+  // centre on the side of the edge's centre.
+  const bool through_ends = !e.exact && !closed;
+  if (through_ends) {
+    const bool nearest = points.size() >= 3 && fit_circle_through(points, 0, points.size() - 1, c) &&
+                         std::abs(c.radius - e.circle.radius) <= reach;
+    if (!nearest) {
+      const Point2 d = minus2(points.back(), points.front());
+      const double chord = std::hypot(d[0], d[1]);
+      const double half = 0.5 * chord;
+      if (!(chord > 1e-12) || !(e.circle.radius > half)) {
+        return false;
+      }
+      const Point2 middle{0.5 * (points.front()[0] + points.back()[0]),
+                          0.5 * (points.front()[1] + points.back()[1])};
+      const Point2 n{-d[1] / chord, d[0] / chord};
+      const double s = std::sqrt(e.circle.radius * e.circle.radius - half * half);
+      const double side = dot2(minus2(e.circle.center, middle), n) < 0.0 ? -1.0 : 1.0;
+      c.center = {middle[0] + side * s * n[0], middle[1] + side * s * n[1]};
+      c.radius = e.circle.radius;
+    }
+  }
+  for (const Point2& p : points) {
+    if (std::abs(std::hypot(p[0] - c.center[0], p[1] - c.center[1]) - c.radius) > reach) {
+      return false;
+    }
+  }
+  drawn.type = DrawnCurve::Type::Arc;
+  drawn.center = c.center;
+  drawn.radius = c.radius;
+  if (closed) {
+    drawn.start = 0.0;
+    drawn.end = kTurn;
+  } else {
+    double total = 0.0;
+    int turning = 0;
+    for (std::size_t k = 0; k + 1 < points.size(); ++k) {
+      const Point2 a = minus2(points[k], c.center);
+      const Point2 b = minus2(points[k + 1], c.center);
+      const double delta = std::atan2(cross2(a, b), dot2(a, b));
+      const int sign = delta > 0.0 ? 1 : (delta < 0.0 ? -1 : 0);
+      if (sign == 0) {
+        continue;
+      }
+      if (turning != 0 && sign != turning) {
+        return false;
+      }
+      turning = sign;
+      total += delta;
+    }
+    if (turning == 0 || std::abs(total) > kTurn + 1e-9) {
+      return false;
+    }
+    const Point2 from = minus2(total > 0.0 ? points.front() : points.back(), c.center);
+    drawn.start = normalized_angle(std::atan2(from[1], from[0]));
+    drawn.end = drawn.start + std::min(std::abs(total), kTurn);
+    // Its ends on the circle (already there when it passes through them).
+    for (const Point2* p : {&points.front(), &points.back()}) {
+      const Point2 v = minus2(*p, c.center);
+      const double length = std::hypot(v[0], v[1]);
+      if (!through_ends && length > 0.0) {
+        ends.push_back({*p, {c.center[0] + c.radius * v[0] / length, c.center[1] + c.radius * v[1] / length}});
+      }
+    }
+  }
+  out.push_back(std::move(drawn));
+  return true;
+}
+
+// A run of another round edge as the B-spline of its projection between
+// the parameters of its ends: on an edge that is not closed between the
+// two; on a closed one the way round that passes its middle point, in two
+// pieces that meet at the edge's ends where it runs over them and the curve
+// is not periodic; a closed run the whole edge. Its points (the line an
+// export draws, what picks measure) at the drawn lines' `tolerance`, as the
+// lines fitted on this path are within it: at the view's own deviation, far
+// finer on a large assembly, each round edge seen at an angle held hundreds
+// of points, all measured by a pick near it (mitcad#4961). Each span between
+// two of them is checked in its middle (sample_checked).
+bool EdgeCurves::add_curve(const Edge& e, int index, const std::vector<Point2>& points, bool closed,
+                           double tolerance, double reach, const DrawnCurve& drawn, std::vector<DrawnCurve>& out,
+                           std::vector<Moved>& ends) const {
+  const double period = e.last - e.first;
+  std::vector<Piece> pieces;
+  if (closed) {
+    if (!e.closed) {
+      return false;
+    }
+    pieces.push_back({e.first, e.last, nullptr, nullptr});
+  } else {
+    const Point2& a = points.front();
+    const Point2& b = points.back();
+    const Point2 middle = points.size() >= 3 ? points[points.size() / 2]
+                                             : Point2{0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])};
+    double da = 0.0;
+    double db = 0.0;
+    double dm = 0.0;
+    const double ta = nearest(e, a, da);
+    const double tb = nearest(e, b, db);
+    const double tm = nearest(e, middle, dm);
+    if (da > reach || db > reach || dm > reach) {
+      return false;
+    }
+    const double slack = 1e-9 * period;
+    if (!e.closed) {
+      const bool forward = ta <= tb;
+      const double low = forward ? ta : tb;
+      const double high = forward ? tb : ta;
+      if (!(high - low > slack) || tm < low - slack || tm > high + slack) {
+        return false;
+      }
+      pieces.push_back({low, high, forward ? &a : &b, forward ? &b : &a});
+    } else {
+      const auto wrap = [&](double x) {
+        double r = std::fmod(x, period);
+        if (r < 0.0) {
+          r += period;
+        }
+        return r;
+      };
+      const double oa = wrap(ta - e.first);
+      const double ob = wrap(tb - e.first);
+      const double to_b = wrap(ob - oa);
+      const bool forward = wrap(wrap(tm - e.first) - oa) <= to_b;
+      const double start = forward ? oa : ob;
+      const double length = forward ? to_b : wrap(oa - ob);
+      if (!(length > slack)) {
+        return false;
+      }
+      const Point2* from = forward ? &a : &b;
+      const Point2* to = forward ? &b : &a;
+      const double s = e.first + start;
+      const double t = s + length;
+      if (t <= e.last + slack) {
+        pieces.push_back({s, std::min(t, e.last), from, to});
+      } else if (e.curve->IsPeriodic()) {
+        pieces.push_back({s, t, from, to});
+      } else {
+        pieces.push_back({s, e.last, from, nullptr});
+        pieces.push_back({e.first, t - period, nullptr, to});
+      }
+    }
+  }
+  std::vector<DrawnCurve> made;
+  for (const Piece& piece : pieces) {
+    if (!(piece.to > piece.from)) {
+      return false;
+    }
+    occ::handle<Geom_BSplineCurve> spline;
+    const occ::handle<Geom_TrimmedCurve> trimmed = new Geom_TrimmedCurve(e.curve, piece.from, piece.to);
+    try {
+      spline = GeomConvert::CurveToBSplineCurve(trimmed);
+    } catch (const Standard_Failure&) {
+      spline.Nullify();
+    }
+    if (spline.IsNull()) {
+      // An offset curve or another that converts only within a tolerance.
+      GeomConvert_ApproxCurve approx(trimmed, 1e-6, GeomAbs_C2, 64, 9);
+      if (approx.HasResult()) {
+        spline = approx.Curve();
+      }
+    }
+    if (spline.IsNull()) {
+      return false;
+    }
+    if (spline->IsPeriodic()) {
+      spline->SetNotPeriodic();
+    }
+    // Its projection: the poles in the view's plane (a parallel projection
+    // keeps the weights and knots).
+    for (int i = 1; i <= spline->NbPoles(); ++i) {
+      const gp_Pnt p = spline->Pole(i);
+      spline->SetPole(i, gp_Pnt(p.X(), p.Y(), 0.0));
+    }
+    // Ends on the triangulation's points where the run ends on one: where
+    // the next edge's run starts. Where it goes out of sight on a chord the
+    // edge's own point, at the parameter both runs there end at; the lines
+    // fitted from that point start there (moved).
+    std::vector<Moved> piece_ends;
+    const auto snap = [&](const Point2* p, int pole) {
+      if (p == nullptr) {
+        return true;
+      }
+      if (!on_node(index, *p)) {
+        const gp_Pnt q = spline->Pole(pole);
+        piece_ends.push_back({*p, {q.X(), q.Y()}});
+        return true;
+      }
+      const gp_Pnt q = spline->Pole(pole);
+      if (std::hypot(q.X() - (*p)[0], q.Y() - (*p)[1]) > reach) {
+        return false;
+      }
+      spline->SetPole(pole, gp_Pnt((*p)[0], (*p)[1], 0.0));
+      return true;
+    };
+    if (!snap(piece.start, 1) || !snap(piece.end, spline->NbPoles())) {
+      return false;
+    }
+    DrawnCurve c = drawn;
+    set_spline(c, *spline);
+    const GeomAdaptor_Curve adaptor(spline);
+    const double along = std::max(deflection_, tolerance);
+    for (const gp_Pnt& p : sample_checked(adaptor, adaptor.FirstParameter(), adaptor.LastParameter(), along)) {
+      c.points.push_back({p.X(), p.Y()});
+    }
+    made.push_back(std::move(c));
+    ends.insert(ends.end(), piece_ends.begin(), piece_ends.end());
+  }
+  for (DrawnCurve& c : made) {
+    out.push_back(std::move(c));
+  }
+  return true;
+}
+
+// MITCAD_DRAWING_TRACE=rounds (mitcad#4961): a line per run of a round edge
+// on the quick path: the view's direction, the edge's mode, the run's ends
+// and box, each curve drawn for it (its box; an arc's circle and angles) and
+// the ends it moved, all in the view's coordinates, so that a line drawn
+// wrong or missing is traced to the run that drew it.
+void EdgeCurves::trace_round(int index, const Edge& e, const std::vector<Point2>& points, bool closed,
+                             bool visible, double tolerance, bool done, const std::vector<DrawnCurve>& out,
+                             std::size_t before, const std::vector<Moved>& ends) const {
+  static const char* const modes[] = {"unknown", "fitted", "arc", "curve"};
+  const auto box = [](const std::vector<Point2>& at) {
+    double lo[2] = {1e300, 1e300};
+    double hi[2] = {-1e300, -1e300};
+    for (const Point2& p : at) {
+      for (int k = 0; k < 2; ++k) {
+        lo[k] = std::min(lo[k], p[static_cast<std::size_t>(k)]);
+        hi[k] = std::max(hi[k], p[static_cast<std::size_t>(k)]);
+      }
+    }
+    char text[128];
+    std::snprintf(text, sizeof text, "%.4f,%.4f,%.4f,%.4f", lo[0], lo[1], hi[0], hi[1]);
+    return std::string(text);
+  };
+  const gp_XYZ toward = to_view_.VectorialPart().Row(3);
+  char text[512];
+  std::snprintf(text, sizeof text,
+                "drawing-trace: round view=%.3f,%.3f,%.3f edge=%d mode=%s exact=%d edge_closed=%d run_closed=%d "
+                "seen=%d points=%u from=%.4f,%.4f to=%.4f,%.4f box=%s tolerance=%.4f edge_tolerance=%.3g drawn=%d",
+                toward.X(), toward.Y(), toward.Z(), index, modes[static_cast<std::size_t>(e.mode)], e.exact ? 1 : 0,
+                e.closed ? 1 : 0, closed ? 1 : 0, visible ? 1 : 0, static_cast<unsigned>(points.size()),
+                points.front()[0], points.front()[1], points.back()[0], points.back()[1], box(points).c_str(),
+                tolerance, e.tolerance, done ? 1 : 0);
+  std::string line = text;
+  for (std::size_t k = before; k < out.size(); ++k) {
+    const DrawnCurve& c = out[k];
+    if (c.type == DrawnCurve::Type::Arc) {
+      std::snprintf(text, sizeof text, " arc=%.4f,%.4f,%.4f,%.6f,%.6f", c.center[0], c.center[1], c.radius, c.start,
+                    c.end);
+    } else {
+      std::snprintf(text, sizeof text, " curve=%u:%s", static_cast<unsigned>(c.points.size()),
+                    box(c.points).c_str());
+    }
+    line += text;
+  }
+  for (const Moved& m : ends) {
+    std::snprintf(text, sizeof text, " moved=%.4f,%.4f>%.4f,%.4f", m.from[0], m.from[1], m.to[0], m.to[1]);
+    line += text;
+  }
+  std::fprintf(stderr, "%s\n", line.c_str());
+}
+
+bool EdgeCurves::draw(int index, const std::vector<Point2>& points, bool closed, bool visible, DrawnKind kind,
+                      double tolerance, std::vector<DrawnCurve>& out) {
+  if (index < 1 || static_cast<std::size_t>(index) >= info_.size() || points.size() < 2) {
+    return false;
+  }
+  try {
+    const Edge& e = prepare(index);
+    // The chords' points lie on the edge (within its tolerance), the points
+    // where a run goes out of sight on a chord within the triangulation's
+    // deviation of it.
+    const double reach = tolerance + 2.0 * e.tolerance + 1e-6;
+    DrawnCurve drawn;
+    drawn.visible = visible;
+    drawn.kind = kind;
+    std::vector<Moved> ends;
+    const std::size_t before = out.size();
+    bool done = false;
+    if (e.mode == Mode::Arc) {
+      done = add_arc(e, points, closed, reach, drawn, out, ends);
+    } else if (e.mode == Mode::Curve) {
+      done = add_curve(e, index, points, closed, tolerance, reach, drawn, out, ends);
+    }
+    if (done) {
+      for (const Moved& m : ends) {
+        record(m);
+      }
+    }
+    if (trace_mode().rounds) {
+      trace_round(index, e, points, closed, visible, tolerance, done, out, before, ends);
+    }
+    return done;
+  } catch (const Standard_Failure&) {
+    // Fitted, as before.
+  }
+  return false;
+}
+
 // A compound of the polygonal algorithm's lines: its straight segments in
-// the view's plane, and any other edge as it is.
+// the view's plane, each with the round edge it is a piece of (-1 for none,
+// EdgeCurves::edge_of), and any other edge as it is.
 struct CompoundLines {
   std::vector<Segment> segments;
+  std::vector<int> edges;
   std::vector<TopoDS_Edge> others;
 };
 
-CompoundLines lines_of(const TopoDS_Shape& compound) {
+CompoundLines lines_of(const TopoDS_Shape& compound, const EdgeCurves* curves) {
   CompoundLines out;
   if (compound.IsNull()) {
     return out;
@@ -1380,7 +2369,9 @@ CompoundLines lines_of(const TopoDS_Shape& compound) {
     }
     const gp_Pnt a = curve.Value(curve.FirstParameter());
     const gp_Pnt b = curve.Value(curve.LastParameter());
-    out.segments.push_back({Point2{a.X(), a.Y()}, Point2{b.X(), b.Y()}});
+    const Segment segment{Point2{a.X(), a.Y()}, Point2{b.X(), b.Y()}};
+    out.segments.push_back(segment);
+    out.edges.push_back(curves != nullptr ? curves->edge_of(segment) : -1);
   }
   return out;
 }
@@ -1394,13 +2385,6 @@ struct PolygonalLines {
   int source = -1;
   bool shown = true;
 };
-
-// A point of the view's plane as a key, on a grid of a millionth of a
-// millimetre: the algorithm gives the points where two of its segments
-// meet the same coordinates in both.
-using PointKey = std::pair<long long, long long>;
-
-PointKey key_of(const Point2& p) { return {std::llround(p[0] * 1e6), std::llround(p[1] * 1e6)}; }
 
 // Whether the set holds the point's key or one beside it.
 bool holds(const std::set<PointKey>& keys, const Point2& p) {
@@ -1543,13 +2527,17 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
   for (std::size_t i = 0; i < before; ++i) {
     std::vector<Segment> kept;
     std::vector<Segment> seen;
+    std::vector<int> kept_edges;
+    std::vector<int> seen_edges;
     for (std::size_t k = 0; k < all[i].lines.segments.size(); ++k) {
       (moved[i][k] ? seen : kept).push_back(all[i].lines.segments[k]);
+      (moved[i][k] ? seen_edges : kept_edges).push_back(all[i].lines.edges[k]);
     }
     if (seen.empty()) {
       continue;
     }
     all[i].lines.segments = std::move(kept);
+    all[i].lines.edges = std::move(kept_edges);
     std::size_t to = all.size();
     for (std::size_t j = 0; j < before; ++j) {
       if (all[j].visible && all[j].kind == all[i].kind && all[j].source == all[i].source) {
@@ -1566,18 +2554,54 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
     }
     std::vector<Segment>& into = all[to].lines.segments;
     into.insert(into.end(), seen.begin(), seen.end());
+    std::vector<int>& into_edges = all[to].lines.edges;
+    into_edges.insert(into_edges.end(), seen_edges.begin(), seen_edges.end());
   }
   return count;
 }
 
-// The polygonal algorithm's lines as drawn curves: its segments fitted,
-// any other edge as it is.
+// The polygonal algorithm's lines as drawn curves: the segments of each
+// round edge (`curves`) run by run as the edge's own curve (mitcad#4961),
+// the other segments and runs it does not draw fitted, any other edge as it
+// is.
 void add_polygonal_lines(const CompoundLines& lines, bool visible, DrawnKind kind, double deflection,
-                         double tolerance, DrawnView& view) {
+                         double tolerance, EdgeCurves* curves, DrawnView& view) {
   for (const TopoDS_Edge& edge : lines.others) {
     add_projected(edge, visible, kind, deflection, view);
   }
-  for (DrawnCurve& c : fitted(lines.segments, visible, kind, tolerance)) {
+  std::vector<Segment> rest;
+  std::map<int, std::vector<Segment>> of_edge;
+  for (std::size_t k = 0; k < lines.segments.size(); ++k) {
+    const int edge = curves != nullptr && k < lines.edges.size() ? lines.edges[k] : -1;
+    (edge > 0 ? of_edge[edge] : rest).push_back(lines.segments[k]);
+  }
+  std::vector<Chain> left;
+  for (auto& [edge, segments] : of_edge) {
+    for (Chain& chain : chains_of(segments)) {
+      if (!curves->draw(edge, chain.points, chain.closed, visible, kind, tolerance, view.curves)) {
+        left.push_back(std::move(chain));
+      }
+    }
+  }
+  // The rest from where the runs drawn end: a round face's outline ends
+  // where the edge it meets goes out of sight, which its runs drawn end at
+  // on the edge, not on the chord.
+  const bool move = curves != nullptr && curves->any_moved();
+  for (Chain& chain : left) {
+    if (move) {
+      for (Point2& p : chain.points) {
+        p = curves->moved(p);
+      }
+    }
+    add_fitted(std::move(chain), visible, kind, tolerance, view.curves);
+  }
+  if (move) {
+    for (Segment& s : rest) {
+      s[0] = curves->moved(s[0]);
+      s[1] = curves->moved(s[1]);
+    }
+  }
+  for (DrawnCurve& c : fitted(rest, visible, kind, tolerance)) {
     view.curves.push_back(std::move(c));
   }
 }
@@ -1585,11 +2609,12 @@ void add_polygonal_lines(const CompoundLines& lines, bool visible, DrawnKind kin
 // `outer` (the polygonal algorithm's lines, with `tolerance`): the hidden
 // pieces of the outer contour drawn seen (see_outer_contour, `shift` beside
 // them); the hidden sharp and outline lines are then asked for also
-// without the view's hidden edges.
+// without the view's hidden edges. `curves`: the round edges' runs drawn as
+// their own curves (EdgeCurves, mitcad#4961).
 template <class Output>
 void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::vector<std::size_t>& sources,
              const DrawingViewSpec& spec, DrawnView& view, ViewTrace& trace, double tolerance = 0.0,
-             OuterSpace* outer = nullptr, double shift = 0.0) {
+             OuterSpace* outer = nullptr, double shift = 0.0, EdgeCurves* curves = nullptr) {
   struct Lines {
     TopoDS_Shape compound;
     bool visible;
@@ -1636,7 +2661,7 @@ void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::ve
   if (tolerance > 0.0) {
     std::vector<PolygonalLines> all;
     for (const Lines& l : lines) {
-      all.push_back({lines_of(l.compound), l.visible, l.kind, l.source, l.shown});
+      all.push_back({lines_of(l.compound, curves), l.visible, l.kind, l.source, l.shown});
     }
     if (repair) {
       const int moved = see_outer_contour(all, *outer, shift);
@@ -1650,7 +2675,7 @@ void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::ve
         continue;
       }
       const std::size_t before = view.curves.size();
-      add_polygonal_lines(l.lines, l.visible, l.kind, spec.deflection, tolerance, view);
+      add_polygonal_lines(l.lines, l.visible, l.kind, spec.deflection, tolerance, curves, view);
       for (std::size_t c = before; c < view.curves.size(); ++c) {
         view.curves[c].source = l.source;
       }
@@ -1719,7 +2744,7 @@ bool face_normal(const BRepAdaptor_Surface& surface, const TopoDS_Face& face, co
 }
 
 // Whether two faces meet tangentially all along the edge between them,
-// as the drawings take it (commands.md, mitcad#1438): their normals within
+// as the drawings take it (reference/drawing-views.md, mitcad#1438): their normals within
 // kTangentAngle of each other at points along it, each face's normal at the
 // edge's own place on it (`side1` and `side2`: the edge as it lies in each
 // face, the two sides of a seam). Points where a face has no normal (where a
@@ -1865,6 +2890,207 @@ void raise_smooth_edges(TopoDS_Shape& copy) {
       // The edge keeps what it carries.
     }
   }
+}
+
+// The edges of a sheet metal body where a cut's wall crosses a bend's
+// tangent line (mitcad#5431, GitHub #1724), drawn as tangent edges. A
+// sheet is built from charts (sheet_chart.cpp): a bend's chart is laid on
+// its cylinder by the neutral radius and its wall ruled between the inside
+// and the outside surface, a panel's chart is flat. Where a cut's curve
+// crosses the tangent line at a slant, the bend's wall turns from the
+// panel's by the inside radius over the neutral one on the inside surface
+// and by the outside one over it on the outside (about 10 degrees for a
+// bend of radius t, K 0.44, crossed at 45 degrees), so the two walls meet
+// at a kink across the thickness, drawn as a sharp edge with the view's
+// tangent edges off, where the curve itself runs on smoothly. The sheet
+// construction names each wall after its chart curve, the same curve on
+// both sides of the tangent line (`<feature>:sheet_bend_side<slot>(<curve>)`
+// in the bend, `<feature>:sheet_side<slot>(<curve>)` in the panel): an edge
+// between a bend's wall and a panel's wall of one curve is such a
+// crossing. A corner of a cut that lies on the tangent line is an edge
+// between two curves' walls and stays sharp, as does every edge of a body
+// without such walls. The continuity is encoded on the projection's copy
+// only, never on the body (Fillet's and Chamfer's tangent chains read it).
+
+// A sheet chart's wall: a bend's or a panel's, and the chart curve it is
+// made along.
+struct SheetWall {
+  bool bend = false;
+  std::string curve;
+};
+
+// The wall a face name names, unwrapping the names of copies (a pattern's
+// or a mirror's instance `F9:inst1(F4:sheet_side0(...))`, a derived
+// component's `F7:part(...)`); empty for any other face.
+std::optional<SheetWall> sheet_wall(const std::string& name) {
+  const std::size_t colon = name.find(':');
+  if (colon == std::string::npos) {
+    return std::nullopt;
+  }
+  const std::size_t open = name.find('(', colon);
+  if (open == std::string::npos) {
+    return std::nullopt;
+  }
+  std::size_t close = std::string::npos;
+  int depth = 0;
+  for (std::size_t k = open; k < name.size(); ++k) {
+    if (name[k] == '(') {
+      ++depth;
+    } else if (name[k] == ')' && --depth == 0) {
+      close = k;
+      break;
+    }
+  }
+  if (close == std::string::npos || (close + 1 < name.size() && name[close + 1] != '#')) {
+    return std::nullopt;
+  }
+  const std::string role = name.substr(colon + 1, open - colon - 1);
+  const std::string argument = name.substr(open + 1, close - open - 1);
+  const auto slot_after = [&role](const std::string& prefix) {
+    return role.size() > prefix.size() && role.compare(0, prefix.size(), prefix) == 0 &&
+           std::all_of(role.begin() + static_cast<std::ptrdiff_t>(prefix.size()), role.end(),
+                       [](char c) { return c >= '0' && c <= '9'; });
+  };
+  if (!argument.empty() && slot_after("sheet_bend_side")) {
+    return SheetWall{true, argument};
+  }
+  if (!argument.empty() && slot_after("sheet_side")) {
+    return SheetWall{false, argument};
+  }
+  return sheet_wall(argument);
+}
+
+// An edge where a sheet's wall crosses a bend's tangent line, with the
+// surfaces of the two walls (without their placement).
+struct SheetSeam {
+  TopoDS_Edge edge;
+  std::array<occ::handle<Geom_Surface>, 2> surfaces;
+};
+
+// The edges of the body between a bend's wall and a panel's wall made
+// along one chart curve; none for a body without both.
+std::vector<SheetSeam> sheet_seams(const Shape& shape) {
+  std::vector<SheetSeam> seams;
+  const int count = shape.face_count();
+  std::vector<std::vector<SheetWall>> walls(static_cast<std::size_t>(count));
+  bool bends = false;
+  bool panels = false;
+  for (int f = 0; f < count; ++f) {
+    for (const std::string& name : shape.face_names(f)) {
+      if (std::optional<SheetWall> wall = sheet_wall(name)) {
+        if (wall->bend) {
+          bends = true;
+        } else {
+          panels = true;
+        }
+        walls[static_cast<std::size_t>(f)].push_back(std::move(*wall));
+      }
+    }
+  }
+  if (!bends || !panels) {
+    return seams;
+  }
+  const auto one_curve = [&walls](int a, int b) {
+    for (const SheetWall& first : walls[static_cast<std::size_t>(a)]) {
+      for (const SheetWall& second : walls[static_cast<std::size_t>(b)]) {
+        if (first.bend != second.bend && first.curve == second.curve) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (int e = 0; e < shape.edge_count(); ++e) {
+    const std::array<int, 2> faces = shape.edge_faces(e);
+    if (faces[0] < 0 || faces[1] < 0 || faces[0] == faces[1] || !one_curve(faces[0], faces[1])) {
+      continue;
+    }
+    SheetSeam seam;
+    seam.edge = shape.edge(e);
+    for (int side = 0; side < 2; ++side) {
+      TopLoc_Location placed;
+      seam.surfaces[static_cast<std::size_t>(side)] = BRep_Tool::Surface(shape.face(faces[side]), placed);
+    }
+    if (!seam.surfaces[0].IsNull() && !seam.surfaces[1].IsNull() && seam.surfaces[0] != seam.surfaces[1]) {
+      seams.push_back(std::move(seam));
+    }
+  }
+  return seams;
+}
+
+// The distance from the point to the edge's curve.
+double distance_to(const BRepAdaptor_Curve& curve, const gp_Pnt& point) {
+  double best = std::min(point.Distance(curve.Value(curve.FirstParameter())),
+                         point.Distance(curve.Value(curve.LastParameter())));
+  Extrema_ExtPC extrema(point, curve);
+  if (extrema.IsDone()) {
+    for (int k = 1; k <= extrema.NbExt(); ++k) {
+      best = std::min(best, std::sqrt(extrema.SquareDistance(k)));
+    }
+  }
+  return best;
+}
+
+// Whether the edge lies along the seam: the seam itself, or the piece of
+// it a section's or a local section's cut left.
+bool along_seam(const TopoDS_Edge& edge, const TopoDS_Edge& seam) {
+  const double tolerance =
+      std::max(1.0e-5, 2.0 * std::max(BRep_Tool::Tolerance(edge), BRep_Tool::Tolerance(seam)));
+  const BRepAdaptor_Curve on(edge);
+  const BRepAdaptor_Curve along(seam);
+  const double first = on.FirstParameter();
+  const double last = on.LastParameter();
+  for (const double at : {0.0, 0.5, 1.0}) {
+    if (distance_to(along, on.Value(first + (last - first) * at)) > tolerance) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The part as it is projected, with the edges along the seams (of the
+// body the part is of, or what a section left of it) encoded G1 on a copy
+// of its topology (its geometry shared): the encoding of the projection
+// (encode_regularity) keeps them, and they are drawn as tangent edges. The
+// part itself when it has none.
+TopoDS_Shape with_smooth_sheet_seams(const TopoDS_Shape& part, const std::vector<SheetSeam>& seams) {
+  if (seams.empty() || part.IsNull() || detail::has_mesh_faces(part)) {
+    return part;
+  }
+  TopoDS_Shape copy = BRepBuilderAPI_Copy(part, false, false).Shape();
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapesAndUniqueAncestors(copy, TopAbs_EDGE, TopAbs_FACE, faces);
+  BRep_Builder builder;
+  bool encoded = false;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces.FindKey(i));
+    const NCollection_List<TopoDS_Shape>& around = faces.FindFromIndex(i);
+    if (BRep_Tool::Degenerated(edge) || around.Extent() != 2) {
+      continue;
+    }
+    const TopoDS_Face& first = TopoDS::Face(around.First());
+    const TopoDS_Face& second = TopoDS::Face(around.Last());
+    try {
+      if (BRep_Tool::Continuity(edge, first, second) > GeomAbs_C0) {
+        continue;
+      }
+      TopLoc_Location placed;
+      const occ::handle<Geom_Surface> one = BRep_Tool::Surface(first, placed);
+      const occ::handle<Geom_Surface> other = BRep_Tool::Surface(second, placed);
+      for (const SheetSeam& seam : seams) {
+        const bool same = (one == seam.surfaces[0] && other == seam.surfaces[1]) ||
+                          (one == seam.surfaces[1] && other == seam.surfaces[0]);
+        if (same && along_seam(edge, seam.edge)) {
+          builder.Continuity(edge, first, second, GeomAbs_G1);
+          encoded = true;
+          break;
+        }
+      }
+    } catch (const Standard_Failure&) {
+      // The edge keeps what it carries.
+    }
+  }
+  return encoded ? copy : part;
 }
 
 const char* surface_kind(const TopoDS_Face& face) {
@@ -2508,15 +3734,20 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
   HLRBRep_PolyHLRToShape out;
   out.Update(algo);
   trace.mark("hide");
+  // The round edges' chords, to draw their runs as the edges' own curves
+  // (mitcad#4961).
+  EdgeCurves curves(*algo, loaded, spec.deflection, deflection);
+  trace.mark("edges");
   // The outer contour's hidden pieces drawn seen (mitcad#2612), tested by
   // lines along the view kContourShift times the triangulation's deviation
   // beside them: beyond the contour, which the algorithm's lines follow
   // within that deviation.
   if (detail::polygonal_true_outlines()) {
     OuterSpace outer(loaded, spec.toward_eye, spec.x_axis);
-    collect(out, loaded, sources, spec, view, trace, kFitted * deflection, &outer, kContourShift * deflection);
+    collect(out, loaded, sources, spec, view, trace, kFitted * deflection, &outer, kContourShift * deflection,
+            &curves);
   } else {
-    collect(out, loaded, sources, spec, view, trace, kFitted * deflection);
+    collect(out, loaded, sources, spec, view, trace, kFitted * deflection, nullptr, 0.0, &curves);
   }
 }
 
@@ -3067,6 +4298,9 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         continue;
       }
       meshes = meshes || detail::has_mesh_faces(part);
+      // A sheet's walls where a cut crosses a bend's tangent line drawn as
+      // tangent edges (mitcad#5431), also what a section left of them.
+      part = with_smooth_sheet_seams(part, sheet_seams(*shape));
       parts.push_back(part);
       indices.push_back(i);
     }

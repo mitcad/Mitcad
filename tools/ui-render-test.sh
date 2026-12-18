@@ -428,14 +428,15 @@ echo "ok   the sketch under the block is hidden in the rendered view, as in the 
 
 ui_step "Edit Parameters" ui_command "Edit Parameters"
 ui_expect_log "Parameters tab Model Parameters at" "the parameters' tabs are logged"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 # d6 is a model parameter: on Model Parameters (mitcad#4492).
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d6 expression at" "the parameters' cells are logged"
 ui_mark
 ui_double_click_logged "Parameters d6 expression"
 ui_sync
-ui_type_field "Parameters" "25 mm"
+# The window's own title, "Parameters — <design>" (mitcad#5185).
+ui_type_text "25 mm"
 ui_key Return
 ui_expect_new "Parameter d6 expression: 25 mm" "the small box's extrusion is 25 mm"
 expect_scene "only the changed body was sent" "F4.b0" "F4.b0"

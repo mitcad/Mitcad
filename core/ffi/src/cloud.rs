@@ -5,7 +5,7 @@
 
 use crate::remote::SyncControl;
 
-/// Runs a MitCad Cloud command (commands.md, "MitCad Cloud"); the answer
+/// Runs a MitCad Cloud command (reference/documents.md, "MitCad Cloud"); the answer
 /// in JSON, failures included.
 pub fn cloud_command(json: &str, control: &SyncControl) -> String {
     mitcad_cloud::command(json, Some(control.control()))

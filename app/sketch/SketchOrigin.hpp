@@ -2,7 +2,7 @@
 // A sketch's origin chosen on its plane (mitcad#3204, GitHub
 // mitcad/Mitcad#775, app/COMMANDS.md "A sketch's origin on its plane"):
 // what Create Sketch and Redefine Sketch Plane send as `origin`
-// (core/model-api/src/commands.md "A sketch's origin on its plane") for a
+// (core/model-api/src/reference/sketch-geometry.md "A sketch's origin on its plane") for a
 // picked vertex, circular or straight edge or construction point, or for a
 // planar face's center, and the item that shows a definition's origin.
 // Plain Qt Core; read by the unit test sketch_origin.

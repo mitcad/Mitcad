@@ -35,6 +35,7 @@
 
 #include "../files/RemoteTask.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
@@ -522,6 +523,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   // and selected; not under a folder's name being typed (it waits until
   // the editor ends).
   const std::function<void(const QJsonObject&, bool)> fill = [&](const QJsonObject& answer, bool early) {
+    // Its time on the UI thread, with the steps' timing (mitcad#5372).
+    const ScopedTiming timing("project picker rows");
     QVector<ProjectRow> rows;
     for (const ProjectRow& row : projectRows(answer)) {
       if (offered(row, mode)) {

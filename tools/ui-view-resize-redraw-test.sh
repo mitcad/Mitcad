@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp
+# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp app/view/NavigationTiming.hpp
 # check-all sources: app/framework/TestDriverDocumentWindows.cpp app/framework/TestDriverViewPixels.cpp
 # check-all sources: tools/ui-scripts/view-resize-redraw.mitcad-ui
 # The 3D view drawn again in full after each window resize and still
@@ -10,9 +10,10 @@
 # tools/ui-macos-view-resize-redraw-test.sh) on the empty design MitCad
 # starts with, in the Floating and the Docked layout: four resizes, each
 # logged once its size rests as drawn again at the view's size, a maximize
-# and a restore, then Top turns the camera. On Linux a resize keeps the
-# view's samples, as on Windows and macOS: every "View resize:" line says
-# so.
+# and a restore, then Top turns the camera, and the empty view orbits and
+# pans, each timed as it ends ("View navigation timing:", printed). On
+# Linux a resize keeps the view's samples, as on Windows and macOS: every
+# "View resize:" line says so.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-resize-redraw-test.sh
@@ -42,6 +43,12 @@ for layout in floating docked; do
   others=$(grep '^View resize: [0-9]' "$UI_LOG" | grep -vc ' frame(s) with 4 sample(s), .* with 4 sample(s) in ')
   [ "$others" = 0 ] || ui_fail "$layout: a resize on Linux did not keep the view's four samples: $(grep '^View resize: [0-9]' "$UI_LOG")"
   grep '^View resize: [0-9]' "$UI_LOG" | sed 's/^/     /'
+  # The empty view's orbit and pan, timed (the script waited for both).
+  for kind in orbit pan; do
+    grep -q "^View navigation timing: $kind, " "$UI_LOG" ||
+      ui_fail "$layout: the empty view's $kind was not timed"
+  done
+  grep -E '^View navigation timing: (orbit|pan), ' "$UI_LOG" | sed 's/^/     /'
 done
 
 ui_finish 'UI view resize redraw'

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Convert Mesh (mitcad#1082; commands.md, "Convert Mesh"): a mesh body made
-// a solid, in the SOLID tab's MODIFY group and at the top of a mesh body's
+// Convert Mesh (mitcad#1082; reference/import-export.md, "Convert Mesh:
+// mesh_convert"): a mesh body made a solid, in the SOLID tab's MODIFY group and at the top of a mesh body's
 // context menus. Faceted Solid (the default) welds the mesh's vertices,
 // merges its triangles into planar faces and makes a new solid body, the
 // mesh body hidden; Analytic rebuilds one profile extruded straight as

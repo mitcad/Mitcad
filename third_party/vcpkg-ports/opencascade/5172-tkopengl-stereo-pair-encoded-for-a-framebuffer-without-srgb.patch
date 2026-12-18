@@ -1,0 +1,265 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The stereo pair drawn into a framebuffer that does not encode sRGB is
+encoded by the stereo program, as blitBuffers() does for the mono
+picture (mitcad#5172, GitHub mitcad/Mitcad#1702).
+
+Expected: a view rendering in sRGB (OpenGl_Context::ToRenderSRGB()) into
+an application's framebuffer wrapped as the default FBO whose BindBuffer
+reports it as not sRGB-ready (SetFrameBufferSRGB(true, false): an RGBA8
+framebuffer of a GUI toolkit, as OCCT's Qt sample wraps Qt's) shows the
+anaglyph (and every other stereo mode drawn by drawStereoPair) as bright
+as its mono picture, apart from the eyes' colour filters.
+Actual: the eyes' scene FBOs are GL_SRGB8_ALPHA8 (or GL_RGB10_A2), so
+the stereo program samples linear colours; with ToRenderSRGB() the
+anaglyph program does no conversion and writes them as they are, and so
+do the other stereo programs. A destination without GL_FRAMEBUFFER_SRGB
+stores the linear values as if they were sRGB: a mid grey of 0.5 comes
+out at 0.21, a dark blue-grey background near black. The mono picture is
+right because blitBuffers() sees ToRenderSRGB() != IsFrameBufferSRGB()
+and binds its blit program with THE_SHIFT_sRGB (pow 1/2.2);
+drawStereoPair() had no such case.
+
+- OpenGl_View::drawStereoPair asks for the stereo program with sRGB
+  encoding when ToRenderSRGB() and the bound destination is not
+  sRGB-active (IsFrameBufferSRGB() false), the condition blitBuffers()
+  uses.
+- OpenGl_ShaderManager::BindStereoProgram takes that flag (default false)
+  and keeps the programs of both kinds; UpdateSRgbState() and clear()
+  drop both.
+- Graphic3d_ShaderManager::getStdProgramStereo takes the flag: every
+  stereo program writes its colour through stereoSetFragColor(), which
+  with the flag clamps negative values (the optimized anaglyph filters
+  give some) and encodes with pow(1/2.2), as the FBO blit program's
+  THE_SHIFT_sRGB does; without it, it writes the colour unchanged. The
+  program's id gets "_gamma" with the flag, so that the two kinds are
+  never shared as one resource.
+A destination that is sRGB-active, a view that does not render in sRGB
+and the window's own back buffer (whose sRGB state OCCT leaves as it was)
+are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5172.
+
+Upstream: new.
+
+diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.cxx
+index c8b4bfa..0a8f95d 100644
+--- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.cxx
++++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.cxx
+@@ -177,7 +177,8 @@ void OpenGl_ShaderManager::clear()
+   myGridProgram.Nullify();
+   for (int aModeIter = 0; aModeIter < Graphic3d_StereoMode_NB; ++aModeIter)
+   {
+-    myStereoPrograms[aModeIter].Nullify();
++    myStereoPrograms[0][aModeIter].Nullify();
++    myStereoPrograms[1][aModeIter].Nullify();
+   }
+   switchLightPrograms();
+ }
+@@ -291,7 +292,8 @@ void OpenGl_ShaderManager::UpdateSRgbState()
+   mySRgbState = myContext->ToRenderSRGB();
+ 
+   // special cases - GLSL programs dealing with sRGB/linearRGB internally
+-  myStereoPrograms[Graphic3d_StereoMode_Anaglyph].Nullify();
++  myStereoPrograms[0][Graphic3d_StereoMode_Anaglyph].Nullify();
++  myStereoPrograms[1][Graphic3d_StereoMode_Anaglyph].Nullify();
+ }
+ 
+ // =======================================================================
+@@ -1316,20 +1318,23 @@ bool OpenGl_ShaderManager::prepareStdProgramPhong(occ::handle<OpenGl_ShaderProgr
+ 
+ //=================================================================================================
+ 
+-bool OpenGl_ShaderManager::BindStereoProgram(Graphic3d_StereoMode theStereoMode)
++bool OpenGl_ShaderManager::BindStereoProgram(Graphic3d_StereoMode theStereoMode,
++                                             bool                 theIsFallback_sRGB)
+ {
+   if (theStereoMode < 0 || (int)theStereoMode >= Graphic3d_StereoMode_NB)
+   {
+     return false;
+   }
+ 
+-  occ::handle<OpenGl_ShaderProgram>& aProgram = myStereoPrograms[theStereoMode];
++  occ::handle<OpenGl_ShaderProgram>& aProgram =
++    myStereoPrograms[theIsFallback_sRGB ? 1 : 0][theStereoMode];
+   if (!aProgram.IsNull())
+   {
+     return myContext->BindProgram(aProgram);
+   }
+ 
+-  occ::handle<Graphic3d_ShaderProgram> aProgramSrc = getStdProgramStereo(theStereoMode);
++  occ::handle<Graphic3d_ShaderProgram> aProgramSrc =
++    getStdProgramStereo(theStereoMode, theIsFallback_sRGB);
+   TCollection_AsciiString              aKey;
+   if (!Create(aProgramSrc, aKey, aProgram))
+   {
+diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
+index bb25d15..d95b7af 100644
+--- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
++++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
+@@ -246,7 +246,10 @@ public:
+   Standard_EXPORT bool BindOitDepthPeelingFlushProgram(bool theIsMSAAEnabled);
+ 
+   //! Bind program for rendering stereoscopic image.
+-  Standard_EXPORT bool BindStereoProgram(Graphic3d_StereoMode theStereoMode);
++  //! @param[in] theStereoMode       stereo mode
++  //! @param[in] theIsFallback_sRGB  flag indicating that destination buffer is not sRGB-ready
++  Standard_EXPORT bool BindStereoProgram(Graphic3d_StereoMode theStereoMode,
++                                         bool                 theIsFallback_sRGB = false);
+ 
+   //! Bind program for rendering bounding box.
+   bool BindBoundBoxProgram()
+@@ -843,7 +846,7 @@ protected:
+   occ::handle<Graphic3d_ShaderProgram>    myColoredQuadProgram;     //!< program for correct quad rendering
+   occ::handle<OpenGl_ShaderProgram>       myGridProgram;            //!< shader program for GPU grid
+ 
+-  occ::handle<OpenGl_ShaderProgram>       myStereoPrograms[Graphic3d_StereoMode_NB]; //!< standard stereo programs
++  occ::handle<OpenGl_ShaderProgram>       myStereoPrograms[2][Graphic3d_StereoMode_NB]; //!< standard stereo programs, without and with sRGB encoding
+ 
+   occ::handle<OpenGl_VertexBuffer>        myBoundBoxVertBuffer; //!< bounding box vertex buffer
+ 
+diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_View.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_View.cxx
+index 04cd511..c04d8db 100644
+--- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_View.cxx
++++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_View.cxx
+@@ -3187,8 +3187,11 @@ void OpenGl_View::drawStereoPair(OpenGl_FrameBuffer* theDrawFbo)
+   aCtx->BindTextures(occ::handle<OpenGl_TextureSet>(), occ::handle<OpenGl_ShaderProgram>());
+   OpenGl_VertexBuffer* aVerts = initBlitQuad(myToFlipOutput);
+ 
++  // the eyes hold linear colours when rendering in sRGB: a destination that does not encode
++  // sRGB on writing (a wrapped FBO of another toolkit) needs them encoded, as in blitBuffers()
++  const bool toApplyGamma = aCtx->ToRenderSRGB() && !aCtx->IsFrameBufferSRGB();
+   const occ::handle<OpenGl_ShaderManager>& aManager = aCtx->ShaderManager();
+-  if (!aVerts->IsValid() || !aManager->BindStereoProgram(myRenderParams.StereoMode))
++  if (!aVerts->IsValid() || !aManager->BindStereoProgram(myRenderParams.StereoMode, toApplyGamma))
+   {
+     aCtx->PushMessage(GL_DEBUG_SOURCE_APPLICATION,
+                       GL_DEBUG_TYPE_ERROR,
+diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
+index a45c692..f5fa7cb 100644
+--- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
++++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
+@@ -1897,7 +1897,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+ //=================================================================================================
+ 
+ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStereo(
+-  Graphic3d_StereoMode theStereoMode) const
++  Graphic3d_StereoMode theStereoMode,
++  bool                 theIsFallback_sRGB) const
+ {
+   occ::handle<Graphic3d_ShaderProgram>       aProgramSrc = new Graphic3d_ShaderProgram();
+   Graphic3d_ShaderObject::ShaderVariableList aUniforms, aStageInOuts;
+@@ -1936,7 +1937,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+                        "  aColorL = sRgb2linear (aColorL);" EOL
+                        "  aColorR = sRgb2linear (aColorR);" EOL
+                        "  vec4 aColor = uMultR * aColorR + uMultL * aColorL;" EOL
+-                       "  occSetFragColor (linear2sRgb (aColor));" EOL "}";
++                       "  stereoSetFragColor (linear2sRgb (aColor));" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_RowInterlaced: {
+@@ -1948,8 +1949,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+                      "  vec4 aColorL = occTexture2D (uLeftSampler,  aTexCoordL);" EOL
+                      "  vec4 aColorR = occTexture2D (uRightSampler, aTexCoordR);" EOL
+                      "  if (int (mod (gl_FragCoord.y - 1023.5, 2.0)) != 1)" EOL "  {" EOL
+-                     "    occSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
+-                     "    occSetFragColor (aColorR);" EOL "  }" EOL "}";
++                     "    stereoSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
++                     "    stereoSetFragColor (aColorR);" EOL "  }" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_ColumnInterlaced: {
+@@ -1961,8 +1962,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+                      "  vec4 aColorL = occTexture2D (uLeftSampler,  aTexCoordL);" EOL
+                      "  vec4 aColorR = occTexture2D (uRightSampler, aTexCoordR);" EOL
+                      "  if (int (mod (gl_FragCoord.x - 1023.5, 2.0)) == 1)" EOL "  {" EOL
+-                     "    occSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
+-                     "    occSetFragColor (aColorR);" EOL "  }" EOL "}";
++                     "    stereoSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
++                     "    stereoSetFragColor (aColorR);" EOL "  }" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_ChessBoard: {
+@@ -1976,8 +1977,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+                      "  bool isEvenX = int(mod(floor(gl_FragCoord.x - 1023.5), 2.0)) != 1;" EOL
+                      "  bool isEvenY = int(mod(floor(gl_FragCoord.y - 1023.5), 2.0)) == 1;" EOL
+                      "  if ((isEvenX && isEvenY) || (!isEvenX && !isEvenY))" EOL "  {" EOL
+-                     "    occSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
+-                     "    occSetFragColor (aColorR);" EOL "  }" EOL "}";
++                     "    stereoSetFragColor (aColorL);" EOL "  }" EOL "  else" EOL "  {" EOL
++                     "    stereoSetFragColor (aColorR);" EOL "  }" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_SideBySide: {
+@@ -1987,8 +1988,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+             "  if (TexCoord.x > 0.5)" EOL "  {" EOL "    aTexCoord.x -= 1.0;" EOL "  }" EOL
+             "  vec4 aColorL = occTexture2D (uLeftSampler,  aTexCoord);" EOL
+             "  vec4 aColorR = occTexture2D (uRightSampler, aTexCoord);" EOL
+-            "  if (TexCoord.x <= 0.5)" EOL "  {" EOL "    occSetFragColor (aColorL);" EOL "  }" EOL
+-            "  else" EOL "  {" EOL "    occSetFragColor (aColorR);" EOL "  }" EOL "}";
++            "  if (TexCoord.x <= 0.5)" EOL "  {" EOL "    stereoSetFragColor (aColorL);" EOL "  }" EOL
++            "  else" EOL "  {" EOL "    stereoSetFragColor (aColorR);" EOL "  }" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_OverUnder: {
+@@ -1998,8 +1999,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+             "  if (TexCoord.y > 0.5)" EOL "  {" EOL "    aTexCoord.y -= 1.0;" EOL "  }" EOL
+             "  vec4 aColorL = occTexture2D (uLeftSampler,  aTexCoord);" EOL
+             "  vec4 aColorR = occTexture2D (uRightSampler, aTexCoord);" EOL
+-            "  if (TexCoord.y <= 0.5)" EOL "  {" EOL "    occSetFragColor (aColorL);" EOL "  }" EOL
+-            "  else" EOL "  {" EOL "    occSetFragColor (aColorR);" EOL "  }" EOL "}";
++            "  if (TexCoord.y <= 0.5)" EOL "  {" EOL "    stereoSetFragColor (aColorL);" EOL "  }" EOL
++            "  else" EOL "  {" EOL "    stereoSetFragColor (aColorR);" EOL "  }" EOL "}";
+       break;
+     }
+     case Graphic3d_StereoMode_QuadBuffer:
+@@ -2010,12 +2011,27 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramStere
+         EOL "void main()" EOL "{" EOL "  vec4 aColorL = occTexture2D (uLeftSampler,  TexCoord);" EOL
+             "  vec4 aColorR = occTexture2D (uRightSampler, TexCoord);" EOL "  aColorL.b = 0.0;" EOL
+             "  aColorL.g = 0.0;" EOL "  aColorR.r = 0.0;" EOL
+-            "  occSetFragColor (aColorL + aColorR);" EOL "}";
++            "  stereoSetFragColor (aColorL + aColorR);" EOL "}";
+       break;
+     }
+   }
+ 
+-  defaultGlslVersion(aProgramSrc, aName, 0);
++  // The eyes' colour textures hold linear colours when rendering in sRGB (sRGB textures are
++  // decoded on sampling); a destination framebuffer that does not encode sRGB on writing gets
++  // them encoded here, as the FBO blit program does with THE_SHIFT_sRGB. Negative values of
++  // the anaglyph filters are clamped first, as the framebuffer would clamp them.
++  aSrcFrag = (theIsFallback_sRGB
++                ? TCollection_AsciiString(
++                    EOL "void stereoSetFragColor (in vec4 theColor)" EOL "{" EOL
++                        "  vec3 aColor = pow (max (theColor.rgb, vec3 (0.0)), vec3 (1.0 / 2.2));" EOL
++                        "  occSetFragColor (vec4 (aColor, theColor.a));" EOL "}")
++                : TCollection_AsciiString(EOL "void stereoSetFragColor (in vec4 theColor)" EOL
++                                              "{" EOL "  occSetFragColor (theColor);" EOL "}"))
++             + aSrcFrag;
++
++  defaultGlslVersion(aProgramSrc,
++                     TCollection_AsciiString(aName) + (theIsFallback_sRGB ? "_gamma" : ""),
++                     0);
+   aProgramSrc->SetDefaultSampler(false);
+   aProgramSrc->SetNbLightsMax(0);
+   aProgramSrc->SetNbShadowMaps(0);
+diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.hxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.hxx
+index e49a3b3..2f8fec1 100644
+--- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.hxx
++++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.hxx
+@@ -170,8 +170,12 @@ protected:
+     bool theIsFallback_sRGB) const;
+ 
+   //! Prepare standard GLSL program for stereoscopic image.
++  //! @param[in] theStereoMode       stereo mode
++  //! @param[in] theIsFallback_sRGB  flag indicating that destination buffer is not sRGB-ready:
++  //!                                the linear colours are encoded by the program
+   Standard_EXPORT occ::handle<Graphic3d_ShaderProgram> getStdProgramStereo(
+-    Graphic3d_StereoMode theStereoMode) const;
++    Graphic3d_StereoMode theStereoMode,
++    bool                 theIsFallback_sRGB) const;
+ 
+   //! Prepare standard GLSL programs for OIT compositing operation.
+   Standard_EXPORT occ::handle<Graphic3d_ShaderProgram> getStdProgramOitCompositing(

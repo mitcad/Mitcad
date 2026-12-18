@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# A design outside projects whose lock a killed MitCad left, and one that
+# another computer holds (mitcad#5170): part.mitcad in MITCAD_TEST_WORK
+# after design-file-lock-second.mitcad-ui, with other-owner.json as the
+# owner file of Sam's MitCad on the computer OFFICE-PC, last active long
+# ago.
+#   1. The killed one's lock is free: taken without a question.
+#   2. Sam takes the design over (his owner file replaces this one, as a
+#      synced folder brings it): read-only, his name in the banner.
+#   3. Closed, his owner file stays; opened again, the question names him,
+#      his computer and when he was last active; he saves once more (Span
+#      40 mm), and Take Over makes the design editable as he left it.
+#   4. Preferences › General › Lock designs outside projects while editing
+#      turned off: the owner file goes, the design stays editable; turned on
+#      again, it is back.
+# Run by tools/ui-design-file-lock-test.sh (Linux) and
+# tools/ui-macos-design-file-lock-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Design lock taken: part[.]mitcad$' 20
+expect-ever '^Design lock of .* is free, its MitCad is gone: part[.]mitcad$'
+expect-never '^Edit lock dialog: '
+expect-model-parameter Span 60
+expect-command-enabled sketch.create true
+
+# 2. Another computer's owner file.
+mark
+replace-file '${MITCAD_TEST_WORK}/.part.mitcad.mitcad-lock' '${MITCAD_TEST_WORK}/other-owner.json'
+wait-log '^Edit lock lost: part[.]mitcad to Sam on OFFICE-PC [(]take_over[)]$'
+wait-log '^Lock banner: Sam on OFFICE-PC took over the edit lock at .* \[Take Over\]$'
+wait-log '^Read-only: on [(]part[.]mitcad is read-only: Sam on OFFICE-PC is editing it[.][)]$'
+wait-idle
+expect-command-enabled sketch.create false
+
+# 3. Closed and opened again.
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 20
+sleep 1000
+expect-same-bytes '${MITCAD_TEST_WORK}/.part.mitcad.mitcad-lock' '${MITCAD_TEST_WORK}/other-owner.json' yes
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Design shown again after the last design closed$' 30
+wait-log '^Edit lock dialog: part[.]mitcad is being edited by Sam on OFFICE-PC [(]since .*, last active [0-9]+ h ago[)][.] \[Take Over, Continue Read-Only\]$'
+focus-dialog '^Edit Lock$|^part[.]mitcad is being edited by Sam on OFFICE-PC '
+screenshot-dialog '${MITCAD_TEST_WORK}/lock-question-other.png'
+expect-model-parameter Span 60
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+button '^Take Over$'
+focus-main
+wait-log '^Design lock taken: part[.]mitcad$'
+wait-log '^Read-only: off$'
+wait-log '^Edit lock: part[.]mitcad brought up to date [(]read again[)]$'
+wait-idle
+expect-model-parameter Span 40
+expect-document-modified no
+expect-command-enabled file.save false
+expect-command-enabled sketch.create true
+expect-same-bytes '${MITCAD_TEST_WORK}/.part.mitcad.mitcad-lock' '${MITCAD_TEST_WORK}/other-owner.json' no
+
+# 4. The setting.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property lockDesigns checked true
+button '^Lock designs outside projects while editing$' lockDesigns
+key Return
+wait-log '^Preferences: lock designs outside projects off$' 10
+wait-log '^Design locks off: part[.]mitcad$'
+focus-main
+wait-idle
+expect-setting documents/lockDesigns false
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 0
+expect-command-enabled sketch.create true
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property lockDesigns checked false
+button '^Lock designs outside projects while editing$' lockDesigns
+key Return
+wait-log '^Preferences: lock designs outside projects on$' 10
+wait-log '^Design lock taken: part[.]mitcad$'
+focus-main
+wait-idle
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
+expect-never 'TestDriver: FAIL'

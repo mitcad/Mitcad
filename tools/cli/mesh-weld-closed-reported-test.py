@@ -67,6 +67,8 @@ import sys
 import time
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "6f4ebae2"  # the reporter's archive
 # The five STL files by content id, all of which must convert at the
 # defaults: the first two the report's weld failure, the other three once
@@ -75,7 +77,7 @@ REQUIRED = ["ad6da925", "f515a0ff", "6628dc84", "795cc1ac", "c8c52f7d"]
 OTHERS = []
 FOLDER = "github-1119"
 SKIP = "mesh weld closed reported: skipped"
-TIMEOUT = 1800  # seconds per run
+TIMEOUT = test_time_scale.limit(1800)  # seconds per run
 
 DEFAULT_WELD = 0.01
 WELDS = [0.01, 0.1]

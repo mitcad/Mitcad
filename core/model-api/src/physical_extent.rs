@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! The extent in Physical Properties (mitcad#1095, commands.md "Analysis
-//! queries", the `properties` row): which bodies a `properties` query
+//! The extent in Physical Properties (mitcad#1095, reference/construction-measure.md "Physical
+//! Properties", the `properties` row): which bodies a `properties` query
 //! covers (the bodies asked for, the bodies of the components asked for
 //! with their sub-components', else every body), each with the occurrences
 //! that place it in the design; a body's box along the design's axes at
@@ -294,7 +294,7 @@ fn part_key<K: Kernel>(doc: &Document<K>, uid: BodyUid) -> Option<String> {
 
 /// The box of the shape placed by `t`: the shape's own box moved when `t`
 /// only moves it, else the box of a moved copy (a rotation turns the box).
-fn placed_box<K: Kernel>(
+pub(super) fn placed_box<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     t: &Transform,

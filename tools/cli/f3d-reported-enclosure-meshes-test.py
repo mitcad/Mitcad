@@ -47,15 +47,21 @@ does. Before, MitCad cut them and the item fell back to the stored
 geometry. Each item that is not parametric must say why in its note (an
 accurate report); their outcomes and notes are printed.
 
-The backplate's converted bodies keep more faces than the file's (213
-against 100, 62 against 23); the face counts are printed, not checked.
-The first one's mesh has four rounded corners and four slots with round
-ends whose chords lie 0.031 and 0.028 mm off the rounds. Convert Mesh
-makes such a run of chords one arc only within its tolerance (mitcad#5013),
-and the import converts within 0.01 mm. Within 0.05 mm the body came in
-within 0.000012 mm of the file's, with 101 faces, but the enclosure's
-Extrude6 was then no longer confirmed by the history (mitcad#5072). The
-second one is the faceted mode's, whose curved regions stay planar facets.
+The backplate's first converted body has the file's faces (mitcad#5072;
+before: 213 against 100). Its mesh has four rounded corners and four
+slots with round ends whose chords lie 0.031 and 0.028 mm off the rounds;
+Convert Mesh makes such a run of chords one arc within its tolerance
+(mitcad#5013), and the import tries the conversion within 0.05 mm first.
+Its side drawn as two lines whose ends the file keeps at one place, without
+a constraint joining them, stays one face: the sketch import holds such
+ends together where a solve parts them (`sketch/touches.rs`). Every item of
+both designs stays as listed above: the enclosure's Extrude6, started on a
+wall of that body, kept its start face and the wall 3.9e-7 mm apart inside
+the joined body until the join within the import's tolerance took such
+faces in (mitcad#5072); where it is not parametric, the faces of its own
+result are printed. The second converted body is the
+faceted mode's, whose curved regions stay planar facets (62 faces against
+23); its face counts are printed, not checked.
 
 Skipped when the folder or a design is not there.
 
@@ -65,6 +71,7 @@ Skipped when the folder or a design is not there.
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -94,6 +101,14 @@ EXPECTED = {
         "GenerateFaceGroups2": ("skipped",),
     }),
 }
+# Per design: the replayed bodies (by their uid) that must have as many
+# faces as the file's body matched to them (mitcad#5072: the backplate's
+# body from its first Convert Mesh, the analytic one).
+SAME_FACES = {"backplate": ("F1.b0",)}
+# The enclosure's item whose join kept its start face on a wall inside the
+# body with the mesh converted within 0.05 mm (mitcad#5072): where it is not parametric, the
+# faces of its own result are printed (print_kept_result).
+SLIT_ITEM = "Extrude6"
 
 
 def content_id(data):
@@ -144,9 +159,9 @@ def find_designs(work):
     return found
 
 
-def run(command):
+def run(command, env=None):
     done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace")
+                          errors="replace", env=env)
     return done.returncode, done.stdout or "", done.stderr or ""
 
 
@@ -209,11 +224,18 @@ def check_design(cli, work, label, design, failures):
         bodies = report.get("bodies", [])
         if not bodies:
             failures.append(f"{label}: no body of the file compared")
+        checked = set()
         for body in bodies:
             print(f"note {label}: body {body.get('file')} -> {body.get('mitcad')}: volume "
                   f"{body.get('file_volume')} / {body.get('mitcad_volume')}, deviation "
                   f"{body.get('max_deviation')} mm, centres {body.get('center_distance')} mm, "
                   f"faces {body.get('file_faces')} / {body.get('mitcad_faces')}")
+            uid = str(body.get("mitcad") or "").split(" ")[0]
+            if uid in SAME_FACES.get(label, ()):
+                checked.add(uid)
+                if body.get("mitcad_faces") != body.get("file_faces"):
+                    failures.append(f"{label}: the body {uid} has {body.get('mitcad_faces')} "
+                                    f"faces against the file's {body.get('file_faces')}")
             difference = body.get("volume_difference")
             if body.get("mitcad") is None or difference is None:
                 failures.append(f"{label}: the file's body {body.get('file')} has no replayed body")
@@ -221,6 +243,103 @@ def check_design(cli, work, label, design, failures):
                 failures.append(f"{label}: the file's body {body.get('file')}: volume "
                                 f"{body.get('mitcad_volume')} against the file's "
                                 f"{body.get('file_volume')} ({difference:+.2e})")
+        for uid in SAME_FACES.get(label, ()):
+            if uid not in checked:
+                failures.append(f"{label}: no body of the file matched to {uid}")
+
+
+def body_faces(cli, work, doc, position, name):
+    """The faces of the body F1.b0 of `doc` with the marker at `position`."""
+    script = os.path.join(work, f"{name}-script.json")
+    request = os.path.join(work, f"{name}-query.json")
+    answer = os.path.join(work, f"{name}.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([{"cmd": "set_marker", "position": position}], f)
+    with open(request, "w", encoding="utf-8") as f:
+        json.dump({"query": "faces", "body": "F1.b0", "geometry": True}, f)
+    status, out, err = run([cli, "run", script, "--open", doc, "--query", request, answer])
+    if status != 0 or not os.path.isfile(answer):
+        print(f"note slit: the faces at {position} not listed ({status}): {(out + err)[-400:]}")
+        return []
+    with open(answer, encoding="utf-8") as f:
+        faces = json.load(f)
+    if isinstance(faces, dict):
+        faces = faces.get("faces", [])
+    return faces or []
+
+
+def face_line(face):
+    def fmt(values):
+        return "[" + ",".join(f"{x:.5f}" for x in values) + "]" if values else "-"
+    box = face.get("bbox") or {}
+    names = face.get("names") or [face.get("name", "?")]
+    return (f"{str(face.get('surface')):8s} A={float(face.get('area') or 0):10.4f} "
+            f"o={fmt(face.get('origin') or face.get('center'))} "
+            f"n={fmt(face.get('normal') or face.get('axis'))} "
+            f"box={fmt(box.get('min'))}..{fmt(box.get('max'))} {str(names[0])[:40]}")
+
+
+def print_kept_result(cli, work, design, item_name):
+    """(mitcad#5072) Where the item is not parametric: the import again with
+    its own result kept (--accept-deviations), its deviation, the faces it
+    adds to the body and the pairs of planar faces of its result that face
+    each other within 1e-3 mm (a slit the join left), printed, and the
+    joins' traces of the slit check (MITCAD_BOOLEAN_TRACE): which test a
+    pair of facing planes failed, or why a fuzzy join was not taken."""
+    report_path = os.path.join(work, "enclosure-report.json")
+    with open(report_path, encoding="utf-8") as f:
+        items = json.load(f)["designs"][0].get("items", [])
+    index = next((item.get("index") for item in items if item.get("name") == item_name), None)
+    if not isinstance(index, int) or index < 1:
+        print(f"note slit: {item_name} has no timeline index")
+        return
+    kept = os.path.join(work, "enclosure-kept.mitcad")
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
+    status, out, err = run([cli, "import-f3d", design, "--accept-deviations", str(index),
+                            "--save", kept, "--hang-limit", "1200"], env)
+    joins = 0
+    slit_rows = []
+    for row in (out + err).splitlines():
+        if row.startswith("boolean-trace: whole-join"):
+            joins += 1
+            if "slit" in row:
+                notes = row.split(" slit")[1:]
+                slit_rows.append(f"join {joins}: slit" + " | slit".join(notes)[:600])
+        elif item_name in row or "deviating result" in row:
+            print(f"note slit: {row.strip()[:400]}")
+    print(f"note slit: {joins} joins traced, {len(slit_rows)} with slit notes")
+    for row in slit_rows[:12]:
+        print(f"note slit: {row}")
+    if status != 0 or not os.path.isfile(kept):
+        print(f"note slit: the import with {item_name} kept failed ({status})")
+        return
+    before = body_faces(cli, work, kept, index - 1, "slit-before")
+    after = body_faces(cli, work, kept, index, "slit-after")
+    print(f"note slit: {item_name} kept: {len(before)} faces before, {len(after)} after")
+    old = {face_line(face) for face in before}
+    for face in after:
+        if face_line(face) not in old:
+            print(f"note slit:   new {face_line(face)}")
+    for i, a in enumerate(after):
+        for b in after[i + 1:]:
+            if a.get("surface") != "plane" or b.get("surface") != "plane":
+                continue
+            n, m = a.get("normal") or [0, 0, 0], b.get("normal") or [0, 0, 0]
+            if sum(p * q for p, q in zip(n, m)) > -0.999999:
+                continue
+            o, p = a.get("origin") or [0, 0, 0], b.get("origin") or [0, 0, 0]
+            gap = abs(sum((x - y) * z for x, y, z in zip(o, p, n)))
+            box_a, box_b = a.get("bbox") or {}, b.get("bbox") or {}
+            meet = bool(box_a and box_b) and all(
+                box_a["min"][k] <= box_b["max"][k] + 1e-3 and box_b["min"][k] <= box_a["max"][k] + 1e-3
+                for k in range(3))
+            if gap < 1e-3 and meet:
+                cross = (n[1] * m[2] - n[2] * m[1], n[2] * m[0] - n[0] * m[2],
+                         n[0] * m[1] - n[1] * m[0])
+                sine = math.sqrt(sum(c * c for c in cross))
+                print(f"note slit:   facing {gap:.3e} apart, angle {sine:.3e} "
+                      f"(normals {n!r} {m!r}):\n"
+                      f"note slit:     {face_line(a)}\nnote slit:     {face_line(b)}")
 
 
 def main():
@@ -239,6 +358,8 @@ def main():
     if failures:
         for failure in failures:
             print(f"FAIL {failure}")
+        if any(SLIT_ITEM in failure for failure in failures) and "enclosure" in designs:
+            print_kept_result(options.cli, work, designs["enclosure"], SLIT_ITEM)
         return 1
     print("ok   the reported enclosure and backplate import with their meshes placed and "
           "the file's final solids")

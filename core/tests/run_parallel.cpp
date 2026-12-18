@@ -175,6 +175,12 @@ int self_test(const std::string& self) {
     CHECK(mitcad::runs::may_start(1, Room{0, 4076 * mib}, 2 * gib, 2 * gib));
   }
 
+  // A child's limit times the time scale of a slower machine, and the
+  // factor kept for its failure's text (mitcad#2683); 1 without it.
+  const mitcad::runs::Settings given = mitcad::runs::settings("1", "", "300");
+  CHECK(given.time_scale == mitcad::test_time::factor());
+  CHECK(given.timeout == 300.0 * mitcad::test_time::factor());
+
   // In the commands' order whatever order they end in, the heaviest
   // started first, the totals apart from the text, its lines ending in
   // "\n" on every platform (mitcad#73).
@@ -305,7 +311,10 @@ int self_test(const std::string& self) {
 
   // A crash, a hang over the time limit, too much memory and a program
   // that does not exist end only their own runs.
+  // (The limit named with the factor it took, as settings() gives it on a
+  // slower machine, mitcad#2683: 0.5 s times 2.)
   settings.timeout = 1.0;
+  settings.time_scale = 2;
   settings.memory = 512ull << 20;
   commands = {{self, "--test-child", "crash", ""},
               {self, "--test-child", "sleep", "30"},
@@ -325,7 +334,8 @@ int self_test(const std::string& self) {
     CHECK(!mitcad::runs::split_totals(outcomes[0].output, text, totals));
     CHECK(contains(text, "before the crash"));
     CHECK(!mitcad::runs::describe_failure("f01", outcomes[0], false).empty());
-    CHECK(contains(outcomes[1].failure, "was ended after 1 s"));
+    CHECK(contains(outcomes[1].failure,
+                   "was ended after 1 s (--file-timeout: 0.5 s times the time scale 2 of MITCAD_TEST_TIME_SCALE)"));
 #ifndef __APPLE__
     // macOS does not enforce RLIMIT_DATA.
     CHECK(contains(outcomes[2].output, "allocation failed"));
@@ -338,6 +348,7 @@ int self_test(const std::string& self) {
   // the one not started is not started, and both are reported with why.
   settings.jobs = 1;
   settings.timeout = 0.0;
+  settings.time_scale = 1;
   settings.memory = 0;
   settings.deadline = 1.0;
   commands = {{self, "--test-child", "sleep", "30"}, {self, "--test-child", "print", "2"}};

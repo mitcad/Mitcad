@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `export_drawing` command (mitcad#471, commands.md): a drawing on
+//! The `export_drawing` command (mitcad#471, reference/drawing-views.md): a drawing on
 //! sheets written as PDF, SVG, DXF or DWG. With `drawing` it writes a drawing
 //! kept in the design (mitcad#707); without, it lays out a temporary one
 //! from its options as File › Export Drawing's dialog gives them (the
@@ -657,6 +657,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     // convention, as before mitcad#4690: they have no
                     // panel to turn them off.
                     thread_symbols: true,
+                    body_edges: Vec::new(),
                 };
                 sheet.views.push(view.clone());
                 let mut spec = sheet.spec(view.id).map_err(ApiError)?;

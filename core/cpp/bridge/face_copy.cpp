@@ -33,4 +33,8 @@ std::unique_ptr<ShapeList> supported_copies(const geometry::Shape& body, const S
   return list;
 }
 
+std::shared_ptr<geometry::Shape> join_copied_pieces(const geometry::Shape& body, const ShapeList& tools) {
+  return geometry::join_copied_pieces(body, tools.items());
+}
+
 } // namespace mitcad::bridge

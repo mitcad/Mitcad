@@ -219,11 +219,24 @@ bool inside(const TopoDS_Shape& shape, const gp_Pnt& point) {
 // Writes `shape` as `<folder>/<name>.brep` when MITCAD_BAR_WALL_BREP_DIR
 // names a folder (for looking at a failing step's body).
 void write_step(const TopoDS_Shape& shape, const char* name) {
-  const char* folder = std::getenv("MITCAD_BAR_WALL_BREP_DIR");
-  if (folder == nullptr || *folder == '\0') {
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_BAR_WALL_BREP_DIR") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  const char* value = std::getenv("MITCAD_BAR_WALL_BREP_DIR");
+  if (value != nullptr) {
+    folder = value;
+  }
+#endif
+  if (folder.empty()) {
     return;
   }
-  const std::string path = std::string(folder) + "/" + name + ".brep";
+  const std::string path = folder + "/" + name + ".brep";
   std::printf("  wrote %s: %s\n", path.c_str(), BRepTools::Write(shape, path.c_str()) ? "yes" : "no");
 }
 

@@ -197,6 +197,17 @@ bool tracing() {
   return on;
 }
 
+// Whether each thread's one line of its phases (ThreadTrace) is given:
+// with MITCAD_BOOLEAN_TRACE, and with the import's trace
+// (MITCAD_IMPORT_TRACE), so that the designs test's own trace shows where
+// a thread's time goes (the join into whole faces, `whole=`, and the check
+// after it, `check=`) without a run of its own (mitcad#5000). The lines per
+// face and per batch stay MITCAD_BOOLEAN_TRACE's.
+bool phases_tracing() {
+  static const bool on = tracing() || environment("MITCAD_IMPORT_TRACE").has_value();
+  return on;
+}
+
 // Where one face's thread spends its time (tracing()).
 struct FaceTrace {
   double tools = 0.0;
@@ -246,25 +257,25 @@ void trace_batch(const std::string& name, int k, int batches, double tool, Clock
   }
 }
 
-// The phases of one thread, traced when it ends (tracing()), as the
+// The phases of one thread, traced when it ends (phases_tracing()), as the
 // booleans' "boolean-trace" lines.
 class ThreadTrace {
 public:
   explicit ThreadTrace(std::string what) : m_what(std::move(what)), m_start(Clock::now()), m_last(m_start) {}
   void mark(const std::string& phase) {
-    if (!tracing()) {
+    if (!phases_tracing()) {
       return;
     }
     m_line += " " + phase + "=" + std::to_string(seconds_since(m_last));
     m_last = Clock::now();
   }
   void note(const std::string& text) {
-    if (tracing()) {
+    if (phases_tracing()) {
       m_line += " " + text;
     }
   }
   ~ThreadTrace() {
-    if (tracing()) {
+    if (phases_tracing()) {
       mark("rest");
       std::fprintf(stderr, "thread-trace: %s total=%f%s\n", m_what.c_str(), seconds_since(m_start), m_line.c_str());
     }
@@ -1656,6 +1667,43 @@ void undercut_steps(std::vector<Step>& steps, const FacePlan& p, const ThreadSpe
   }
 }
 
+// How far past the point where an undercut's transition reaches the
+// thread's root its grooves run on (mitcad#5242), in pitches: there the
+// transition lies inside the root (by a tenth of a pitch times its
+// tangent), so that the grooves' end lies wholly in what the undercut
+// takes away and touches none of its faces.
+constexpr double kUndercutRunIn = 0.1;
+
+// Where a modelled straight thread's grooves end at an undercut of its
+// face (mitcad#5242), along the thread's axis: kUndercutRunIn pitches past
+// where the undercut's transition, from `material` at its near end at the
+// angle whose tangent is `transition_tan`, reaches the thread's root, so
+// that they run out into the transition with no flat wall before it; but
+// kRunOutClearance pitches short of where the arc of its bottom's corner
+// (`radius`) starts at the far end, or of the far end without a radius,
+// so that they cut neither into that corner nor into the shoulder or the
+// hole's floor beyond it. A bottom (`groove`) that does not lie beyond the
+// root has no such point: the grooves run along it up to the corner. Never
+// short of the near end where that is the end of the thread's part
+// (`part_end`, an end inside the face).
+double undercut_groove_end(const Thread& t, const UndercutSpan& span, double material, double groove, double radius,
+                           double transition_tan, bool part_end) {
+  const double along = span.far_end > span.near_end ? 1.0 : -1.0;
+  const double corner = span.far_end - along * (std::max(radius, 0.0) + kRunOutClearance * t.pitch);
+  const double root = t.root();
+  const bool beyond_root = t.internal ? groove > root + kSame : groove < root - kSame;
+  double end = corner;
+  if (beyond_root) {
+    const double to_root = std::max(0.0, t.internal ? root - material : material - root);
+    const double reached = span.near_end + along * (to_root / transition_tan + kUndercutRunIn * t.pitch);
+    end = along > 0.0 ? std::min(reached, corner) : std::max(reached, corner);
+  }
+  if (part_end) {
+    end = along > 0.0 ? std::max(end, span.near_end) : std::min(end, span.near_end);
+  }
+  return end;
+}
+
 // The first step of a face's modelled straight thread where the face lies
 // inside the crest: the band between them, filled over the face itself
 // (its pieces, read from `body`, moved out to the crest along the radii).
@@ -1767,6 +1815,29 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
         past_high = run_out_length(sides, t, to, 1.0, inner, outer);
       }
     }
+    // At an end with an undercut (mitcad#5242) the undercut decides where
+    // the grooves end (undercut_groove_end): they neither run out past the
+    // face's end nor along a cone there.
+    std::optional<double> undercut_low;
+    std::optional<double> undercut_high;
+    if (!spec.undercut_flat_ends) {
+      const double transition_tan = std::tan(spec.undercut_angle);
+      for (const UndercutSpan& span : p.undercuts) {
+        const bool high = span.far_end > span.near_end;
+        const bool part_end = high ? p.to < t.length - kSame : p.from > kSame;
+        (high ? undercut_high : undercut_low) =
+            undercut_groove_end(t, span, p.undercut_material, p.undercut_groove, spec.undercut_radius,
+                                transition_tan, part_end);
+      }
+    }
+    if (undercut_low) {
+      run_low = false;
+      past_low = 0.0;
+    }
+    if (undercut_high) {
+      run_high = false;
+      past_high = 0.0;
+    }
     // At an end against the body that is uneven (mitcad#901: a shank under
     // a head's serrated underside), the tools stop a little short of where
     // the face ends all round: up to its furthest point they would cut into
@@ -1795,8 +1866,11 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     // The run-outs along the chamfers' cones past the ends of the part
     // inside the face (mitcad#1300), and the fades along their own cones
     // (mitcad#3136, with flat ends too), up to the face's ends.
-    const bool cone_low = chamfers.low_runout && (chamfers.low_fade || !spec.flat_ends) && p.from > kSame;
-    const bool cone_high = chamfers.high_runout && (chamfers.high_fade || !spec.flat_ends) && p.to < t.length - kSame;
+    // (Not at an end with an undercut, mitcad#5242.)
+    const bool cone_low =
+        chamfers.low_runout && (chamfers.low_fade || !spec.flat_ends) && p.from > kSame && !undercut_low;
+    const bool cone_high =
+        chamfers.high_runout && (chamfers.high_fade || !spec.flat_ends) && p.to < t.length - kSame && !undercut_high;
     const std::vector<HalfPlane> limits = runout_limits(t, chamfers, cone_low, cone_high, from, to);
     if (run_low) {
       from -= past_low;
@@ -1808,6 +1882,21 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     } else if (cone_high) {
       to = std::min(t.length, to + runout_reach(t, chamfers.high_tan, inner, outer));
     }
+    // What lies beyond the crest goes over the part (and its run-outs);
+    // the grooves end at an undercut where undercut_groove_end tells
+    // (mitcad#5242): past an end of the part inside the face into the
+    // transition, which starts at the material there, short of the
+    // corner where the part reaches the face's end.
+    double crest_from = from;
+    double crest_to = to;
+    if (undercut_low) {
+      from = p.from > kSame ? *undercut_low : std::max(from, *undercut_low);
+      crest_from = std::max(crest_from, from);
+    }
+    if (undercut_high) {
+      to = p.to < t.length - kSame ? *undercut_high : std::min(to, *undercut_high);
+      crest_to = std::min(crest_to, to);
+    }
     // What lies beyond the crest goes first, then the grooves. (A rounded
     // profile's grooves take it with them, mitcad#4160: its crests' tops
     // would touch the face that cut leaves.) A face within micrometres of
@@ -1815,16 +1904,17 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     // leave a ring so thin that the faces beside it at a closed end could
     // not be triangulated.
     if (!face_on_crest(t, face) && t.rounding <= 0.0) {
-      std::vector<double> key{face, from, to, margin};
+      std::vector<double> key{face, crest_from, crest_to, margin};
       for (const HalfPlane& h : limits) {
         key.insert(key.end(), {h.a, h.b, h.c});
       }
       steps.push_back({Stage::BeyondCrest, p.name,
-                       [t, face, from, to, margin, limits](Screws&) {
+                       [t, face, crest_from, crest_to, margin, limits](Screws&) {
                          const double band_in = t.internal ? std::max(0.0, face - margin) : t.major_radius;
                          const double band_out = t.internal ? t.minor_radius : face + margin;
-                         return limits.empty() ? tube(t, band_in, band_out, from, to)
-                                               : limited_tube(t, band_in, band_out, from, to, limits);
+                         return limits.empty()
+                                    ? tube(t, band_in, band_out, crest_from, crest_to)
+                                    : limited_tube(t, band_in, band_out, crest_from, crest_to, limits);
                        },
                        std::move(key)});
     }
@@ -2495,7 +2585,11 @@ std::vector<int> faces_named_after(const Shape& body, const std::string& base) {
 // faces into one edge, the geometry as it was. A base whose joined faces
 // would not be valid keeps its pieces; `refused` counts them. A rounded
 // profile's arcs, on rational surfaces, are joined only with `arcs`
-// (ThreadOptions::join_arcs, mitcad#4964).
+// (ThreadOptions::join_arcs, mitcad#4964). The caller has checked the
+// pieces (require_valid before the join), so the join checks the faces it
+// joins without crossing their long outlines with each other again
+// (join_surface_pieces' `pieces_checked`, mitcad#5395: a tapped hole's
+// crest of 14 turns took 2 s there).
 ShapePtr with_whole_faces(const ShapePtr& body, const std::vector<std::string>& bases, bool arcs, int& refused) {
   ShapePtr current = body;
   for (const std::string& base : bases) {
@@ -2503,7 +2597,7 @@ ShapePtr with_whole_faces(const ShapePtr& body, const std::vector<std::string>& 
     if (faces.size() < 2) {
       continue;
     }
-    if (ShapePtr joined = detail::join_surface_pieces(*current, faces, arcs)) {
+    if (ShapePtr joined = detail::join_surface_pieces(*current, faces, arcs, true)) {
       current = joined;
     } else {
       ++refused;

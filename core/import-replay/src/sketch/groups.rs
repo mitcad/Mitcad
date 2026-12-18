@@ -2,7 +2,7 @@
 //! Constraints over groups of entities (mitcad#36): polygons, circular
 //! and rectangular sketch patterns, offsets, and the radius gap of a
 //! concentric circle dimension. Each becomes what Mitcad's own tool makes
-//! (`commands.md`, *sketch*):
+//! (`reference/sketch-geometry.md`, *sketch*):
 //!
 //! - a polygon: a construction circle about its centre through its
 //!   corners, and equal sides (`sketch.polygon`);

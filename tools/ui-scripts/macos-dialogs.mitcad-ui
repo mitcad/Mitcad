@@ -72,7 +72,7 @@ focus-widget commandSearchInput
 type 'Edit Parameters'
 expect-command-search 'Edit Parameters' solid.parameters
 key Return
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-dialog-appearance '${MITCAD_TEST_COLOR_SCHEME}'
 expect-parameter-cell d1 2 '^60$' visible
 # A user parameter typed in the table's empty row (mitcad#2202): name,
@@ -86,7 +86,7 @@ screenshot-dialog '${MITCAD_DIALOG_SHOTS}/parameters-add-${MITCAD_TEST_COLOR_SCH
 key Return
 expect-log '^Created user parameter width = 30 mm [(]mm[)] in the new row$'
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^30$' visible
 
 # F2 starts the real cell editor; Return commits and Escape discards.

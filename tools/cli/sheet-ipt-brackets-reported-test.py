@@ -36,6 +36,8 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 # Each archive: its folder, content id and its parts by their content ids.
 ARCHIVES = [
     ("github-824", "bcbb844c", {"6abf7303": "bracket-01"}),
@@ -48,7 +50,7 @@ ARCHIVES = [
 # their bends end where each angle's cross-section clears it).
 KNOWN_LEFT = {}
 SKIP = "sheet ipt brackets reported: skipped"
-TIMEOUT = 1800
+TIMEOUT = test_time_scale.limit(1800)
 
 
 def content_id(data):

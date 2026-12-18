@@ -10,7 +10,9 @@ namespace mitcad {
 namespace {
 
 constexpr const char* kKey = "appearance/interfaceSize";
-// The user's own QT_SCALE_FACTOR, for the processes this one starts.
+// The user's own QT_SCALE_FACTOR, for the processes this one starts: a
+// restart multiplies it again, an outside program gets it back
+// (framework/OutsideProgram.hpp keeps every other change the same way).
 constexpr const char* kUserScaleVariable = "MITCAD_USER_QT_SCALE_FACTOR";
 constexpr const char* kQtScaleVariable = "QT_SCALE_FACTOR";
 // What kUserScaleVariable holds when the user set none: an empty variable

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Edge frame (mitcad#1814; `commands.md`, "BUILD: timber construction",
+//! Edge frame (mitcad#1814; `reference/build.md`, "BUILD: timber construction",
 //! *Members along an edge*): two frames along a straight edge of a body
 //! lying on a planar face beside it, named `EdgeFrame<n>`. BUILD's Timber
 //! places a member along an edge on them: the member's joint is on the

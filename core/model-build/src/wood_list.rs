@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sheets in the cut list (mitcad#2604, steps 4 and 5; `commands.md`,
+//! Sheets in the cut list (mitcad#2604, steps 4 and 5; `reference/build.md`,
 //! *Sheets in the cut list*): the BUILD panels grouped by what is cut
 //! (source, row, size, thickness, grain, material and joinery), each with
 //! its size as cut, the parts in its joints included (a panel grown into a

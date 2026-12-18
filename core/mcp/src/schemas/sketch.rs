@@ -81,6 +81,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.set_spline_tangent",
     "sketch.freeze_projection",
     "sketch.convert_to_curve",
+    "sketch.edit_convert_to_curve",
     "sketch.printable_circle",
     "sketch.set_projection_link",
     "sketch.project_sketch_again",
@@ -278,6 +279,24 @@ fn position(description: &str) -> Value {
 fn text_position(description: &str) -> Value {
     json!({"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]},
            "description": format!("{description}: [x, y], sketch coordinates; each a number in mm, or a parameter or expression (\"w / 2\") the text follows")})
+}
+
+/// A sketch text's path (mitcad#5231): the curve it runs along, which
+/// height of the text is on the curve, and whether it fills the curve.
+fn text_path() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "curve": {"type": "string", "description": "The curve the text runs along (c<n>)"},
+            "valign": choice(&["baseline", "top", "middle", "bottom"],
+                             "Which height of the text is on the curve: its baseline, its top, its middle (centered on the curve) or its bottom; left out, above decides"),
+            "above": flag(true, "Without valign: the baseline on the curve (true) or hanging from the top (false)"),
+            "fit": flag(false, "Spread over the whole length of the curve")
+        },
+        "required": ["curve"],
+        "additionalProperties": false,
+        "description": "Along a curve"
+    })
 }
 
 /// A 3D sketch's point input whose new point's coordinates may be
@@ -537,7 +556,7 @@ fn planar(name: &str) -> Option<Value> {
                 "valign": choice(&["baseline", "bottom", "middle", "top"], "Vertical alignment"),
                 "spacing": value_input("Extra letter spacing, percent (a plain number); a parameter or expression is followed"),
                 "frame": {"type": ["array", "object"], "description": "Instead of at: three point ids, or {\"corner\": [x, y], \"diagonal\": [x, y]}"},
-                "path": object("Along a curve: {\"curve\", \"above\", \"fit\"}"),
+                "path": text_path(),
                 "flip_x": flag(false, "Mirrored across"),
                 "flip_y": flag(false, "Mirrored up and down"),
                 "cap_height": flag(false, "height is the capitals' height"),
@@ -568,7 +587,7 @@ fn planar(name: &str) -> Option<Value> {
                 "align": choice(&["left", "center", "right"], "Horizontal alignment"),
                 "valign": choice(&["baseline", "bottom", "middle", "top"], "Vertical alignment"),
                 "spacing": value_input("Extra letter spacing, percent (a plain number); a parameter or expression is followed, a number replaces one"),
-                "path": object("Along a curve: {\"curve\", \"above\", \"fit\"}"),
+                "path": text_path(),
                 "flip_x": {"type": "boolean"},
                 "flip_y": {"type": "boolean"},
                 "cap_height": {"type": "boolean"},
@@ -1234,6 +1253,7 @@ fn planar(name: &str) -> Option<Value> {
                 "curves": ids("The pieces (c<n>), in any order"),
                 "tolerance": number("How far the spline may be from the path, mm; default 5 % of the median piece length"),
                 "keep_originals": flag(false, "Keep the pieces as construction geometry"),
+                "linked": flag(false, "With keep_originals: the splines follow the kept pieces, fitted again after each change of them, as a record (k<n>, the result's fit) that sketch.edit_convert_to_curve changes (mitcad#4153)"),
                 "max_control_points": number("The most control points a spline may have, a whole number from 4 to 60; default the pieces' need plus three"),
                 "keep_corners": flag(false, "Keep joins that turn by more than corner_angle sharp (open paths)"),
                 "corner_angle": number("Keep Sharp Corners' angle in degrees, 0 to 180; default 30"),
@@ -1241,7 +1261,25 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "curves"],
             "examples": [{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"]},
-                         {"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2"], "keep_originals": true, "max_control_points": 12}]
+                         {"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2"], "keep_originals": true, "max_control_points": 12},
+                         {"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"], "keep_originals": true, "linked": true}]
+        }),
+        // Edit Convert to Curve (mitcad#4153).
+        "sketch.edit_convert_to_curve" => json!({
+            "description": "Edit Convert to Curve: changes the settings of a linked conversion (the record k<n> of sketch.convert_to_curve with linked) and fits its splines again from their pieces, keeping their ids; each setting left out stays as stored. Also brings an out-of-date record back to current when the new fit succeeds. Refused in words, the sketch unchanged, when the fit misses the tolerance with the control points allowed or a setting is out of range. One undo step. Result: fit, made (the splines), splines, tolerance, deviation (mm, the largest), control_points (the most), settings (as stored).",
+            "properties": {
+                "sketch": sketch(),
+                "fit": id("The record (k<n>)"),
+                "tolerance": {"type": ["number", "string"], "description": "How far the splines may be from their pieces, mm, or \"auto\" (5 % of the median piece length)"},
+                "max_control_points": {"type": ["number", "string"], "description": "The most control points a spline may have, a whole number from 4 to 60, or \"auto\" (the pieces' need plus three)"},
+                "keep_corners": {"type": "boolean", "description": "Keep joins that turn by more than corner_angle sharp (open paths)"},
+                "corner_angle": {"type": ["number", "null"], "description": "Keep Sharp Corners' angle in degrees, 0 to 180; null: the default 30"},
+                "start": choice(&["position", "tangent"], "The end condition at the path's start"),
+                "end": choice(&["position", "tangent"], "The end condition at the path's end")
+            },
+            "required": ["sketch", "fit"],
+            "examples": [{"cmd": "sketch.edit_convert_to_curve", "sketch": "F1", "fit": "k8", "tolerance": 0.5},
+                         {"cmd": "sketch.edit_convert_to_curve", "sketch": "F1", "fit": "k8", "tolerance": "auto", "max_control_points": 20}]
         }),
         // Printable Circle (mitcad#3791).
         "sketch.printable_circle" => json!({

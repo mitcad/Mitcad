@@ -46,7 +46,9 @@ struct GeneralSettings;
 // revision is not the one written last, so an unchanged document is not
 // written again, and none that is as on disk (saved, or undone back to
 // it): its files are removed then, as after Save and when the window takes
-// another document. A normal end removes the session's files and its lock.
+// another document. A normal end removes the session's files and its lock;
+// the end of the user's session (writeNow, mitcad#5442) writes the document
+// at once and leaves its files, its lock removed, for the next start.
 // The design file is made on the UI thread when the model is not busy (the
 // window's `blocked` says why not; it is tried again a little later), and
 // both files are written on a thread of the manager's own. QSaveFile
@@ -121,9 +123,26 @@ public:
   // digest of the document's file. Call after replaced().
   void recovered(const QString& baseDigest, const QString& session, std::unique_ptr<QLockFile> lock);
 
+  // The user's session ends (mitcad#5442, framework/SessionEnd.hpp): the
+  // document is written now, on this thread, in the recovery folder's
+  // usual format, also with autosave off; nothing when it is as on disk or
+  // already written at its revision, and nothing new while `blocked` says
+  // why not (what was written last stays). `keep`: the session's files stay
+  // after this manager ends (the next start offers them); its lock goes.
+  // True when the folder holds the document's latest revision or it is
+  // not modified.
+  bool writeNow(bool keep);
+
+  // The digest of the document's file as opened or last saved; kept with
+  // autosave off too, as Save compares the file with it (mitcad#5170).
   QString baseDigest() const { return m_baseDigest; }
   QString directory() const { return m_directory; }
   QString session() const { return m_session; }
+
+signals:
+  // The base digest is another one: the document was opened, saved,
+  // recovered or replaced (mitcad#5170: the watch of its file follows).
+  void baseChanged();
 
 private:
   void tick();
@@ -135,6 +154,9 @@ private:
   void releaseRecovered();
   void written(quint64 generation, quint64 revision, bool ok);
   QString filePath(const char* suffix) const;
+  // The metadata of a generation (Autosave.hpp's list, without what
+  // publishAutosave adds).
+  QJsonObject aboutOf(const Snapshot& taken, quint64 revision) const;
 
   QString m_directory;
   QString m_session;
@@ -152,6 +174,8 @@ private:
   QString m_writtenName;
   bool m_writing = false;
   bool m_haveFiles = false;
+  // The session ended (writeNow's keep): the files stay for recovery.
+  bool m_keep = false;
   // Counts the documents' turns: a write that comes back for an earlier
   // document does not count for this one.
   quint64 m_generation = 0;
@@ -163,6 +187,15 @@ private:
 // FNV-1a 64 of the bytes as 16 hex digits (the model's digest of linked
 // files is the same hash).
 QString fileDigest(QByteArrayView data);
+// The same of bytes that come in parts (a file read piece by piece).
+class FileDigester {
+public:
+  void add(QByteArrayView data);
+  QString digest() const;
+
+private:
+  quint64 m_hash = 0xcbf29ce484222325ULL;
+};
 
 // The production publication path; a writer can inject failures in tests.
 // Metadata always points to a complete immutable snapshot. A failed write

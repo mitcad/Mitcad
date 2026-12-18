@@ -73,7 +73,9 @@ inline constexpr const char* kRibbonActionShortLabel = "mitcadRibbonShortLabel";
 double ribbonLabelFontScale(int iconPercent, int textPercent);
 
 // The widest a label is before it is elided, for an icon of `iconPixels`:
-// two and a half icons.
+// two and a half icons; a little over three on macOS (mitcad#5196),
+// whose system font, 13 pt and wide at the labels' size, takes up to a fifth
+// more for the same label.
 int ribbonLabelWidthLimit(int iconPixels);
 
 } // namespace mitcad

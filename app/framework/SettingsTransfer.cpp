@@ -88,6 +88,7 @@ const SettingsRule kRules[] = {
     {"documents/openInCurrentWindow", "preferences", PathKind::None},
     {"documents/openDesignsIn", "preferences", PathKind::None},
     {"documents/quitOnLastClose", "preferences", PathKind::None},
+    {"documents/lockDesigns", "preferences", PathKind::None},     // mitcad#5170
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"designPolicy/ownPresets", "preferences", PathKind::None},   // own design presets, mitcad#4973
@@ -110,6 +111,7 @@ const SettingsRule kRules[] = {
     {"view/cubeSize", "preferences", PathKind::None},
     {"view/cubeLabelHeight", "preferences", PathKind::None}, // mitcad#3131
     {"view/cubeStyle", "preferences", PathKind::None},       // mitcad#4774
+    {"view/orientationCube", "preferences", PathKind::None}, // mitcad#5428
     {"view/focalLength", "preferences", PathKind::None},
     {"view/anaglyph", "preferences", PathKind::None},
     {"view/anaglyphFocalLength", "preferences", PathKind::None},
@@ -142,6 +144,7 @@ const SettingsRule kRules[] = {
     {"timeline/presentation", "preferences", PathKind::None}, // mitcad#2427
     {"browser/rowSpacing", "preferences", PathKind::None},    // mitcad#2513
     {"timeline/historyRowSpacing", "preferences", PathKind::None}, // mitcad#4121
+    {"timeline/sketchSteps", "preferences", PathKind::None},       // mitcad#5214
     {"browser/highlightActiveComponent", "preferences", PathKind::None}, // mitcad#2618
     {"browser/showDesignPolicy", "preferences", PathKind::None},         // mitcad#4042
     {"view/compactView", "preferences", PathKind::None},                // mitcad#3093
@@ -157,6 +160,7 @@ const SettingsRule kRules[] = {
     {"view/messageBandHints", "preferences", PathKind::None},           // mitcad#4535
     {"view/selectionCard/", "preferences", PathKind::None},             // mitcad#4624
     {"view/lights/", "preferences", PathKind::None},                    // mitcad#4698
+    {"view/screenCalibrations", "preferences", PathKind::None},         // mitcad#5164
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -226,6 +230,8 @@ const SettingsRule kRules[] = {
     {"view/planeColor", "preferences", PathKind::None},           // mitcad#4680
     {"sketch/constructionColor", "preferences", PathKind::None},
     {"sketch/alignmentHintsPauseKey", "preferences", PathKind::None}, // mitcad#4771
+    {"sketch/darkValueFields", "preferences", PathKind::None},        // mitcad#5162
+    {"sketch/valueFieldCharacters", "preferences", PathKind::None},   // mitcad#5161
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},

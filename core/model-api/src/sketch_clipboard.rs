@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Copy, Cut and Paste of sketch geometry (mitcad#788,
 //! `mitcad_model::sketch::clipboard`): the `sketch_fragment` query that
-//! copies, and the `sketch.paste` command; see `commands.md`, "Copy and
+//! copies, and the `sketch.paste` command; see `reference/sketch-geometry.md`, "Copy and
 //! paste of sketch geometry". The same query copies a 3D sketch's geometry
 //! (mitcad#1661, `mitcad_model::sketch::spatial_clipboard`), which
 //! `sketch3d.paste` takes.

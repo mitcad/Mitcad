@@ -1247,6 +1247,30 @@ pub(crate) fn resolve_datum_edge<K: Kernel>(
     })
 }
 
+/// [`resolve_edge_where`], else as a datum's edge is found
+/// ([`resolve_datum_edge`]: a closed edge on its circle where the replay's
+/// seam is elsewhere, so that its middle is not the file's) among the
+/// bodies `keep` keeps, when exactly one replay edge fits (mitcad#4985: a
+/// relationship side's circle edge the file names).
+pub fn resolve_file_edge_where<K: Kernel>(
+    doc: &Document<K>,
+    fp: &Fingerprint,
+    keep: &dyn Fn(BodyUid) -> bool,
+) -> Option<(BodyUid, EdgeName)> {
+    resolve_edge_where(doc, fp, keep).or_else(|| {
+        let bodies: Vec<BodyUid> = crate::body_scope::bodies(doc)
+            .iter()
+            .map(|b| b.uid)
+            .filter(|&b| keep(b))
+            .collect();
+        let found = dressup_edge_match(&ReplayEdges::of(doc).only(&bodies), fp).ok()?;
+        match found.iter().filter(|e| !e.sliver_twin).collect::<Vec<_>>()[..] {
+            [found] => Some((found.body, found.name.clone())),
+            _ => None,
+        }
+    })
+}
+
 /// An edge gone after a fillet or chamfer.
 #[derive(Debug, Clone)]
 pub(crate) struct GoneEdge {
@@ -1758,6 +1782,13 @@ pub(crate) fn chamfer_distance(d1: f64, d2: f64, wedge: f64) -> f64 {
 }
 
 /// How long the geometric comparisons of the final bodies may take, s.
+/// This and the other comparison times below ([`BODY_COMPARE_SECONDS`],
+/// [`IDENTICAL_COMPARE_SECONDS`], [`IDENTICAL_TOTAL_SECONDS`]) are times
+/// the import's time scale (`Options::time_scale`, `MITCAD_TEST_TIME_SCALE`
+/// of a slower machine's tests, 1 in a user's import; mitcad#2683): on a
+/// machine three times slower a design's body was measured to 172 of its
+/// 10228 points in the 10 s it is given on the usual machines, and its
+/// row's surface deviation failed on the machine's speed alone.
 const COMPARE_SECONDS: f64 = 60.0;
 
 /// How long the comparison of one body may take, s.
@@ -1787,9 +1818,62 @@ const IDENTICAL_COMPARE_SECONDS: f64 = 2.0;
 /// for every stored body measured (`surface deviation:`) have at most four.
 const IDENTICAL_TOTAL_SECONDS: f64 = 10.0;
 
-/// Bodies of more faces than this are not compared, nor cut against each
-/// other for the trace (mitcad#4793).
+/// Bodies of more faces than this are not cut against each other for the
+/// trace, nor compared (mitcad#4793) unless every body is to be measured
+/// ([`measuring_every_body`]): then by their points only.
 const COMPARE_FACES: usize = 300;
+
+/// The variable that asks for every final body's surface deviation
+/// ([`measuring_every_body`], mitcad#5240).
+pub(crate) const EVERY_BODY_VARIABLE: &str = "MITCAD_IMPORT_EVERY_BODY";
+
+/// Whether [`EVERY_BODY_VARIABLE`] asks for the surface deviation of every
+/// final body, also of those of more than [`COMPARE_FACES`] faces (by
+/// their points only, [`how_measured`]; mitcad#5240). The design checks
+/// (`f3d.corpus_designs`) set it for the rows that give a `surface
+/// deviation:`, which want every stored body measured: a patterned body
+/// of 450 faces was left unmeasured, and its row could give none. Other
+/// imports keep the limit, and their time.
+fn measuring_every_body() -> bool {
+    static EVERY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *EVERY.get_or_init(|| std::env::var_os(EVERY_BODY_VARIABLE).is_some_and(|v| v != "0"))
+}
+
+/// How a final body is measured against the stored one ([`how_measured`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Measured {
+    /// Not at all: no surface deviation.
+    No,
+    /// By the distances of points sampled on each body from the other's
+    /// surface only, never by booleans.
+    PointsOnly,
+    /// By the points, and by the boolean differences where the deviation is
+    /// over [`BOOLEANS_ABOVE`] ([`body_compare_options`]).
+    PointsAndBooleans,
+}
+
+/// How a final body whose comparison has its turn is measured (mitcad#5240):
+/// `faces`, the larger face count of it and the stored body; `identical`,
+/// whether their measures agree (those by their points only, mitcad#4917);
+/// `every_body`, whether every body is to be measured
+/// ([`measuring_every_body`]). Bodies of more than [`COMPARE_FACES`] faces
+/// are not measured, or with `every_body` by their points only: the points
+/// keep the comparison's time (each body's [`BODY_COMPARE_SECONDS`], the
+/// sampling done face by face), while a boolean of such bodies may not stop
+/// in it, nor within the memory of a check (mitcad#4793).
+pub(crate) fn how_measured(faces: usize, identical: bool, every_body: bool) -> Measured {
+    if faces > COMPARE_FACES {
+        if every_body {
+            Measured::PointsOnly
+        } else {
+            Measured::No
+        }
+    } else if identical {
+        Measured::PointsOnly
+    } else {
+        Measured::PointsAndBooleans
+    }
+}
 
 /// How long the trace's two cuts of one body may take together, s
 /// (`MITCAD_IMPORT_TRACE`, mitcad#4793).
@@ -1804,10 +1888,11 @@ const CUT_SECONDS: f64 = 8.0;
 /// [`CUT_SECONDS`], when the import is stopped or given up, or when memory
 /// gets tight (`stops`); bodies of more than [`COMPARE_FACES`] faces are not
 /// cut (mitcad#4793: on a few designs cuts without limits took minutes after
-/// the replay, or ran out of memory).
+/// the replay, or ran out of memory). A cut stopped says which of them
+/// stopped it, in that one's words ([`CutStop`], mitcad#5394).
 pub(crate) struct TraceCuts {
     /// What stops a cut early besides its time.
-    stops: Vec<Arc<mitcad_model::RecomputeMonitor>>,
+    stops: Vec<CutStop>,
     /// The time of one body's cuts, s.
     each: f64,
     /// The time of all the cuts, s.
@@ -1832,12 +1917,44 @@ impl CutSide {
     }
 }
 
+/// What stops the trace's cuts besides their time ([`TraceCuts`]): a
+/// monitor, and why a cut stopped once it is cancelled (when it gives no
+/// reason of its own, [`mitcad_model::RecomputeMonitor::cancel_reason`]).
+/// Each stop names itself: the words "the import was stopped or memory got
+/// tight" stood for all of them, also where the memory share at which the
+/// work done ahead stops had cut a cut short, and read as the import
+/// stopped (mitcad#5394).
+pub(crate) struct CutStop {
+    monitor: Arc<mitcad_model::RecomputeMonitor>,
+    /// Why, read when the cut stops (the memory as last measured).
+    why: Box<dyn Fn() -> String>,
+}
+
+impl CutStop {
+    pub(crate) fn new(
+        monitor: Arc<mitcad_model::RecomputeMonitor>,
+        why: impl Fn() -> String + 'static,
+    ) -> Self {
+        Self {
+            monitor,
+            why: Box::new(why),
+        }
+    }
+
+    /// Why it stopped the cuts, once it is cancelled.
+    fn words(&self) -> Option<String> {
+        self.monitor
+            .is_cancelled()
+            .then(|| self.monitor.cancel_reason().unwrap_or_else(|| (self.why)()))
+    }
+}
+
 impl TraceCuts {
-    pub(crate) fn new(stops: Vec<Arc<mitcad_model::RecomputeMonitor>>) -> Self {
+    pub(crate) fn new(stops: Vec<CutStop>) -> Self {
         Self::with_limits(stops, BODY_CUT_SECONDS, CUT_SECONDS)
     }
 
-    fn with_limits(stops: Vec<Arc<mitcad_model::RecomputeMonitor>>, each: f64, all: f64) -> Self {
+    fn with_limits(stops: Vec<CutStop>, each: f64, all: f64) -> Self {
         Self {
             stops,
             each,
@@ -1872,18 +1989,18 @@ impl TraceCuts {
                 self.all
             ));
         }
-        if self.stops.iter().any(|m| m.is_cancelled()) {
-            return both(stopped_why(&self.stops));
+        if let Some(words) = self.stop_words() {
+            return both(format!("the cut was stopped: {words}"));
         }
         let budget = left.min(self.each);
         let started = crate::now();
         let monitor = Arc::new(mitcad_model::RecomputeMonitor::within(
-            self.stops.clone(),
+            self.stops.iter().map(|s| Arc::clone(&s.monitor)).collect(),
             Some(started + std::time::Duration::from_secs_f64(budget)),
         ));
         let cut = |x: &K::Shape, y: &K::Shape| -> CutSide {
             if monitor.is_cancelled() {
-                return CutSide::Stopped(self.why_stopped(&monitor, budget));
+                return CutSide::Stopped(self.why_stopped(budget));
             }
             let result = kernel.interruptible(&monitor, || {
                 kernel.boolean(mitcad_model::BooleanOp::Cut, &[x], y)
@@ -1902,9 +2019,7 @@ impl TraceCuts {
                         })
                         .collect(),
                 ),
-                Err(_) if monitor.is_cancelled() => {
-                    CutSide::Stopped(self.why_stopped(&monitor, budget))
-                }
+                Err(_) if monitor.is_cancelled() => CutSide::Stopped(self.why_stopped(budget)),
                 Err(e) if mitcad_model::KernelError::is_out_of_memory(&e.to_string()) => {
                     CutSide::Stopped("the cut ran out of memory".to_owned())
                 }
@@ -1921,32 +2036,28 @@ impl TraceCuts {
         )
     }
 
-    /// Why a cut under `monitor`, given `budget` seconds, stopped.
-    fn why_stopped(&self, monitor: &mitcad_model::RecomputeMonitor, budget: f64) -> String {
-        if monitor.past_deadline() && !self.stops.iter().any(|m| m.is_cancelled()) {
-            if budget < self.each {
-                format!(
-                    "the cut was stopped when the trace's cuts had used their {} s for all bodies",
-                    self.all
-                )
-            } else {
-                format!(
-                    "the cut was stopped after {} s, the trace's time for a body",
-                    self.each
-                )
-            }
+    /// Why a cut given `budget` seconds stopped: the words of the stop that
+    /// stopped it ([`CutStop`]), else its time, which is all that stops it
+    /// besides them.
+    fn why_stopped(&self, budget: f64) -> String {
+        if let Some(words) = self.stop_words() {
+            format!("the cut was stopped: {words}")
+        } else if budget < self.each {
+            format!(
+                "the cut was stopped when the trace's cuts had used their {} s for all bodies",
+                self.all
+            )
         } else {
-            stopped_why(&self.stops)
+            format!(
+                "the cut was stopped after {} s, the trace's time for a body",
+                self.each
+            )
         }
     }
-}
 
-/// Why the trace's cuts stopped with one of `stops` (the import stopped or
-/// given up, or memory tight).
-fn stopped_why(stops: &[Arc<mitcad_model::RecomputeMonitor>]) -> String {
-    match stops.iter().find_map(|m| m.cancel_reason()) {
-        Some(reason) => format!("the cut was stopped: {reason}"),
-        None => "the cut was stopped: the import was stopped or memory got tight".to_owned(),
+    /// The words of the first stop that is cancelled, if one is.
+    fn stop_words(&self) -> Option<String> {
+        self.stops.iter().find_map(CutStop::words)
     }
 }
 
@@ -1962,7 +2073,9 @@ const BOOLEANS_ABOVE: f64 = 0.01;
 /// `finals[k]`, first: two components may hold bodies alike), else the
 /// nearest one of similar volume. `tick` is called between its kernel calls
 /// (the import's progress, for its watchdog). `cuts` are the trace's
-/// cuts of bodies that differ ([`TraceCuts`]).
+/// cuts of bodies that differ ([`TraceCuts`]). `time_scale` multiplies the
+/// comparison's times ([`COMPARE_SECONDS`] and the rest; the import's
+/// `Options::time_scale`, at least 1).
 pub(crate) fn compare_bodies<K: Kernel>(
     doc: &Document<K>,
     finals: &[(StoredBody<K::Shape>, Sig)],
@@ -1970,7 +2083,11 @@ pub(crate) fn compare_bodies<K: Kernel>(
     compare: bool,
     tick: &dyn Fn(),
     cuts: &mut TraceCuts,
+    time_scale: f64,
 ) -> Vec<BodyReport> {
+    let time_scale = at_least_one(time_scale);
+    let compare_seconds = COMPARE_SECONDS * time_scale;
+    let identical_total_seconds = IDENTICAL_TOTAL_SECONDS * time_scale;
     let kernel = doc.kernel();
     let bodies: Vec<_> = crate::body_scope::bodies(doc)
         .into_iter()
@@ -2064,6 +2181,9 @@ pub(crate) fn compare_bodies<K: Kernel>(
             report.uid = Some(*uid);
             report.mitcad_volume = Some(mine.volume);
             report.mitcad_faces = (mine.faces > 0).then_some(mine.faces);
+            // (For traces with MITCAD_IMPORT_DUMP: the two bodies, so that
+            // their comparison can be run on them alone, mitcad#5280.)
+            crate::geometric::dump_final_pair(kernel, &report.file, shape, &body.shape);
             // Where the replay's body has fewer faces than the file's: how
             // many of the file's are its splits and slivers, which the replay
             // need not make (mitcad#4832).
@@ -2163,7 +2283,6 @@ pub(crate) fn compare_bodies<K: Kernel>(
                         .fold(0.0, f64::max),
                 );
             }
-            let small = |s: &K::Shape| kernel.faces(s).is_ok_and(|f| f.len() <= COMPARE_FACES);
             // A body with the same measures (to 1e-4) is compared by its
             // points only, never by booleans (an infinite `booleans_above`,
             // also where not every point was sampled; mitcad#4917): the
@@ -2177,7 +2296,7 @@ pub(crate) fn compare_bodies<K: Kernel>(
             // mitcad#224 and #2930: a chamfer on a pipe thread's taper.)
             let identical = mine.distance(sig) <= 1e-4
                 && ((mine.volume - sig.volume) / sig.volume).abs() <= 1e-6;
-            let in_time = crate::since(started).as_secs_f64() < COMPARE_SECONDS;
+            let in_time = crate::since(started).as_secs_f64() < compare_seconds;
             // (A body of the same measures is still measured, by points
             // only: a few on each side, for two seconds at most, and not
             // counted among the bodies compared. A design's stored body
@@ -2186,26 +2305,41 @@ pub(crate) fn compare_bodies<K: Kernel>(
             // stored body measured, failed for it; mitcad#4936.) Such
             // bodies are measured for IDENTICAL_TOTAL_SECONDS in all: the
             // others are left unmeasured, as their measures agree.
-            let identical_in_time = identical_spent < IDENTICAL_TOTAL_SECONDS;
+            let identical_in_time = identical_spent < identical_total_seconds;
             if compare && in_time && identical && !identical_in_time && crate::tracing() {
                 eprintln!(
-                    "import: {uid} {name}: of the file's measures, not measured: the bodies of the file's measures were measured for {IDENTICAL_TOTAL_SECONDS} s"
+                    "import: {uid} {name}: of the file's measures, not measured: the bodies of the file's measures were measured for {identical_total_seconds} s"
                 );
             }
-            if compare
+            let in_turn = compare
                 && in_time
                 && (if identical {
                     identical_in_time
                 } else {
                     compared < 25
-                })
-                && small(shape)
-                && small(&body.shape)
-            {
+                });
+            // (Bodies of many faces by their points only, and only where
+            // every body is to be measured; mitcad#5240.)
+            let how = if in_turn {
+                let faces = |s: &K::Shape| kernel.faces(s).map_or(usize::MAX, |f| f.len());
+                how_measured(
+                    faces(shape).max(faces(&body.shape)),
+                    identical,
+                    measuring_every_body(),
+                )
+            } else {
+                Measured::No
+            };
+            if in_turn && how == Measured::No && crate::tracing() {
+                eprintln!(
+                    "import: {uid} {name}: not measured: the bodies have more than {COMPARE_FACES} faces ({EVERY_BODY_VARIABLE} measures them by their points)"
+                );
+            }
+            if how != Measured::No {
                 if !identical {
                     compared += 1;
                 }
-                let left = COMPARE_SECONDS - crate::since(started).as_secs_f64();
+                let left = compare_seconds - crate::since(started).as_secs_f64();
                 // (The file's slivers, its faces narrower than the geometric
                 // tolerance, give no points: the replay need not make them,
                 // mitcad#4832, and a sliver's points measure its length. A
@@ -2215,12 +2349,20 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 // (The bodies of the file's measures within what is left of
                 // their IDENTICAL_TOTAL_SECONDS too, mitcad#4837.)
                 let left = if identical {
-                    left.min(IDENTICAL_TOTAL_SECONDS - identical_spent)
+                    left.min(identical_total_seconds - identical_spent)
                 } else {
                     left
                 };
-                let options =
-                    body_compare_options(left, crate::pace(), identical, geometric_tolerance());
+                let mut options = body_compare_options(
+                    left,
+                    crate::pace(),
+                    identical,
+                    geometric_tolerance(),
+                    time_scale,
+                );
+                if how == Measured::PointsOnly {
+                    options.booleans_above = f64::INFINITY;
+                }
                 let measured_from = crate::now();
                 compare_body(
                     kernel,
@@ -2263,7 +2405,7 @@ fn compare_body<K: Kernel>(
             sig.volume,
             mine.volume,
             if options.booleans_above.is_infinite() {
-                ", its deviation only (the same measures)"
+                ", its deviation only (the same measures, or many faces)"
             } else {
                 ""
             }
@@ -2317,6 +2459,16 @@ fn compare_body<K: Kernel>(
     }
 }
 
+/// A time scale when a number of at least 1, else 1: a slower machine's
+/// tests only lengthen the comparison's times (mitcad#2683).
+fn at_least_one(time_scale: f64) -> f64 {
+    if time_scale.is_finite() && time_scale >= 1.0 {
+        time_scale
+    } else {
+        1.0
+    }
+}
+
 /// How long the kernel's comparison of one final body may take on the wall
 /// clock, at most, against its seconds on the import's clock.
 const BODY_COMPARE_SLOWER: f64 = 4.0;
@@ -2334,30 +2486,56 @@ const BODY_COMPARE_SLOWER: f64 = 4.0;
 /// the same measures as the stored ones (`identical`) by a few points
 /// only, for [`IDENTICAL_COMPARE_SECONDS`] at most (mitcad#4936), never by
 /// booleans: theirs may not return (mitcad#4917). The stored body's faces
-/// narrower than `b_sliver_width` give no points (mitcad#5063).
+/// narrower than `tolerance`, the import's geometric tolerance, give no
+/// points (mitcad#5063), and a point found within
+/// [`RESOLUTION_OF_TOLERANCE`] of it from the other body is measured there
+/// (mitcad#5394). A body's seconds are times `time_scale` (the import's
+/// time scale of a slower machine's tests, at least 1; mitcad#2683).
 pub(crate) fn body_compare_options(
     left: f64,
     pace: f64,
     identical: bool,
-    b_sliver_width: f64,
+    tolerance: f64,
+    time_scale: f64,
 ) -> CompareOptions {
+    let time_scale = at_least_one(time_scale);
     let (samples, seconds, booleans_above) = if identical {
         (
             100,
-            left.clamp(0.5, IDENTICAL_COMPARE_SECONDS),
+            left.clamp(0.5, IDENTICAL_COMPARE_SECONDS * time_scale),
             f64::INFINITY,
         )
     } else {
-        (600, left.clamp(1.0, BODY_COMPARE_SECONDS), BOOLEANS_ABOVE)
+        (
+            600,
+            left.clamp(1.0, BODY_COMPARE_SECONDS * time_scale),
+            BOOLEANS_ABOVE,
+        )
     };
     CompareOptions {
         samples,
         seconds: Some(seconds / pace.clamp(1.0 / BODY_COMPARE_SLOWER, 1.0)),
         booleans_above,
-        b_sliver_width,
+        b_sliver_width: tolerance,
+        resolution: tolerance * RESOLUTION_OF_TOLERANCE,
         ..CompareOptions::default()
     }
 }
+
+/// The share of the geometric tolerance within which a point of one body
+/// found near the other's surface is measured there, no other face or edge
+/// tried for a nearer one ([`body_compare_options`], mitcad#5394): 0.001 mm
+/// at the default 0.01 mm. Measured to the kernel's 0.00001 mm, a body whose
+/// tapped bores the file stores 0.0001 mm wider (the stored radius rounded)
+/// had every point of those bores, and of the bores' edges, try every face
+/// and edge whose box held it, and the free-form ones of the modelled
+/// threads: 10 to 15 ms a point against 0.07 ms on the bodies of the file's
+/// measures, so that its 600 points a side took the whole time of its
+/// comparison (17 s under a load) and were measured to a quarter. A point
+/// within it reads at most it (never less than its true distance), a tenth
+/// of what a body must keep to, and of the least surface deviation a
+/// design's row gives (0.01 mm).
+const RESOLUTION_OF_TOLERANCE: f64 = 0.1;
 
 // Fillet and chamfer edges found by their names (mitcad#96): the file's
 // edge in the replay where its middle point does not tell it.
@@ -4787,6 +4965,83 @@ mod dressup_tests {
         assert_eq!(dressup_edge_match(&replay, &f).unwrap().len(), 2);
     }
 
+    /// The rim of a groove's floor rounding (mitcad#4895): the file's
+    /// rounding is one face, whose edge with the handle's side runs along
+    /// the floor's rim (an arc of radius 8 at z = 5) from -15 to -45 degrees;
+    /// the replay's rounding ends at the groove's lips (-18 and -42 degrees)
+    /// and a piece of its own past each lip rolls on along the rim to its end
+    /// (port patch 4895 names the pieces' faces). The file's open arc is
+    /// the chain of the three, from its start: the pieces and the rounding's
+    /// rim; the rim of the next groove, an edge from a piece up to a lip and
+    /// the replay without its pieces (before the patch) do not make it.
+    #[test]
+    fn an_open_rim_the_replay_has_in_three_pieces_is_their_chain() {
+        let r = 8.0;
+        let deg = |a: f64| a.to_radians();
+        let at = |a: f64| [r * deg(a).cos(), r * deg(a).sin(), 5.0];
+        let tangent = |a: f64| [-deg(a).sin(), deg(a).cos(), 0.0];
+        // An arc of the rim from `from` to `to` degrees.
+        let arc = |name: &'static str, from: f64, to: f64| {
+            let mid = 0.5 * (from + to);
+            (
+                "F25.b0",
+                name,
+                at(mid),
+                tangent(mid),
+                r * deg((to - from).abs()),
+            )
+        };
+        let rounding = arc("E{F21:side|F29:fillet(E{F28:end|F28:side})}", -18.0, -42.0);
+        let first = arc(
+            "E{F21:side|F29:fillet(E{F28:end|F28:side})#1}",
+            -15.0,
+            -18.0,
+        );
+        let last = arc(
+            "E{F21:side|F29:fillet(E{F28:end|F28:side})#2}",
+            -42.0,
+            -45.0,
+        );
+        // The next groove's rim, 60 degrees on, and an edge of a piece from
+        // the rim up to its lip (not on the rim).
+        let next = arc("E{F21:side|F30:fillet(E{F30:end|F30:side})}", -78.0, -102.0);
+        let up = (
+            "F25.b0",
+            "E{F21:side|F29:fillet(E{F28:end|F28:side})#1}#1",
+            [at(-16.0)[0], at(-16.0)[1], 5.5],
+            [0.0, 0.0, 1.0],
+            1.98,
+        );
+        let f = fp(at(-30.0), r * deg(30.0), at(-15.0), at(-45.0), None);
+        let found = dressup_edge_match(&edges(&[next, rounding, up, last, first]), &f).unwrap();
+        let names: Vec<String> = found.iter().map(|e| e.name.to_string()).collect();
+        assert_eq!(
+            names,
+            [first.1, rounding.1, last.1]
+                .iter()
+                .map(|n| n.parse::<EdgeName>().unwrap().to_string())
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            found
+                .iter()
+                .all(|e| !e.chosen_from_multiple && !e.sliver_twin)
+        );
+        let body: BodyUid = "F25.b0".parse().unwrap();
+        assert!(found.iter().all(|e| e.body == body));
+        // The rounding's rim alone (the pieces without names): not the
+        // file's edge.
+        assert_eq!(
+            dressup_edge_match(&edges(&[next, rounding, up]), &f).unwrap_err(),
+            DressupEdgeFailure::MissingInReplay
+        );
+        // One piece only: no chain reaches the end.
+        assert_eq!(
+            dressup_edge_match(&edges(&[next, rounding, up, first]), &f).unwrap_err(),
+            DressupEdgeFailure::MissingInReplay
+        );
+    }
+
     #[test]
     fn closed_open_and_split_edges() {
         use std::f64::consts::{PI, TAU};
@@ -5805,6 +6060,11 @@ mod trace_cut_tests {
     fn long_cuts_stop_at_the_limits_and_say_why() {
         let kernel = Cuts::default();
         let mut cuts = TraceCuts::with_limits(Vec::new(), 0.2, 0.3);
+        // (The limits are on the import's clock, mitcad#874, which moves
+        // slower under a load: at the wall clock's pace on this thread, so
+        // that a busy check's node does not stretch the 0.5 s past the wall
+        // time checked below; it took 4.9 s in a bundle check, mitcad#5252.)
+        mitcad_model::monitor::pace_for_tests(Some(1.0));
         let begun = Instant::now();
         let first = cuts.differences(&kernel, &shape("slow"), &shape("slow"), 10);
         assert_eq!(
@@ -5854,7 +6114,9 @@ mod trace_cut_tests {
     fn large_bodies_and_stopped_imports_are_not_cut() {
         let kernel = Cuts::default();
         let stop = Arc::new(RecomputeMonitor::new());
-        let mut cuts = TraceCuts::new(vec![Arc::clone(&stop)]);
+        let mut cuts = TraceCuts::new(vec![CutStop::new(Arc::clone(&stop), || {
+            "the import ran low on memory".to_owned()
+        })]);
         assert_eq!(
             cuts.differences(&kernel, &shape("slow"), &shape("slow"), 301),
             "material only in the replay and only in the file not known: the bodies have 301 faces, more than the 300 the trace cuts"
@@ -5879,6 +6141,62 @@ mod trace_cut_tests {
             "material only in the replay and only in the file not known: the cut was stopped: the process is low on memory"
         );
     }
+
+    /// A cut stopped by one of its stops says which one, in its words
+    /// (mitcad#5394: the memory share at which the work done ahead stops
+    /// had stopped a design's cut, and the trace read "the import was
+    /// stopped or memory got tight" though the import went on); one that
+    /// runs to its own time says so, also with stops beside it that never
+    /// came.
+    #[test]
+    fn a_stopped_cut_names_its_stop() {
+        let kernel = Cuts::default();
+        let stopped = Arc::new(RecomputeMonitor::new());
+        let ahead = Arc::new(RecomputeMonitor::new());
+        let stops = || {
+            vec![
+                CutStop::new(Arc::clone(&stopped), || "the import was stopped".to_owned()),
+                CutStop::new(Arc::clone(&ahead), || {
+                    "the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)"
+                        .to_owned()
+                }),
+            ]
+        };
+        // Neither stop comes: the body's time stops the cut.
+        mitcad_model::monitor::pace_for_tests(Some(1.0));
+        let mut timed = TraceCuts::with_limits(stops(), 0.2, 1.0);
+        assert_eq!(
+            timed.differences(&kernel, &shape("slow"), &shape("slow"), 10),
+            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was stopped after 0.2 s, the trace's time for a body"
+        );
+        // The memory's stop comes while the first cut runs (cancelled
+        // without a reason, as the import's memory guard does it).
+        let mut cuts = TraceCuts::new(stops());
+        let stopping = Arc::clone(&ahead);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            stopping.cancel();
+        });
+        let begun = Instant::now();
+        let told = cuts.differences(&kernel, &shape("slow"), &shape("slow"), 10);
+        stopper.join().expect("stopper");
+        let words = "the cut was stopped: the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)";
+        assert_eq!(
+            told,
+            format!(
+                "material only in the replay not known: {words}; only in the file not known: {words}"
+            )
+        );
+        assert!(!told.contains("the import was stopped"), "{told}");
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow cut's 30 s.
+        assert!(begun.elapsed().as_secs_f64() < 3.0);
+        // Once the import is stopped too, the first stop's words.
+        stopped.cancel();
+        assert_eq!(
+            cuts.differences(&kernel, &shape("replay"), &shape("file"), 10),
+            "material only in the replay and only in the file not known: the cut was stopped: the import was stopped"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -5894,44 +6212,106 @@ mod body_compare_tests {
     /// four times them); the stored body's slivers as asked.
     #[test]
     fn bodies_of_the_same_measures_by_their_deviation_on_the_imports_clock() {
-        let same = body_compare_options(60.0, 1.0, true, 0.01);
+        let same = body_compare_options(60.0, 1.0, true, 0.01, 1.0);
         assert!(same.booleans_above.is_infinite() && same.booleans_above > 0.0);
         assert_eq!(same.seconds, Some(IDENTICAL_COMPARE_SECONDS));
         assert_eq!(same.samples, 100);
         assert_eq!(same.b_sliver_width, 0.01);
-        let apart = body_compare_options(60.0, 1.0, false, 0.01);
+        let apart = body_compare_options(60.0, 1.0, false, 0.01, 1.0);
         assert_eq!(apart.booleans_above, BOOLEANS_ABOVE);
         assert_eq!(apart.seconds, Some(BODY_COMPARE_SECONDS));
         assert_eq!(apart.samples, 600);
         assert_eq!(apart.b_sliver_width, 0.01);
+        // A point within a tenth of the tolerance of the other body is
+        // measured there (mitcad#5394): 0.001 mm at the default, not the
+        // kernel's 0.00001 mm, which a stored radius's rounding (0.0001 mm)
+        // passes; with another tolerance its tenth.
+        assert!(
+            (same.resolution - 0.001).abs() < 1e-12,
+            "{}",
+            same.resolution
+        );
+        assert!(
+            (apart.resolution - 0.001).abs() < 1e-12,
+            "{}",
+            apart.resolution
+        );
+        let coarse = body_compare_options(60.0, 1.0, false, 0.05, 1.0);
+        assert!(
+            (coarse.resolution - 0.005).abs() < 1e-12,
+            "{}",
+            coarse.resolution
+        );
+        assert_eq!(
+            CompareOptions::default().resolution,
+            mitcad_model::analysis::COMPARE_RESOLUTION
+        );
         // What is left of the minute, never under a second (half a second
         // for a body of the same measures).
         assert_eq!(
-            body_compare_options(4.0, 1.0, false, 0.01).seconds,
+            body_compare_options(4.0, 1.0, false, 0.01, 1.0).seconds,
             Some(4.0)
         );
         assert_eq!(
-            body_compare_options(-2.0, 1.0, false, 0.01).seconds,
+            body_compare_options(-2.0, 1.0, false, 0.01, 1.0).seconds,
             Some(1.0)
         );
         assert_eq!(
-            body_compare_options(-2.0, 1.0, true, 0.01).seconds,
+            body_compare_options(-2.0, 1.0, true, 0.01, 1.0).seconds,
             Some(0.5)
         );
         // Under a load that leaves the import half the processors: twice
         // the wall time; under a heavier one at most four times it.
         assert_eq!(
-            body_compare_options(60.0, 0.5, true, 0.01).seconds,
+            body_compare_options(60.0, 0.5, true, 0.01, 1.0).seconds,
             Some(2.0 * IDENTICAL_COMPARE_SECONDS)
         );
         assert_eq!(
-            body_compare_options(60.0, 0.02, false, 0.01).seconds,
+            body_compare_options(60.0, 0.02, false, 0.01, 1.0).seconds,
             Some(BODY_COMPARE_SLOWER * BODY_COMPARE_SECONDS)
         );
         assert_eq!(
-            body_compare_options(4.0, 0.5, false, 0.01).seconds,
+            body_compare_options(4.0, 0.5, false, 0.01, 1.0).seconds,
             Some(8.0)
         );
+    }
+
+    /// On a slower machine's tests (the import's time scale, mitcad#2683) a
+    /// body's comparison gets that many times its seconds, within what is
+    /// left of the comparisons' time (itself scaled by the caller); a scale
+    /// under 1 or not a number leaves them as they are.
+    #[test]
+    fn a_bodys_comparison_takes_the_time_scale() {
+        assert_eq!(
+            body_compare_options(180.0, 1.0, false, 0.01, 3.0).seconds,
+            Some(3.0 * BODY_COMPARE_SECONDS)
+        );
+        assert_eq!(
+            body_compare_options(180.0, 1.0, true, 0.01, 3.0).seconds,
+            Some(3.0 * IDENTICAL_COMPARE_SECONDS)
+        );
+        // What is left still bounds it.
+        assert_eq!(
+            body_compare_options(12.0, 1.0, false, 0.01, 3.0).seconds,
+            Some(12.0)
+        );
+        // Under a load as before: the import's seconds at the clock's pace.
+        assert_eq!(
+            body_compare_options(180.0, 0.5, false, 0.01, 3.0).seconds,
+            Some(2.0 * 3.0 * BODY_COMPARE_SECONDS)
+        );
+        for scale in [1.0, 0.5, 0.0, -3.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                body_compare_options(180.0, 1.0, false, 0.01, scale).seconds,
+                Some(BODY_COMPARE_SECONDS),
+                "{scale}"
+            );
+            assert_eq!(
+                body_compare_options(180.0, 1.0, true, 0.01, scale).seconds,
+                Some(IDENTICAL_COMPARE_SECONDS),
+                "{scale}"
+            );
+        }
     }
 }
 
@@ -6003,5 +6383,29 @@ mod deviation_part_tests {
             ..report
         };
         assert!(serde_json::to_value(&measured).unwrap()["deviation_in_part"].is_null());
+    }
+
+    /// Bodies of more than COMPARE_FACES faces are measured only where
+    /// every body is to be, and then by their points only, never by
+    /// booleans; the others as before: by their points where their
+    /// measures agree, by their points and booleans where not
+    /// (mitcad#5240: a patterned body of 450 faces had no deviation).
+    #[test]
+    fn bodies_of_many_faces_by_their_points_where_every_body_is_measured() {
+        assert_eq!(how_measured(450, false, false), Measured::No);
+        assert_eq!(how_measured(450, true, false), Measured::No);
+        assert_eq!(how_measured(450, false, true), Measured::PointsOnly);
+        assert_eq!(how_measured(450, true, true), Measured::PointsOnly);
+        // (A body whose faces the kernel does not give counts as many.)
+        assert_eq!(how_measured(usize::MAX, false, false), Measured::No);
+        assert_eq!(how_measured(usize::MAX, false, true), Measured::PointsOnly);
+        for every_body in [false, true] {
+            assert_eq!(
+                how_measured(COMPARE_FACES, false, every_body),
+                Measured::PointsAndBooleans
+            );
+            assert_eq!(how_measured(12, true, every_body), Measured::PointsOnly);
+        }
+        assert_eq!(how_measured(COMPARE_FACES + 1, false, false), Measured::No);
     }
 }

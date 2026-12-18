@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `minimum_distance` query (mitcad#2519; commands.md, "Minimum
+//! The `minimum_distance` query (mitcad#2519; reference/construction-measure.md, "Minimum
 //! distance"): the smallest distance between two selections, each one or
 //! more picks of bodies, faces, edges, vertices and components, of a kept
 //! Minimum Distance analysis (by its `name`) or of a definition given as

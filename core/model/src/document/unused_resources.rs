@@ -1,0 +1,1106 @@
+// SPDX-License-Identifier: MIT
+//! Optimize Design (mitcad#5143): the resources a design keeps that
+//! nothing in it uses, with what each adds to the design file, and their
+//! removal in one undo step (`reference/app-and-agents.md`, "Optimize Design: unused
+//! resources").
+//!
+//! The kinds ([`ResourceKind`]): the texture sets fetched for library
+//! appearances, the design's appearances, materials, printer and process
+//! profiles, sketch blocks, own property types, CAM machines, posts of the
+//! user's own and tool holders, tables and user parameters.
+//!
+//! **What uses an item.** One use finder per kind ([`Analysis::uses`]),
+//! read from two sources: the design's file form as it is written
+//! ([`crate::file::single_file`]), so that every place that names an item
+//! counts, also one added later (a body's or a face's appearance, a
+//! component's, a material's list, an occurrence's look, a linked body's
+//! record, a Flex item, a filament change, a plastic rule, a binding's
+//! expression, a parameter's, a table cell or a configuration value naming
+//! it), and the model's own checks of the kinds whose uses are no names in
+//! the file (a sketch block's instances, a property type's properties, a
+//! user parameter's users and dependents, a table's readers). A text names
+//! an appearance, a material or a library look when it is its id or its
+//! name, or has it as a quoted literal (`'Oak'`, an expression that can
+//! evaluate to it); a table or a user parameter when it holds its name as
+//! a word of an expression. When unsure, an item counts as used: a name
+//! that only happens to match keeps an item, which is harmless. The
+//! default material, whose look a body without a material shows, is
+//! always used: the design's own copy of it and the set of its library
+//! look. So are the property types the print settings keep for
+//! themselves, which are never listed.
+//!
+//! A use from inside another item of the kinds (a material's list naming
+//! an appearance, a parameter's formula naming a parameter or a table, a
+//! block holding another, a machine's tools naming a holder) is a use by
+//! that item: once it is removed too, the use is gone. The listing repeats
+//! until nothing more is freed, so an appearance used only by an unused
+//! material is listed with it ([`UnusedResource::freed_by`]).
+//!
+//! **The save uses the same finder** (mitcad#5156): the sets of library
+//! looks the file leaves out (mitcad#5142,
+//! [`DocState::library_looks_in_use`]) are those [`library_looks_used`]
+//! does not find used: with the looks' sets alone as candidates, nothing is
+//! removed together with them, so a use from inside an item that is unused
+//! itself still keeps a set, as that item stays in the file.
+//!
+//! **Sizes.** What an item adds to the file as its file form writes it:
+//! its entry, pretty-printed where the file has it, and the images only it
+//! uses, as base64 (an image shared with an item that stays is not
+//! counted; one shared by several listed items counts with the first). A
+//! material's hand-set purge volumes go with it and count with it. A
+//! library look's set that the save leaves out because nothing uses its
+//! look (mitcad#5142) is not listed: the file does not hold it, so it
+//! frees nothing (it stays in the open design for undo and is gone once
+//! the design is reopened). A set only unused items use is in the file
+//! and is listed with them.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use serde_json::Value;
+
+use super::{DocState, Document, ModelError, invalid};
+use crate::cam::engine::my_post::PREFIX as MY_POST;
+use crate::cam::library::HolderFile;
+use crate::expr::ParamKind;
+use crate::features::FeatureDef;
+use crate::ids::ComponentUid;
+use crate::kernel::Kernel;
+use crate::material;
+use crate::parameters::ParamId;
+use crate::print_profile::ProfileKind;
+use crate::properties::same_name;
+
+/// The kinds of resources Optimize Design lists, in the order it lists
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ResourceKind {
+    /// A texture set fetched for a library appearance (mitcad#4092), by
+    /// the library appearance's id.
+    LibraryTexture,
+    /// A design's own appearance.
+    Appearance,
+    /// A design's own material.
+    Material,
+    /// A printer or process profile.
+    PrintProfile,
+    /// A sketch block, by its number.
+    SketchBlock,
+    /// An own property type, by its name.
+    PropertyType,
+    /// A CAM machine.
+    CamMachine,
+    /// A CAM post of the user's own the design keeps.
+    CamPost,
+    /// A tool holder of the user's own the design keeps.
+    CamHolder,
+    /// A table, by its name.
+    Table,
+    /// A user parameter, by its name.
+    Parameter,
+}
+
+impl ResourceKind {
+    pub const ALL: [ResourceKind; 11] = [
+        ResourceKind::LibraryTexture,
+        ResourceKind::Appearance,
+        ResourceKind::Material,
+        ResourceKind::PrintProfile,
+        ResourceKind::SketchBlock,
+        ResourceKind::PropertyType,
+        ResourceKind::CamMachine,
+        ResourceKind::CamPost,
+        ResourceKind::CamHolder,
+        ResourceKind::Table,
+        ResourceKind::Parameter,
+    ];
+
+    /// The kind's key in the API (`library_texture`, `appearance`, …).
+    pub const fn key(self) -> &'static str {
+        match self {
+            ResourceKind::LibraryTexture => "library_texture",
+            ResourceKind::Appearance => "appearance",
+            ResourceKind::Material => "material",
+            ResourceKind::PrintProfile => "print_profile",
+            ResourceKind::SketchBlock => "sketch_block",
+            ResourceKind::PropertyType => "property_type",
+            ResourceKind::CamMachine => "cam_machine",
+            ResourceKind::CamPost => "cam_post",
+            ResourceKind::CamHolder => "cam_holder",
+            ResourceKind::Table => "table",
+            ResourceKind::Parameter => "parameter",
+        }
+    }
+
+    /// The kind of an API key, None for another text.
+    pub fn from_key(key: &str) -> Option<ResourceKind> {
+        ResourceKind::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+
+    /// The kind in words, for messages.
+    pub const fn words(self) -> &'static str {
+        match self {
+            ResourceKind::LibraryTexture => "texture of the library appearance",
+            ResourceKind::Appearance => "appearance",
+            ResourceKind::Material => "material",
+            ResourceKind::PrintProfile => "print profile",
+            ResourceKind::SketchBlock => "sketch block",
+            ResourceKind::PropertyType => "property type",
+            ResourceKind::CamMachine => "CAM machine",
+            ResourceKind::CamPost => "CAM post",
+            ResourceKind::CamHolder => "tool holder",
+            ResourceKind::Table => "table",
+            ResourceKind::Parameter => "user parameter",
+        }
+    }
+}
+
+/// An item of a resource kind: its kind and its id (a parameter's, a
+/// table's and a property type's name, a sketch block's number).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResourceRef {
+    pub kind: ResourceKind,
+    pub id: String,
+}
+
+/// An item nothing in the design uses ([`Document::unused_resources`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnusedResource {
+    pub kind: ResourceKind,
+    pub id: String,
+    /// Its name as the design shows it.
+    pub name: String,
+    /// What it adds to the design file.
+    pub bytes: u64,
+    /// The listed items whose removal frees it: it is used only by them,
+    /// so it can go only with them. Empty for an item nothing uses.
+    pub freed_by: Vec<ResourceRef>,
+}
+
+/// What [`Document::remove_unused_resources`] removed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemovedResources {
+    /// The items, in the order of the kinds and the design.
+    pub removed: Vec<ResourceRef>,
+    /// What they added to the design file.
+    pub bytes: u64,
+}
+
+/// The undo step's name.
+const UNDO_LABEL: &str = "Optimize Design";
+
+impl<K: Kernel> Document<K> {
+    /// The resources nothing in the design uses, by kind in the order of
+    /// [`ResourceKind::ALL`], each kind's in the design's order, with what
+    /// each adds to the design file. Nothing changes.
+    pub fn unused_resources(&self) -> Vec<UnusedResource> {
+        let Some(file) = design_file(&self.state) else {
+            return Vec::new();
+        };
+        let analysis = Analysis::new(&self.state, &file);
+        let unused = analysis.unused();
+        let sizes = analysis.sizes(&self.state, &unused);
+        // A library look's set the file does not hold is not listed: the
+        // save leaves it out already (mitcad#5142).
+        let mut listed: Vec<UnusedResource> = unused
+            .iter()
+            .filter(|&&i| analysis.stored(i))
+            .map(|&i| {
+                let candidate = &analysis.candidates[i];
+                UnusedResource {
+                    kind: candidate.kind,
+                    id: candidate.id.clone(),
+                    name: candidate.name.clone(),
+                    bytes: sizes.get(&i).copied().unwrap_or(0),
+                    freed_by: analysis.uses[i]
+                        .by
+                        .iter()
+                        .map(|&j| analysis.candidates[j].reference())
+                        .collect(),
+                }
+            })
+            .collect();
+        listed.sort_by_key(|item| item.kind);
+        listed
+    }
+
+    /// Removes resources nothing uses, as one undo step (`Optimize
+    /// Design`) that recomputes nothing. Each item is checked now: one
+    /// that something uses (other than the items removed with it), an
+    /// unknown one, or no item at all is refused in words, and nothing is
+    /// removed. A material takes its hand-set purge volumes with it, as
+    /// `delete_material` does; a library look's set goes as
+    /// `embed_library_texture` with none takes it away, but as an undo
+    /// step. Returns the items and what they added to the design file.
+    pub fn remove_unused_resources(
+        &mut self,
+        items: &[ResourceRef],
+    ) -> Result<RemovedResources, ModelError> {
+        if items.is_empty() {
+            return Err(invalid("Choose at least one unused item to remove."));
+        }
+        let file = design_file(&self.state)
+            .ok_or_else(|| invalid("The design cannot be read to find what it uses."))?;
+        let analysis = Analysis::new(&self.state, &file);
+        let mut chosen: BTreeSet<usize> = BTreeSet::new();
+        for item in items {
+            let index = analysis.index(item).ok_or_else(|| {
+                invalid(format!(
+                    "The design has no {} {}.",
+                    item.kind.words(),
+                    item.id
+                ))
+            })?;
+            chosen.insert(index);
+        }
+        for &i in &chosen {
+            let uses = &analysis.uses[i];
+            if uses.other || !uses.by.iter().all(|j| chosen.contains(j)) {
+                let candidate = &analysis.candidates[i];
+                return Err(invalid(format!(
+                    "The {} {} is in use: nothing was removed.",
+                    candidate.kind.words(),
+                    candidate.name
+                )));
+            }
+        }
+        let sizes = analysis.sizes(&self.state, &chosen);
+        let mut removed: Vec<(ResourceRef, usize)> = chosen
+            .iter()
+            .map(|&i| (analysis.candidates[i].reference(), i))
+            .collect();
+        removed.sort_by(|(a, i), (b, j)| a.kind.cmp(&b.kind).then(i.cmp(j)));
+        let removed: Vec<ResourceRef> = removed.into_iter().map(|(item, _)| item).collect();
+        let bytes = sizes.values().sum();
+        let taken = removed.clone();
+        self.apply_with(move |state| {
+            remove_from(state, &taken)?;
+            Ok((UNDO_LABEL.to_owned(), (), false))
+        })?;
+        Ok(RemovedResources { removed, bytes })
+    }
+}
+
+/// The design file of `state` as its file form writes it, read; None
+/// when it cannot be read (never: the writer writes JSON).
+fn design_file(state: &DocState) -> Option<Value> {
+    serde_json::from_str(&crate::file::single_file(state)).ok()
+}
+
+/// Whether an own property type is one the print settings keep for
+/// themselves (a profile choice, `Print printer profile`, or a print
+/// key's choice, `Print <key>`): the design keeps it in step with its
+/// profiles and keys, so it is never listed.
+fn print_made_type(name: &str) -> bool {
+    ProfileKind::ALL
+        .iter()
+        .any(|kind| same_name(kind.choice_type(), name))
+        || name
+            .trim()
+            .strip_prefix("Print ")
+            .is_some_and(|key| crate::print_keys::key(key.trim()).is_some())
+}
+
+/// An item of the design that could be unused.
+struct Candidate {
+    kind: ResourceKind,
+    id: String,
+    name: String,
+}
+
+impl Candidate {
+    fn reference(&self) -> ResourceRef {
+        ResourceRef {
+            kind: self.kind,
+            id: self.id.clone(),
+        }
+    }
+}
+
+/// Every item of the kinds the design has, in the kinds' order.
+fn candidates(state: &DocState) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    let mut push = |kind: ResourceKind, id: &str, name: &str| {
+        out.push(Candidate {
+            kind,
+            id: id.to_owned(),
+            name: if name.trim().is_empty() { id } else { name }.to_owned(),
+        });
+    };
+    for look in &state.library_looks {
+        if look.texture.is_some() {
+            push(ResourceKind::LibraryTexture, &look.id, &look.name);
+        }
+    }
+    for appearance in &state.appearances {
+        push(ResourceKind::Appearance, &appearance.id, &appearance.name);
+    }
+    for material in &state.materials {
+        push(ResourceKind::Material, &material.id, &material.name);
+    }
+    for profile in &state.print_profiles {
+        push(ResourceKind::PrintProfile, &profile.id, &profile.name);
+    }
+    for block in &state.sketch_blocks {
+        push(
+            ResourceKind::SketchBlock,
+            &block.id.to_string(),
+            &block.name,
+        );
+    }
+    for ty in &state.properties.types {
+        if !print_made_type(&ty.name) {
+            push(ResourceKind::PropertyType, &ty.name, &ty.name);
+        }
+    }
+    for machine in &state.cam.machines {
+        push(ResourceKind::CamMachine, &machine.id, &machine.machine.name);
+    }
+    for post in &state.cam.posts {
+        let name = post.post.get("name").and_then(Value::as_str).unwrap_or("");
+        push(ResourceKind::CamPost, &post.id, name);
+    }
+    for holder in &state.cam.holders {
+        let name = holder
+            .holder
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        push(ResourceKind::CamHolder, &holder.id, name);
+    }
+    for table in state.tables.iter() {
+        push(ResourceKind::Table, &table.name, &table.name);
+    }
+    for parameter in state.parameters.iter() {
+        if parameter.kind() == ParamKind::User {
+            push(ResourceKind::Parameter, parameter.name(), parameter.name());
+        }
+    }
+    out
+}
+
+/// Texts longer than this are data (a B-rep, an image, a point cloud),
+/// never a name or an expression: not read.
+const LONG_TEXT: usize = 64 * 1024;
+
+/// The top-level fields of the file that name no item: its format, the
+/// images' data, the statistics, the preview, the saved conversation, and
+/// the purge volumes, which go with their materials.
+const NOT_READ: [&str; 7] = [
+    "format",
+    "version",
+    "images",
+    "statistics",
+    "preview",
+    "conversation",
+    "purge_volumes",
+];
+
+/// The texts of a part of the design file.
+#[derive(Default)]
+struct Texts<'a> {
+    /// Every text value.
+    values: HashSet<&'a str>,
+    /// Every key of an object (maps keyed by an id).
+    keys: HashSet<&'a str>,
+    /// The texts holding a quote, whose quoted literals (`'Oak'`, `"Oak"`
+    /// of an expression) can name an item ([`quotes`]).
+    quoting: Vec<&'a str>,
+    /// The words of the text values (and of the keys where `keys_are_names`
+    /// was given): the names an expression refers to.
+    tokens: HashSet<&'a str>,
+    /// The words are not collected: no kind found needs them (only tables
+    /// and user parameters do).
+    no_words: bool,
+}
+
+impl<'a> Texts<'a> {
+    /// Collects the texts of `value`, but not a `based_on` (where a copy
+    /// came from, no use) and no image's data.
+    fn collect(&mut self, value: &'a Value, keys_are_names: bool) {
+        match value {
+            Value::String(text) => self.add(text),
+            Value::Array(items) => {
+                for item in items {
+                    self.collect(item, keys_are_names);
+                }
+            }
+            Value::Object(map) => {
+                for (key, item) in map {
+                    if key == "based_on" || (key == "data" && item.is_string()) {
+                        continue;
+                    }
+                    self.keys.insert(key);
+                    if keys_are_names {
+                        self.add_tokens(key);
+                    }
+                    self.collect(item, keys_are_names);
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+
+    /// An item's own entry: as [`Texts::collect`], but its own `id` and
+    /// `name` are who it is, not a use of another item of that name.
+    fn collect_entry(&mut self, entry: &'a Value) {
+        match entry {
+            Value::Object(map) => {
+                for (key, item) in map {
+                    if matches!(key.as_str(), "id" | "name") && !item.is_object() {
+                        continue;
+                    }
+                    if key == "based_on" || (key == "data" && item.is_string()) {
+                        continue;
+                    }
+                    self.keys.insert(key);
+                    self.collect(item, false);
+                }
+            }
+            other => self.collect(other, false),
+        }
+    }
+
+    fn add(&mut self, text: &'a str) {
+        if text.len() > LONG_TEXT {
+            return;
+        }
+        self.values.insert(text);
+        if text.contains(['\'', '"']) {
+            self.quoting.push(text);
+        }
+        self.add_tokens(text);
+    }
+
+    fn add_tokens(&mut self, text: &'a str) {
+        if self.no_words || text.len() > LONG_TEXT {
+            return;
+        }
+        for word in text.split(|c: char| !(c.is_alphanumeric() || c == '_')) {
+            if !word.is_empty() {
+                self.tokens.insert(word);
+            }
+        }
+    }
+
+    /// Whether a text is `name` or quotes it.
+    fn literal(&self, name: &str) -> bool {
+        !name.is_empty()
+            && (self.values.contains(name)
+                || self.keys.contains(name)
+                || self.quoting.iter().any(|text| quotes(text, name)))
+    }
+
+    /// Whether a text or a key is `name`.
+    fn exact(&self, name: &str) -> bool {
+        !name.is_empty() && (self.values.contains(name) || self.keys.contains(name))
+    }
+}
+
+/// Whether `text` has `name` between two equal quotes (`'name'` or
+/// `"name"`), anywhere in it: also where an apostrophe before it leaves
+/// the quotes unpaired, so a doubt keeps the item.
+fn quotes(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + name.len()..].chars().next();
+        matches!(before, Some('\'' | '"')) && before == after
+    })
+}
+
+/// A part of the design file: an item's own entry, or the rest of one of
+/// its top-level fields.
+struct Region<'a> {
+    /// The candidate whose entry it is; None for the rest of the design.
+    owner: Option<usize>,
+    /// The top-level field it is in (`cam` for the machines', posts' and
+    /// holders' entries).
+    section: &'a str,
+    texts: Texts<'a>,
+}
+
+/// What uses an item.
+#[derive(Default)]
+struct Uses {
+    /// Something that is no item of the kinds uses it, or a use that
+    /// cannot be told apart: it stays.
+    other: bool,
+    /// The items that use it (indices of the candidates).
+    by: BTreeSet<usize>,
+}
+
+/// The design's items, their uses and their entries in the file.
+struct Analysis<'a> {
+    candidates: Vec<Candidate>,
+    /// The candidates by kind and id (the first of an id), but the
+    /// property types, which are found by a name free of case.
+    by_id: HashMap<ResourceKind, HashMap<String, usize>>,
+    regions: Vec<Region<'a>>,
+    /// Each candidate's entry in the file and its depth there.
+    entries: Vec<Option<(&'a Value, usize)>>,
+    uses: Vec<Uses>,
+    file: &'a Value,
+    /// Whether the texts' words are collected: for the tables' and user
+    /// parameters' uses.
+    words: bool,
+}
+
+impl<'a> Analysis<'a> {
+    fn new(state: &DocState, file: &'a Value) -> Self {
+        Self::of(state, file, candidates(state))
+    }
+
+    /// The analysis of `candidates` alone: the file's entries of other
+    /// items are a part of the rest of the design.
+    fn of(state: &DocState, file: &'a Value, candidates: Vec<Candidate>) -> Self {
+        let mut by_id: HashMap<ResourceKind, HashMap<String, usize>> = HashMap::new();
+        for (i, c) in candidates.iter().enumerate() {
+            by_id
+                .entry(c.kind)
+                .or_default()
+                .entry(c.id.clone())
+                .or_insert(i);
+        }
+        // Only the tables' and user parameters' uses need the words (the
+        // save's analysis of the library looks does not, mitcad#5156).
+        let words = candidates
+            .iter()
+            .any(|c| matches!(c.kind, ResourceKind::Table | ResourceKind::Parameter));
+        let mut analysis = Analysis {
+            entries: vec![None; candidates.len()],
+            by_id,
+            candidates,
+            regions: Vec::new(),
+            uses: Vec::new(),
+            file,
+            words,
+        };
+        analysis.read_regions();
+        analysis.uses = (0..analysis.candidates.len())
+            .map(|i| analysis.find_uses(state, i))
+            .collect();
+        analysis
+    }
+
+    fn index(&self, item: &ResourceRef) -> Option<usize> {
+        if item.kind == ResourceKind::PropertyType {
+            return self
+                .candidates
+                .iter()
+                .position(|c| c.kind == item.kind && same_name(&c.id, &item.id));
+        }
+        self.by_id.get(&item.kind)?.get(item.id.trim()).copied()
+    }
+
+    /// Empty texts of a part of the file, to collect.
+    fn texts(&self) -> Texts<'a> {
+        Texts {
+            no_words: !self.words,
+            ..Texts::default()
+        }
+    }
+
+    /// The candidate of `kind` an entry of the file is, by its field
+    /// `field`.
+    fn candidate_of(&self, kind: ResourceKind, entry: &Value, field: &str) -> Option<usize> {
+        let id = match entry.get(field)? {
+            Value::String(text) => text.clone(),
+            Value::Number(number) => number.to_string(),
+            _ => return None,
+        };
+        self.index(&ResourceRef { kind, id })
+    }
+
+    /// Splits the file into the candidates' entries and the rest.
+    fn read_regions(&mut self) {
+        let file: &'a Value = self.file;
+        let Some(top) = file.as_object() else {
+            return;
+        };
+        for (key, value) in top {
+            if NOT_READ.contains(&key.as_str()) {
+                continue;
+            }
+            if key == "cam"
+                && let Value::Object(cam) = value
+            {
+                let mut rest = self.texts();
+                for (field, item) in cam {
+                    let kind = match field.as_str() {
+                        "machines" => Some(ResourceKind::CamMachine),
+                        "posts" => Some(ResourceKind::CamPost),
+                        "holders" => Some(ResourceKind::CamHolder),
+                        _ => None,
+                    };
+                    match (kind, item) {
+                        (Some(kind), Value::Array(entries)) => {
+                            for entry in entries {
+                                match self.candidate_of(kind, entry, "id") {
+                                    Some(i) => self.add_entry(i, key, entry, 3),
+                                    None => rest.collect(entry, false),
+                                }
+                            }
+                        }
+                        _ => {
+                            rest.keys.insert(field);
+                            rest.collect(item, false);
+                        }
+                    }
+                }
+                self.regions.push(Region {
+                    owner: None,
+                    section: key,
+                    texts: rest,
+                });
+                continue;
+            }
+            let kind = match key.as_str() {
+                "library_textures" => Some((ResourceKind::LibraryTexture, "appearance")),
+                "appearances" => Some((ResourceKind::Appearance, "id")),
+                "materials" => Some((ResourceKind::Material, "id")),
+                "print_profiles" => Some((ResourceKind::PrintProfile, "id")),
+                "sketch_blocks" => Some((ResourceKind::SketchBlock, "id")),
+                "property_types" => Some((ResourceKind::PropertyType, "name")),
+                "tables" => Some((ResourceKind::Table, "name")),
+                "parameters" => Some((ResourceKind::Parameter, "name")),
+                _ => None,
+            };
+            let mut rest = self.texts();
+            match (kind, value) {
+                (Some((kind, field)), Value::Array(entries)) => {
+                    for entry in entries {
+                        match self.candidate_of(kind, entry, field) {
+                            Some(i) => self.add_entry(i, key, entry, 2),
+                            // A set that is no candidate names nothing.
+                            None if kind == ResourceKind::LibraryTexture => {}
+                            None => rest.collect(entry, false),
+                        }
+                    }
+                }
+                // A configuration's values are keyed by the parameters
+                // they set.
+                _ => rest.collect(value, key == "configurations"),
+            }
+            self.regions.push(Region {
+                owner: None,
+                section: key,
+                texts: rest,
+            });
+        }
+    }
+
+    fn add_entry(&mut self, i: usize, section: &'a str, entry: &'a Value, depth: usize) {
+        let mut texts = self.texts();
+        texts.collect_entry(entry);
+        self.entries[i] = Some((entry, depth));
+        self.regions.push(Region {
+            owner: Some(i),
+            section,
+            texts,
+        });
+    }
+
+    /// Whether a part of the file names candidate `c`.
+    fn names(c: &Candidate, region: &Region) -> bool {
+        let texts = &region.texts;
+        match c.kind {
+            ResourceKind::LibraryTexture | ResourceKind::Appearance | ResourceKind::Material => {
+                texts.literal(&c.id) || texts.literal(&c.name)
+            }
+            // The profile choice types list every profile.
+            ResourceKind::PrintProfile => region.section != "property_types" && texts.exact(&c.id),
+            ResourceKind::CamMachine => texts.exact(&c.id),
+            ResourceKind::CamPost => texts.exact(&format!("{MY_POST}{}", c.id)),
+            // A tool names its holder by name, case and spaces free.
+            ResourceKind::CamHolder => {
+                let key = HolderFile::key(&c.name);
+                region.section == "cam"
+                    && texts
+                        .values
+                        .iter()
+                        .any(|text| text.len() < 512 && HolderFile::key(text) == key)
+            }
+            // The properties of a type are counted by the store
+            // (`uses_of`); their keys and values are no use of it.
+            ResourceKind::PropertyType => {
+                region.section != "properties"
+                    && texts.values.iter().any(|text| same_name(text, &c.name))
+            }
+            ResourceKind::Table | ResourceKind::Parameter => texts.tokens.contains(c.id.as_str()),
+            // Blocks are named by number: their instances are counted.
+            ResourceKind::SketchBlock => false,
+        }
+    }
+
+    /// The uses of candidate `i`: the parts of the file that name it, and
+    /// the model's own checks of its kind.
+    fn find_uses(&self, state: &DocState, i: usize) -> Uses {
+        let c = &self.candidates[i];
+        let mut uses = Uses::default();
+        let note = |owner: Option<usize>, uses: &mut Uses| match owner {
+            None => uses.other = true,
+            Some(j) if j != i => {
+                uses.by.insert(j);
+            }
+            Some(_) => {}
+        };
+        for region in &self.regions {
+            if region.owner != Some(i) && Self::names(c, region) {
+                note(region.owner, &mut uses);
+            }
+        }
+        match c.kind {
+            ResourceKind::LibraryTexture => {
+                // A built-in material the design names (and does not
+                // replace with its own) uses its appearances, which the
+                // file does not list.
+                for built_in in material::built_in() {
+                    let lists = built_in.appearance.as_deref() == Some(c.id.as_str())
+                        || built_in.appearances.contains(&c.id);
+                    if !lists || state.materials.iter().any(|m| m.id == built_in.id) {
+                        continue;
+                    }
+                    // The default material: a body without a material of
+                    // its own or its component's shows its look.
+                    if built_in.id == material::DEFAULT_MATERIAL {
+                        uses.other = true;
+                    }
+                    for region in &self.regions {
+                        if region.owner != Some(i)
+                            && (region.texts.literal(&built_in.id)
+                                || region.texts.literal(&built_in.name))
+                        {
+                            note(region.owner, &mut uses);
+                        }
+                    }
+                }
+            }
+            ResourceKind::SketchBlock => {
+                let Ok(id) = c.id.parse::<u32>() else {
+                    uses.other = true;
+                    return uses;
+                };
+                for entry in &state.features {
+                    if let FeatureDef::Sketch(def) = &entry.def
+                        && def.blocks.iter().any(|b| b.block == id)
+                    {
+                        uses.other = true;
+                    }
+                }
+                for block in &state.sketch_blocks {
+                    if block.instances.iter().any(|b| b.block == id) {
+                        let owner = self.index(&ResourceRef {
+                            kind: ResourceKind::SketchBlock,
+                            id: block.id.to_string(),
+                        });
+                        note(owner, &mut uses);
+                    }
+                }
+            }
+            // The design's own copy of the default material takes its
+            // place for every body without a material.
+            ResourceKind::Material if c.id == material::DEFAULT_MATERIAL => {
+                uses.other = true;
+            }
+            ResourceKind::PropertyType => {
+                if !state.properties.uses_of(&c.id).is_empty() {
+                    uses.other = true;
+                }
+            }
+            ResourceKind::Parameter => {
+                let Some(id) = state.parameters.find(&c.id) else {
+                    uses.other = true;
+                    return uses;
+                };
+                if !state.param_users(id).is_empty()
+                    || !state.configurations.rules_using(&c.id).is_empty()
+                    || state.configurations.is_option(&c.id)
+                    || state.configurations.parameters.contains(&c.id)
+                {
+                    uses.other = true;
+                }
+                for dependent in state.parameters.table().dependents(id) {
+                    note(self.user_parameter(state, dependent), &mut uses);
+                }
+            }
+            ResourceKind::Table => {
+                for reader in state.parameters.table_users(&c.id) {
+                    note(self.user_parameter(state, reader), &mut uses);
+                }
+                if state.table_patterns(&c.id).next().is_some()
+                    || !state.configurations.table_users(&c.id).is_empty()
+                {
+                    uses.other = true;
+                }
+            }
+            _ => {}
+        }
+        uses
+    }
+
+    /// The candidate of a parameter, None for one that is no user
+    /// parameter (a feature's).
+    fn user_parameter(&self, state: &DocState, id: ParamId) -> Option<usize> {
+        let parameter = state.parameters.get(id)?;
+        if parameter.kind() != ParamKind::User {
+            return None;
+        }
+        self.index(&ResourceRef {
+            kind: ResourceKind::Parameter,
+            id: parameter.name().to_owned(),
+        })
+    }
+
+    /// Whether the design file holds candidate `i`. The save writes a
+    /// library look's set only while something uses the look, also an
+    /// item that is unused itself (mitcad#5142); every other item is in
+    /// the file.
+    fn stored(&self, i: usize) -> bool {
+        self.candidates[i].kind != ResourceKind::LibraryTexture
+            || self.uses[i].other
+            || !self.uses[i].by.is_empty()
+    }
+
+    /// The candidates nothing uses: those whose uses are only by others
+    /// found unused, again until nothing more is freed. A cycle of items
+    /// that use only each other stays.
+    fn unused(&self) -> BTreeSet<usize> {
+        let mut unused: BTreeSet<usize> = BTreeSet::new();
+        loop {
+            let freed: Vec<usize> = (0..self.candidates.len())
+                .filter(|i| !unused.contains(i))
+                .filter(|&i| {
+                    let uses = &self.uses[i];
+                    !uses.other && uses.by.iter().all(|j| unused.contains(j))
+                })
+                .collect();
+            if freed.is_empty() {
+                return unused;
+            }
+            unused.extend(freed);
+        }
+    }
+
+    /// What each of `removed` adds to the design file: its entry, a
+    /// material's purge volumes, and the images only removed items use
+    /// (with the first of them).
+    fn sizes(&self, state: &DocState, removed: &BTreeSet<usize>) -> HashMap<usize, u64> {
+        let mut sizes: HashMap<usize, u64> = HashMap::new();
+        for &i in removed {
+            // An item the file leaves out (a set the save drops because
+            // nothing uses its look, mitcad#5142) adds nothing to it.
+            let own = self.entries[i].map_or(0, |(entry, depth)| entry_bytes(entry, depth));
+            sizes.insert(i, own);
+        }
+        // A material's purge volumes set by hand.
+        if let Some(Value::Array(volumes)) = self.file.get("purge_volumes") {
+            for volume in volumes {
+                let mut texts = self.texts();
+                texts.collect(volume, false);
+                let first = removed.iter().copied().find(|&i| {
+                    let c = &self.candidates[i];
+                    c.kind == ResourceKind::Material && texts.exact(&c.id)
+                });
+                if let Some(i) = first {
+                    *sizes.entry(i).or_default() += entry_bytes(volume, 2);
+                }
+            }
+        }
+        // The images: those the file lists by their digest (none of a set
+        // the file leaves out); a design appearance's in its own texture
+        // are in its entry already.
+        let mut listed: HashMap<&str, u64> = HashMap::new();
+        if let Some(Value::Array(images)) = self.file.get("images") {
+            for image in images {
+                if let Some(digest) = image.get("sha256").and_then(Value::as_str) {
+                    listed.insert(digest, entry_bytes(image, 2));
+                }
+            }
+        }
+        let digests = |kind: ResourceKind, id: &str| -> Vec<(String, u64)> {
+            let texture = match kind {
+                ResourceKind::Appearance => state
+                    .appearances
+                    .iter()
+                    .find(|a| a.id == id)
+                    .and_then(|a| a.texture.as_ref()),
+                ResourceKind::LibraryTexture => state
+                    .library_looks
+                    .iter()
+                    .find(|a| a.id == id)
+                    .and_then(|a| a.texture.as_ref()),
+                _ => None,
+            };
+            texture.map_or_else(Vec::new, |texture| {
+                texture
+                    .images()
+                    .map(|(_, data)| {
+                        let digest = data.sha256().to_owned();
+                        let bytes = listed.get(digest.as_str()).copied().unwrap_or(0);
+                        (digest, bytes)
+                    })
+                    .collect()
+            })
+        };
+        let mut kept: HashSet<String> = HashSet::new();
+        for (i, c) in self.candidates.iter().enumerate() {
+            if !removed.contains(&i) {
+                kept.extend(digests(c.kind, &c.id).into_iter().map(|(d, _)| d));
+            }
+        }
+        // A look without a set, and an appearance no item is: none here.
+        let mut counted: HashSet<String> = HashSet::new();
+        for &i in removed {
+            let c = &self.candidates[i];
+            for (digest, bytes) in digests(c.kind, &c.id) {
+                if !kept.contains(&digest) && counted.insert(digest) {
+                    *sizes.entry(i).or_default() += bytes;
+                }
+            }
+        }
+        sizes
+    }
+}
+
+/// The bytes a value takes in the pretty-printed file at `depth` (two
+/// spaces a level), with its separator and line end.
+fn entry_bytes(value: &Value, depth: usize) -> u64 {
+    let text = serde_json::to_string_pretty(value).unwrap_or_default();
+    let lines = text.lines().count();
+    (text.len() + lines * 2 * depth + 2) as u64
+}
+
+/// Takes the items out of `state` (the caller checked that nothing else
+/// uses them): the parameters after those that refer to them, the tables
+/// after the parameters that read them.
+fn remove_from(state: &mut DocState, items: &[ResourceRef]) -> Result<(), ModelError> {
+    let of = |kind: ResourceKind| -> Vec<&str> {
+        items
+            .iter()
+            .filter(|item| item.kind == kind)
+            .map(|item| item.id.as_str())
+            .collect()
+    };
+    // The parameters, those no remaining one refers to first.
+    let mut parameters: Vec<ParamId> = of(ResourceKind::Parameter)
+        .into_iter()
+        .filter_map(|name| state.parameters.find(name))
+        .collect();
+    while !parameters.is_empty() {
+        let free: Vec<ParamId> = parameters
+            .iter()
+            .copied()
+            .filter(|id| state.parameters.table().dependents(*id).is_empty())
+            .collect();
+        if free.is_empty() {
+            return Err(invalid(
+                "The parameters refer to each other: nothing was removed.",
+            ));
+        }
+        for id in free {
+            state.parameters.remove(id)?;
+            state.parameter_forms.remove(&id);
+            parameters.retain(|p| *p != id);
+        }
+    }
+    for name in of(ResourceKind::Table) {
+        state.delete_table(name)?;
+    }
+    for id in of(ResourceKind::LibraryTexture) {
+        state.library_looks.retain(|look| look.id != id);
+    }
+    for id in of(ResourceKind::Material) {
+        // As `delete_material`: a copy of a built-in material leaves the
+        // built-in one in its place, with what names it.
+        let keep = material::built_in_material(id).is_some();
+        state.materials.retain(|m| m.id != id);
+        if !keep {
+            for attributes in state.body_attributes.values_mut() {
+                if attributes.material.as_deref() == Some(id) {
+                    attributes.material = None;
+                }
+            }
+            state.body_attributes.retain(|_, a| !a.is_default());
+            let gone: Vec<ComponentUid> = state
+                .component_materials
+                .iter()
+                .filter(|(_, m)| m.as_str() == id)
+                .map(|(c, _)| *c)
+                .collect();
+            for c in gone {
+                state.component_appearances.remove(&c);
+            }
+            state.component_materials.retain(|_, m| m != id);
+            state.drop_purge_overrides_of(id);
+        }
+    }
+    for id in of(ResourceKind::Appearance) {
+        // As `delete_appearance`.
+        state.appearances.retain(|a| a.id != id);
+        for attributes in state.body_attributes.values_mut() {
+            if attributes.appearance.as_deref() == Some(id) {
+                attributes.appearance = None;
+            }
+            attributes.face_appearances.retain(|_, a| a != id);
+        }
+        state.body_attributes.retain(|_, a| !a.is_default());
+        for material in &mut state.materials {
+            material.appearances.retain(|a| a != id);
+        }
+        state.component_appearances.retain(|_, a| a != id);
+    }
+    let profiles = of(ResourceKind::PrintProfile);
+    if !profiles.is_empty() {
+        state
+            .print_profiles
+            .retain(|p| !profiles.contains(&p.id.as_str()));
+        state.sync_profile_types();
+    }
+    let blocks = of(ResourceKind::SketchBlock);
+    state
+        .sketch_blocks
+        .retain(|b| !blocks.contains(&b.id.to_string().as_str()));
+    let types = of(ResourceKind::PropertyType);
+    state
+        .properties
+        .types
+        .retain(|t| !types.iter().any(|name| same_name(&t.name, name)));
+    let machines = of(ResourceKind::CamMachine);
+    let posts = of(ResourceKind::CamPost);
+    let holders = of(ResourceKind::CamHolder);
+    if !machines.is_empty() || !posts.is_empty() || !holders.is_empty() {
+        let cam = &mut state.cam;
+        cam.machines.retain(|m| !machines.contains(&m.id.as_str()));
+        cam.posts.retain(|p| !posts.contains(&p.id.as_str()));
+        cam.holders.retain(|h| !holders.contains(&h.id.as_str()));
+    }
+    Ok(())
+}
+
+/// Whether anything of `file` uses each of the library looks with an
+/// embedded set, in the order of `library_looks` (mitcad#5142, the sets the
+/// save keeps): the same uses Optimize Design finds, but a use by an item
+/// that is unused itself counts, as the file keeps that item.
+pub(super) fn library_looks_used(state: &DocState, file: &Value) -> Vec<bool> {
+    let looks: Vec<Candidate> = candidates_of_library_looks(state);
+    let analysis = Analysis::of(state, file, looks);
+    state
+        .library_looks
+        .iter()
+        .map(|look| {
+            analysis
+                .index(&ResourceRef {
+                    kind: ResourceKind::LibraryTexture,
+                    id: look.id.clone(),
+                })
+                .is_some_and(|i| analysis.stored(i))
+        })
+        .collect()
+}
+
+/// The library looks' sets alone as candidates.
+fn candidates_of_library_looks(state: &DocState) -> Vec<Candidate> {
+    candidates(state)
+        .into_iter()
+        .filter(|c| c.kind == ResourceKind::LibraryTexture)
+        .collect()
+}

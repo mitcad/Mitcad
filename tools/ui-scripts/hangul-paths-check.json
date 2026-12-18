@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "What tools/ui-scripts/hangul-paths.mitcad-ui typed and saved (mitcad#4011), read back by its runners with mitcad-cli run --open from the design and from its Save As copy, both named in Hangul: Drawing1's title and its note as typed."},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {
+    "sheets": [{"title_block": {"title": "브래킷 조립 Bracket"}, "annotations": [{"text": "M12 볼트 체결 확인"}]}]}}}
+]

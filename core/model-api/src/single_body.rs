@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Save as Single Body (mitcad#3421, see `commands.md`, "Saving an
+//! Save as Single Body (mitcad#3421, see `reference/import-export.md`, "Saving an
 //! assembly as a single body"): the command `save_as_single_body`, run by
 //! `Document::save_as_single_body`, and the query of the same name, by
 //! `Document::single_body_plan`.

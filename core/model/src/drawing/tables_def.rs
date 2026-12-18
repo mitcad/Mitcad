@@ -87,6 +87,33 @@ pub enum CellAlign {
     Right,
 }
 
+/// Where a table's header row lies (mitcad#5247): over its body rows, the
+/// table hanging down from its place (`top`), or under them, the table
+/// growing upward from its place (`bottom`): its body rows above the
+/// header in their order, the first right over it, so that a table on a
+/// title block grows away from it as rows are added.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeaderRow {
+    #[default]
+    Top,
+    Bottom,
+}
+
+/// How a table's column headers are lettered (mitcad#5247), every header
+/// cell alike: bold, italic and underlined, alone or together; plain when
+/// left out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeaderStyle {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub italic: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub underline: bool,
+}
+
 /// A column's own formatting (mitcad#4704), kept by the column's key so
 /// that it follows the column when the columns are shown in another
 /// order, the rows change or the header is renamed. What is left out is
@@ -142,7 +169,10 @@ impl ColumnFormat {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableSettings {
-    /// Its upper left corner on the sheet, mm (its title's).
+    /// Its upper left corner on the sheet, mm (its title's; its grid's
+    /// when it has no title, mitcad#5427); with its header row at the
+    /// bottom (mitcad#5247), its lower left corner (its header row's), so
+    /// that it grows upward from there.
     pub place: P2,
     /// The columns shown, in order; the type's own when left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -165,7 +195,9 @@ pub struct TableSettings {
     /// A read-only grouping of measured geometry and material (mitcad#1176).
     #[serde(default, skip_serializing_if = "is_false")]
     pub group_identical: bool,
-    /// Over it; `HOLES (mm)` and `BILL OF MATERIALS` when left out.
+    /// Over it; `HOLES (mm)`, `BENDS (mm)` and `BILL OF MATERIALS` when
+    /// left out. An empty title (`""`, mitcad#5427): no title at all, and
+    /// no room kept for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// Each column's own width, alignment and header, by the column's key
@@ -177,6 +209,13 @@ pub struct TableSettings {
     /// taller. As high as its texts when left out (Auto).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row_height: Option<f64>,
+    /// Where its header row lies (mitcad#5247): on top when left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub header_row: HeaderRow,
+    /// How its column headers are lettered (mitcad#5247): plain when left
+    /// out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub header_style: HeaderStyle,
 }
 
 impl TableSettings {
@@ -194,6 +233,8 @@ impl TableSettings {
             title: None,
             column_formats: BTreeMap::new(),
             row_height: None,
+            header_row: HeaderRow::default(),
+            header_style: HeaderStyle::default(),
         }
     }
 
@@ -229,6 +270,12 @@ impl TableSettings {
         }
         let own: &[&str] = if holes { &HOLE_COLUMNS } else { &PARTS_DEFAULT };
         own.iter().map(|c| (*c).to_owned()).collect()
+    }
+
+    /// Whether a title is drawn over it (mitcad#5427): its own or its
+    /// type's; not when its title was cleared (an empty one).
+    pub fn has_title(&self) -> bool {
+        self.title.as_deref().is_none_or(|t| !t.trim().is_empty())
     }
 
     /// The column it is sorted by.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Knurl (mitcad#4614; commands.md "Knurls", app/COMMANDS.md "Knurl"):
+// Knurl (mitcad#4614; reference/sweeps-surfaces.md "Knurls", app/COMMANDS.md "Knurl"):
 // Solid › Modify, after Shell. A knurled band of DIN 82 / ISO 13444 on
 // cylindrical faces: its Form (straight, diagonal left or right, crossed
 // with raised or sunken points), its Pitch from the standard's series or

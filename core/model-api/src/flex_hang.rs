@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A Flex item let hang (mitcad#1713; `commands.md`, "Hanging cables"; the
+//! A Flex item let hang (mitcad#1713; `reference/assemblies.md`, "Hanging cables"; the
 //! model's side is `Document::flex_hang` and the rest): `flex.hang` lets an
 //! item hang toward the design's direction of gravity, `flex.hang_step`
 //! moves it one step (dragged by a point, or settling), `flex.hang_set`

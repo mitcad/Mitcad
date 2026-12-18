@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of the design policy (mitcad#220, see
-//! `commands.md`, "Design policy").
+//! `reference/core.md`, "Design policy").
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -10,7 +10,7 @@ use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::policy::{Policy, Setting};
+use mitcad_model::policy::{Movement, Policy, Setting};
 use mitcad_model::project_policy::{
     ProjectPolicy, own_preset_name, own_presets, preset_label, preset_policy,
 };
@@ -57,18 +57,9 @@ pub(crate) struct SketchSupportsQuery {
 }
 
 /// A policy changed by a preset and then by the settings given. A preset
-/// is a built-in one's id or the name of the user's own preset
-/// (mitcad#4973).
-pub(crate) fn changed_policy(
-    base: Policy,
-    preset: Option<&str>,
-    settings: Option<&Map<String, Value>>,
-) -> Result<Policy, ApiError> {
-    changed_policy_in(None, base, preset, settings)
-}
-
-/// [`changed_policy`] with the own presets of the project's design policy
-/// too (mitcad#4973).
+/// is a built-in one's id or the name of an own preset: one the project's
+/// design policy stores by value (`project`), else the user's own
+/// (mitcad#4973; `create_component` too, mitcad#5176).
 pub(crate) fn changed_policy_in(
     project: Option<&ProjectPolicy>,
     base: Policy,
@@ -76,6 +67,12 @@ pub(crate) fn changed_policy_in(
     settings: Option<&Map<String, Value>>,
 ) -> Result<Policy, ApiError> {
     let mut policy = match preset {
+        // A built-in preset leaves the movement as it is (mitcad#5279), as
+        // Design Policy… does; an own preset brings its own.
+        Some(name) if Policy::preset(name).is_some() => Policy {
+            movement: base.movement,
+            ..Policy::preset(name).unwrap_or(base)
+        },
         Some(name) => preset_policy(name, project).ok_or_else(|| {
             ApiError(format!(
                 "unknown preset {name} (hybrid, part or assembly, or the name of an own preset)"
@@ -84,6 +81,13 @@ pub(crate) fn changed_policy_in(
         None => base,
     };
     for (key, value) in settings.into_iter().flatten() {
+        // How its components move (mitcad#5279): a value of three.
+        if key == "movement" {
+            policy.movement = value.as_str().and_then(Movement::from_key).ok_or_else(|| {
+                ApiError("policy: `movement` must be free, joints or play".to_owned())
+            })?;
+            continue;
+        }
         let setting = Setting::ALL
             .into_iter()
             .find(|s| s.key() == key.as_str())
@@ -109,9 +113,11 @@ pub(crate) fn changed_policy_in(
     Ok(policy)
 }
 
-/// A policy as JSON: its settings and the preset it is, if any.
+/// A policy as JSON: its settings, its `movement` (also when free,
+/// mitcad#5279) and the preset it is, if any.
 pub(crate) fn policy_json(policy: &Policy) -> Value {
     let mut value = json!(policy);
+    value["movement"] = json!(policy.movement.key());
     value["preset"] = json!(policy.preset_name());
     value
 }
@@ -194,7 +200,12 @@ impl<K: Kernel> PolicyCrateOps<K> for Document<K> {
         let mut out = Vec::new();
         for uid in owners {
             let report = self.policy_report(uid, None)?;
-            let violations: usize = report.settings.iter().map(|(_, items)| items.len()).sum();
+            let violations: usize = report
+                .settings
+                .iter()
+                .map(|(_, items)| items.len())
+                .sum::<usize>()
+                + report.movement.len();
             out.push(json!({"component": uid, "name": a.name(uid),
                             "policy": policy_json(&report.policy),
                             "violations": violations}));
@@ -306,12 +317,25 @@ impl<K: Kernel> PolicyLocal<K> for Document<K> {
         }
         let mut policy = policy_json(&report.policy);
         policy["own_preset"] = json!(own_preset_name(&report.policy, self.project_policy()));
+        // How its components move (mitcad#5279): the Moves and Captured
+        // Positions it holds that its movement would not allow now.
+        let moves: Vec<Value> = report
+            .movement
+            .iter()
+            .map(|item| {
+                json!({"type": item.kind, "uid": item.uid, "name": item.name,
+                       "component": item.component,
+                       "component_name": a.name(item.component), "others": []})
+            })
+            .collect();
         let mut value = json!({
             "component": report.component,
             "name": a.name(report.component),
             "active": a.active == report.component,
             "policy": policy,
             "settings": settings,
+            "movement": {"value": report.policy.movement.key(), "count": moves.len(),
+                         "items": moves},
             "refusals": refusals,
             "presets": self.preset_conflicts_json(report.component),
         });

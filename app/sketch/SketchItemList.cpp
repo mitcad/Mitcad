@@ -9,6 +9,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidgetItem>
@@ -30,12 +31,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
 #include "../browser/FeatureStatus.hpp"
 #include "../browser/TimelinePresentation.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -292,9 +295,9 @@ QString pointWords(const SketchModel& model, const PointData& point, bool projec
   return flags.isEmpty() ? kind : SketchItemList::tr("%1 (%2)").arg(kind, flags);
 }
 
-SketchItemList::SketchItemList(SketchController& controller, QWidget* parent)
-    : QListWidget(parent), m_c(controller) {
-  setObjectName(QStringLiteral("sketchItemList"));
+SketchItemList::SketchItemList(SketchController& controller, QWidget* parent, Mode mode)
+    : QListWidget(parent), m_c(controller), m_mode(mode), m_previewModel(std::make_unique<SketchModel>()) {
+  setObjectName(mode == Mode::Preview ? QStringLiteral("sketchStepsPreviewList") : QStringLiteral("sketchItemList"));
   setAccessibleName(tr("Sketch steps"));
   // Cells left to right in the order they were made, onto the next line
   // when the panel is full, scrolling down for more.
@@ -326,8 +329,14 @@ SketchItemList::SketchItemList(SketchController& controller, QWidget* parent)
     }
   });
   TestSync::watch(&m_hideTimer);
-  connect(&m_c, &SketchController::changed, this, &SketchItemList::rebuild);
-  connect(&m_c, &SketchController::viewRefreshed, this, &SketchItemList::showSelection);
+  if (mode == Mode::Preview) {
+    // A sketch that is not edited (mitcad#5214): its cells from its own
+    // model (showPreview), for reading only; no keyboard.
+    setFocusPolicy(Qt::NoFocus);
+  } else {
+    connect(&m_c, &SketchController::changed, this, &SketchItemList::rebuild);
+    connect(&m_c, &SketchController::viewRefreshed, this, &SketchItemList::showSelection);
+  }
   connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
     hideHoverList();
     schedulePlaces();
@@ -372,7 +381,7 @@ void SketchItemList::resizeEvent(QResizeEvent* event) {
 }
 
 NoticeLevel SketchItemList::markOf(const QString& id, QString& why) const {
-  const SketchModel& model = m_c.model();
+  const SketchModel& model = shownModel();
   if (m_shownConflicts.contains(id)) {
     why = tr("Conflicts with other constraints or dimensions");
     return NoticeLevel::Error;
@@ -448,11 +457,11 @@ QIcon SketchItemList::badgedIcon(const QString& name, NoticeLevel level, int cou
   return QIcon(pixmap);
 }
 
-SketchItemList::ItemRow SketchItemList::pointRow(const PointData& point) const {
+SketchItemList::ItemRow SketchItemList::pointRow(const PointData& point, const QString& originPoint) const {
   ItemRow row;
   row.id = point.id;
   row.icon = QStringLiteral("point");
-  const bool origin = point.id == m_c.model().originPoint();
+  const bool origin = point.id == originPoint;
   row.text = origin ? tr("Origin") : tr("Point");
   const QString flags = flagsText(point.construction, point.reference);
   if (!flags.isEmpty()) {
@@ -523,10 +532,10 @@ SketchItemList::ItemRow SketchItemList::dimensionRow(const DimensionData& dimens
   return row;
 }
 
-bool SketchItemList::itemRow(const QString& id, ItemRow& row) const {
-  const SketchModel& model = m_c.model();
+bool SketchItemList::itemRow(const QString& id, const QString& origin, ItemRow& row) const {
+  const SketchModel& model = shownModel();
   if (const PointData* point = model.point(id)) {
-    row = pointRow(*point);
+    row = pointRow(*point, origin);
   } else if (const CurveData* curve = model.curve(id)) {
     row = curveRow(*curve);
   } else if (const ConstraintData* constraint = model.constraint(id)) {
@@ -555,7 +564,7 @@ bool SketchItemList::itemRow(const QString& id, ItemRow& row) const {
 }
 
 void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
-  const SketchModel& model = m_c.model();
+  const SketchModel& model = shownModel();
   // The first curve and constraint the step made, for the kinds whose
   // name or icon depends on them.
   const CurveData* firstCurve = nullptr;
@@ -658,7 +667,7 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
 }
 
 std::vector<SketchItemList::Cell> SketchItemList::cells() const {
-  const SketchModel& model = m_c.model();
+  const SketchModel& model = shownModel();
   std::vector<SketchModel::StepData> steps = model.steps;
   if (steps.empty()) {
     // A model without steps: each item alone, in the order they were made.
@@ -683,19 +692,22 @@ std::vector<SketchItemList::Cell> SketchItemList::cells() const {
       steps.push_back(alone);
     }
   }
+  // Once for all the rows (mitcad#4966): each lookup goes through every
+  // point, and a drawing of 27,000 points took seconds at each reload.
+  const QString origin = model.originPoint();
   std::vector<Cell> out;
   for (const SketchModel::StepData& step : steps) {
     Cell cell;
     for (const QString& id : step.items) {
       ItemRow row;
-      if (itemRow(id, row)) {
+      if (itemRow(id, origin, row)) {
         // A curve a trim or an extension changed, which stays with the
         // step that made it.
         if (step.changed.contains(id)) {
           row.text = tr("Changed: %1").arg(row.text);
           row.logged += QStringLiteral(" changed");
         }
-        cell.items.push_back(row);
+        cell.items.push_back(std::move(row));
       }
     }
     if (cell.items.empty()) {
@@ -740,7 +752,7 @@ const SketchItemList::Cell* SketchItemList::cellOf(const QString& key) const {
 }
 
 void SketchItemList::rebuild() {
-  if (!m_c.isActive()) {
+  if (!showing()) {
     hideHoverList();
     clear();
     m_built = false;
@@ -753,8 +765,12 @@ void SketchItemList::rebuild() {
     m_loggedLooks.clear();
     return;
   }
-  m_shownConflicts = m_c.conflicts();
+  // A part of "sketch reload changed" (mitcad#4966), with MITCAD_LOG_TIMING.
+  ScopedTiming timing("sketch item list");
+  // A preview has no solve of its own: no conflicts (mitcad#5214).
+  m_shownConflicts = m_mode == Mode::Preview ? QStringList() : m_c.conflicts();
   std::vector<Cell> fresh = cells();
+  timing.setDetail(QStringLiteral("%1 cells").arg(static_cast<qulonglong>(fresh.size())));
   // What each cell shows, its hover list with it.
   QStringList shown;
   for (const Cell& cell : fresh) {
@@ -794,6 +810,10 @@ void SketchItemList::rebuild() {
     // The name in the hover list's title (its tooltip) and for screen
     // readers; never as text in the cell.
     entry->setData(Qt::AccessibleTextRole, cell.name);
+    if (m_mode == Mode::Preview) {
+      // No hover list in a preview: the name as the cell's tooltip.
+      entry->setToolTip(cell.why.isEmpty() ? cell.name : cell.name + QLatin1Char('\n') + cell.why);
+    }
     entry->setSizeHint(gridSize());
     logged << cell.logged;
   }
@@ -802,7 +822,7 @@ void SketchItemList::rebuild() {
   const QString line = logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(", "));
   if (line != m_loggedSteps) {
     m_loggedSteps = line;
-    qDebug().noquote() << QStringLiteral("Sketch steps: %1").arg(line);
+    qDebug().noquote() << QStringLiteral("%1s: %2").arg(word(), line);
   }
   // The hover list follows its step, or goes with it.
   if (m_hover && m_hover->isVisible()) {
@@ -819,7 +839,9 @@ void SketchItemList::rebuild() {
 }
 
 void SketchItemList::showSelection() {
-  if (!m_c.isActive()) {
+  // A preview shows no selection: the view's is of another sketch, or none
+  // (mitcad#5214).
+  if (!m_c.isActive() || m_mode == Mode::Preview) {
     return;
   }
   // A refused edit's blocking items (setConflict) come without a reload:
@@ -874,21 +896,25 @@ void SketchItemList::schedulePlaces() {
 }
 
 void SketchItemList::logPlaces() {
-  if (!isVisible() || !m_c.isActive()) {
+  if (!isVisible() || !showing()) {
     return;
   }
   QStringList lines;
   // The bar it is in (mitcad#1760): the timeline's card (Floating) or
   // panel (Docked), whose place it takes.
+  // Above the timeline (mitcad#5214): the card of the steps, or the
+  // preview's card.
   const QWidget* bar = this;
-  while (bar->parentWidget() != nullptr && bar->objectName() != QLatin1String("timelineDock")) {
+  while (bar->parentWidget() != nullptr && bar->objectName() != QLatin1String("timelineDock") &&
+         bar->objectName() != QLatin1String("sketchStepsAbove") &&
+         bar->objectName() != QLatin1String("sketchStepsPreview")) {
     bar = bar->parentWidget();
   }
   const auto rectText = [](const QWidget* part, const QRect& area) {
     const QPoint at = GlassCard::mapToHost(part, area.topLeft());
     return QStringLiteral("%1,%2 %3x%4").arg(at.x()).arg(at.y()).arg(area.width()).arg(area.height());
   };
-  lines << QStringLiteral("Sketch steps bar at %1").arg(rectText(bar, bar->rect()));
+  lines << QStringLiteral("%1s bar at %2").arg(word(), rectText(bar, bar->rect()));
   const QRect inSight = viewport()->rect();
   for (int i = 0; i < count(); ++i) {
     const QRect cell = visualItemRect(item(i));
@@ -897,8 +923,8 @@ void SketchItemList::logPlaces() {
     }
     const QString key = item(i)->data(kKeyRole).toString();
     const QPoint at = GlassCard::mapToHost(viewport(), cell.center());
-    lines << QStringLiteral("Sketch step %1 at %2,%3").arg(key).arg(at.x()).arg(at.y());
-    lines << QStringLiteral("Sketch step %1 icon at %2").arg(key, rectText(viewport(), iconRect(cell, iconSize())));
+    lines << QStringLiteral("%1 %2 at %3,%4").arg(word(), key).arg(at.x()).arg(at.y());
+    lines << QStringLiteral("%1 %2 icon at %3").arg(word(), key, rectText(viewport(), iconRect(cell, iconSize())));
   }
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged != m_loggedPlaces) {
@@ -915,7 +941,7 @@ void SketchItemList::logUnpaintedLooks() {
   // An exposed window paints its cells, and the delegate logs each as it
   // draws it.
   const QWindow* handle = window()->windowHandle();
-  if (!isVisible() || !m_c.isActive() || (handle != nullptr && handle->isExposed())) {
+  if (!isVisible() || !showing() || (handle != nullptr && handle->isExposed())) {
     return;
   }
   for (int i = 0; i < count(); ++i) {
@@ -932,7 +958,7 @@ void SketchItemList::logLook(const QString& key, const QString& look) {
     return;
   }
   m_loggedLooks.insert(key, look);
-  qDebug().noquote() << QStringLiteral("Sketch step %1 drawn: %2").arg(key, look);
+  qDebug().noquote() << QStringLiteral("%1 %2 drawn: %3").arg(word(), key, look);
 }
 
 // ---------------------------------------------------------------------------
@@ -1119,7 +1145,7 @@ void SketchItemList::hoverRow(const QString& id) {
 }
 
 void SketchItemList::updateStepReveal() {
-  if (!m_c.isActive()) {
+  if (!m_c.isActive() || m_mode == Mode::Preview) {
     m_cellHighlight.clear();
     return;
   }
@@ -1269,6 +1295,10 @@ bool SketchItemList::eventFilter(QObject* watched, QEvent* event) {
 // The cells' events
 
 bool SketchItemList::viewportEvent(QEvent* event) {
+  if (m_mode == Mode::Preview && event->type() == QEvent::Leave) {
+    hoverPreviewStep(QString());
+    return QListWidget::viewportEvent(event);
+  }
   if (event->type() == QEvent::Leave) {
     m_inCell = false;
     hideHoverListLater();
@@ -1279,6 +1309,16 @@ bool SketchItemList::viewportEvent(QEvent* event) {
 
 void SketchItemList::mousePressEvent(QMouseEvent* event) {
   QListWidgetItem* cell = itemAt(event->position().toPoint());
+  if (m_mode == Mode::Preview) {
+    // For reading only (mitcad#5214): a click enters no sketch mode and
+    // selects nothing.
+    if (cell != nullptr && event->button() == Qt::LeftButton) {
+      qDebug().noquote() << QStringLiteral("Sketch preview step %1 clicked: nothing")
+                                .arg(cell->data(kKeyRole).toString());
+    }
+    event->accept();
+    return;
+  }
   if (event->button() != Qt::LeftButton || cell == nullptr) {
     event->accept();
     return;
@@ -1298,6 +1338,13 @@ void SketchItemList::mouseReleaseEvent(QMouseEvent* event) { event->accept(); }
 void SketchItemList::mouseMoveEvent(QMouseEvent* event) {
   // No rubber band or drag: the pointer over a cell opens its hover list.
   QListWidgetItem* cell = itemAt(event->position().toPoint());
+  if (m_mode == Mode::Preview) {
+    // A preview's cell marks its items in the view (mitcad#5214).
+    hoverPreviewStep(cell != nullptr && event->buttons() == Qt::NoButton ? cell->data(kKeyRole).toString()
+                                                                          : QString());
+    event->accept();
+    return;
+  }
   if (cell != nullptr && event->buttons() == Qt::NoButton) {
     m_inCell = true;
     m_hideTimer.stop();
@@ -1313,7 +1360,7 @@ void SketchItemList::mouseMoveEvent(QMouseEvent* event) {
 void SketchItemList::mouseDoubleClickEvent(QMouseEvent* event) {
   QListWidgetItem* cell = itemAt(event->position().toPoint());
   event->accept();
-  if (event->button() != Qt::LeftButton || cell == nullptr || m_c.tool() != nullptr) {
+  if (m_mode == Mode::Preview || event->button() != Qt::LeftButton || cell == nullptr || m_c.tool() != nullptr) {
     return;
   }
   const QString key = cell->data(kKeyRole).toString();
@@ -1351,7 +1398,7 @@ void SketchItemList::mouseDoubleClickEvent(QMouseEvent* event) {
 void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
   QListWidgetItem* cell = itemAt(event->pos());
   event->accept();
-  if (cell == nullptr) {
+  if (cell == nullptr || m_mode == Mode::Preview) {
     return;
   }
   const QString key = cell->data(kKeyRole).toString();
@@ -1415,6 +1462,10 @@ void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
 }
 
 void SketchItemList::keyPressEvent(QKeyEvent* event) {
+  if (m_mode == Mode::Preview) {
+    event->ignore();
+    return;
+  }
   bool remove = event->key() == Qt::Key_Delete;
 #ifdef Q_OS_MACOS
   remove = remove || event->key() == Qt::Key_Backspace;
@@ -1437,10 +1488,76 @@ void SketchItemList::keyPressEvent(QKeyEvent* event) {
 
 void SketchItemList::changeEvent(QEvent* event) {
   QListWidget::changeEvent(event);
-  if (event->type() == QEvent::PaletteChange && !m_marking && m_c.isActive()) {
+  if (event->type() == QEvent::PaletteChange && !m_marking && showing()) {
     m_built = false;
     rebuild(); // the icons and the dimmed cells in the new colours
   }
+}
+
+// ---------------------------------------------------------------------------
+// A sketch's steps outside sketch mode (mitcad#5214)
+
+const SketchModel& SketchItemList::shownModel() const {
+  return m_mode == Mode::Preview ? *m_previewModel : m_c.model();
+}
+
+bool SketchItemList::showing() const {
+  return m_mode == Mode::Preview ? !m_previewSketch.isEmpty() : m_c.isActive();
+}
+
+QString SketchItemList::word() const {
+  return m_mode == Mode::Preview ? QStringLiteral("Sketch preview step") : QStringLiteral("Sketch step");
+}
+
+bool SketchItemList::showPreview(const QString& sketch, const QJsonObject& data) {
+  if (m_mode != Mode::Preview) {
+    return false;
+  }
+  hoverPreviewStep(QString());
+  auto model = std::make_unique<SketchModel>();
+  if (sketch.isEmpty() || !model->load(data)) {
+    clearPreview();
+    return false;
+  }
+  if (sketch != m_previewSketch) {
+    m_built = false; // another sketch's cells, whatever they show
+  }
+  m_previewModel = std::move(model);
+  m_previewSketch = sketch;
+  rebuild();
+  return count() > 0;
+}
+
+void SketchItemList::clearPreview() {
+  if (m_mode != Mode::Preview) {
+    return;
+  }
+  hoverPreviewStep(QString());
+  m_previewSketch.clear();
+  m_previewModel = std::make_unique<SketchModel>();
+  rebuild();
+}
+
+void SketchItemList::hoverPreviewStep(const QString& key) {
+  if (key == m_previewHovered) {
+    return;
+  }
+  m_previewHovered = key;
+  QStringList curves;
+  QStringList points;
+  if (const Cell* cell = key.isEmpty() ? nullptr : cellOf(key)) {
+    const SketchModel& model = shownModel();
+    for (const ItemRow& row : cell->items) {
+      if (model.curve(row.id) != nullptr) {
+        curves << row.id;
+      } else if (model.point(row.id) != nullptr) {
+        points << row.id;
+      }
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Sketch preview step hovered: %1")
+                            .arg(key.isEmpty() ? QStringLiteral("none") : key);
+  emit previewHovered(m_previewSketch, curves, points);
 }
 
 } // namespace mitcad::sketch

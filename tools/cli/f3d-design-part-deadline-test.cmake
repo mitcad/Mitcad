@@ -13,6 +13,12 @@
 #   processes it started (its process group), so no mark appears after the
 #   import's 40 s.
 #
+# With MITCAD_TEST_TIME_SCALE=2 and a TIMEOUT of 10 s (ctest's TIMEOUT
+# scaled to 20 s when the build is configured) the part's own deadline
+# takes the factor too (mitcad#2683): it ends itself 5 s before a TIMEOUT
+# of 20 s, not 5 s after its start, and names its design's check time with
+# the scaled one.
+#
 #   cmake -DWORK=<dir> -DRUNNER=<mitcad_run_parallel> -P f3d-design-part-deadline-test.cmake
 #
 # POSIX only (a shell script stands in for mitcad-cli).
@@ -73,13 +79,49 @@ if(NOT out MATCHES "FAILED ${id}: the child process was ended at the run's deadl
   list(APPEND failures "the runner did not name the design it ended at the deadline:\n${out}")
 endif()
 
-# The import ended with its design's child: no mark once its 40 s are past.
-math(EXPR wait "45 - ${took}")
+# A slower machine's time scale (mitcad#2683): TIMEOUT 10 s given, times 2.
+set(scaled_mark "${WORK}/late-scaled-${stamp}.txt")
+set(scaled_cli "${WORK}/stand-in-cli-scaled-${stamp}.sh")
+file(WRITE "${scaled_cli}" "#!/bin/sh\nsleep 40\necho late > '${scaled_mark}'\n")
+file(CHMOD "${scaled_cli}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
+string(TIMESTAMP scaled_started "%s")
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP
+          --unset=MITCAD_CORPUS_JOBS --unset=MITCAD_CORPUS_FILES --unset=MITCAD_CORPUS_RECORD
+          --unset=MITCAD_CORPUS_RESERVE "MITCAD_F3D_CORPUS=${corpus}" MITCAD_TEST_TIME_SCALE=2
+          "${CMAKE_COMMAND}" "-DCLI=${scaled_cli}" "-DWORK=${WORK}/run-scaled-${stamp}" "-DROWS=${rows}"
+          "-DRUNNER=${RUNNER}" -DPART=1 -DPARTS=1 -DTIMEOUT=10 -P "${CMAKE_CURRENT_LIST_DIR}/f3d-designs.cmake"
+  RESULT_VARIABLE scaled_status OUTPUT_VARIABLE scaled_out ERROR_VARIABLE scaled_out)
+string(TIMESTAMP scaled_ended "%s")
+math(EXPR scaled_took "${scaled_ended} - ${scaled_started}")
+if(scaled_status EQUAL 0)
+  list(APPEND failures "time scale 2: the part passed although its design ran past its deadline:\n${scaled_out}")
+endif()
+# Its deadline 15 s from its start (10 s times 2, less 5 s), not 5 s.
+if(scaled_took LESS 12 OR scaled_took GREATER 30)
+  list(APPEND failures "time scale 2: the part took ${scaled_took} s, not its scaled deadline's 15 s:\n${scaled_out}")
+endif()
+if(NOT scaled_out MATCHES "ran out of its time: stopped after [0-9]+ s at its own deadline, 5 s before its TIMEOUT of 20 s")
+  list(APPEND failures "time scale 2: the part's deadline is not 5 s before its scaled TIMEOUT of 20 s:\n${scaled_out}")
+endif()
+# The design's own budget named scaled as well: its check time of 5 s, 10 s
+# at the time scale 2.
+if(NOT scaled_out MATCHES "${id}: still running at the part's deadline, after [0-9]+ s \\(its check time 5 s, 10 s at the time scale 2\\)")
+  list(APPEND failures "time scale 2: the design's check time is not named scaled:\n${scaled_out}")
+endif()
+
+# The imports ended with their designs' children: no mark once their 40 s
+# are past.
+string(TIMESTAMP now "%s")
+math(EXPR wait "45 - (${now} - ${scaled_started})")
 if(wait GREATER 0)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep "${wait}")
 endif()
 if(EXISTS "${mark}")
   list(APPEND failures "the stand-in import ran on after the part ended its design (its mark ${mark} is there)")
+endif()
+if(EXISTS "${scaled_mark}")
+  list(APPEND failures "time scale 2: the stand-in import ran on after the part ended its design (its mark ${scaled_mark} is there)")
 endif()
 
 if(failures)

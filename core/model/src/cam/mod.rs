@@ -2813,7 +2813,9 @@ pub enum CamInput {
     /// The stock's outline at its top.
     Stock,
     /// A planar face level with the work plane: its loops (a pocket's
-    /// floor and walls, a contour's outline) at its height.
+    /// floor and walls, a contour's outline) at its height. In a 3-axis
+    /// operation's boundary any face: one that is not planar and level
+    /// gives the area it covers seen down the tool axis (mitcad#5415).
     Face {
         body: BodyUid,
         face: FaceName,

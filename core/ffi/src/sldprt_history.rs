@@ -148,9 +148,12 @@ impl Document {
         let Some(design) =
             mitcad_sldprt::history::design_of_read(&part, chosen.id, &name, Some(read))
         else {
+            // A tree kept in a form not read yet says so (mitcad#5441).
             return (
                 false,
-                not_read("the part keeps no feature tree for its configuration"),
+                not_read(mitcad_sldprt::history::tree_not_read_reason(
+                    &part, chosen.id,
+                )),
             );
         };
         crate::sldprt_import::trace("the feature history read");
@@ -248,6 +251,9 @@ impl Document {
             // The imported body a history starts from may be its only
             // state: the features after it replay as in a part without one.
             states_may_end: true,
+            // A slower machine's tests (MITCAD_TEST_TIME_SCALE, mitcad#2683):
+            // every time of an item that many times as long; 1 for users.
+            time_scale: f64::from(mitcad_model::abandon::test_time_scale()),
             ..mitcad_import::Options::default()
         };
         let report = mitcad_import::import_design(&mut self.0, &dump, &mut geometry, &options);
@@ -277,13 +283,28 @@ impl Document {
                 .iter()
                 .map(|i| json!({
                     "index": i.index,
+                    "name": i.name,
                     "type": i.object_type,
                     "outcome": i.outcome.as_str(),
                     "seconds": i.seconds,
                     "evaluated_seconds": i.evaluated_seconds,
+                    // The steps of its translation (mitcad#2930).
+                    "step_seconds": i.step_seconds,
                 }))
                 .collect::<Vec<_>>(),
         });
+        // The features' outcomes by kind, which the corpus test sums
+        // (mitcad#2930).
+        let replayed_items: Vec<mitcad_sldprt::history::ReplayedItem> = report
+            .items
+            .iter()
+            .map(|i| mitcad_sldprt::history::ReplayedItem {
+                name: &i.name,
+                object_type: &i.object_type,
+                outcome: i.outcome.as_str(),
+            })
+            .collect();
+        value["by_kind"] = mitcad_sldprt::history::outcomes_by_kind(&design, &replayed_items);
         let reason = match not_kept(&report, sketches_only) {
             None => {
                 value["replayed"] = json!(true);

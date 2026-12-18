@@ -11,7 +11,7 @@ namespace mitcad {
 class DocumentHost;
 
 // Discard History (mitcad#3720, `discard_history` in
-// core/model-api/src/commands.md): a component's bodies as its timeline
+// core/model-api/src/reference/core.md): a component's bodies as its timeline
 // leaves them kept as bodies of a base feature, and the features that made
 // them removed, in one undo step. Offered on the root's and each
 // component's row in the browser and in a feature's timeline menu (for the

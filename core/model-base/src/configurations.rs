@@ -14,7 +14,7 @@
 //! A table of the old form (`selectors`, rows with `select`) is read and
 //! migrated ([`Configurations::migrate_selectors`]); it is never written.
 //! The design note is `docs/configurations.md`; the commands are in
-//! `commands.md`, "Configurations: options, rows and rules".
+//! `reference/parameters.md`, "Configurations: options, rows and rules".
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};

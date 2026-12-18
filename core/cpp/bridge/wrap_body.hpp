@@ -11,9 +11,10 @@
 
 namespace mitcad::bridge {
 
-// geometry::wrap_body; `origin`, `along` and `away` three numbers each.
+// geometry::wrap_body; `origin`, `along` and `away` three numbers each;
+// `full_turn` a body that goes once round (mitcad#5420).
 std::shared_ptr<geometry::Shape> wrap_body(const geometry::Shape& body, rust::Slice<const double> origin,
                                            rust::Slice<const double> along, rust::Slice<const double> away,
-                                           double radius);
+                                           double radius, bool full_turn);
 
 } // namespace mitcad::bridge

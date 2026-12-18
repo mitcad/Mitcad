@@ -12,8 +12,12 @@
 # panel of a fresh configuration). The table's Column Order selects a
 # column and moves it up and down; the column's Column Header (with
 # accents), Column Width (mm) and Alignment and the table's Row Height (mm)
-# are set; the last column's right border is dragged on the sheet; each is
-# one undo step, undone and redone, and the sheet draws each.
+# are set; the last column's right border is dragged on the sheet; the
+# Title field is cleared and the table's own title typed again (mitcad#5427:
+# no title drawn, the grid where it was); the table's Header Row is put at
+# the Bottom, its grid's lower left corner kept, and its Header Style made
+# Bold, Italic and Underline (mitcad#5247, GitHub #1704); each is one undo
+# step, undone and redone, and the sheet draws each.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-table-columns-test.sh
@@ -50,6 +54,11 @@ run_layout() {
   ui_expect_log 'Drawing table 1 column quantity moved to 2' "$layout: Move Down"
   ui_expect_log 'quantity "Quantité" right 25.0' "$layout: the column's header, width and alignment drawn"
   ui_expect_log 'Drawing table 1 column material dragged to ' "$layout: the border dragged on the sheet"
+  ui_expect_log 'Drawing table 1 title none, its grid from ' "$layout: the title cleared, none drawn"
+  ui_expect_log 'Drawing table 1 title its own' "$layout: the table's own title typed again"
+  ui_expect_log 'Drawing table 1 header row bottom' "$layout: Header Row Bottom"
+  ui_expect_log 'Drawing table 1 header drawn: row bottom, bold+italic+underline; grid from ' \
+    "$layout: the header at the bottom, bold, italic and underlined"
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 

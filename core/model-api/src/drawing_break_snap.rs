@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Where a Break's clicks snap (mitcad#4712, GitHub #1609; commands.md,
+//! Where a Break's clicks snap (mitcad#4712, GitHub #1609; reference/drawing-views.md,
 //! "Breaks in line with the parent"): the `drawing_pick` query asked with
 //! `break` (the Break's direction) and `want: "snap"`.
 //!

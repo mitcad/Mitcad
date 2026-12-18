@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `sheet_bend_table` query (mitcad#3122; commands.md, "Bend tables
+//! The `sheet_bend_table` query (mitcad#3122; reference/sheet-metal.md, "Bend tables
 //! and unfold equations"): the bend tables MitCad ships, and a bend
 //! table's rows and CSV text (its export), of sheet rules, of an allowance
 //! as a command would give it, or of a shipped table.

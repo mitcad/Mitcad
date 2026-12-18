@@ -180,7 +180,7 @@ fn annotate(doc: &mut Document<MockKernel>, id: &str) {
     command(
         doc,
         json!({"cmd": "add_drawing_annotation", "drawing": id, "view": 1, "type": "text",
-               "at": [60, 90], "text": "{param:Length} {title}"}),
+               "at": [60, 90], "text": "{param:Length} {own words}"}),
     );
     let layout = title_block_with(&sheet(doc, id), "{param:Maker} L={param:Length}");
     command(
@@ -242,16 +242,17 @@ fn notes_texts_and_title_fields_show_their_parameters_and_follow_them() {
     let note = entry(&s, 2);
     assert_eq!(note["label"], "MADE BY ACME / TILT 15°", "{note}");
     assert_eq!(note["text"], "MADE BY {param:Maker}\nTILT {param:Tilt}");
-    // A text's other braces are its own words.
+    // A text's braces that name nothing are its own words (`{title}` names
+    // the title block's title since mitcad#5145; the 5145 tests check it).
     let in_view = entry(&s, 3);
-    assert_eq!(in_view["label"], "120 mm {title}", "{in_view}");
+    assert_eq!(in_view["label"], "120 mm {own words}", "{in_view}");
     assert_eq!(field(&s, "TITLE"), "ACME L=120 mm");
     let drawn = texts(&s);
     for expected in [
         "LENGTH 120 mm BY ACME",
         "MADE BY ACME",
         "TILT 15°",
-        "120 mm {title}",
+        "120 mm {own words}",
         "ACME L=120 mm",
     ] {
         assert!(drawn.iter().any(|t| t == expected), "{expected}: {drawn:?}");
@@ -273,7 +274,7 @@ fn notes_texts_and_title_fields_show_their_parameters_and_follow_them() {
     let s = sheet(&doc, &id);
     assert_eq!(entry(&s, 1)["label"], "LENGTH 150 mm BY Globex");
     assert_eq!(entry(&s, 2)["label"], "MADE BY Globex / TILT 15°");
-    assert_eq!(entry(&s, 3)["label"], "150 mm {title}");
+    assert_eq!(entry(&s, 3)["label"], "150 mm {own words}");
     assert_eq!(field(&s, "TITLE"), "Globex L=150 mm");
 
     // And so do its exports.

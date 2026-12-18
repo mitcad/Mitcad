@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# A design outside projects whose file another MitCad changes while it is
+# open (mitcad#5170, GitHub mitcad/Mitcad#1660): the reporter's two
+# computers, the other one's saves written over the file here. On
+# part.mitcad (Span 20 mm) in MITCAD_TEST_WORK, opened by the runner, with
+# outside-40.mitcad and outside-60.mitcad as what the other one saves.
+# MITCAD_TEST_LOCK_FILES is 1 with the lock of designs outside projects on,
+# 0 with it off: the Save check is the same.
+#   1. A save with the file unchanged asks nothing and warns of nothing,
+#      twice (the digest follows each save).
+#   2. The file changed outside: the warning in the message band, once.
+#      Saving asks; Cancel writes nothing and keeps the edit.
+#   3. Saving again: Enter takes the default, Save As…: the other one's file
+#      stays, the design is copy.mitcad, its lock with it.
+#   4. copy.mitcad changed outside twice: a warning each; changed once more
+#      while the question is open, Overwrite asks again, then writes the
+#      design, and the next save asks nothing.
+#   5. File › Close takes the owner file away.
+# Run by tools/ui-design-file-lock-test.sh (Linux) and
+# tools/ui-macos-design-file-lock-test.sh (macOS), each with the lock on
+# and off.
+expect-ever 'View area'
+wait-idle
+expect-model-parameter Span 20
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' ${MITCAD_TEST_LOCK_FILES}
+
+# 1. Nothing changed outside: no question, no warning.
+mark
+model-command '{"cmd":"set_parameter","name":"Span","value":30}'
+wait-idle
+command file.save
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
+sleep 1500
+expect-no-log '^Save conflict: '
+expect-no-log '^Design changed outside this window: '
+model-command '{"cmd":"set_parameter","name":"Span","value":31}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
+sleep 1500
+expect-no-log '^Save conflict: '
+expect-no-log '^Design changed outside this window: '
+
+# 2. The other computer's save: told once, the edit here stays.
+mark
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
+wait-log '^Message band: warning part[.]mitcad changed on disk since you opened it[.] Save asks before writing over it[.]$'
+screenshot '${MITCAD_TEST_WORK}/changed-on-disk.png'
+expect-model-parameter Span 31
+mark
+replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+sleep 2000
+expect-no-log '^Design changed outside this window: '
+model-command '{"cmd":"set_parameter","name":"Span","value":50}'
+wait-idle
+mark
+command file.save
+focus-dialog '^MitCad$|^part[.]mitcad has changed since you opened it[.]'
+wait-log '^Save conflict: ${MITCAD_TEST_WORK:re}/part[.]mitcad changed since it was opened$'
+screenshot-dialog '${MITCAD_TEST_WORK}/save-question.png'
+button '^Cancel$'
+wait-log '^Save conflict: cancelled$'
+focus-main
+wait-idle
+expect-no-log '^Saved '
+expect-same-bytes '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad' yes
+expect-document-modified yes
+expect-model-parameter Span 50
+
+# 3. Save As… is the default.
+mark
+command file.save
+focus-dialog '^MitCad$|^part[.]mitcad has changed since you opened it[.]'
+key Return
+wait-log '^Save conflict: save as$'
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/copy.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
+wait-idle
+expect-same-bytes '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad' yes
+expect-document-modified no
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 0
+expect-files '${MITCAD_TEST_WORK}' '.copy.mitcad.mitcad-lock' ${MITCAD_TEST_LOCK_FILES}
+
+# 4. The new file is watched: each change told, Overwrite writes.
+sleep 1000
+mark
+replace-file '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
+mark
+replace-file '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-60.mitcad'
+wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
+model-command '{"cmd":"set_parameter","name":"Span","value":55}'
+wait-idle
+mark
+command file.save
+focus-dialog '^MitCad$|^copy[.]mitcad has changed since you opened it[.]'
+# Saved again by the other one while the question is open: asked again.
+replace-file '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+mark
+button '^Overwrite$'
+wait-log '^Save conflict: overwrite$'
+wait-log '^Save conflict: ${MITCAD_TEST_WORK:re}/copy[.]mitcad changed since it was opened$'
+expect-no-log '^Saved '
+expect-same-bytes '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad' yes
+focus-dialog '^MitCad$|^copy[.]mitcad has changed since you opened it[.]'
+mark
+button '^Overwrite$'
+wait-log '^Save conflict: overwrite$'
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
+focus-main
+wait-idle
+expect-same-bytes '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad' no
+sleep 1500
+model-command '{"cmd":"set_parameter","name":"Span","value":56}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
+expect-no-log '^Save conflict: '
+expect-no-log '^Design changed outside this window: '
+wait-idle
+
+# 5. Closed, the owner file goes.
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 20
+expect-files '${MITCAD_TEST_WORK}' '.*.mitcad-lock' 0
+expect-never 'TestDriver: FAIL'

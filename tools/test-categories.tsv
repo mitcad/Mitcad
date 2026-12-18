@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# The test categories (mitcad#4909; docs/development.md, "Test categories").
+# A line per test or numbered family, tab-separated:
+#   <name or stem.*>	<category or group kind>	<since>	<reason>
+# Categories: bundle (every check; every test not listed here) and twice-daily
+# (the two bundle checks a day that carry it, the full and release checks, the
+# integration lines' checks). A UI test is named ui-<name>.
+# Numbered groups (<stem>.<number>, two or more members) are declared once:
+# family (numbered parts of one test: they change category only as a whole, by
+# a "<stem>.* <category>" line) or distinct (distinct tests sharing a stem).
+# check-all reads this file from origin/dev, never from the checked tree.
+# Moves into twice-daily come from the rule's weekly proposal and need review.
+f3d.corpus_designs.*	family	2026-12-16	shards of one corpus test
+geometry.port.*	distinct	2026-12-16	the OCCT port's regression tests, one per case
+geometry.suite.skin.*	family	2026-12-16	numbered parts of the geometry suite's skin tests
+geometry.suite.sweeps.*	family	2026-12-16	numbered parts of the geometry suite's sweep tests
+geometry.suite.thread.*	family	2026-12-16	numbered parts of the geometry suite's thread tests
+iam.corpus_reorient.*	family	2026-12-16	shards of one corpus test
+sldprt.corpus.*	family	2026-12-16	shards of one corpus read
+sldprt.corpus_reads.*	family	2026-12-16	shards of one corpus read, every twelfth file each

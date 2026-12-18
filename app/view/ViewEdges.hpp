@@ -65,6 +65,10 @@ occ::handle<Poly_Polygon3D> viewEdgePolygon(const TopoDS_Edge& edge);
 // Gives every edge of a shape of the view's own its polyline as its 3D
 // polygon (only for shapes no model thread reads: sketch entities).
 void giveViewEdgePolygons(const TopoDS_Shape& own);
+// The same for many shapes at once, on all cores (mitcad#5257: the 22571
+// curves of a dense drawing): each edge once, however many of the shapes
+// share it, each task writing its own edge only.
+void giveViewEdgePolygons(const std::vector<TopoDS_Shape>& own);
 
 // Detached copies of a shape's edges for drawing (mitcad#1633): each edge
 // with a curve as a new edge on the same curve and range with its

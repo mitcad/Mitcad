@@ -411,7 +411,7 @@ long circularInstances(const CommandState& s) {
 }
 
 // The shared rows' values into a `sketch.circular_pattern` or
-// `sketch.edit_pattern` command (commands.md): `count`, the signed `angle`
+// `sketch.edit_pattern` command (reference/sketch-geometry.md): `count`, the signed `angle`
 // (negated by Flip), `symmetric`, and with more than one radial row
 // `radial_count` and `radial_spacing`. Edit Pattern (`edit`) sends
 // `symmetric` and `radial_count` always, so that it can take them back.
@@ -532,7 +532,7 @@ std::function<bool(const CommandState&)> notSymmetric(const QString& type) {
   return [type](const CommandState& s) { return s.choice(type) != symmetricDirection(); };
 }
 
-// A rectangular pattern direction's Distance Type (mitcad#3957; commands.md,
+// A rectangular pattern direction's Distance Type (mitcad#3957; reference/sketch-geometry.md,
 // "Sketch Rectangular Pattern's Distance Type"): its length is the Spacing
 // from one copy to the next, the Extent from the first copy to the last,
 // or the extent to Fit to Extent, where the model computes the quantity:
@@ -579,7 +579,7 @@ InputDef minimumGapInput(const QString& n, const QString& name,
 }
 
 // The Distance Types and Minimum Gaps into a `sketch.rectangular_pattern`
-// or `sketch.edit_pattern` command (commands.md): `distance_type` when a
+// or `sketch.edit_pattern` command (reference/sketch-geometry.md): `distance_type` when a
 // direction is not by Spacing, or always with `always` (Edit Pattern, so
 // that Spacing again is written), and `gap` with a Fit to Extent
 // direction. Fit to Extent measures plain copies: a refusal with a Guide
@@ -735,7 +735,7 @@ QVector<InputDef> guideAndSizeInputs(SketchController& c,
 }
 
 // The Guide Curve and the Size Increment into a `sketch.rectangular_pattern`
-// or `sketch.edit_pattern` command (commands.md, mitcad#3525): `guide`
+// or `sketch.edit_pattern` command (reference/sketch-geometry.md, mitcad#3525): `guide`
 // {curve, point} and `size_increment` {dimension, step} when picked; with
 // `stored` (Edit Pattern's pattern) `null` for one the pattern has and the
 // panel no longer does. A refusal when a guide has no Guided Point or more
@@ -857,7 +857,7 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
       return Built::failure(QObject::tr("The quantities make no copies."), QStringLiteral("quantity1"));
     }
     // The originals are a symmetric direction's middle instance: an odd
-    // quantity (commands.md, `patterns`).
+    // quantity (reference/solid-features.md, `patterns`).
     const std::array<bool, 2> symmetric = symmetricDirections(s);
     if ((symmetric[0] && n1 % 2 == 0) || (symmetric[1] && n2 % 2 == 0)) {
       return Built::failure(QObject::tr("A symmetric direction needs an odd quantity."),
@@ -1067,6 +1067,82 @@ QString projectedName(const SelectionItem& item) {
 // Project and Project with Options… take alike. An open edge of a surface
 // body too (mitcad#4138), picked as that single edge, never its whole
 // opening.
+// A double-click on another sketch's curve in Project's Geometry
+// (mitcad#5278): the smallest closed loop the curve bounds in its own
+// sketch (the model's `sketch_loop`), else its open chain through points
+// where exactly two curves meet, as a double-click selects them in the
+// edited sketch (SketchController::selectChainAt, sketch::doubleClickChain);
+// only curves of the clicked one's kind, construction or normal. An axis, a
+// text's, an offset's or a pattern's curve, or a 3D sketch's, brings
+// nothing: the double-click keeps the curve alone. Nullopt for anything
+// else (the edited sketch's own curves, body edges, faces, points): two
+// clicks as before.
+std::optional<InputDef::DoubleClickPicks> projectDoubleClickPicks(const SketchController& c,
+                                                                  const SelectionItem& item,
+                                                                  const CommandContext& context) {
+  if (item.kind != SelectKind::SketchCurve || item.owner.isEmpty() || item.owner == c.uid()) {
+    return std::nullopt;
+  }
+  InputDef::DoubleClickPicks picks;
+  const QString of = QStringLiteral(" of %1").arg(item.owner);
+  picks.words = QStringLiteral("%1%2 alone").arg(item.name, of);
+  sketch::SketchModel model;
+  try {
+    if (!model.load(context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
+                                         {QStringLiteral("uid"), item.owner}}))) {
+      return picks;
+    }
+  } catch (const std::exception&) {
+    return picks; // a 3D sketch's curve, or gone
+  }
+  const sketch::CurveData* clicked = model.curve(item.name);
+  if (clicked == nullptr || !model.axisOf(item.name).isEmpty() || model.text(item.name) != nullptr ||
+      model.offsetOf(item.name) != nullptr || model.patternOf(item.name) != nullptr) {
+    return picks;
+  }
+  QStringList loop;
+  try {
+    const QJsonObject answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch_loop")},
+                                                    {QStringLiteral("sketch"), item.owner},
+                                                    {QStringLiteral("curve"), item.name}});
+    for (const QJsonValue& value : answer.value(QStringLiteral("curves")).toArray()) {
+      if (model.curve(value.toString()) != nullptr) {
+        loop << value.toString();
+      }
+    }
+  } catch (const std::exception& failure) {
+    // The open chain then.
+    qDebug().noquote() << QStringLiteral("sketch_loop of %1%2: %3").arg(item.name, of, QString::fromUtf8(failure.what()));
+  }
+  QStringList named;
+  for (const QString& id : sketch::doubleClickChain(model, item.name, loop)) {
+    const sketch::CurveData* curve = model.curve(id);
+    if (curve == nullptr || curve->construction != clicked->construction) {
+      continue;
+    }
+    named << id;
+    if (id == item.name) {
+      continue;
+    }
+    SelectionItem member = item;
+    member.name = id;
+    member.geometry = curve->type;
+    member.at = std::nullopt;
+    picks.items.append(member);
+  }
+  if (!named.contains(item.name)) {
+    named << item.name;
+  }
+  // "loop c3, c6, c8, c10 of F1": the curves by their numbers, as the
+  // edited sketch's "Double-click on c3: loop …" line.
+  std::sort(named.begin(), named.end(),
+            [](const QString& a, const QString& b) { return a.mid(1).toInt() < b.mid(1).toInt(); });
+  picks.words = QStringLiteral("%1 %2%3")
+                    .arg(loop.isEmpty() ? QStringLiteral("chain") : QStringLiteral("loop"),
+                         named.join(QStringLiteral(", ")), of);
+  return picks;
+}
+
 InputDef projectSourcesInput(SketchController& c) {
   return selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
                         SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
@@ -1074,7 +1150,10 @@ InputDef projectSourcesInput(SketchController& c) {
                             SelectKind::Point,
                         1, 0)
       .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); })
-      .withFreeEdges();
+      .withFreeEdges()
+      .withDoubleClickPicks([&c](const SelectionItem& item, const CommandContext& context) {
+        return projectDoubleClickPicks(c, item, context);
+      });
 }
 
 // An open edge of a surface body (an edge of one face only, which has no
@@ -3849,14 +3928,15 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     s.setChecked(QStringLiteral("italic"), t.italic);
     s.setChoice(QStringLiteral("align"), t.align);
     s.setChecked(QStringLiteral("wrap"), t.wrap);
-    s.setChoice(QStringLiteral("valign"), t.valign);
+    // On a path, which height of the text is on the curve: the path's
+    // valign, else from its Above Path of before (mitcad#5231).
+    s.setChoice(QStringLiteral("valign"), t.path.isEmpty() ? t.valign : t.pathValign);
     s.setText(QStringLiteral("spacing"),
               t.spacingExpression.isEmpty() ? QString::number(t.spacing) : t.spacingExpression);
     s.setChecked(QStringLiteral("flip_x"), t.flipX);
     s.setChecked(QStringLiteral("flip_y"), t.flipY);
     if (!t.path.isEmpty()) {
       s.setItems(QStringLiteral("path"), {{SelectKind::SketchCurve, c.uid(), t.path, QStringLiteral("curve")}});
-      s.setChecked(QStringLiteral("above"), t.above);
       s.setChecked(QStringLiteral("fit"), t.fit);
     }
   };
@@ -3907,9 +3987,7 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
                    {QStringLiteral("middle"), QStringLiteral("Middle")},
                    {QStringLiteral("bottom"), QStringLiteral("Bottom")}},
                   QStringLiteral("baseline"))
-          .withTooltip(QObject::tr("Which height of the text is at the anchor or the frame: baseline, top, middle "
-                                   "or bottom"))
-          .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
+          .withTooltip(QObject::tr("Which height of the text is at the anchor, in the frame, or on the path")),
       valueInput(QStringLiteral("spacing"), QObject::tr("Character Spacing (%)"), ValueKind::Unitless,
                  QStringLiteral("0"))
           .withTooltip(QObject::tr("Extra space between the characters, in percent of the height; 0: the font's")),
@@ -3922,9 +4000,6 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
             return item.owner == c.uid() && c.model().curve(item.name) != nullptr;
           })
           .withTooltip(QObject::tr("A curve the text runs along")),
-      checkInput(QStringLiteral("above"), QObject::tr("Above Path"), true)
-          .withTooltip(QObject::tr("The baseline on the curve, the text on its left; off: it hangs on the right"))
-          .withVisible(onPath),
       checkInput(QStringLiteral("fit"), QObject::tr("Fit on Path"))
           .withTooltip(QObject::tr("Spreads the text over the whole length of the curve"))
           .withVisible(onPath),
@@ -3998,10 +4073,12 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     }
     cmd.insert(QStringLiteral("flip_x"), s.checked(QStringLiteral("flip_x")));
     cmd.insert(QStringLiteral("flip_y"), s.checked(QStringLiteral("flip_y")));
+    // On a path Vertical Alignment is the path's: which height of the text
+    // is on the curve (mitcad#5231); the text's own valign stays.
     const Selection& path = s.items(QStringLiteral("path"));
     if (!path.isEmpty()) {
       cmd.insert(QStringLiteral("path"), QJsonObject{{QStringLiteral("curve"), path.first().name},
-                                                     {QStringLiteral("above"), s.checked(QStringLiteral("above"))},
+                                                     {QStringLiteral("valign"), s.choice(QStringLiteral("valign"))},
                                                      {QStringLiteral("fit"), s.checked(QStringLiteral("fit"))}});
     }
     return Built::of(cmd);
@@ -4191,6 +4268,10 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
           }),
       checkInput(QStringLiteral("keep_originals"), QObject::tr("Keep Originals"))
           .withTooltip(QObject::tr("Keep the pieces as construction geometry, with their constraints and dimensions")),
+      // mitcad#4153: the curve follows the kept pieces.
+      checkInput(QStringLiteral("linked"), QObject::tr("Linked"))
+          .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("keep_originals")); })
+          .withTooltip(QObject::tr("The curve follows the kept pieces when they change")),
       checkInput(QStringLiteral("keep_corners"), QObject::tr("Keep Sharp Corners"))
           .withTooltip(QObject::tr("Where the path turns by more than Corner Angle, end one curve and start another")),
       valueInput(QStringLiteral("corner_angle"), QObject::tr("Corner Angle"), ValueKind::Angle,
@@ -4235,6 +4316,10 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
     }
     if (s.checked(QStringLiteral("keep_originals"))) {
       cmd.insert(QStringLiteral("keep_originals"), true);
+      // Linked (mitcad#4153) only with Keep Originals.
+      if (s.checked(QStringLiteral("linked"))) {
+        cmd.insert(QStringLiteral("linked"), true);
+      }
     }
     if (s.checked(QStringLiteral("keep_corners"))) {
       // The panel's angle is in radians; the command takes degrees.
@@ -4314,6 +4399,9 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
     }
     if (s.checked(QStringLiteral("keep_originals"))) {
       options += QStringLiteral(", keeping the originals");
+      if (s.checked(QStringLiteral("linked"))) {
+        options += QStringLiteral(", linked");
+      }
     }
     if (s.checked(QStringLiteral("keep_corners"))) {
       options += QStringLiteral(", corners over %1").arg(s.expression(QStringLiteral("corner_angle")));
@@ -4328,6 +4416,216 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
     }
     return QStringLiteral("Convert to curve of %1, tolerance %2%3")
         .arg(ids.join(QStringLiteral(", ")), tolerance, options);
+  };
+  registry.add(def);
+}
+
+// Auto's tolerance of a linked Convert to Curve (mitcad#4153): 5% of the
+// median length of its original pieces, as the model works it out.
+std::optional<double> fitTolerance(SketchController& c, const sketch::CurveFitData& fit) {
+  std::vector<double> lengths;
+  for (const QString& id : fit.sources) {
+    if (const sketch::CurveData* curve = c.model().curve(id); curve != nullptr) {
+      const double length = pieceLength(curve->curve);
+      if (std::isfinite(length) && length > 1e-12) {
+        lengths.push_back(length);
+      }
+    }
+  }
+  if (lengths.empty()) {
+    return std::nullopt;
+  }
+  std::sort(lengths.begin(), lengths.end());
+  const std::size_t n = lengths.size();
+  const double median = n % 2 == 1 ? lengths[n / 2] : 0.5 * (lengths[n / 2 - 1] + lengths[n / 2]);
+  return 0.05 * median;
+}
+
+// Edit Convert to Curve (mitcad#4153): a spline that follows its original
+// pieces, from a double-click on it or its context menu, opens Convert to
+// Curve's settings as stored (Tolerance and Maximum Control Points left
+// empty for Auto, Keep Sharp Corners with Corner Angle, Ends); its pieces
+// stay as they are (the note names how many). Each change previews the
+// splines fitted again with their readout; a change the fit cannot meet,
+// or one that would group the pieces into other splines, shows the
+// model's reason and OK stays disabled. OK is one undo step that keeps the
+// splines' ids, and brings an out-of-date record back to current.
+void addEditConvertToCurve(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.edit_convert_to_curve", QObject::tr("Edit Convert to Curve"),
+                                 "convert-to-curve", CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("The tolerance and the other settings of a curve that follows its original pieces");
+  const auto lookup = [](const sketch::SketchModel& m, const QString& id) { return m.curveFitOf(id); };
+  // The Ends label of its own, for the translations.
+  [[maybe_unused]] static constexpr const char* kStoredLabel = QT_TRANSLATE_NOOP("Choice", "As Stored");
+  const QVector<QPair<QString, QString>> ends = {{QStringLiteral("stored"), QStringLiteral("As Stored")},
+                                                 {QStringLiteral("position"), QStringLiteral("Position")},
+                                                 {QStringLiteral("tangent"), QStringLiteral("Tangent")}};
+  const auto fitOf = [&c, lookup](const CommandState& s) -> const sketch::CurveFitData* {
+    const Selection& picked = s.items(QStringLiteral("curve"));
+    return picked.isEmpty() ? nullptr : lookup(c.model(), picked.first().name);
+  };
+  def.inputs = {
+      selectionInput(QStringLiteral("curve"), QObject::tr("Curve"), SelectKind::SketchCurve, 1, 1)
+          .withAccepts(editable(c, lookup))
+          .withTooltip(QObject::tr("A curve that follows its original pieces")),
+      valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length, QString())
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the curve may be from the path"))
+          .withAuto([&c, fitOf](const CommandState& s, const CommandContext&) {
+            const sketch::CurveFitData* fit = fitOf(s);
+            const std::optional<double> tolerance = fit != nullptr ? fitTolerance(c, *fit) : std::nullopt;
+            return tolerance ? c.formatLength(*tolerance) : QString();
+          })
+          .withAutoSource([](const CommandState&, const CommandContext&) {
+            return QObject::tr("5% of the median piece length");
+          }),
+      valueInput(QStringLiteral("max_control_points"), QObject::tr("Maximum Control Points"), ValueKind::Unitless,
+                 QString())
+          .withStepMinimum(4.0)
+          .withTooltip(QObject::tr("The most control points the curve may have, 4 to 60"))
+          .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
+          .withAutoSource([](const CommandState&, const CommandContext&) {
+            return QObject::tr("What the pieces need, plus three");
+          }),
+      checkInput(QStringLiteral("keep_corners"), QObject::tr("Keep Sharp Corners"))
+          .withVisible([fitOf](const CommandState& s) {
+            const sketch::CurveFitData* fit = fitOf(s);
+            return fit == nullptr || !fit->closed;
+          })
+          .withTooltip(QObject::tr("Where the path turns by more than Corner Angle, end one curve and start another")),
+      valueInput(QStringLiteral("corner_angle"), QObject::tr("Corner Angle"), ValueKind::Angle,
+                 QStringLiteral("30 deg"))
+          .withStepMinimum(0.0)
+          .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("keep_corners")); })
+          .withTooltip(QObject::tr("A join that turns by more than this stays a corner")),
+      choiceInput(QStringLiteral("ends"), QObject::tr("Ends"), ends, QStringLiteral("stored"))
+          .withVisible([fitOf](const CommandState& s) {
+            const sketch::CurveFitData* fit = fitOf(s);
+            return fit == nullptr || !fit->closed;
+          })
+          .withTooltip(QObject::tr("Tangent keeps the direction of the end pieces at the path's ends")),
+      checkInput(QStringLiteral("show_curvature"), QObject::tr("Show Curvature"))
+          .withTooltip(QObject::tr("Draw the Curvature Comb of the previewed curve")),
+  };
+  def.init = [fitOf](CommandState& s, const CommandContext&) {
+    const sketch::CurveFitData* fit = fitOf(s);
+    if (fit == nullptr) {
+      return;
+    }
+    // In millimetres, as stored, whatever the design's unit.
+    s.setText(QStringLiteral("tolerance"),
+              fit->autoTolerance ? QString() : QStringLiteral("%1 mm").arg(fit->tolerance, 0, 'g', 12));
+    s.setText(QStringLiteral("max_control_points"),
+              fit->maxControlPoints > 0 ? QString::number(fit->maxControlPoints) : QString());
+    s.setChecked(QStringLiteral("keep_corners"), fit->keepCorners);
+    s.setText(QStringLiteral("corner_angle"), QStringLiteral("%1 deg").arg(fit->cornerAngle, 0, 'g', 10));
+    // Both ends alike show as such; ends that differ as stored.
+    s.setChoice(QStringLiteral("ends"), fit->start == fit->end ? fit->start : QStringLiteral("stored"));
+  };
+  def.build = [&c, fitOf](const CommandState& s, const CommandContext&) -> Built {
+    const sketch::CurveFitData* fit = fitOf(s);
+    if (fit == nullptr) {
+      return Built::failure(QObject::tr("Pick a curve that follows its original pieces."), QStringLiteral("curve"));
+    }
+    QJsonObject cmd = base(c, "sketch.edit_convert_to_curve");
+    cmd.insert(QStringLiteral("fit"), fit->id);
+    if (convertToleranceEmpty(s)) {
+      cmd.insert(QStringLiteral("tolerance"), QStringLiteral("auto"));
+    } else {
+      const double tolerance = s.value(QStringLiteral("tolerance"));
+      if (!(tolerance > 0.0)) {
+        return Built::failure(QObject::tr("The tolerance must be greater than 0."), QStringLiteral("tolerance"));
+      }
+      cmd.insert(QStringLiteral("tolerance"), tolerance);
+    }
+    const QString maxKey = QStringLiteral("max_control_points");
+    if (convertValueEmpty(s, maxKey)) {
+      cmd.insert(maxKey, QStringLiteral("auto"));
+    } else {
+      const double most = s.value(maxKey);
+      if (!(most >= 4.0 && most <= 60.0 && std::floor(most) == most)) {
+        return Built::failure(QObject::tr("Maximum Control Points must be a whole number from 4 to 60."), maxKey);
+      }
+      cmd.insert(maxKey, static_cast<int>(most));
+    }
+    if (!fit->closed) {
+      const bool corners = s.checked(QStringLiteral("keep_corners"));
+      cmd.insert(QStringLiteral("keep_corners"), corners);
+      if (corners) {
+        // The panel's angle is in radians; the command takes degrees.
+        const double degrees = s.value(QStringLiteral("corner_angle")) * 180.0 / 3.14159265358979323846;
+        if (!(degrees >= 0.0 && degrees <= 180.0)) {
+          return Built::failure(QObject::tr("The corner angle must be from 0 to 180 degrees."),
+                                QStringLiteral("corner_angle"));
+        }
+        cmd.insert(QStringLiteral("corner_angle"), degrees);
+      }
+      const QString endChoice = s.choice(QStringLiteral("ends"));
+      if (endChoice == QStringLiteral("position") || endChoice == QStringLiteral("tangent")) {
+        cmd.insert(QStringLiteral("start"), endChoice);
+        cmd.insert(QStringLiteral("end"), endChoice);
+      }
+    }
+    return Built::of(cmd);
+  };
+  def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
+    return QObject::tr("Edit Convert to Curve in %1").arg(context.featureName(c.uid()));
+  };
+  // The last answer of a preview that applied: the readout under the
+  // inputs, and the splines Show Curvature combs (as Convert to Curve's).
+  struct Shown {
+    QJsonObject answer;
+    bool comb = false;
+  };
+  const auto shown = std::make_shared<Shown>();
+  const auto combNow = [&c, shown] { c.setPreviewCurvatureComb(shown->comb ? convertMade(shown->answer) : QStringList()); };
+  def.sketchPreviewShown = [shown, combNow](const QJsonObject& answer) {
+    shown->answer = answer;
+    combNow();
+  };
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("show_curvature")) {
+      input.withOnChange([shown, combNow](CommandState& s, const CommandContext&) {
+        shown->comb = s.checked(QStringLiteral("show_curvature"));
+        combNow();
+      });
+    }
+  }
+  // The pieces it follows, then the readout of the last preview (the
+  // model answers with `splines` as Convert to Curve with `stretches`).
+  def.note = [shown, fitOf](const CommandState& s, const CommandContext& context) {
+    const sketch::CurveFitData* fit = fitOf(s);
+    if (fit == nullptr) {
+      return QString();
+    }
+    QJsonObject answer = shown->answer;
+    QJsonArray stretches;
+    for (const QJsonValue& spline : answer.value(QStringLiteral("splines")).toArray()) {
+      stretches.append(spline);
+    }
+    answer.insert(QStringLiteral("stretches"), stretches);
+    const QString follows = QObject::tr("Follows %n original pieces", nullptr, static_cast<int>(fit->sources.size()));
+    const QString readout = convertReadout(context, answer, convertToleranceEmpty(s));
+    return readout.isEmpty() ? follows : follows + QLatin1Char('\n') + readout;
+  };
+  def.ended = [&c, shown](bool) {
+    *shown = Shown();
+    c.setPreviewCurvatureComb(QStringList());
+  };
+  // "Edited Convert to Curve k8: tolerance 0.5, at most auto control
+  // points", for the UI tests.
+  def.describe = [fitOf](const CommandState& s, const CommandContext&) {
+    const sketch::CurveFitData* fit = fitOf(s);
+    const QString tolerance = convertToleranceEmpty(s) ? QStringLiteral("auto") : s.expression(QStringLiteral("tolerance"));
+    const QString most = convertValueEmpty(s, QStringLiteral("max_control_points"))
+                             ? QStringLiteral("auto")
+                             : s.expression(QStringLiteral("max_control_points"));
+    return QStringLiteral("Edited Convert to Curve %1: tolerance %2, at most %3 control points%4")
+        .arg(fit != nullptr ? fit->id : QString(), tolerance, most,
+             s.checked(QStringLiteral("keep_corners"))
+                 ? QStringLiteral(", corners over %1").arg(s.expression(QStringLiteral("corner_angle")))
+                 : QString());
   };
   registry.add(def);
 }
@@ -4524,6 +4822,8 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addProjectionPosition(registry, c);
   // Convert to Curve (mitcad#3633).
   addConvertToCurve(registry, c);
+  // Edit Convert to Curve of a linked one (mitcad#4153).
+  addEditConvertToCurve(registry, c);
   add({"sketch.delete", QObject::tr("Delete"), "delete", [&c] { c.deleteSelection(); },
        QKeySequence(Qt::Key_Delete),
        QObject::tr("Deletes the selected sketch geometry, constraints and dimensions")},

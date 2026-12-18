@@ -203,11 +203,12 @@ impl DocState {
                         *p = path(p);
                     }
                 }
-                // A drawn line's or arc's references too (mitcad#3323).
+                // A drawn line's or arc's references too (mitcad#3323), and
+                // the reference edges (mitcad#5429).
                 let picks = view
                     .annotations
                     .iter_mut()
-                    .flat_map(|a| a.picks.iter_mut())
+                    .flat_map(|a| a.all_picks_mut())
                     .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
                 for pick in picks {
                     pick.body = body(pick.body);
@@ -254,6 +255,14 @@ impl DocState {
                         && let Ok(mapped) = renamed(edge.to_string()).parse()
                     {
                         line.edge = Some(mapped);
+                    }
+                }
+                // The bodies' hidden and tangent edges (mitcad#5158): their
+                // bodies and occurrences.
+                for choice in &mut view.body_edges {
+                    choice.body = choice.body.map(body);
+                    if let Some(p) = &mut choice.occurrence {
+                        *p = path(p);
                     }
                 }
             }

@@ -3,7 +3,7 @@
 
 // The community of MitCad Cloud in the application (mitcad#2335, the
 // Start page's Community row): the core's community commands
-// (core/model-api/src/commands.md, "MitCad Cloud: the community") built
+// (core/model-api/src/reference/documents.md, "MitCad Cloud: the community") built
 // and their answers read, what a publication's licence and the session
 // offer (Copy to My Projects, Sign In…, or nothing), the failures in words
 // and where a publication's pictures are kept on this computer. Plain Qt
@@ -140,6 +140,9 @@ QJsonObject projectsCommand(const QString& service, const Query& query);
 QJsonObject draftCommand(const QString& service, const QString& projectId);
 QJsonObject partCommand(const QString& service, const Publication& publication, const QString& licence,
                         const QString& dir);
+// Open (mitcad#2983): the publication `ref` in the same cache at `dir`,
+// without a fork or an account (`publication_open`).
+QJsonObject openPartCommand(const QString& service, const QString& ref, const QString& dir);
 
 // The answers read (an answer with an error reads as empty).
 Meta readMeta(const QJsonObject& answer);
@@ -175,9 +178,9 @@ QString licenceName(const Meta& meta, const QString& id);
 // never an id, an address or the service's code.
 QString errorText(const QJsonObject& answer);
 
-// Open's failure (mitcad#2978: `publication_part` for a publication opened
-// read-only) in words: as errorText, but what the fetch needs is said for
-// opening, not copying ("" none).
+// Open's failure (mitcad#2978: `publication_open` for a publication opened
+// read-only) in words: as errorText, but what is said of a copy or a
+// picture there is said for opening ("" none).
 QString openErrorText(const QJsonObject& answer);
 
 // The answer of a command that was not sent because MitCad Cloud is off.

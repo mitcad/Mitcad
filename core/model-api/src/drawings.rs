@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Drawings kept in the design (mitcad#707, `mitcad_model_drawing::def`,
-//! `document/drawings.rs`; commands.md, "Drawings in the design"): the
+//! `document/drawings.rs`; reference/drawing-views.md, "Drawings in the design"): the
 //! commands that add, change and delete drawings, sheets and views, and
 //! the `drawings` and `drawing` queries.
 //!
@@ -29,6 +29,7 @@ use super::cut_sheets::PartEdit;
 use super::dispatch::named_enum;
 use super::drawing_annotations::{
     AddAnnotationCommand, EditAnnotationCommand, KeepModelItemsCommand, ModelItemsCommand,
+    PickInput, auxiliary_edge,
 };
 use super::drawing_linked::{self, AddLinkedViewCommand};
 use super::drawing_local_depth::{self, LocalDepthInput};
@@ -49,8 +50,8 @@ use mitcad_model_build::prelude::*;
 use mitcad_model_drawing::annotate::{AnnotationColor, SketchItem, turned, turned_with_view};
 use mitcad_model_drawing::clip::{self, Band, ViewMap};
 use mitcad_model_drawing::compose::{
-    self, Bounds, Composed, DetailMark, HoleInput, PlacedView, SectionMark, SheetContent,
-    SheetSetup, TitleInfo, ViewRole, view_bounds,
+    self, BodyLines, Bounds, Composed, DetailMark, HoleInput, PlacedView, SectionMark,
+    SheetContent, SheetSetup, TitleInfo, ViewArrowMark, ViewRole, view_bounds,
 };
 use mitcad_model_drawing::def::{
     ARROW_REACH, Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView,
@@ -62,7 +63,8 @@ use mitcad_model_drawing::local_boundary::{
     BoundaryShape, SKETCH_JOIN, linked_loop, sketched_loop_linked,
 };
 use mitcad_model_drawing::shade::{self, Gradient};
-use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
+use mitcad_model_drawing::shade_order;
+use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet, text_width_in};
 use mitcad_model_drawing::sheet_copy::{PasteSource, SheetItems};
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
@@ -268,6 +270,8 @@ pub(super) enum ViewType {
     Projected,
     Section,
     Detail,
+    /// Square to a straight edge of its parent (mitcad#5184).
+    Auxiliary,
 }
 
 /// `add_drawing_view`: points in sheet millimetres.
@@ -298,6 +302,11 @@ pub(super) struct AddViewCommand {
     /// A section's line on its parent, two sheet points.
     #[serde(default)]
     line: Option<[P2; 2]>,
+    /// An auxiliary view's straight edge on its parent (mitcad#5184): a
+    /// model edge as `drawing_pick` answers it, or a sheet point where the
+    /// parent's straight edge nearest it is found.
+    #[serde(default)]
+    edge: Option<PickInput>,
     /// A section's cutting line of more than one leg on its parent
     /// (mitcad#3954), in place of `line`: its corners, sheet points, of
     /// the kind `cut` says.
@@ -307,7 +316,7 @@ pub(super) struct AddViewCommand {
     /// `angled` (Angled Section).
     #[serde(default)]
     cut: Option<SectionPathKind>,
-    /// A section seen the other way.
+    /// A section (or an auxiliary view, mitcad#5184) seen the other way.
     #[serde(default)]
     flip: bool,
     /// A section limited to its line (mitcad#2479); when left out, as the
@@ -565,7 +574,7 @@ pub(super) struct EditViewCommand {
     letter: Option<String>,
     #[serde(default)]
     hatch: Option<bool>,
-    /// A section seen the other way.
+    /// A section (or an auxiliary view, mitcad#5184) seen the other way.
     #[serde(default)]
     flip: bool,
     /// A section limited to its line, or of the whole plane (mitcad#2479).
@@ -755,6 +764,9 @@ named_enum! {
         // A template made from a drawing of one, checked or saved to a
         // library (mitcad#3855, `drawing_templates.rs`).
         "import_drawing_template" => ImportTemplate(Box<super::drawing_templates::ImportTemplateCommand>),
+        // Hidden and tangent edges per body in a view (mitcad#5158,
+        // `drawing_body_edges.rs`).
+        "edit_drawing_body_edges" => EditBodyEdges(Box<super::drawing_body_edges::EditBodyEdgesCommand>),
     }
 }
 
@@ -951,6 +963,9 @@ pub(super) struct SheetDrawn {
     /// Each section view's line on its parent as a drag edits it
     /// (mitcad#3954): its cut's corners and its arrows' ends on the sheet.
     pub(super) handles: BTreeMap<u32, compose::SectionHandles>,
+    /// Each auxiliary view's viewing arrow on its parent (mitcad#5184):
+    /// its tip, its way out along it and its letter's anchor on the sheet.
+    pub(super) view_arrows: BTreeMap<u32, compose::ViewArrowPlace>,
     /// Each linked drawing view shown (mitcad#3661) drawn in its design,
     /// or why it cannot be.
     pub(super) linked: BTreeMap<u32, Result<Arc<LinkedDrawn>, String>>,
@@ -1698,6 +1713,27 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
                 }
             }
         }
+        // An auxiliary view of a view that turned to another direction
+        // (mitcad#5184): its direction and its arrow's point turned with
+        // the view, so that it still looks square to the line it was taken
+        // from.
+        if let ViewKind::Auxiliary { parent, .. } = after.views[i].kind
+            && let (Ok(po), Ok(pn)) = (before.axes(parent), after.axes(parent))
+            && !same_vector(po.0, pn.0)
+        {
+            let (from, to) = (frame_of(po), frame_of(pn));
+            let carry = |v: Vec3| -> Vec3 {
+                let c = [dot(v, from[0]), dot(v, from[1]), dot(v, from[2])];
+                std::array::from_fn(|k| c[0] * to[0][k] + c[1] * to[1][k] + c[2] * to[2][k])
+            };
+            if let ViewKind::Auxiliary {
+                origin, toward_eye, ..
+            } = &mut after.views[i].kind
+            {
+                *origin = carry(*origin);
+                *toward_eye = carry(*toward_eye);
+            }
+        }
         let Ok(new) = after.axes(id) else {
             continue;
         };
@@ -1737,6 +1773,18 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
                 *center = turned(*center, Some(angle));
             }
         }
+        // Its auxiliary views (mitcad#5184) turn about it with their
+        // projection lines, which turn with it.
+        let pivot = after.views[i].place;
+        for aux in &mut after.views {
+            if matches!(&aux.kind, ViewKind::Auxiliary { parent, .. } if *parent == id) {
+                let d = turned(
+                    [aux.place[0] - pivot[0], aux.place[1] - pivot[1]],
+                    Some(angle),
+                );
+                aux.place = [pivot[0] + d[0], pivot[1] + d[1]];
+            }
+        }
     }
     Ok(())
 }
@@ -1746,6 +1794,11 @@ fn align(sheet: &mut DrawingSheet) {
     for i in 0..sheet.views.len() {
         let id = sheet.views[i].id;
         if place_revolved_at(sheet, i) {
+            continue;
+        }
+        // An auxiliary view on its projection line (mitcad#5184).
+        if let Some(place) = on_projection_line(sheet, id) {
+            sheet.views[i].place = place;
             continue;
         }
         let Some(k) = sheet.aligned_axis(id) else {
@@ -1873,6 +1926,28 @@ pub(super) fn clear_of(
         }
     }
     target
+}
+
+/// Where an aligned auxiliary view (mitcad#5184) goes on its projection
+/// line: its place moved square to the line onto it, so that its parent's
+/// anchor and the same point of the view lie on one line along it (both
+/// see that point at the same place across the line). None for a view
+/// that is not kept on one.
+pub(crate) fn on_projection_line(sheet: &DrawingSheet, id: u32) -> Option<P2> {
+    let d = sheet.aligned_direction(id)?;
+    let view = sheet.view(id)?;
+    let parent = sheet.view(view.kind.parent()?)?;
+    let across = [-d[1], d[0]];
+    let s = sheet.scale(id);
+    let a_p = sheet.anchor(parent.id);
+    let a_c = sheet.anchor(id);
+    let across_of = |p: P2| p[0] * across[0] + p[1] * across[1];
+    let target = across_of(parent.place) - s * (across_of(a_p) - across_of(a_c));
+    let off = target - across_of(view.place);
+    Some([
+        view.place[0] + off * across[0],
+        view.place[1] + off * across[1],
+    ])
 }
 
 /// The place along `k` that keeps a view in line with its parent: the
@@ -2068,6 +2143,281 @@ type BodyColors = ([f64; 3], BTreeMap<usize, [f64; 3]>);
 /// The polygons of a shading inside a detail's circle.
 fn shading_inside_circle(shading: &[(Vec<P2>, Gradient)], center: P2, radius: f64) -> Shading {
     clip::polygons_inside_circle(shading, center, radius)
+}
+
+/// The display colours of the bodies a shaded view shows (mitcad#2660); a
+/// Flat Pattern's blank has faces of its own, so its body's colour only.
+fn shading_colors<K: Kernel>(doc: &Document<K>, shown: &[Shown]) -> Vec<BodyColors> {
+    shown
+        .iter()
+        .map(|s| {
+            let (base, faces) = doc.body_display_colors(s.body);
+            (base, if s.flat { BTreeMap::new() } else { faces })
+        })
+        .collect()
+}
+
+/// The triangles a shaded view paints, each with its gradient
+/// (mitcad#2660): the bodies' faces meshed with the surface's normals at
+/// their corners, each face its own corners, so that a curved face's light
+/// runs on smoothly across its triangles and an edge between faces stays
+/// sharp; those turned away, those a section takes away and those a local
+/// section takes away left out. In no order: [`shade_order::visible`]
+/// orders them (mitcad#5141).
+fn shade_facets<K: Kernel>(
+    doc: &Document<K>,
+    shown: &[Shown],
+    spec: &ViewSpec,
+    colors: &[BodyColors],
+) -> Result<(Vec<shade_order::Facet>, Vec<Gradient>), String> {
+    let tolerance = MeshTolerance {
+        deviation: 0.1,
+        angle: 0.2,
+        face_triangles: 0,
+        max_edge: 0.0,
+    };
+    let eye = spec.toward_eye;
+    let mut facets: Vec<shade_order::Facet> = Vec::new();
+    let mut paints: Vec<Gradient> = Vec::new();
+    // The front of what the view shows, which local sections measure
+    // their depths from (mitcad#3519).
+    let mut front = f64::NEG_INFINITY;
+    for (s, (base, own)) in shown.iter().zip(colors) {
+        // A Flat Pattern's developed solid (mitcad#2280).
+        let shape = doc.shown_shape(s)?;
+        let mesh = match doc.kernel().face_meshes(&shape, &tolerance) {
+            Ok(mesh) => mesh,
+            Err(mitcad_model::kernel::KernelError::Unsupported(_)) => continue,
+            Err(e) => return Err(format!("{}: {e}", s.name)),
+        };
+        let points: Vec<[f64; 3]> = mesh
+            .vertices
+            .iter()
+            .map(|v| s.transform.apply_point(*v))
+            .collect();
+        if !spec.local.is_empty() {
+            front = points.iter().fold(front, |f, p| f.max(dot(*p, eye)));
+        }
+        // A mirroring placement turns the triangles' winding over.
+        let m = &s.transform.linear;
+        let det = s.transform.determinant();
+        let outward = if det < 0.0 { -1.0 } else { 1.0 };
+        // The normals turned by the placement's inverse transpose, up to a
+        // positive factor: the cofactors.
+        let cofactors = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
+        let facing: Vec<f64> = mesh
+            .normals
+            .iter()
+            .map(|n| {
+                let turned = cofactors.map(|c| dot(c, *n) * outward);
+                let length = dot(turned, turned).sqrt();
+                if length < 1e-12 {
+                    0.0
+                } else {
+                    (dot(turned, eye) / length).clamp(0.0, 1.0)
+                }
+            })
+            .collect();
+        // Each triangle's face, for its colour.
+        let mut face_of = Vec::with_capacity(mesh.triangles.len());
+        for (face, count) in mesh.face_triangles.iter().enumerate() {
+            face_of.extend(std::iter::repeat_n(face, *count as usize));
+        }
+        for (k, t) in mesh.triangles.iter().enumerate() {
+            let [a, b, c] = t.map(|i| points[i as usize]);
+            let n = mitcad_vec3::cross(
+                [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+                [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+            )
+            .map(|v| v * outward);
+            let length = dot(n, n).sqrt();
+            if length < 1e-12 {
+                continue;
+            }
+            // Faces turned away are hidden; the triangle's own facing
+            // stands in for a corner without a normal.
+            let facing_flat = dot(n, eye) / length;
+            if facing_flat <= 0.0 {
+                continue;
+            }
+            if let Some(plane) = &spec.section {
+                let middle = [
+                    (a[0] + b[0] + c[0]) / 3.0,
+                    (a[1] + b[1] + c[1]) / 3.0,
+                    (a[2] + b[2] + c[2]) / 3.0,
+                ];
+                let o = plane.origin;
+                let from_origin = [middle[0] - o[0], middle[1] - o[1], middle[2] - o[2]];
+                let side = dot(from_origin, plane.normal);
+                // Within the strip of a section limited to its line
+                // (mitcad#2479).
+                let within = plane.bound.is_none_or(|b| {
+                    let u = dot(from_origin, b.along);
+                    u > b.from && u < b.to
+                });
+                if side > 0.0 && within {
+                    continue;
+                }
+            }
+            let projected = [spec.project(a), spec.project(b), spec.project(c)];
+            let color = face_of
+                .get(k)
+                .and_then(|face| own.get(face))
+                .unwrap_or(base);
+            let corners = t.map(|i| facing.get(i as usize).copied().unwrap_or(facing_flat));
+            facets.push(shade_order::Facet {
+                points: projected,
+                depths: [dot(a, eye), dot(b, eye), dot(c, eye)],
+            });
+            paints.push(shade::triangle(projected, corners, *color));
+        }
+    }
+    // What a local section takes away (mitcad#3519): inside its boundary,
+    // nearer the eye than its depth behind the front.
+    if !spec.local.is_empty() && front.is_finite() {
+        let mut kept_facets = Vec::with_capacity(facets.len());
+        let mut kept_paints = Vec::with_capacity(paints.len());
+        for (facet, paint) in facets.into_iter().zip(paints) {
+            let p = facet.points;
+            let middle = [
+                (p[0][0] + p[1][0] + p[2][0]) / 3.0,
+                (p[0][1] + p[1][1] + p[2][1]) / 3.0,
+            ];
+            let depth = facet.middle_depth();
+            let taken = spec
+                .local
+                .iter()
+                .any(|l| depth > l.plane_at(front) && l.contains(middle));
+            if !taken {
+                kept_facets.push(facet);
+                kept_paints.push(paint);
+            }
+        }
+        facets = kept_facets;
+        paints = kept_paints;
+    }
+    Ok((facets, paints))
+}
+
+thread_local! {
+    /// While the `drawing_shading_check` query draws a sheet on this
+    /// thread (mitcad#5141): the sample points along a view and each
+    /// shaded view's check.
+    static SHADING_CHECKS: std::cell::RefCell<Option<ShadingChecks>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The sample points along a view and each shaded view's check, while
+/// `drawing_shading_check` collects them.
+type ShadingChecks = (usize, Vec<(u32, ShadingCheck)>);
+
+/// What `drawing_shading_check` says of one shaded view.
+#[derive(Debug, Clone, Copy)]
+struct ShadingCheck {
+    triangles: usize,
+    polygons: usize,
+    order: shade_order::OrderCheck,
+}
+
+/// A shaded view's paint order checked while `drawing_shading_check`
+/// asks for it (mitcad#5141): its triangles in the order the view paints
+/// them, sampled against the nearest triangle at each point.
+fn note_shading_check<K: Kernel>(
+    doc: &Document<K>,
+    id: u32,
+    shown: &[Shown],
+    spec: &ViewSpec,
+) -> Result<(), String> {
+    let Some(across) = SHADING_CHECKS.with(|c| c.borrow().as_ref().map(|(across, _)| *across))
+    else {
+        return Ok(());
+    };
+    let colors = shading_colors(doc, shown);
+    let (facets, _) = shade_facets(doc, shown, spec, &colors)?;
+    let painted = shade_order::visible(&facets);
+    let check = ShadingCheck {
+        triangles: facets.len(),
+        polygons: painted.len(),
+        order: shade_order::check(&facets, &painted, across),
+    };
+    SHADING_CHECKS.with(|c| {
+        if let Some((_, checks)) = c.borrow_mut().as_mut() {
+            checks.push((id, check));
+        }
+    });
+    Ok(())
+}
+
+/// The `drawing_shading_check` query (mitcad#5141): whether a sheet's
+/// shaded views paint the nearest face at each point.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ShadingCheckQuery {
+    drawing: String,
+    #[serde(default)]
+    sheet: usize,
+    /// One view only; all shaded views of the sheet when left out.
+    #[serde(default)]
+    view: Option<u32>,
+    /// Sample points along the longer side of each view's faces.
+    #[serde(default = "default_check_samples")]
+    samples: usize,
+}
+
+fn default_check_samples() -> usize {
+    400
+}
+
+/// The answer of `drawing_shading_check`: per shaded view of the sheet,
+/// its triangles, the polygons it paints and the sample points where the
+/// polygon painted last is of a face behind the nearest one.
+pub(super) fn shading_check_json<K: Kernel>(
+    doc: &Document<K>,
+    query: &ShadingCheckQuery,
+) -> Result<Value, ApiError> {
+    let drawing = doc.find_drawing(&query.drawing)?;
+    let si = query.sheet;
+    if si >= drawing.sheets.len() {
+        return Err(ApiError(format!("{} has no sheet {si}", drawing.name)));
+    }
+    if let Some(id) = query.view
+        && drawing.sheets[si].view(id).is_none()
+    {
+        return Err(ApiError(format!("{} has no view {id}", drawing.name)));
+    }
+    if !(1..=4000).contains(&query.samples) {
+        return Err(ApiError(
+            "samples must be from 1 to 4000 points along a view".to_owned(),
+        ));
+    }
+    let outer = SHADING_CHECKS.with(|c| c.replace(Some((query.samples, Vec::new()))));
+    let evaluated = doc.evaluate_views(drawing, si);
+    let checks = SHADING_CHECKS
+        .with(|c| c.replace(outer))
+        .map(|(_, checks)| checks)
+        .unwrap_or_default();
+    let mut views = Vec::new();
+    for (id, check) in checks {
+        if query.view.is_some_and(|v| v != id) {
+            continue;
+        }
+        views.push(json!({
+            "view": id,
+            "triangles": check.triangles,
+            "polygons": check.polygons,
+            "samples": check.order.samples,
+            "hidden_shown": check.order.hidden_shown,
+            "unpainted": check.order.unpainted,
+            "worst": check.order.worst,
+        }));
+    }
+    let errors: BTreeMap<String, &String> = evaluated
+        .errors
+        .iter()
+        .filter(|(id, _)| query.view.is_none_or(|v| v == **id))
+        .map(|(id, e)| (id.to_string(), e))
+        .collect();
+    Ok(json!({"views": views, "errors": errors}))
 }
 
 /// The document's methods of this module used across the api, as an
@@ -2641,6 +2991,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             DrawingCommand::ImportTemplate(c) => {
                 super::drawing_templates::import_drawing_template(*c)
             }
+            DrawingCommand::EditBodyEdges(c) => self.edit_drawing_body_edges(*c),
         }
     }
 
@@ -3107,6 +3458,23 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if spec.section.is_some() || !spec.local.is_empty() {
                     spec.uncut = self.uncut_of(sheet, &shown);
                 }
+                // Hidden and tangent edges chosen per body (mitcad#5158):
+                // projected with them where any body wants them, every body
+                // still hiding the others' lines; each body keeps its own
+                // below. A view without such choices as before.
+                let body_lines = (!sheet.body_edges(view.id).is_empty()).then(|| {
+                    let lines = BodyLines {
+                        hidden: spec.hidden,
+                        tangent: spec.smooth,
+                        bodies: shown
+                            .iter()
+                            .map(|s| sheet.body_lines(view.id, s.body, &s.path))
+                            .collect(),
+                    };
+                    spec.hidden = lines.any_hidden();
+                    spec.smooth = lines.any_tangent();
+                    lines
+                });
                 let mut own: Vec<usize> = Vec::new();
                 for s in &shown {
                     let i = match out.shown.iter().position(|o| o == s) {
@@ -3240,10 +3608,22 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 } else {
                     None
                 };
+                // Its paint order checked for `drawing_shading_check`
+                // (mitcad#5141); nothing otherwise.
+                if shading.is_some() {
+                    note_shading_check(self, view.id, &shown, &spec)?;
+                }
                 // Its model strokes over the shading (mitcad#4621): left
                 // off only where it is shaded; a cross-section, never
                 // shaded, keeps them.
                 let edges = style.draws_edges() || shading.is_none();
+                // Each body's hidden and tangent lines only where it wants
+                // them (mitcad#5158), after the lines the drawing adds of
+                // its bodies (threads, weld beads) and before a detail's
+                // circle or a break cuts them.
+                if let Some(lines) = &body_lines {
+                    projection = Arc::new(lines.keep(&projection));
+                }
                 if let ViewKind::Detail { center, radius, .. } = &view.kind {
                     projection = Arc::new(clip::inside_circle(&projection, *center, *radius));
                     shading =
@@ -3300,6 +3680,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // A view that shows nothing gets no annotations.
                 let role = match &view.kind {
                     ViewKind::Section { .. } => ViewRole::Section,
+                    // Looking square at the face it was taken for
+                    // (mitcad#5184): an orthographic view.
+                    ViewKind::Auxiliary { .. } if !bounds.is_empty() => ViewRole::Orthographic,
                     ViewKind::Detail { .. } => ViewRole::Detail,
                     // Square to an axis, or to a face it shows (mitcad#718).
                     _ if !bounds.is_empty()
@@ -3363,6 +3746,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         notes,
                         // Given for the whole sheet below (mitcad#3135).
                         cut_patterns: Vec::new(),
+                        body_lines,
                     },
                     own,
                 ))
@@ -3471,6 +3855,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         let mut details = Vec::new();
         // The detail view of each circle (mitcad#4635: its letter).
         let mut detail_views: Vec<u32> = Vec::new();
+        // The auxiliary views' viewing arrows on their parents and the view
+        // of each (mitcad#5184).
+        let mut arrows = Vec::new();
+        let mut arrow_views: Vec<u32> = Vec::new();
         for view in sheet.views.iter().filter(|v| !v.hidden) {
             match &view.kind {
                 // A revolved cross-section lies on its line: the line is
@@ -3559,6 +3947,27 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         detail_views.push(view.id);
                     }
                 }
+                ViewKind::Auxiliary {
+                    parent,
+                    origin,
+                    toward_eye,
+                    letter,
+                } => {
+                    if let Some(on) = evaluated.index_of.get(parent).and_then(|i| drawn_at[*i]) {
+                        arrows.push(ViewArrowMark {
+                            on,
+                            origin: *origin,
+                            toward_eye: *toward_eye,
+                            letter: letter.clone(),
+                            letter_gap: drawing.defaults.letter_gap(),
+                            // As high as the view's label.
+                            letter_height: drawing.defaults.label_height(),
+                            letter_offset: view.letter_offsets[0],
+                            arrow_offset: view.arrow_offsets[0],
+                        });
+                        arrow_views.push(view.id);
+                    }
+                }
                 _ => {}
             }
         }
@@ -3594,7 +4003,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             };
         // The views' annotations, centre marks and retrieved dimensions,
         // and the sheet's text notes; a broken one is a warning.
-        let annotated = self.annotate_sheet(drawing, si, &evaluated, units, &all_sketch_dimensions);
+        let annotated = self.annotate_sheet(
+            drawing,
+            si,
+            &evaluated,
+            units,
+            &all_sketch_dimensions,
+            title,
+        );
         warnings.extend(annotated.warnings.iter().cloned());
         phases.mark("annotations");
         // The sheet's own sketch dimensions (File › Export Drawing's), but
@@ -3630,8 +4046,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 bodies.push(s.name.clone());
             }
         }
-        // The title block's scale: the first base view's.
-        let scale = sheet.title_scale_view().map_or(1.0, |v| sheet.scale(v.id));
+        // The title block's scale: the first base view's
+        // (`title_scale_view`), as the notes' `{scale}` (mitcad#5145).
+        let scale = super::drawing_templates::title_scale(sheet);
         let mut info = TitleInfo {
             // An architectural scale as it was chosen (mitcad#5022).
             scale_text: sheet
@@ -3676,6 +4093,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             views: drawn_views,
             sections,
             details,
+            arrows,
             holes,
             sketch_dimensions,
             annotations: annotated.groups,
@@ -3711,6 +4129,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             .zip(&section_views)
             .filter_map(|(mark, id)| {
                 compose::section_handles(&content.views, mark).map(|h| (*id, h))
+            })
+            .collect();
+        // Each auxiliary view's viewing arrow and its letter on its parent
+        // (mitcad#5184), which a drag moves as a section's.
+        let view_arrows: BTreeMap<u32, compose::ViewArrowPlace> = content
+            .arrows
+            .iter()
+            .zip(&arrow_views)
+            .filter_map(|(mark, id)| {
+                compose::view_arrow_place(&content.views, mark).map(|a| (*id, a))
             })
             .collect();
         let setup = SheetSetup {
@@ -3769,6 +4197,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             letters,
             detail_letters,
             handles,
+            view_arrows,
             linked,
         })
     }
@@ -4023,6 +4452,29 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                         drawing.defaults.label_height(),
                                     )]);
                                     view["letter_at"] = json!([at]);
+                                }
+                                // An auxiliary view's viewing arrow on its
+                                // parent (mitcad#5184): its letter's box,
+                                // which a drag moves as a detail's, and the
+                                // arrow's tip as a section arrow's end,
+                                // which a drag moves along its line of
+                                // sight.
+                                if let (Some(a), Some(letter)) = (
+                                    drawn.view_arrows.get(&id),
+                                    sheet.view(id).and_then(|v| v.kind.letter()),
+                                ) {
+                                    view["letter_boxes"] = json!([compose::section_letter_box(
+                                        letter,
+                                        a.letter,
+                                        drawing.defaults.label_height(),
+                                    )]);
+                                    view["letter_at"] = json!([a.letter]);
+                                    view["cut_line"] = json!({
+                                        "kind": "view_arrow",
+                                        "corners": [],
+                                        "ends": [a.tip],
+                                        "outward": [a.outward],
+                                    });
                                 }
                                 // Its line on its parent as a drag edits it
                                 // (mitcad#3954): the corners of its cut, and
@@ -4381,6 +4833,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if c.subject.is_some() && c.kind != ViewType::Base {
             return Err(ApiError("only a base view has a subject".to_owned()));
         }
+        if c.edge.is_some() && c.kind != ViewType::Auxiliary {
+            return Err(ApiError(
+                "only an auxiliary view is taken square to an edge".to_owned(),
+            ));
+        }
         if (c.frame.is_some() || c.camera.is_some()) && c.kind != ViewType::Base {
             return Err(ApiError(
                 "only a base view is oriented in a frame of its own; the others take their base \
@@ -4554,6 +5011,73 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     None,
                 )
             }
+            // Square to a straight edge of its parent (mitcad#5184): it
+            // looks along the parent's plane square to the edge, from the
+            // side of the edge where it is placed (third angle; first angle
+            // the other side, as a projected view).
+            ViewType::Auxiliary => {
+                let parent = parent_of(c.parent)?;
+                // A Flat Pattern's view, or a detail of it, has no views
+                // from its sides (mitcad#5235): refused as the drawing's
+                // check refuses it, before an edge is looked for on it.
+                if sheet.subject(parent.id).flat_pattern().is_some() {
+                    let at = format!("{} sheet {}: view {id}", old.name, si + 1);
+                    return Err(ApiError(format!(
+                        "{at}: a Flat Pattern view has no projected, auxiliary or section views"
+                    )));
+                }
+                let edge = c.edge.as_ref().ok_or_else(|| {
+                    ApiError(
+                        "an auxiliary view needs the straight edge on its parent it is taken \
+                         square to"
+                            .to_owned(),
+                    )
+                })?;
+                let picked = auxiliary_edge(self, &old, si, parent.id, edge)?;
+                let (pe, px) = sheet.axes(parent.id).map_err(ApiError)?;
+                let py = cross(pe, px);
+                let [a, b] = picked.line;
+                let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+                let mut side = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+                // Towards where it is placed; else away from the middle of
+                // what the parent shows.
+                let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+                let towards = match c.at {
+                    Some(at) => Some(view_map(sheet, parent).view_point(at)),
+                    None => {
+                        let shown = self.placed_view(&old, si, parent.id)?.bounds;
+                        (!shown.is_empty()).then(|| {
+                            let c = shown.center();
+                            [2.0 * middle[0] - c[0], 2.0 * middle[1] - c[1]]
+                        })
+                    }
+                };
+                if let Some(q) = towards
+                    && (q[0] - middle[0]) * side[0] + (q[1] - middle[1]) * side[1] < 0.0
+                {
+                    side = [-side[0], -side[1]];
+                }
+                if c.flip {
+                    side = [-side[0], -side[1]];
+                }
+                // The eye on the side it stands on in third angle, on the
+                // other in first angle.
+                let sign = match sheet.projection {
+                    Projection::ThirdAngle => 1.0,
+                    Projection::FirstAngle => -1.0,
+                };
+                let toward_eye: Vec3 =
+                    std::array::from_fn(|k| sign * (side[0] * px[k] + side[1] * py[k]));
+                (
+                    ViewKind::Auxiliary {
+                        parent: parent.id,
+                        origin: picked.at,
+                        toward_eye,
+                        letter: c.letter.clone().unwrap_or_else(|| old.next_letter()),
+                    },
+                    None,
+                )
+            }
             ViewType::Detail => {
                 let parent = parent_of(c.parent)?;
                 let map = view_map(sheet, parent);
@@ -4607,6 +5131,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             isometric_hidden_lines: false,
             inherit_breaks: false,
             thread_symbols: true,
+            body_edges: Vec::new(),
         });
         // Its Hidden Edges given on: drawn though it is isometric
         // (mitcad#4116); one without a style of its own starts with it off.
@@ -4762,6 +5287,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             .parent()
             .ok_or_else(|| ApiError("a base view needs a place".to_owned()))?;
         let pb = self.placed_view(drawing, si, parent)?.sheet_box();
+        // An auxiliary view (mitcad#5184) along its projection line, clear
+        // of its parent's box.
+        if let Some(d) = sheet.auxiliary_side(id) {
+            let c = pb.center();
+            let reach = (pb.width() + size[0]) / 2.0 * d[0].abs()
+                + (pb.height() + size[1]) / 2.0 * d[1].abs()
+                + 15.0;
+            return Ok(([c[0] + d[0] * reach, c[1] + d[1] * reach], d));
+        }
         let (sx, sy) = match &view.kind {
             ViewKind::Projected { side, .. } => side.steps(),
             ViewKind::Section { normal, .. } => {
@@ -4940,10 +5474,16 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // kept as its offset from its place, so that it follows the
             // circle.
             if c.letter_move.is_some() || c.letter_reset.is_some() {
-                let detail = matches!(view.kind, ViewKind::Detail { .. });
+                // An auxiliary view's one letter behind its viewing arrow
+                // (mitcad#5184) as a detail's.
+                let detail = matches!(
+                    view.kind,
+                    ViewKind::Detail { .. } | ViewKind::Auxiliary { .. }
+                );
                 if !detail && !matches!(view.kind, ViewKind::Section { .. }) {
                     return Err(ApiError(
-                        "only a section view or a detail view has a letter to move".to_owned(),
+                        "only a section, a detail or an auxiliary view has a letter to move"
+                            .to_owned(),
                     ));
                 }
                 let past_first = c
@@ -4977,9 +5517,22 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // (mitcad#3954): kept as its distance from its place, so that
             // it follows the line; its letter follows it, the cut stays.
             if c.arrow_move.is_some() || c.arrow_reset.is_some() {
-                if !matches!(view.kind, ViewKind::Section { .. }) {
+                // An auxiliary view's one viewing arrow (mitcad#5184), along
+                // its line of sight.
+                let auxiliary = matches!(view.kind, ViewKind::Auxiliary { .. });
+                if !auxiliary && !matches!(view.kind, ViewKind::Section { .. }) {
                     return Err(ApiError(
                         "only a section view has arrows on a cutting line".to_owned(),
+                    ));
+                }
+                let past_first = c
+                    .arrow_reset
+                    .into_iter()
+                    .chain(c.arrow_move.as_ref().map(|m| m.end))
+                    .any(|end| end != 0);
+                if auxiliary && past_first {
+                    return Err(ApiError(
+                        "an auxiliary view has one viewing arrow, the first".to_owned(),
                     ));
                 }
                 let ends =
@@ -5292,6 +5845,18 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         *letter = l.trim().to_owned();
                     }
                 }
+                // Its letter, and seen from the other side of its edge
+                // (mitcad#5184).
+                ViewKind::Auxiliary {
+                    toward_eye, letter, ..
+                } => {
+                    if c.flip {
+                        *toward_eye = toward_eye.map(|v| -v);
+                    }
+                    if let Some(l) = &c.letter {
+                        *letter = l.trim().to_owned();
+                    }
+                }
             }
             let wrong = |what: &str| ApiError(format!("view {id} has no {what}"));
             match &view.kind {
@@ -5312,6 +5877,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
                 ViewKind::Detail { .. } => {
                     if c.direction.is_some() || c.side.is_some() || c.hatch.is_some() || c.flip {
+                        return Err(wrong("direction, side or hatching"));
+                    }
+                }
+                ViewKind::Auxiliary { .. } => {
+                    if c.direction.is_some() || c.side.is_some() || c.hatch.is_some() {
                         return Err(wrong("direction, side or hatching"));
                     }
                 }
@@ -5381,7 +5951,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
                 (edited.from, edited.to, edited.gap) = (from, to, gap);
             }
-            // Local sections (mitcad#3519): in a base or projected view.
+            // Local sections (mitcad#3519): in a base, projected or auxiliary view.
             let edits_local = c.local_sections.is_some()
                 || c.add_local_section.is_some()
                 || c.local_section_depth.is_some()
@@ -5390,11 +5960,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if edits_local
                 && !matches!(
                     view.kind,
-                    ViewKind::Base { .. } | ViewKind::Projected { .. }
+                    ViewKind::Base { .. } | ViewKind::Projected { .. } | ViewKind::Auxiliary { .. }
                 )
             {
                 return Err(ApiError(
-                    "a local section is cut in a base or projected view".to_owned(),
+                    "a local section is cut in a base, projected or auxiliary view".to_owned(),
                 ));
             }
             // A depth reference given (mitcad#3854): checked on the drawing
@@ -5506,8 +6076,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             let delta = [view.place[0] - before[0], view.place[1] - before[1]];
             if delta != [0.0, 0.0] {
                 moved = true;
-                // An aligned view moves along its parent only.
-                if let Some(k) = sheet.aligned_axis(id)
+                // An aligned view moves along its parent only; an auxiliary
+                // view along its projection line (mitcad#5184).
+                if let Some(p) = on_projection_line(sheet, id) {
+                    sheet.views[i].place = p;
+                } else if let Some(k) = sheet.aligned_axis(id)
                     && let Some(p) = aligned_place(sheet, id, k)
                 {
                     sheet.views[i].place[k] = p;
@@ -5861,17 +6434,23 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
 
     fn shaded(&self, shown: &[Shown], spec: &ViewSpec) -> Result<Arc<Shading>, String> {
         // Each body's display colours (mitcad#2660), so that a new
-        // appearance shades the view anew; a Flat Pattern's blank has faces
-        // of its own, so its body's colour only.
-        let colors: Vec<BodyColors> = shown
-            .iter()
-            .map(|s| {
-                let (base, faces) = self.body_display_colors(s.body);
-                (base, if s.flat { BTreeMap::new() } else { faces })
-            })
-            .collect();
-        let mut fp = Fingerprint::new("drawing-shade-v2");
-        fp.u128(view_key("drawing-shade-v2", &self.keyed(shown), spec));
+        // appearance shades the view anew.
+        let colors = shading_colors(self, shown);
+        // v3: painted in a visible order, not by the triangles' middles
+        // (mitcad#5141). Whether hidden and tangent lines are drawn changes
+        // nothing of the faces: a view's Hidden Edges, Tangent Edges or
+        // per-body choices (mitcad#5158) shade nothing anew.
+        let faces_only = ViewSpec {
+            hidden: false,
+            smooth: false,
+            ..spec.clone()
+        };
+        let mut fp = Fingerprint::new("drawing-shade-v3");
+        fp.u128(view_key(
+            "drawing-shade-v3",
+            &self.keyed(shown),
+            &faces_only,
+        ));
         for (base, faces) in &colors {
             for v in base {
                 fp.f64(*v);
@@ -5891,127 +6470,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if cache_only() {
             return Err(NOT_CACHED.to_owned());
         }
-        // The faces with the surface's normals at their corners, each face
-        // its own corners: a curved face's light runs on smoothly across
-        // its triangles, an edge between faces stays sharp (mitcad#2660).
-        let tolerance = MeshTolerance {
-            deviation: 0.1,
-            angle: 0.2,
-            face_triangles: 0,
-            max_edge: 0.0,
-        };
-        let eye = spec.toward_eye;
-        let mut faces: Vec<(f64, Vec<P2>, Gradient)> = Vec::new();
-        // The front of what the view shows, which local sections measure
-        // their depths from (mitcad#3519).
-        let mut front = f64::NEG_INFINITY;
-        for (s, (base, own)) in shown.iter().zip(&colors) {
-            // A Flat Pattern's developed solid (mitcad#2280).
-            let shape = self.shown_shape(s)?;
-            let mesh = match self.kernel().face_meshes(&shape, &tolerance) {
-                Ok(mesh) => mesh,
-                Err(mitcad_model::kernel::KernelError::Unsupported(_)) => continue,
-                Err(e) => return Err(format!("{}: {e}", s.name)),
-            };
-            let points: Vec<[f64; 3]> = mesh
-                .vertices
-                .iter()
-                .map(|v| s.transform.apply_point(*v))
-                .collect();
-            if !spec.local.is_empty() {
-                front = points.iter().fold(front, |f, p| f.max(dot(*p, eye)));
-            }
-            // A mirroring placement turns the triangles' winding over.
-            let m = &s.transform.linear;
-            let det = s.transform.determinant();
-            let outward = if det < 0.0 { -1.0 } else { 1.0 };
-            // The normals turned by the placement's inverse transpose, up
-            // to a positive factor: the cofactors.
-            let cofactors = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
-            let facing: Vec<f64> = mesh
-                .normals
-                .iter()
-                .map(|n| {
-                    let turned = cofactors.map(|c| dot(c, *n) * outward);
-                    let length = dot(turned, turned).sqrt();
-                    if length < 1e-12 {
-                        0.0
-                    } else {
-                        (dot(turned, eye) / length).clamp(0.0, 1.0)
-                    }
-                })
-                .collect();
-            // Each triangle's face, for its colour.
-            let mut face_of = Vec::with_capacity(mesh.triangles.len());
-            for (face, count) in mesh.face_triangles.iter().enumerate() {
-                face_of.extend(std::iter::repeat_n(face, *count as usize));
-            }
-            for (k, t) in mesh.triangles.iter().enumerate() {
-                let [a, b, c] = t.map(|i| points[i as usize]);
-                let n = mitcad_vec3::cross(
-                    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-                    [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
-                )
-                .map(|v| v * outward);
-                let length = dot(n, n).sqrt();
-                if length < 1e-12 {
-                    continue;
-                }
-                // Faces turned away are hidden; the triangle's own facing
-                // stands in for a corner without a normal.
-                let facing_flat = dot(n, eye) / length;
-                if facing_flat <= 0.0 {
-                    continue;
-                }
-                let middle = [
-                    (a[0] + b[0] + c[0]) / 3.0,
-                    (a[1] + b[1] + c[1]) / 3.0,
-                    (a[2] + b[2] + c[2]) / 3.0,
-                ];
-                if let Some(plane) = &spec.section {
-                    let o = plane.origin;
-                    let from_origin = [middle[0] - o[0], middle[1] - o[1], middle[2] - o[2]];
-                    let side = dot(from_origin, plane.normal);
-                    // Within the strip of a section limited to its line
-                    // (mitcad#2479).
-                    let within = plane.bound.is_none_or(|b| {
-                        let u = dot(from_origin, b.along);
-                        u > b.from && u < b.to
-                    });
-                    if side > 0.0 && within {
-                        continue;
-                    }
-                }
-                let projected = [spec.project(a), spec.project(b), spec.project(c)];
-                let color = face_of
-                    .get(k)
-                    .and_then(|face| own.get(face))
-                    .unwrap_or(base);
-                let corners = t.map(|i| facing.get(i as usize).copied().unwrap_or(facing_flat));
-                faces.push((
-                    dot(middle, eye),
-                    projected.to_vec(),
-                    shade::triangle(projected, corners, *color),
-                ));
-            }
-        }
-        // What a local section takes away (mitcad#3519): inside its
-        // boundary, nearer the eye than its depth behind the front.
-        if !spec.local.is_empty() && front.is_finite() {
-            faces.retain(|(depth, projected, _)| {
-                let n = projected.len().max(1) as f64;
-                let middle = [
-                    projected.iter().map(|p| p[0]).sum::<f64>() / n,
-                    projected.iter().map(|p| p[1]).sum::<f64>() / n,
-                ];
-                !spec
-                    .local
-                    .iter()
-                    .any(|l| *depth > l.plane_at(front) && l.contains(middle))
-            });
-        }
-        faces.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let shading: Shading = faces.into_iter().map(|(_, p, g)| (p, g)).collect();
+        let (facets, paints) = shade_facets(self, shown, spec, &colors)?;
+        // Painted so that the nearest face shows at each point, hidden
+        // triangles under the faces in front of them (mitcad#5141), each
+        // polygon (a triangle or a piece of one) in its triangle's
+        // gradient.
+        let shading: Shading = shade_order::visible(&facets)
+            .into_iter()
+            .map(|(polygon, k)| (polygon, paints[k]))
+            .collect();
         let shading = Arc::new(shading);
         self.drawing_cache().keep_shading(key, Arc::clone(&shading));
         Ok(shading)
@@ -6184,7 +6651,13 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // How far its arrows were moved along their end legs (mitcad#3954),
         // sheet mm, the line's start's first; zero where they were not.
         "arrow_offsets": view.arrow_offsets,
-        "aligned": sheet.aligned_axis(view.id).map(|k| if k == 0 { "x" } else { "y" }),
+        // The sheet axis it shares with its parent, or an auxiliary view's
+        // projection line (mitcad#5184) as a direction on the sheet.
+        "aligned": match (sheet.aligned_axis(view.id), sheet.aligned_direction(view.id)) {
+            (Some(k), _) => json!(if k == 0 { "x" } else { "y" }),
+            (None, Some(d)) => json!(d),
+            (None, None) => Value::Null,
+        },
         // Its own breaks, in the view's coordinates (mitcad#4712: edited
         // in place by their index).
         "breaks": view.breaks,
@@ -6207,6 +6680,10 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // Its own widths and patterns of edges, bodies and occurrences
         // (mitcad#1546).
         "lines": view.lines,
+        // Its own hidden and tangent edges chosen per body or occurrence
+        // (mitcad#5158), which the Shows list's Hidden and Tangent columns
+        // show; a view that takes its parent's style follows its parent's.
+        "body_edges": view.body_edges,
         // The explode view it shows, its base view's (mitcad#2113); null:
         // assembled.
         "explode": sheet.explode(view.id),
@@ -6246,6 +6723,18 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             // (mitcad#3892).
             value["section_type"] = json!(section_type.key());
             value["placement"] = json!(placement.key());
+        }
+        // Its letter, the direction to its eye and its arrow's point
+        // (mitcad#5184).
+        ViewKind::Auxiliary {
+            letter,
+            origin,
+            toward_eye,
+            ..
+        } => {
+            value["letter"] = json!(letter);
+            value["toward_eye"] = json!(toward_eye);
+            value["origin"] = json!(origin);
         }
         ViewKind::Detail {
             letter,
@@ -6443,19 +6932,31 @@ fn group_json_from(group: &Group, skip: usize) -> Value {
             // Its `width` as the layout measures it (mitcad#4412): the
             // application paints the text that wide, whatever font the
             // platform gives it, so that it ends where the PDF's does.
+            // A table's styled header (mitcad#5247): `bold` and `italic`
+            // when set, its width the bold letters'.
             Item::Text {
                 at,
                 height,
                 angle,
                 anchor,
                 text,
-            } => json!({"text": text, "at": at, "height": height, "angle": angle,
-            "width": text_width(text, *height),
-            "anchor": match anchor {
-                Anchor::Start => "start",
-                Anchor::Middle => "middle",
-                Anchor::End => "end",
-            }}),
+                face,
+            } => {
+                let mut item = json!({"text": text, "at": at, "height": height, "angle": angle,
+                "width": text_width_in(text, *height, *face),
+                "anchor": match anchor {
+                    Anchor::Start => "start",
+                    Anchor::Middle => "middle",
+                    Anchor::End => "end",
+                }});
+                if face.bold {
+                    item["bold"] = json!(true);
+                }
+                if face.italic {
+                    item["italic"] = json!(true);
+                }
+                item
+            }
         })
         .collect();
     let mut out = json!({"class": group.class, "id": group.id, "items": items});

@@ -7,7 +7,7 @@
 // where it is pinned; then the fewest nodes that make the router give the
 // same route (flex.hpp's flex_route) where it came to rest. The model keeps
 // the chain between the calls and calls flex_drape_step once per frame of
-// the view (core/model-api/src/commands.md, "Hanging cables"). Nothing here
+// the view (core/model-api/src/reference/assemblies.md, "Hanging cables"). Nothing here
 // changes the shapes it is given. Lengths are millimetres, times seconds.
 //
 // The chain is position-based dynamics in substeps of a fixed length

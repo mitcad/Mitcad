@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 wait-idle
 command solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 click-parameter result 2
 button '^Edit Formula'
 focus-dialog '^Formula Editor$'
@@ -9,7 +9,7 @@ expect-formula-builder
 sleep 250
 screenshot-dialog '${MITCAD_TEST_SHOTS}/formula-editor.png'
 button '^OK$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 expect-model-parameter result 10
 expect-parameter-cell result 6 '^2$' visible
@@ -48,7 +48,7 @@ type ' / pitch'
 expect-formula-token 'pitch / pitch' name
 screenshot-dialog '${MITCAD_TEST_SHOTS}/formula-editor-colors.png'
 button '^OK$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 expect-model-parameter result 6
 expect-parameter-cell result 2 '^\(length / pitch - 0\.5\) / \(length / pitch - 0\.5\) \* 4 \+ \(length - pitch \* 5\) / \(pitch \* 7\.5\) \+ pitch / pitch$' visible
@@ -62,7 +62,7 @@ dialog-click-logged '^Parameter fx result expression at '
 expect-log '^Formula editor opened for parameter result with: 99$'
 focus-dialog '^Formula Editor$'
 button '^Cancel$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 expect-model-parameter result 6
 expect-parameter-cell result 2 '\+ pitch / pitch$' visible

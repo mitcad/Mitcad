@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A FreeCAD sketch's geometry and constraints as the entities,
-//! constraints and dimensions of a MitCad sketch definition (`commands.md`,
+//! constraints and dimensions of a MitCad sketch definition (`reference/sketch-geometry.md`,
 //! *sketch*); the plane, the external geometry and the checks are
 //! [`super::sketches`]'.
 //!

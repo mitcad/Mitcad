@@ -197,6 +197,44 @@ int self_test() {
   CHECK(cube.report.edges == 12);
   CHECK(cube.report.vertices == 8);
   CHECK(near(cube.report.bbox[3], 10.0, 1e-6));
+  // Its steps in the report (mitcad#5286): checked once after healing,
+  // valid there and not checked again; boxed (the default).
+  {
+    const auto has_step = [&](const char* name) {
+      return std::any_of(cube.report.steps.begin(), cube.report.steps.end(),
+                         [&](const auto& step) { return step.first == name && step.second >= 0.0; });
+    };
+    CHECK(has_step("built"));
+    CHECK(has_step("healed"));
+    CHECK(has_step("checked"));
+    CHECK(has_step("measured"));
+    CHECK(has_step("boxed"));
+    CHECK(!has_step("checked again"));
+    // Neither repair after healing ran on it, each named apart when it
+    // runs (mitcad#5341).
+    CHECK(!has_step("healed again: seams"));
+    CHECK(!has_step("checked: touching or crowded"));
+    CHECK(!has_step("healed again: touching or crowded"));
+  }
+  // Without the box (the imports' option): the same body, no box.
+  {
+    mitcad::brep::BuildOptions options;
+    options.box = false;
+    const auto unboxed = mitcad::brep::build_body(to_body(bodies[0]), options);
+    CHECK(unboxed.report.valid);
+    CHECK(near(unboxed.report.volume, 1000.0, 1e-9));
+    CHECK(unboxed.report.bbox[3] == 0.0);
+    CHECK(std::none_of(unboxed.report.steps.begin(), unboxed.report.steps.end(),
+                       [](const auto& step) { return step.first == "boxed"; }));
+  }
+  // Without healing the check after measuring gives the validity.
+  {
+    mitcad::brep::BuildOptions options;
+    options.fix = false;
+    const auto raw = mitcad::brep::build_body(to_body(bodies[0]), options);
+    CHECK(std::any_of(raw.report.steps.begin(), raw.report.steps.end(),
+                      [](const auto& step) { return step.first == "checked again"; }));
+  }
 
   // The ASM side face has no seam; the builder adds one.
   const auto cylinder = mitcad::brep::build_body(to_body(bodies[1]));

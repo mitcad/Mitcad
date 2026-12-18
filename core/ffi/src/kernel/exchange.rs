@@ -112,6 +112,14 @@ pub mod ffi {
         /// The volume before the solids were oriented (negative when the
         /// faces have the material on their outer side).
         raw_volume: f64,
+        /// What each step of the build took (mitcad#5286): the steps'
+        /// names (built, healed, oriented, checked, ...) and their seconds,
+        /// in the build's order.
+        step_names: Vec<String>,
+        step_seconds: Vec<f64>,
+        /// Where the build went, in words: each step's seconds and the
+        /// edges healing projected, by surface kind (mitcad#4954).
+        build_steps: String,
     }
 
     unsafe extern "C++" {

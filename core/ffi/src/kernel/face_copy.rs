@@ -32,5 +32,9 @@ pub mod ffi {
             solids: &ShapeList,
             seams: &ShapeList,
         ) -> Result<UniquePtr<ShapeList>>;
+
+        /// The body with the pieces of one face of the copies `tools`
+        /// joined (mitcad#5153); null when there is nothing to join.
+        fn join_copied_pieces(body: &Shape, tools: &ShapeList) -> Result<SharedPtr<Shape>>;
     }
 }

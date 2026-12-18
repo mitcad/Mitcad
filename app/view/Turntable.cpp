@@ -441,11 +441,49 @@ QString turntableEncoder(TurntableOutput output, const QString& encoderListing) 
   return QString();
 }
 
+QString turntableQualityKey(TurntableQuality quality) {
+  switch (quality) {
+  case TurntableQuality::Standard:
+    return QStringLiteral("standard");
+  case TurntableQuality::Maximum:
+    return QStringLiteral("maximum");
+  case TurntableQuality::High:
+    break;
+  }
+  return QStringLiteral("high");
+}
+
+std::optional<TurntableQuality> turntableQualityOf(const QString& key) {
+  for (const TurntableQuality quality :
+       {TurntableQuality::Standard, TurntableQuality::High, TurntableQuality::Maximum}) {
+    if (turntableQualityKey(quality) == key) {
+      return quality;
+    }
+  }
+  return std::nullopt;
+}
+
 QStringList turntableFfmpegArguments(TurntableOutput output, const QString& encoder, double fps, const QSize& size,
-                                     int frames, const QString& video) {
+                                     int frames, const QString& video, TurntableQuality quality) {
   const QString rate = QString::number(fps, 'g', 6);
-  // About 0.15 bits a pixel for the encoders that take a bit rate.
-  const double bits = std::clamp(static_cast<double>(size.width()) * size.height() * fps * 0.15, 1.0e6, 1.0e8);
+  // The quality's value for an encoder: Standard, High (the arguments of
+  // every export before the choice came, mitcad#5433), Maximum.
+  const auto by = [quality](const char* standard, const char* high, const char* maximum) {
+    switch (quality) {
+    case TurntableQuality::Standard:
+      return QString::fromLatin1(standard);
+    case TurntableQuality::Maximum:
+      return QString::fromLatin1(maximum);
+    case TurntableQuality::High:
+      break;
+    }
+    return QString::fromLatin1(high);
+  };
+  // About 0.15 bits a pixel at High for the encoders that take a bit rate.
+  const double perPixel = quality == TurntableQuality::Standard  ? 0.08
+                          : quality == TurntableQuality::Maximum ? 0.3
+                                                                 : 0.15;
+  const double bits = std::clamp(static_cast<double>(size.width()) * size.height() * fps * perPixel, 1.0e6, 1.0e8);
   const QString bitRate = QStringLiteral("%1k").arg(static_cast<qint64>(std::llround(bits / 1000.0)));
   // The frames by a relative pattern in the program's working folder: a %
   // in the folder's own name would read as a number's place.
@@ -456,20 +494,22 @@ QStringList turntableFfmpegArguments(TurntableOutput output, const QString& enco
                         QStringLiteral("-frames:v"),      QString::number(frames),
                         QStringLiteral("-c:v"),           encoder,                    QStringLiteral("-pix_fmt"),
                         QStringLiteral("yuv420p")};
+  // A lower CRF or -q:v keeps more detail.
   if (encoder == QLatin1String("libx264")) {
-    arguments << QStringLiteral("-crf") << QStringLiteral("18") << QStringLiteral("-preset") << QStringLiteral("medium");
+    arguments << QStringLiteral("-crf") << by("23", "18", "14") << QStringLiteral("-preset")
+              << by("medium", "medium", "slow");
   } else if (encoder == QLatin1String("mpeg4")) {
-    arguments << QStringLiteral("-q:v") << QStringLiteral("2");
+    arguments << QStringLiteral("-q:v") << by("5", "2", "1");
   } else if (encoder == QLatin1String("libvpx-vp9")) {
-    arguments << QStringLiteral("-crf") << QStringLiteral("31") << QStringLiteral("-b:v") << QStringLiteral("0")
+    arguments << QStringLiteral("-crf") << by("37", "31", "24") << QStringLiteral("-b:v") << QStringLiteral("0")
               << QStringLiteral("-row-mt") << QStringLiteral("1");
   } else if (encoder == QLatin1String("libvpx")) {
-    arguments << QStringLiteral("-crf") << QStringLiteral("10") << QStringLiteral("-b:v") << bitRate;
+    arguments << QStringLiteral("-crf") << by("16", "10", "4") << QStringLiteral("-b:v") << bitRate;
   } else if (encoder == QLatin1String("libaom-av1")) {
-    arguments << QStringLiteral("-crf") << QStringLiteral("30") << QStringLiteral("-b:v") << QStringLiteral("0")
+    arguments << QStringLiteral("-crf") << by("36", "30", "23") << QStringLiteral("-b:v") << QStringLiteral("0")
               << QStringLiteral("-cpu-used") << QStringLiteral("6");
   } else if (encoder == QLatin1String("libsvtav1")) {
-    arguments << QStringLiteral("-crf") << QStringLiteral("35");
+    arguments << QStringLiteral("-crf") << by("42", "35", "28");
   } else {
     arguments << QStringLiteral("-b:v") << bitRate; // libopenh264, h264_videotoolbox, h264_mf
   }
@@ -482,6 +522,15 @@ QStringList turntableFfmpegArguments(TurntableOutput output, const QString& enco
   // file: keeps a name with a colon from reading as another protocol.
   arguments << QStringLiteral("file:") + video;
   return arguments;
+}
+
+bool turntableCameraMoved(const Graphic3d_Camera& last, const Graphic3d_Camera& camera) {
+  const double span = std::max(1.0, last.Eye().Distance(last.Center()));
+  const double tolerance = 1e-9 * span;
+  return camera.Eye().Distance(last.Eye()) > tolerance || camera.Center().Distance(last.Center()) > tolerance ||
+         camera.Up().Angle(last.Up()) > 1e-9 ||
+         std::abs(camera.Scale() - last.Scale()) > 1e-9 * std::max(1.0, last.Scale()) ||
+         camera.IsOrthographic() != last.IsOrthographic();
 }
 
 TurntableVideo readTurntableVideo(QIODevice& file) {

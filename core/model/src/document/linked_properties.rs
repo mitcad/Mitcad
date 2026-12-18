@@ -14,7 +14,7 @@
 //! properties come from their files, `board_link.rs`) take none of these.
 
 use super::DocState;
-use super::property_references::refers;
+use super::property_references::{NumberReference, refers};
 use crate::ids::ComponentUid;
 use crate::properties::{
     BaseType, Property, PropertyGroup, PropertyOwner, PropertyValue, Source, same_name,
@@ -56,6 +56,12 @@ pub(super) fn design_properties(source: &DocState, component: ComponentUid) -> V
 /// not define.
 fn linked_property(source: &DocState, owner: PropertyOwner, p: &Property) -> Option<Property> {
     let mut property = p.clone();
+    // A number's parameter reference (mitcad#5434) comes in as the
+    // design's parameter's value; one that is not filled in as written.
+    let reference = source.number_reference(p);
+    if let Some(NumberReference::Value(value)) = reference {
+        property.value = PropertyValue::Number(value);
+    }
     if BaseType::parse(&property.ty).is_none() {
         let own = source.properties.own_type(&property.ty)?;
         if own.base == BaseType::Number && property.unit.is_none() {
@@ -64,6 +70,7 @@ fn linked_property(source: &DocState, owner: PropertyOwner, p: &Property) -> Opt
         property.ty = own.base.as_str().to_owned();
     }
     if let PropertyValue::Text(text) = &property.value
+        && reference.is_none()
         && refers(&property.value)
     {
         property.value = PropertyValue::Text(source.fill_stored_references(owner, text).text);

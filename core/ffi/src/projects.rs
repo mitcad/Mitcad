@@ -10,7 +10,7 @@ use mitcad_vcs::{VcsError, api};
 
 use crate::remote::SyncControl;
 
-/// Runs a command without a project (commands.md, "Projects"); the answer
+/// Runs a command without a project (reference/documents.md, "Projects"); the answer
 /// in JSON.
 pub fn projects_command(json: &str, control: &SyncControl) -> Result<String, VcsError> {
     api::projects_command(json, Some(control.control()))

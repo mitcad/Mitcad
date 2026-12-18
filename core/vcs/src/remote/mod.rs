@@ -35,7 +35,7 @@
 //! - [`ProjectRepo::remote_info`] and [`git_info`]: what the status bar and
 //!   the settings show.
 //!
-//! The JSON commands are in `commands.rs` (`core/model-api/src/commands.md`,
+//! The JSON commands are in `commands.rs` (`core/model-api/src/reference/documents.md`,
 //! "Remote repositories").
 
 pub(crate) mod cli;

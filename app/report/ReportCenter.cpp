@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
@@ -51,6 +52,7 @@
 #include "framework/DisplayPlatform.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/HangWatchdog.hpp"
+#include "framework/OutsideProgram.hpp"
 #include "framework/PaintWatch.hpp"
 #include "framework/SessionLog.hpp"
 #include "framework/TestSync.hpp"
@@ -64,6 +66,7 @@
 #include "render/RenderWorkerChoice.hpp"
 #include "render/RenderWorkerFailure.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
+#include "webbrowser/BrowserModuleLoad.hpp"
 
 // The Rust panic hook's sink (core/ffi/src/panic_note.rs).
 extern "C" void mitcad_set_panic_sink(void (*sink)(const char* message, std::size_t length));
@@ -86,6 +89,48 @@ bool g_offerEarlier = true;
 constexpr int kRegionSettleMs = 200;
 
 void notePanic(const char* message, std::size_t length) { crash::noteMessage(message, length); }
+
+// The web browser component's state into the crash handler as the module
+// publishes it (mitcad#5139): a crash inside the browser's runtime then
+// says what the browser was doing. The module sets the application
+// object's property; its change reaches the application's own event
+// filters.
+class BrowserStateWatch : public QObject {
+public:
+  using QObject::QObject;
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::DynamicPropertyChange && watched == QCoreApplication::instance() &&
+        static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() ==
+            QByteArray(browserdiag::kStateProperty)) {
+      const QStringList lines = browserdiag::componentBrowserDiagnostics(watched);
+      crash::setBrowser(lines.join(QStringLiteral(" | ")).toUtf8().constData());
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
+
+// CEF's log in the browsing profile (CefEngine.cpp): its last whole lines
+// (at most 64 KB) and when it last changed (seconds since 1970; 0: no
+// log), for the report of a crash inside the browser's runtime.
+qint64 readBrowserLog(QByteArray* tail) {
+  QFile file(QDir(browserProfileFolder()).filePath(QStringLiteral("cef.log")));
+  if (!file.open(QIODevice::ReadOnly)) {
+    return 0;
+  }
+  constexpr qint64 kTail = 64 * 1024;
+  const qint64 start = std::max<qint64>(0, file.size() - kTail);
+  if (!file.seek(start)) {
+    return 0;
+  }
+  *tail = file.read(kTail);
+  if (start > 0) {
+    // Begun inside a line: from the next one.
+    const qsizetype end = tail->indexOf('\n');
+    *tail = end < 0 ? QByteArray() : tail->mid(end + 1);
+  }
+  return std::max<qint64>(1, QFileInfo(file.fileName()).lastModified().toSecsSinceEpoch());
+}
 
 QString processLabel(const QString& process) {
   if (process == QStringLiteral("import-worker")) {
@@ -160,6 +205,8 @@ QString ReportCenter::crashDirectory() {
 void ReportCenter::prepareCrashReports() {
   const QString directory = crashDirectory();
   QDir().mkpath(directory);
+  // MitCad's own variables, not passed to outside programs (mitcad#4099).
+  keepUserValue("MITCAD_CRASH_DIR");
 #ifdef _WIN32
   crash::setDirectory(QDir::toNativeSeparators(directory).toUtf8().constData());
   // The workers inherit the folder and whose they are (wide, for folders
@@ -169,7 +216,7 @@ void ReportCenter::prepareCrashReports() {
   crash::setDirectory(QFile::encodeName(directory).constData());
   qputenv("MITCAD_CRASH_DIR", QFile::encodeName(directory));
 #endif
-  qputenv("MITCAD_CRASH_PARENT", QByteArray::number(QCoreApplication::applicationPid()));
+  setOwnVariable("MITCAD_CRASH_PARENT", QByteArray::number(QCoreApplication::applicationPid()));
   // Windows minidumps beside the session logs (mitcad#1896), the workers'
   // too.
   const QString dumps = DebugLog::defaultFolder();
@@ -181,6 +228,12 @@ void ReportCenter::prepareCrashReports() {
   crash::setDumpDirectory(QFile::encodeName(dumps).constData());
 #endif
   notePanics();
+  // The web browser component's state for a crash's report (mitcad#5139).
+  static bool watching = false;
+  if (!watching && QCoreApplication::instance() != nullptr) {
+    watching = true;
+    QCoreApplication::instance()->installEventFilter(new BrowserStateWatch(QCoreApplication::instance()));
+  }
 }
 
 void ReportCenter::notePanics() { mitcad_set_panic_sink(&notePanic); }
@@ -375,6 +428,14 @@ QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
   // Component from Web's browser when the window was used this run (mitcad#1906):
   // how it draws WebGL, the GPU process's failures, the pages' last errors.
   lines << browserdiag::componentBrowserDiagnostics(QCoreApplication::instance());
+  // A crash's: the browser as the crashed run recorded it, and for a crash
+  // inside the browser's runtime the end of CEF's log, where Chromium
+  // writes the check that failed (mitcad#5139).
+  if (crash != nullptr) {
+    QByteArray tail;
+    const qint64 changed = report::crashInBrowserRuntime(crash->stack) ? readBrowserLog(&tail) : 0;
+    lines << report::crashBrowserDiagnostics(*crash, tail, changed);
+  }
   return lines.join(QLatin1Char('\n'));
 }
 
@@ -417,14 +478,10 @@ void ReportCenter::refreshFeedbackForm() {
     qInfo().noquote() << QStringLiteral("Send Feedback: the form keeps its draft for the account signed in now");
   }
   m_feedbackAccount = account;
-  // The new account's policy (its organisation's), asked while the form is
-  // filled; the preview asks it again in any case.
-  if (cloudOn()) {
-    m_cloudPolicyAsked = false;
-    m_cloudPolicy = QJsonObject();
-    loadCloudPolicy();
-  }
-  m_feedbackForm->setCloud(feedbackCloud());
+  const report::FeedbackCloud cloud = feedbackCloud();
+  resetCloudPolicy();
+  loadCloudPolicy(static_cast<bool>(cloud.withoutAccount));
+  m_feedbackForm->setCloud(cloud);
 }
 
 void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackStart start, bool screenshotEmpty) {
@@ -441,10 +498,6 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   const report::ImportedFile imported =
       designOpen && m_host.importedFile ? m_host.importedFile() : report::ImportedFile();
   m_withoutAccount = false;
-  // MitCad Cloud (mitcad#1961): its policy asked while the form is filled.
-  if (cloudOn()) {
-    loadCloudPolicy();
-  }
   const auto preview = [this, imported](const report::Feedback& feedback) {
     report::Report report;
     report.kind = feedback.kind;
@@ -481,6 +534,9 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
     return sent;
   };
   const report::FeedbackCloud cloud = feedbackCloud();
+  // Read the current limit while the form is filled (mitcad#5194).
+  resetCloudPolicy();
+  loadCloudPolicy(static_cast<bool>(cloud.withoutAccount));
   // Not modal (mitcad#2626): the window, and the chat's panel or card in
   // either layout, take input while the form is open, so that Refine with
   // AI's conversation runs beside it. The preview and the questions it
@@ -537,8 +593,8 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
 report::FeedbackCloud ReportCenter::feedbackCloud() {
   report::FeedbackCloud cloud;
   // MitCad Cloud off (mitcad#2322): Sign In… and Send Without an Account
-  // are the one-time connection that turns it on and accepts its terms;
-  // nothing reaches the service before one of them is pressed.
+  // are the one-time connection that turns it on and accepts its terms.
+  // The form can read the public report limit without connecting.
   const bool enabled = cloudEnabled();
   // Not available (mitcad#2988): the public issue list only, no offer of
   // the cloud (cloudEnabled() is false, so nothing below reaches it).
@@ -564,8 +620,7 @@ report::FeedbackCloud ReportCenter::feedbackCloud() {
       refreshFeedbackForm();
     };
   }
-  // Without an account (mitcad-cloud#36): nothing reaches the service
-  // before the first Send.
+  // Without an account (mitcad-cloud#36): register only on the first Send.
   if (cloud.available && !cloudOn() && m_cloud.registerInstallation && m_cloud.run && m_cloud.service) {
     cloud.withoutAccount = [this] { m_withoutAccount = true; };
   }

@@ -174,7 +174,7 @@ expect_volume_new "Body [^(]* ([^)]*): volume [0-9.]* -> \([0-9.]*\) mm3" 280000
 
 ui_mark
 ui_step "Edit Parameters"                ui_command "Edit Parameters"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_expect_log "Parameters Shelf_L expression at" "Shelf_L's cell is logged"
 ui_mark
 ui_step "Shelf_L = 900 mm"                 eval 'ui_double_click_logged "Parameters Shelf_L expression"; ui_sync;

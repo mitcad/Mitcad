@@ -13,8 +13,9 @@
 //! braces ([`super::template_def::fill`]). In a note or a text the
 //! references are filled in, and so are the other names in braces that
 //! name a property of what it is about (mitcad#5049: `{Mass}`, `{Area}`,
-//! `{Identity/Customer}`, [`fill_names`]); a name that names nothing
-//! stays as written. A parameter renamed takes its references along
+//! `{Identity/Customer}`, [`fill_names`]) or a value of the sheet's
+//! title block (mitcad#5145: `{Checked By}`, `{scale}`); a name that
+//! names nothing stays as written. A parameter renamed takes its references along
 //! ([`Drawing::rename_parameter`]).
 
 use super::annotate_def::{AnnotationType, SketchItem};

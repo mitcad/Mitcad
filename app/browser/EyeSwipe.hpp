@@ -8,6 +8,9 @@
 // the commands: BrowserController::eyeSwipePassed (BrowserEyeSwipe.cpp).
 #pragma once
 
+#include <deque>
+#include <functional>
+
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -62,5 +65,33 @@ QString takenBackLine(const QString& first, int rows);
 // pointer at `y` within `band` pixels of the viewport's top or above it,
 // 1 within `band` of its bottom (`height`) or below it, 0 between.
 int scrollDirection(int y, int height, int band);
+
+// The eye's calls in the order they came (mitcad#5186): the press, the
+// swipe's start, the rows passed and its end. A call that comes while the
+// model is busy (`busy`) waits until it is idle (`later`, the host's
+// whenIdle), and every call after it waits behind it, also one that comes
+// once the model is idle again before the waiting ones have run: the first
+// row's press always runs (its undo depth remembered, its step made) before
+// the swipe starts, so the swipe stays one undo step. A call made while
+// another runs (a nested event loop) runs after it.
+class InOrder {
+public:
+  using Call = std::function<void()>;
+  InOrder(std::function<bool()> busy, std::function<void(Call)> later);
+  // Runs `call` now when nothing waits and the model is idle, else after
+  // the calls before it.
+  void call(Call call);
+  // The calls that wait.
+  int waiting() const { return static_cast<int>(m_calls.size()); }
+
+private:
+  void run();
+
+  std::function<bool()> m_busy;
+  std::function<void(Call)> m_later;
+  std::deque<Call> m_calls;
+  bool m_running = false;   // a call runs (run() is on the stack)
+  bool m_scheduled = false; // run() asked of `later`
+};
 
 } // namespace mitcad::eye_swipe

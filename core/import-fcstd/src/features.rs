@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! PartDesign features as MitCad definitions (the plan's feature table,
-//! `commands.md` *FreeCAD import*): each feature's candidates, tried in
+//! `reference/import-export.md` *FreeCAD import*): each feature's candidates, tried in
 //! turn and checked against FreeCAD's stored shape ([`super::history`]).
 //!
 //! - Pad, Pocket → `extrude` join or cut (the Body's first solid: a new

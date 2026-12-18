@@ -298,12 +298,23 @@ public:
   // The view's highlights of the places hovered, for a command's own
   // highlights (CommandSession::updateHighlights adds them).
   virtual std::vector<HighlightDisplay> noticeHighlights() const { return {}; }
+  // Isolates the items in the view as the Browser's Isolate does
+  // (BrowserController::isolateItems; mitcad#5423: Interference's Isolate
+  // under its rows), during a command outside its undo range; Unisolate
+  // brings the rest back. False when there is nothing to isolate. The
+  // default isolates nothing.
+  virtual bool isolateFromCommand(const Selection& /*items*/) { return false; }
   // The constraints and dimensions (k5) that block a sketch command the
   // model refused for conflicting constraints (mitcad#1566,
   // sketch/SketchConflict.hpp): painted in the edited sketch while the
   // panel's message shows the refusal, in the hover's colour while the
   // pointer is over it (`hovered`); none clears them.
   virtual void sketchConflict(const QStringList& /*items*/, bool /*hovered*/) {}
+
+  // A selection input's picks changed, after its reaction (onChange): the
+  // window follows an input that shows its sketch (InputDef::showsSketch,
+  // mitcad#5378: Extrude's Sketch). The default does nothing.
+  virtual void picksChanged(const CommandSession& /*session*/) {}
 
   // A tutorial step that holds the panel's confirmation (mitcad#3862,
   // docs/tutorials.md "Holding OK"): asked by CommandSession::commit at
@@ -741,6 +752,10 @@ private:
   // What the view lets the input pick (with the host's selection filter
   // context, when it has one).
   void applyPickFilter(const InputDef* input);
+  // The sketch whose regions the view picks first under the cursor while
+  // the active input takes picks (InputDef::profilesFirstOf, mitcad#5378),
+  // as the state names it now; none without one.
+  void applyProfilesFirstOf();
   // What the active input takes now (InputDef::filterIn, mitcad#394), and
   // whether it takes an item now.
   SelectFilter activeKinds(const InputDef* input) const;
@@ -792,8 +807,17 @@ private:
   // preview computing kept as useful work (mitcad#636), unless it was
   // typed and that preview has computed longer than kDropPreviewAfterMs
   // (mitcad#1788): then it is dropped, so that the new value is previewed
-  // without waiting for the old one.
+  // without waiting for the old one. A typed value that comes earlier
+  // waits, and the preview is dropped once it has computed that long
+  // (m_dropTimer, mitcad#5452): a preview that ends sooner is kept.
   void numericInputAction(const QString& key, std::function<void()> action, bool typed = false);
+  // The preview computing dropped for a typed value (mitcad#1788).
+  void dropSlowPreview();
+  // m_dropTimer's end: drops the preview computing if a typed value
+  // still waits for it and it has computed kDropPreviewAfterMs, else
+  // waits for the rest of that time.
+  void dropTimerEnded();
+  void startDropTimer();
   void inputAction(std::function<void()> action, bool invalidatesPreview = true,
                    std::function<void()> rejected = {});
   void structuralInputAction(const QString& key, std::function<void()> action);
@@ -1018,13 +1042,36 @@ private:
   // pick in the input's order with the answers of the commands it ran.
   // applyPicks runs the new picks of selection input `key` and takes back
   // those no longer in it; each counts in m_applied.
+  // `depth` the undo depth before its commands ran, `after` after them
+  // (mitcad#5278: a double click's loop joins its first click's step).
+  // `sketch` the sketch its commands added to (their "sketch"), whose
+  // entities in `answers` the hover of its list row highlights
+  // (mitcad#5437, appliedPickHighlights).
   struct AppliedPick {
     SelectionItem item;
     QJsonArray answers;
+    int depth = -1;
+    int after = -1;
+    QString sketch = QString();
   };
   QVector<AppliedPick> m_appliedPicks;
   bool m_applyingPicks = false;
   void applyPicks(const QString& key);
+  // A double click's picks (InputDef::doubleClickPicks, mitcad#5278):
+  // `clicked` the item both clicks were on, `items` what the second click
+  // added, `words` their log words. Set by picked for applyPicks, which
+  // applies them as one undo step with the first click's pick and logs
+  // them as one line.
+  struct PickBatch {
+    SelectionItem clicked;
+    Selection items;
+    QString words;
+  };
+  std::optional<PickBatch> m_pickBatch;
+  // The item the last click in the view picked, which a double click's
+  // second click must be on (InputDef::doubleClickPicks); none after a
+  // window or a click on nothing.
+  SelectionItem m_lastClickItem;
   // The box at the cursor of a value input with InputDef::cursorBox
   // (mitcad#375): made with the panel, moved with the mouse over the view,
   // its text in step with the input's (the report's "cursor" text while
@@ -1247,6 +1294,15 @@ private:
   SelectionItem m_hoveredPick;
   QString m_loggedHoveredPick; // logged "<command> pick highlighted: <pick>"
   void hoverPick(const QString& key, int index);
+  // What the hovered pick added to the sketch (mitcad#5437, GitHub
+  // mitcad/Mitcad#1735) for a command that applies each pick at once
+  // (CommandDef::appliesEachPick: Project, Intersect): the curves its
+  // commands made or reused there (AppliedPick::answers' "entities" and
+  // "reused"), or the points where it made no curve; drawn in the hover's
+  // look beside the pick itself, which the projected geometry may lie
+  // over. Empty for another command, or a pick not applied.
+  Selection appliedPickHighlights() const;
+  QString m_loggedAppliedPick; // logged "<command> pick in the sketch highlighted: <items>"
   // The selection field whose button the pointer is over (mitcad#4636,
   // GitHub mitcad/Mitcad#1520): its picks (InputDef::hoverPicks) drawn in
   // its colour over the other inputs' while it stays; empty: none.
@@ -1275,6 +1331,20 @@ private:
   // Measured Parameter added at the timeline marker, one undo step.
   QHash<QString, QJsonObject> m_resultParameters;
   void makeParameter(const QString& key);
+  // The shown inspection's rows that are chosen by a click, by their keys
+  // (Inspection::Value::emphasis and marks, mitcad#5423: Interference's
+  // pairs), the row chosen (empty: none), and the buttons under the rows
+  // (Inspection::actions: Isolate). The emphasis drawn is the hovered
+  // row's, else the chosen row's (updateResultEmphasis); the chosen row's
+  // marks are drawn as the selection is (updateHighlights).
+  QHash<QString, TopoDS_Shape> m_resultEmphasis;
+  QHash<QString, Selection> m_resultMarks;
+  QString m_chosenResult;
+  QString m_emphasizedResult; // the row whose emphasis the view draws now
+  std::vector<Inspection::Action> m_resultActions;
+  void chooseResult(const QString& key);
+  void runResultAction(int index);
+  void updateResultEmphasis(bool again = false);
   // The panel's message without a preview report (a hint, an error, a
   // progress): the shown preview's places and bodies go with it
   // (mitcad#1609).
@@ -1331,6 +1401,12 @@ private:
   // Since the feature preview computing now (m_asyncPending) started;
   // invalid while none computes (mitcad#1788).
   QElapsedTimer m_previewClock;
+  // Ends when the preview computing reaches kDropPreviewAfterMs while a
+  // typed value waits for it (mitcad#5452); made at its first use.
+  QTimer* m_dropTimer = nullptr;
+  // The inputs whose waiting value (m_pendingNumbers) was typed, not
+  // dragged (mitcad#5452: only a typed value drops a preview).
+  QSet<QString> m_typedNumbers;
   bool m_commitRequested = false;
   // A requested commit waits for the model's idle point, or for its posted
   // turn (resumePendingCommit): one of each at a time.
@@ -1572,7 +1648,7 @@ private:
 
   // A feature's operation chosen by the model (CommandDef::
   // autoOperation, mitcad#289; CommandSessionAuto.cpp): while it is on,
-  // each preview asks for the choice ("auto_operation", commands.md) and
+  // each preview asks for the choice ("auto_operation", reference/solid-features.md) and
   // its answer sets the inputs "operation" and "objects"; the user's own
   // change of either or Cut targets turns it off for the rest of the command.
   // Edits first probe their immutable stored definition, not changed inputs.

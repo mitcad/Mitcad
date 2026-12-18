@@ -13,6 +13,8 @@
 #      (Auto): refused, the reason beside the pointer clear of the row; no
 #      rename editor opens; the band keeps the error.
 #   3. Close: the reason beside the pointer again.
+#   3b. The slow second click on Body1's name (mitcad#5426): refused as
+#      the menu's Rename, off in the band only, on (Auto) beside the pointer.
 #   4. Show Warning History from Body1's row menu: the warnings and the
 #      refusals, newest first, at the click; a click elsewhere closes it.
 #      View › Message History still lists every level.
@@ -95,9 +97,38 @@ wait-log '^Pointer notice: closed$' 10
 wait-idle
 expect-no-log '^Pointer notice place: protected '
 
+# 3b. The slow second click on Body1's name (mitcad#5426, GitHub
+# mitcad/Mitcad#1741), the sketch still open: a first click leaves the row
+# current and selected alone (its menus may have already), a second one
+# after the double-click interval is refused as the menu's Rename. Off: in
+# the band only; on (Auto): beside the pointer too. No rename editor opens.
+set-setting view/pointerWarnings/position auto
+set-setting view/pointerWarnings/on false
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-idle
+sleep 1000
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Browser slow click rename of Root/Bodies/Body1 refused: Finish the command or the sketch first[.]$' 10
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-idle
+expect-no-log '^Pointer notice|^Renaming '
+set-setting view/pointerWarnings/on true
+sleep 1000
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Browser slow click rename of Root/Bodies/Body1 refused: Finish the command or the sketch first[.]$' 10
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-log '^Pointer notice place: protected '
+wait-log '^Pointer notice: error Finish the command or the sketch first[.] at .* [(]auto, 1500 ms[)]$'
+wait-log '^Pointer notice: closed$' 10
+wait-idle
+expect-no-log '^Renaming |^Renamed '
+
 # 4. The warning history at the click: the refusals, newest first. The
-# timeline's refusal (closed with Fillet's panel) and the Browser's ones
-# (counted into one while the sketch is open) are two entries.
+# timeline's refusal (closed with Fillet's panel) and the Browser's ones,
+# the slow clicks' too (counted into one while the sketch is open), are two
+# entries.
 mark
 context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Show Warning History'
 wait-log '^Warning history opened at '

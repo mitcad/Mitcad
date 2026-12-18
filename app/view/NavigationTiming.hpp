@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// A navigation's frames timed (mitcad#2967, GitHub mitcad/Mitcad#980): an
+// orbit, a pan or a zoom of the 3D view, from its start to its end
+// (view/ViewNavigation.hpp), logged as it ends next to the "View
+// navigation:" line:
+//
+//   View navigation timing: orbit, 24 frame(s) in 0.70 s, 32.9 fps,
+//   longest frame 48.1 ms, slowest draw 12.30 ms, at 2560x1385 with 0
+//   sample(s)
+//
+// Why: a report of a view that is slow to orbit or pan even when it shows
+// nothing (an integrated GPU drawing a large window) needs the frame rate
+// and where the time goes on the reporter's own hardware, before and after
+// a change, from the debug log alone. The frame rate and the longest frame
+// are the times between the frames' beginnings, which include what the
+// driver and Qt's composition of the window held the next frame back by;
+// the slowest draw is the longest time MitCad itself spent drawing one
+// frame (its events, the scene and its overlays handed to the driver). A
+// long frame with a short draw points at the driver or the composition, a
+// long draw at the scene. The view's drawn size and samples say what each
+// frame filled.
+//
+// Pure, so that the unit test (tests/navigation_timing.cpp) checks it from
+// given times; OcctViewer::paintView feeds it.
+
+#include <algorithm>
+#include <cmath>
+
+#include <QSize>
+#include <QString>
+#include <QStringList>
+
+namespace mitcad {
+
+class NavigationTiming {
+public:
+  // What moved the camera in a frame; a frame of none of them (a wheel
+  // step, a key, a 3D mouse, the last frame after a release) adds no name.
+  enum Kind : unsigned {
+    None = 0u,
+    Orbit = 1u,
+    Pan = 2u,
+    Zoom = 4u,
+    Animation = 8u,
+    Turntable = 16u,
+  };
+
+  // A navigation began: nothing counted yet.
+  void start() { *this = NavigationTiming(); }
+
+  // A frame of the navigation began at `beganMs` (the view's clock, ms),
+  // took `drawMs` to draw, and showed the camera moved by `kind`.
+  void frame(double beganMs, double drawMs, unsigned kind) {
+    if (!std::isfinite(beganMs)) {
+      return;
+    }
+    if (m_frames > 0) {
+      const double interval = beganMs - m_lastBeganMs;
+      if (interval >= 0.0) {
+        m_lastedMs += interval;
+        m_longestMs = std::max(m_longestMs, interval);
+      }
+    }
+    m_lastBeganMs = beganMs;
+    ++m_frames;
+    if (std::isfinite(drawMs)) {
+      m_slowestDrawMs = std::max(m_slowestDrawMs, drawMs);
+    }
+    m_kinds |= kind;
+  }
+
+  int frames() const { return m_frames; }
+  // From the first frame's beginning to the last one's (ms).
+  double lastedMs() const { return m_lastedMs; }
+  // The longest time between two frames' beginnings (ms).
+  double longestMs() const { return m_longestMs; }
+  double slowestDrawMs() const { return m_slowestDrawMs; }
+  unsigned kinds() const { return m_kinds; }
+  // Frames per second over the navigation (0 for fewer than two frames).
+  double framesPerSecond() const {
+    return m_frames > 1 && m_lastedMs > 0.0 ? (m_frames - 1) * 1000.0 / m_lastedMs : 0.0;
+  }
+
+  // What moved the camera: "orbit", "orbit and pan", "pan, zoom and
+  // animation"; "wheel or other steps" when no frame named one.
+  QString kindsText() const {
+    QStringList names;
+    if ((m_kinds & Orbit) != 0u) names << QStringLiteral("orbit");
+    if ((m_kinds & Pan) != 0u) names << QStringLiteral("pan");
+    if ((m_kinds & Zoom) != 0u) names << QStringLiteral("zoom");
+    if ((m_kinds & Animation) != 0u) names << QStringLiteral("animation");
+    if ((m_kinds & Turntable) != 0u) names << QStringLiteral("turntable");
+    if (names.isEmpty()) {
+      return QStringLiteral("wheel or other steps");
+    }
+    if (names.size() == 1) {
+      return names.front();
+    }
+    const QString last = names.takeLast();
+    return names.join(QStringLiteral(", ")) + QStringLiteral(" and ") + last;
+  }
+
+  // The log's line (app/COMMANDS.md, "Logs that UI tests read"), with the
+  // view's drawn size and samples; empty for a navigation without frames.
+  QString line(QSize drawn, int samples) const {
+    if (m_frames == 0) {
+      return QString();
+    }
+    return QStringLiteral("View navigation timing: %1, %2 frame(s) in %3 s, %4 fps, longest frame %5 ms, "
+                          "slowest draw %6 ms, at %7x%8 with %9 sample(s)")
+        .arg(kindsText())
+        .arg(m_frames)
+        .arg(m_lastedMs / 1000.0, 0, 'f', 2)
+        .arg(framesPerSecond(), 0, 'f', 1)
+        .arg(m_longestMs, 0, 'f', 1)
+        .arg(m_slowestDrawMs, 0, 'f', 2)
+        .arg(drawn.width())
+        .arg(drawn.height())
+        .arg(samples);
+  }
+
+private:
+  int m_frames = 0;
+  double m_lastBeganMs = 0.0;
+  double m_lastedMs = 0.0;
+  double m_longestMs = 0.0;
+  double m_slowestDrawMs = 0.0;
+  unsigned m_kinds = None;
+};
+
+} // namespace mitcad

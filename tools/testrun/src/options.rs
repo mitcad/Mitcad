@@ -48,7 +48,11 @@ Selection (passed to ctest): -R REGEX, -E REGEX, -L REGEX, -LE REGEX
                         (within the selection above; no expression to grow
                         too big); a list that names none of the build
                         tree's tests is an error, never an empty run
-  -C CONFIG             ctest's configuration (multi-configuration builds)
+  --extra-slow          runs the tests labelled extra-slow too, which every
+                        run leaves out by default (a line names them)
+  --only-extra-slow     runs only the tests labelled extra-slow (with their
+                        fixtures' setup and cleanup tests)
+  -C CONFIG            ctest's configuration (multi-configuration builds)
   --ctest PROGRAM       the ctest to run (default: ctest)
 
 Options:
@@ -339,6 +343,9 @@ pub struct Options {
     pub select: Vec<String>,
     /// A file of test names, one a line (`ctest::select_named`).
     pub tests_from: Option<PathBuf>,
+    /// The `extra-slow` tests (mitcad#5264): left out, `--extra-slow`
+    /// added, `--only-extra-slow` only they (`ctest::split_extra_slow`).
+    pub extra_slow: crate::ctest::ExtraSlow,
     pub config: Option<String>,
     pub ctest: String,
     pub profiles: Option<PathBuf>,
@@ -470,6 +477,7 @@ impl Default for Options {
             jobs: None,
             select: Vec::new(),
             tests_from: None,
+            extra_slow: crate::ctest::ExtraSlow::Leave,
             config: None,
             ctest: "ctest".to_owned(),
             profiles: None,
@@ -614,6 +622,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 o.select.push(pattern.to_owned());
             }
             "--tests-from" => o.tests_from = Some(PathBuf::from(value()?)),
+            "--extra-slow" => o.extra_slow = crate::ctest::ExtraSlow::Add,
+            "--only-extra-slow" => o.extra_slow = crate::ctest::ExtraSlow::Only,
             "-C" => o.config = Some(value()?.to_owned()),
             "--ctest" => o.ctest = value()?.to_owned(),
             "--profiles" => o.profiles = Some(PathBuf::from(value()?)),
@@ -827,6 +837,13 @@ mod tests {
         assert_eq!(o.tests_from, Some(PathBuf::from("plan.txt")));
         assert_eq!(o.select, args("-E corpus"));
         assert!(parse(&args("--build b --tests-from")).is_err());
+        // The extra-slow tests (mitcad#5264): left out unless asked for.
+        use crate::ctest::ExtraSlow;
+        assert_eq!(o.extra_slow, ExtraSlow::Leave);
+        let o = parse(&args("--build b --schedule --extra-slow")).unwrap();
+        assert_eq!(o.extra_slow, ExtraSlow::Add);
+        let o = parse(&args("--build b --schedule --only-extra-slow")).unwrap();
+        assert_eq!(o.extra_slow, ExtraSlow::Only);
         let o = parse(&args("--build b --memory-budget 20G --sensitive app.ui-*")).unwrap();
         assert_eq!(o.memory_budget, Budget::Bytes(20 << 30));
         assert_eq!(o.memory_floor, 3 << 29);

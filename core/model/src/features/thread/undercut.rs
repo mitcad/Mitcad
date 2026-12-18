@@ -86,6 +86,59 @@ pub struct ThreadUndercut<P = ParamId> {
     pub angle: Option<P>,
     #[serde(default = "undercut_end", skip_serializing_if = "is_undercut_end")]
     pub ends: ThreadChamferEnds,
+    /// How a modelled thread's grooves meet the groove (mitcad#5242,
+    /// [`UndercutGrooves`]). A stored modelled thread's undercut always
+    /// has it, except in design files written before it existed, which are
+    /// read as `flat`; a command without it means `run_in`
+    /// ([`super::ThreadDef::settle_ends`]). Ignored on a cosmetic thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grooves: Option<UndercutGrooves>,
+}
+
+/// How a modelled thread's grooves meet its undercut (mitcad#5242).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UndercutGrooves {
+    /// The undercut decides where they end: past the thread's end inside
+    /// the face they run on into the groove's transition, a tenth of a
+    /// pitch past where it reaches the thread's root, so that no flat wall
+    /// is left before the groove; where the thread reaches the face's end
+    /// they stop before the groove's corner. Never into the corner's
+    /// radius, the shoulder or the hole's floor.
+    RunIn,
+    /// As they were cut before: stopped flat at the thread's end inside the
+    /// face, run on through the groove where the thread reaches the face's
+    /// end. Undercuts of designs saved before.
+    Flat,
+}
+
+impl UndercutGrooves {
+    /// How the grooves of a modelled thread settled with `ends`
+    /// ([`super::ThreadDef::settle_ends`]) meet its undercut: `run_in` for
+    /// a command's `run_out`, `flat` for a design file's `flat`.
+    pub(crate) fn settled(ends: super::ThreadEnds) -> Self {
+        match ends {
+            super::ThreadEnds::RunOut => Self::RunIn,
+            super::ThreadEnds::Flat => Self::Flat,
+        }
+    }
+}
+
+impl<P> ThreadUndercut<P> {
+    /// Gives an undercut without `grooves` `grooves`: `run_in` for a
+    /// command (a thread made or edited from now on), `flat` for a design
+    /// file written before mitcad#5242, whose grooves were cut so.
+    pub(crate) fn settle_grooves(&mut self, grooves: UndercutGrooves) {
+        if self.grooves.is_none() {
+            self.grooves = Some(grooves);
+        }
+    }
+
+    /// Whether a modelled thread's grooves stop at the undercut as before
+    /// mitcad#5242 ([`UndercutGrooves::Flat`]).
+    pub fn flat_grooves(&self) -> bool {
+        self.grooves == Some(UndercutGrooves::Flat)
+    }
 }
 
 fn undercut_end() -> ThreadChamferEnds {
@@ -116,6 +169,7 @@ impl<P> ThreadUndercut<P> {
             radius: value("radius", &self.radius)?,
             angle: value("angle", &self.angle)?,
             ends: self.ends,
+            grooves: self.grooves,
         })
     }
 }

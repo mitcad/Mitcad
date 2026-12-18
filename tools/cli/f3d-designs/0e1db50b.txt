@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# A filter tank assembly: a turned tank bottom and lid, a filter plate with
+# a large pattern of holes, a seal, a nozzle, a 90-degree pipe elbow, two
+# pipes and a flow stop (91 items in nine components of its own, one design
+# referred to; mitcad#5112, the twenty-fifth link of the other fallback
+# chain). Diagnosed while its items fall back: the bundle check imports it
+# and prints each item that is not parametric with its note, deviation and
+# trace lines, without failing (`diagnosis:`), so that the causes below are
+# read from its output; the row's `diagnosis:` goes when the items are
+# parametric.
+# In the bundle check of 16.12.2026 (bundle-dev-977): 3 fallback (#50
+# Revolve1, #70 Extrude12, #82 Split1), 1 partial (#83 Plane3, a fixed
+# plane), 13 skipped; the stored bodies replaced the replay at its end.
+# Twelve of the skipped items place components and build nothing: the
+# occurrences #0, #6, #23, #26, #33, #42, #59, #64 and #78, the occurrence
+# pattern #37, the component insert #68 and the pasted occurrence #89. The
+# thirteenth, the construction plane #81 that the split #82 cuts by, has
+# something to build: its geometry was not decoded. The inputs of #31,
+# #35 and #45 are inferred.
+# The elbow's Revolve1 (#50) turns a loop that names a line and an arc of
+# its sketch (a circle of 30.5 mm cut by a chord 25.5 mm from its centre,
+# the chord its axis; 90 degrees) with a circle of 23.5 mm as its hole.
+# The line and the other curves of the loop are projections of the edges
+# of the face the sketch is on, a socket's end face, which a later change
+# of the model notched below the chord: the line now runs over the
+# chord's last 5.5 mm only, the loop no longer closes, and the file's
+# history holds the revolve's result from before that change (the item
+# solved from cached geometry). The replay's revolve of the loop as it was
+# (its gap bridged, mitcad#3766) adds 47926 mm3, the old profile's volume
+# turned 90 degrees exactly; the file's state adds 45471 mm3, its faces up
+# to 2.98 mm off. The history's state has no material 0.05 mm in front of
+# the sketch's face near the axis, where any revolve of the loop from that
+# face has it: the file's result lies about 3 mm back into the socket
+# (2455 mm3, the socket's ring of 822 mm2 of the profile times 3 mm, is
+# what the overlap takes). In bundle-dev-982 the material the replay adds
+# is centred 1.716 mm and 0.218 mm off the file's. The loop of the
+# revolve's own time (the old chord between the arc's ends, the arc and
+# the hole) is the bridged loop the replay turns already: its notch below
+# the chord turns into the socket's material, and the result is the same
+# 47926 mm3, not the file's; #50 stays a fallback until the owner decides
+# about a stored result off its sketch's place. Its note said only a
+# guessed axis' failure ("the axis is perpendicular to the sketch plane");
+# it now begins with the decoded definition's miss.
+# #81 Plane2 (an angle plane, +45 degrees) keeps in its plane object no
+# extent in one direction (v from 0 to 0); the decoder took no extent for
+# no plane, so the plane came in without geometry and the split #82 by it
+# fell back. The plane is decoded now (normal x through the y axis, as the
+# file's split shows: bodies either side of x = 0). #83 Plane3 (-45
+# degrees, the file's plane normal z through the same line) and Plane2 are
+# planes at an angle whose inputs do not decode: the replay tries the
+# origin axes and planes only, and none gives the file's plane (the two
+# lie 90 degrees apart, so the plane they turn from is none of the origin
+# planes); the decoder's trace now names the inputs that do not decode.
+# Plane3's stored frame (the object its feature names after its plane
+# object) holds the line it turns about, along y through (0, 12.125, 0)
+# mm, the angle (-45 degrees) and a plane at 45 degrees as its start; the
+# frame names two context objects, each leading to an occurrence, and one
+# of these occurrences turns its component 45 degrees about y: the
+# entities the planes turn from were picked in the assembly, through an
+# occurrence, so the component's own origin planes cannot give them. Their
+# reading (an origin plane or axis of another component, with the
+# occurrence's placement) waits for the inputs the trace names.
+# #70: its time ran out at its ninth of twenty definitions; the earlier
+# diagnosis showed only its 5859 lines of curves; it now shows the first
+# 10 of each kind and the definitions' lines after them.
+parametric: #1,#2,#3,#4,#5,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#24,#25,#27,#28,#29,#30,#31,#32,#34,#35,#36,#38,#39,#40,#41,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#60,#61,#62,#63,#65,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#90
+inferred: #31,#35,#45
+check time: 482
+diagnosis: items fall back (Revolve1, Extrude12, Split1) and planes at an angle are partial; Revolve1 waits for a decision, the others are being read from the diagnosis (mitcad#5112)

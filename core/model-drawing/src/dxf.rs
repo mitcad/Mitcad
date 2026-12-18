@@ -26,7 +26,7 @@
 use mitcad_dxf::{Drawing, Geometry, Layer, Linetype, Point2, Text, Units};
 
 use super::P2;
-use super::sheet::{Anchor, Group, Item, LineWidths, Pen, Sheet, text_width};
+use super::sheet::{Anchor, Group, Item, LineWidths, Pen, Sheet, text_width_in};
 use super::svg_image::{self, Shape};
 use super::template::ImageKind;
 use mitcad_model::drawing::annotate_def::AnnotationColor;
@@ -354,11 +354,15 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     angle,
                     anchor,
                     text,
+                    face,
                 } => {
+                    // Its face's width (mitcad#5247: a bold header is
+                    // wider) and its face's text style.
+                    let width = text_width_in(text, *height, *face);
                     let shift = match anchor {
                         Anchor::Start => 0.0,
-                        Anchor::Middle => text_width(text, *height) / 2.0,
-                        Anchor::End => text_width(text, *height),
+                        Anchor::Middle => width / 2.0,
+                        Anchor::End => width,
                     };
                     let position = [at[0] - shift * angle.cos(), at[1] - shift * angle.sin()];
                     let layer = layer_for(&mut out, &sheet.widths, group, None);
@@ -369,6 +373,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                             height: *height,
                             rotation: *angle,
                             content: text.clone(),
+                            face: *face,
                         }),
                     );
                 }

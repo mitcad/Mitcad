@@ -910,6 +910,7 @@ fn merge(into: &mut Exported, from: Exported) {
     into.warnings.extend(from.warnings);
     into.keyed_warnings.extend(from.keyed_warnings);
     into.slots.extend(from.slots);
+    into.paint_slots.extend(from.paint_slots);
     into.printed.extend(from.printed);
     into.parts.extend(from.parts);
     into.layer_events.extend(from.layer_events);

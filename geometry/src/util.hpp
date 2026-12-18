@@ -4,6 +4,7 @@
 // Helpers shared by the geometry sources; not part of the public headers.
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
@@ -199,12 +200,46 @@ auto run(const char* operation, Operation&& op) -> decltype(op()) {
   }
 }
 
+// When an OCCT algorithm run in an Interrupt's range asked it for a user
+// break (mitcad#5376: a rounding definition that gave way during an import
+// built on for a second after its item was taken, and nothing said where):
+// the last question answered no and the first answered yes, in seconds
+// since the watch was made (negative where there was none), with where the
+// algorithm's progress stood then (a fraction of its range). For the
+// dressup tries' trace; asked from the algorithm's worker threads too.
+class BreakWatch {
+public:
+  BreakWatch() : m_start(std::chrono::steady_clock::now()) {}
+  BreakWatch(const BreakWatch&) = delete;
+  BreakWatch& operator=(const BreakWatch&) = delete;
+
+  // A question answered `broken`, the progress at `position`.
+  void asked(bool broken, double position) noexcept;
+
+  // Seconds since the watch was made.
+  double elapsed() const noexcept;
+
+  double last_unbroken() const noexcept { return m_last_unbroken.load(); }
+  double last_unbroken_position() const noexcept { return m_last_position.load(); }
+  double first_broken() const noexcept { return m_first_broken.load(); }
+  double first_broken_position() const noexcept { return m_broken_position.load(); }
+
+private:
+  std::chrono::steady_clock::time_point m_start;
+  std::atomic<double> m_last_unbroken{-1.0};
+  std::atomic<double> m_last_position{0.0};
+  std::atomic<double> m_first_broken{-1.0};
+  std::atomic<double> m_broken_position{0.0};
+};
+
 // A progress range for one run of an OCCT algorithm, whose user break is
 // this thread's cancel request (cancel.hpp); without a CancelScope an empty
-// range, which stops nothing. It must live while the algorithm runs.
+// range, which stops nothing. It must live while the algorithm runs. With
+// a `watch` (which must outlive it), the algorithm's questions are noted
+// there.
 class Interrupt {
 public:
-  Interrupt();
+  explicit Interrupt(BreakWatch* watch = nullptr);
   Interrupt(const Interrupt&) = delete;
   Interrupt& operator=(const Interrupt&) = delete;
 
@@ -217,19 +252,20 @@ private:
 
 // Runs `step` with a range that stops it on a cancel request, then throws
 // Cancelled if one came: an algorithm stopped early has not finished, and
-// what it made goes.
+// what it made goes. With a `watch`, its questions are noted there.
 template <class Step>
-void interruptible(Step&& step) {
-  Interrupt interrupt;
+void interruptible(Step&& step, BreakWatch* watch = nullptr) {
+  Interrupt interrupt(watch);
   step(interrupt.range());
   throw_if_cancelled();
 }
 
 // Builds an OCCT algorithm (Build(range) of the shape builders and the
-// booleans) so that a cancel request stops it.
+// booleans) so that a cancel request stops it; with a `watch`, its
+// questions for a user break are noted there.
 template <class Algorithm>
-void build(Algorithm& algorithm) {
-  interruptible([&](const Message_ProgressRange& range) { algorithm.Build(range); });
+void build(Algorithm& algorithm, BreakWatch* watch = nullptr) {
+  interruptible([&](const Message_ProgressRange& range) { algorithm.Build(range); }, watch);
 }
 
 // What stops this thread's operations once a time has passed (mitcad#3614),
@@ -482,7 +518,8 @@ int widen_inherited_curve_tolerances(const TopoDS_Shape& result, const TopoDS_Sh
 
 // Whether every face and edge OCCT's checker rejects in an operation's
 // result is one of its input's that the operation left as it was, rejected
-// there too, with only faces of the input beside it: stored bodies of
+// there too, an edge with only faces of the input beside it (a face's own
+// faults do not depend on its neighbours, mitcad#5263): stored bodies of
 // imported designs are at times invalid in places (a self-intersecting wire
 // of a planar face, mitcad#107; slivers a revolve left along a cavity,
 // mitcad#4512), and an operation elsewhere on them is then as good as its

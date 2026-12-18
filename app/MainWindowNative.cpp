@@ -362,6 +362,12 @@ void MainWindow::createNativeWindow() {
     });
   };
   callbacks.historyRename = renameFeature;
+  // The slow second click goes as the Qt timeline's: started through the
+  // presentation renamer (renameFeature), or refused with the reason
+  // (mitcad#5426).
+  callbacks.historySlowRename = [this](const QString& uid) {
+    if (!modelBusy()) m_controller->timelineRenameClicked(uid);
+  };
   callbacks.historyActivated = [this](const QString& uid) {
     emit m_controller->timeline()->editRequested(uid);
   };
@@ -961,11 +967,12 @@ void MainWindow::refreshNativeActions() {
   // Keep the hidden sketch page available before its tab is added.
   // MAKE (mitcad#1049) as SOLID and BUILD: the native toolbar reads its groups here;
   // SURFACE, SHEET PARTS and MANAGE (mitcad#1975) likewise, ASSEMBLY
-  // (mitcad#2690) too.
+  // (mitcad#2690) and MESH (mitcad#5250) too.
   // DRAWING and CUT SHEET (mitcad#1008, mitcad#1073): the tab a drawing
   // shows alone while it is open (Ribbon::setDrawingMode).
   for (const QString& workspace :
-       {QStringLiteral("SOLID"), QStringLiteral("SURFACE"), QStringLiteral("SHEET PARTS"), QStringLiteral("ASSEMBLY"),
+       {QStringLiteral("SOLID"), QStringLiteral("SURFACE"), QStringLiteral("MESH"), QStringLiteral("SHEET PARTS"),
+        QStringLiteral("ASSEMBLY"),
         QStringLiteral("BUILD"),
         QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC"), QStringLiteral("MANAGE"), QStringLiteral("SKETCH"),
         QStringLiteral("DRAWING"), QStringLiteral("CUT SHEET")}) {
@@ -1236,8 +1243,8 @@ bool MainWindow::modelCommandAsync(const QJsonObject& request, QObject* context,
   // Native jobs bypass command(), so apply the same edit-lock policy
   // before giving the worker access to the document. A refusal completes
   // asynchronously rather than looking like a busy job to its caller.
-  if (windowReadOnly() && !m_writeAnyway && !readOnlyModelCommand(name)) {
-    const QString error = readOnlyReason();
+  if (keepsNoChange() && !m_writeAnyway && !readOnlyModelCommand(name)) {
+    const QString error = keepsNoChangeReason(); // read-only, or the Mode Play (mitcad#5279)
     m_lastError = error;
     m_lastCancelled = false;
     qInfo().noquote() << QStringLiteral("Read-only: refused %1").arg(name);
@@ -1260,6 +1267,7 @@ bool MainWindow::modelCommandAsync(const QJsonObject& request, QObject* context,
       noteShownParents(name, result.answer); // hidden parents shown with what it added (mitcad#1995)
       noteRemarks(name, result.answer);      // what the feature's panel pointed out (mitcad#2810)
       noteLinkMessages(name, result.answer); // own values a design linked with options lost (mitcad#4253)
+      noteInserted(name, result.answer);     // its rows come in folded (mitcad#5418)
       m_locks->activity();
     } else if (result.cancelled) {
       showHint(tr("Computation canceled."));

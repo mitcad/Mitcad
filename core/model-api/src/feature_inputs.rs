@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `feature_inputs` query (mitcad#957, see `commands.md`, "Feature
+//! The `feature_inputs` query (mitcad#957, see `reference/core.md`, "Feature
 //! inputs"): what a feature picked, where it was before the feature (a
 //! Fillet's or a Chamfer's edges as polylines), as its last build kept it.
 //! It reads the stored result only: no geometry is computed, so the

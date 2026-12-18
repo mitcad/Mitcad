@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Gear Pair and Belt Drive (mitcad#656; commands.md, "Gear Pair" and
+// Gear Pair and Belt Drive (mitcad#656; reference/holes-machine-elements.md, "Gear Pair" and
 // "Belt Drive"): two axes picked (shafts, holes, construction or origin
 // axes, sketch lines, circles or arcs) and a ratio typed; the model's
 // `gear_pair` / `belt_drive` lists what fits, best first, as rows of the

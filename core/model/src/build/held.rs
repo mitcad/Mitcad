@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Drags leave BUILD's parts where they were placed (mitcad#2088;
-//! `commands.md`, "BUILD: drags and travel limits"). The joint BUILD places
+//! `reference/build.md`, "BUILD: drags and travel limits"). The joint BUILD places
 //! a part with keeps its driven values (its Offset, From and Rotate) under
 //! a drag: they change only through Placement (`build_edit`). So a frame
 //! stays put when something on it is dragged, and a drag of one of its

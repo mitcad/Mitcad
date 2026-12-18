@@ -27,6 +27,11 @@ mod holes_h1c_tests;
 #[path = "setup_sheet_a9_tests.rs"]
 mod setup_sheet_a9_tests;
 
+// Make Hole Operations with the holes' top under the stock top
+// (mitcad#5406).
+#[path = "holes_plan_stock_top_5406_tests.rs"]
+mod holes_plan_stock_top_5406_tests;
+
 /// A cylindrical face of the plate: its axis from `low` along `direction`.
 #[allow(clippy::too_many_arguments)]
 fn wall(

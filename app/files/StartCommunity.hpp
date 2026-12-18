@@ -31,8 +31,8 @@
 //   button is Sign In… with the line that copying needs an account; when
 //   the license allows no copy, Copy is not offered and the line says so.
 //   Open (mitcad#2978), for everyone, beside them: the publication fetched
-//   into the cache of Community parts (as Insert from Community fetches a
-//   part; once there, from the cache) and its design opened read-only in a
+//   into the cache of Community parts (once there, from the cache), with or
+//   without an account (mitcad#2983), and its design opened read-only in a
 //   tab of its own (Host::openPublication), without a copy in the account's
 //   projects; Design chooses which where the publication has several (the
 //   first otherwise). Open is the primary button where Copy is not offered
@@ -98,9 +98,9 @@ public:
     // The places of the controls may have changed (StartPage::logPlaces).
     std::function<void()> placesChanged;
     // Open (mitcad#2978): the design (`design` its path in the
-    // publication, "" the first) read-only in a tab of its own, fetched
-    // with the copy's `licence`; `done` with "" once open, else the
-    // failure in words. Null: no Open.
+    // publication, "" the first) read-only in a tab of its own, its
+    // Copy to My Projects with the copy's `licence`; `done` with "" once
+    // open, else the failure in words. Null: no Open.
     std::function<void(const community::Publication& publication, const QString& licence, const QString& design,
                        std::function<void(const QString& error)> done)>
         openPublication;

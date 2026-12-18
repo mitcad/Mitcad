@@ -2,7 +2,7 @@
 //! The design's summary and statistics (mitcad#1088, File › Design
 //! Properties…; `document/design_summary.rs`, `file/statistics.rs`): the
 //! `design_properties` query and the `set_design_summary` command. See
-//! `commands.md`, "Design properties".
+//! `reference/parameters.md`, "Design properties".
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

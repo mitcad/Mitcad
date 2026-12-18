@@ -4,7 +4,7 @@
 //! library (`kernel`).
 //!
 //! The application talks to the document with JSON commands and queries
-//! (`core/model-api/src/commands.md`) and gets geometry as shared `Shape`
+//! (`core/model-api/src/reference/README.md`) and gets geometry as shared `Shape`
 //! handles, so a new command needs no change here.
 
 pub mod kernel;
@@ -158,6 +158,9 @@ use pack::pack_file_names;
 // The command line tool's saves draw a design's missing preview
 // (mitcad#5009).
 mod drawn_preview;
+// The assembly imports' walk on a thread with a stack of its own
+// (mitcad#4325).
+mod assembly_stack;
 
 #[cxx::bridge(namespace = "mitcad")]
 mod ffi {
@@ -449,10 +452,10 @@ mod ffi {
         /// section, compare_step, datums) as text or pretty JSON.
         fn analysis(self: &Document, query: &str, json: bool) -> Result<String>;
         /// A shape for display: a datum, a section, a clipped body or the
-        /// overlap of two bodies (commands.md); null when there is none.
+        /// overlap of two bodies (reference/assemblies.md); null when there is none.
         fn analysis_shape(self: &Document, request: &str) -> Result<SharedPtr<Shape>>;
         /// Several bodies clipped at one plane, as the `clip` shape clips
-        /// each, worked out together on all cores (commands.md,
+        /// each, worked out together on all cores (reference/assemblies.md,
         /// `analysis_clips`; mitcad#438).
         fn analysis_clips(self: &Document, request: &str) -> Result<Box<ClippedBodies>>;
         /// `analysis_clips`' results, one per body in the request's order.
@@ -492,38 +495,38 @@ mod ffi {
 
         /// Adds a base feature holding the shapes as bodies; `json` may give
         /// its name, source, operation, participants and the bodies' names
-        /// and colours (commands.md). Returns the feature and its bodies.
+        /// and colours (reference/README.md). Returns the feature and its bodies.
         fn add_base_feature(self: &mut Document, shapes: &ShapeList, json: &str) -> Result<String>;
         /// Imports the bodies of an .f3d or .f3z file without
         /// history, one base feature per body; returns a JSON report.
         fn import_f3d(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Imports an .f3d design with its timeline replayed as Mitcad
-        /// features (T1; options in commands.md, `import_f3d`); returns the
+        /// features (T1; options in reference/import-export.md, `import_f3d`); returns the
         /// import report as JSON, or text with `{"text": true}`.
         fn import_f3d_timeline(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Imports a FreeCAD .FCStd document: its stored bodies in its
-        /// structure (options in commands.md, `import_fcstd`); returns the
+        /// structure (options in reference/import-export.md, `import_fcstd`); returns the
         /// import report as JSON, or text with `{"text": true}`.
         fn import_fcstd(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Imports the bodies stored in an .ipt part file as base features
-        /// (options in commands.md, `import_ipt`); returns the import
+        /// (options in reference/import-export.md, `import_ipt`); returns the import
         /// report as JSON, or text with `{"text": true}`.
         fn import_ipt(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Imports an .iam assembly: its occurrences as components and
         /// occurrences, each part with the .ipt import (options in
-        /// commands.md, `import_iam`); returns the import report as JSON,
+        /// reference/import-export.md, `import_iam`); returns the import report as JSON,
         /// or text with `{"text": true}`.
         fn import_iam(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Imports an IFC file (.ifc, .ifczip): its spatial structure as
         /// components and its elements' shapes as features and bodies
-        /// (options in commands.md, `import_ifc`); returns the import report
+        /// (options in reference/import-export.md, `import_ifc`); returns the import report
         /// as JSON, or text with `{"text": true}`.
         fn import_ifc(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// The IFC reader's test building (`mitcad_ifc::testdata`), for
         /// `mitcad-cli import-ifc --write-test`.
         fn ifc_test_building() -> String;
         /// Imports an .rvt project's elements, one component per level,
-        /// or reads an .rfa family's metadata (options in commands.md,
+        /// or reads an .rfa family's metadata (options in reference/import-export.md,
         /// `import_rvt`); returns the import report as JSON, or text with
         /// `{"text": true}`.
         fn import_rvt(self: &mut Document, path: &str, json: &str) -> Result<String>;
@@ -535,7 +538,7 @@ mod ffi {
         /// (mitcad#275).
         fn rvt_write_building_test(dir: &str) -> Result<()>;
         /// Imports a .solidcraft design with its history (mitcad#450; options in
-        /// commands.md, `import_solidcraft`); returns the import report as
+        /// reference/import-export.md, `import_solidcraft`); returns the import report as
         /// JSON, or text with `{"text": true}`.
         fn import_solidcraft(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// "Not a SolidCraft design: …" for a .sc file whose format key is
@@ -544,7 +547,7 @@ mod ffi {
         fn solidcraft_file_check(path: &str) -> String;
         /// Imports a .dwg drawing's 3D content: its solids and meshes as
         /// bodies, its blocks as components with their occurrences
-        /// (options in commands.md, `import_dwg`); returns the import
+        /// (options in reference/import-export.md, `import_dwg`); returns the import
         /// report as JSON, or text with `{"text": true}`.
         fn import_dwg(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Writes the .dwg reader's test drawing in a version (`R2000`,
@@ -557,7 +560,7 @@ mod ffi {
         fn dwg_report_passes(json: &str) -> bool;
         /// Imports a .3dm model: its B-reps, extrusions, surfaces and
         /// meshes as bodies by layer, its blocks as components with their
-        /// occurrences (options in commands.md, `import_3dm`); returns the
+        /// occurrences (options in reference/import-export.md, `import_3dm`); returns the
         /// import report as JSON, or text with `{"text": true}`.
         fn import_3dm(self: &mut Document, path: &str, json: &str) -> Result<String>;
         /// Writes the .3dm reader's sample model, or a test case of its
@@ -573,7 +576,7 @@ mod ffi {
         fn serp_write_test_file(path: &str, test_case: &str) -> Result<()>;
         /// Imports a .sldprt part's bodies (its active configuration, or
         /// `configuration`) or a .sldasm assembly's components with their
-        /// parts' bodies (options in commands.md, `import_sldprt`,
+        /// parts' bodies (options in reference/import-export.md, `import_sldprt`,
         /// mitcad#2929); returns the import report as JSON, or text with
         /// `{"text": true}`.
         fn import_sldprt(self: &mut Document, path: &str, json: &str) -> Result<String>;
@@ -794,7 +797,7 @@ mod ffi {
         /// by `author` ("Name <email>", or "" for git's configured author).
         /// Returns JSON {"root", "branch", "commit", "written", ...}.
         fn init_project_history(dir: &str, author: &str) -> Result<String>;
-        /// Runs a version history command (JSON, commands.md "Version
+        /// Runs a version history command (JSON, reference/documents.md "Version
         /// history": commit, history, read_version, restore, changes,
         /// status, identity, resolve, info; "Comparison of versions":
         /// diff); returns its result.
@@ -816,7 +819,7 @@ mod ffi {
     }
 
     // Comparison of versions (P12c, diff.rs): what differs between two
-    // designs in the model's terms (commands.md "Comparison of versions").
+    // designs in the model's terms (reference/documents.md "Comparison of versions").
 
     extern "Rust" {
         /// What differs from document `from` to document `to` (their
@@ -829,7 +832,7 @@ mod ffi {
 
     // Remote repositories (P12 remote, remote.rs): the version history
     // shared through a git server or a folder, with the system's git
-    // program for the network (commands.md "Remote repositories").
+    // program for the network (reference/documents.md "Remote repositories").
 
     /// A snapshot of a remote operation's progress.
     struct SyncProgress {
@@ -879,7 +882,7 @@ mod ffi {
 
     // Component libraries (mitcad#64, mitcad#63, libraries.rs): libraries
     // in git repositories, fetched into a cache;
-    // documents read library parts from it (commands.md "Component
+    // documents read library parts from it (reference/linked-designs.md "Component
     // libraries").
 
     extern "Rust" {
@@ -917,7 +920,7 @@ mod ffi {
 
     // Local and Cloud projects (mitcad#89, projects.rs): what a folder is,
     // what a remote holds, projects made and opened from a remote, shared
-    // folders and SSH host keys (commands.md "Projects"). A project's own
+    // folders and SSH host keys (reference/documents.md "Projects"). A project's own
     // commands (project_settings, set_project_settings, set_identity,
     // remember_design) are Project commands.
 
@@ -935,7 +938,7 @@ mod ffi {
 
     // Live updates (mitcad#89, live.rs): the MQTT client of Cloud
     // projects, all in Rust (core/vcs/src/remote/mqtt); the application
-    // gets checked events as JSON (commands.md "Live updates").
+    // gets checked events as JSON (reference/documents.md "Live updates").
 
     extern "Rust" {
         /// The application's live updates: one connection per broker, user
@@ -1072,7 +1075,7 @@ mod ffi {
 
     // MitCad Cloud projects (mitcad#1957, cloud.rs): sign-in, browsing,
     // working copies, uploads, edit locks, rights and live events
-    // (commands.md "MitCad Cloud").
+    // (reference/documents.md "MitCad Cloud").
 
     extern "Rust" {
         /// Runs a MitCad Cloud command; one that uses the network reports
@@ -1098,7 +1101,7 @@ mod ffi {
     // Edit in Place (mitcad#2321, edit_in_place.rs;
     // app/files/MainWindowEditInPlace.cpp): a linked component's design
     // edited inside the assembly that holds it. The JSON of each is
-    // commands.md's "Edit in Place".
+    // reference/linked-designs.md's "Edit in Place".
 
     extern "Rust" {
         /// `linked` (the design of the holder's linked component) shows the
@@ -1138,7 +1141,7 @@ mod ffi {
     // Circuit boards' 3D model folders (mitcad#3110; app/files/
     // BoardModelFolders.cpp): Preferences' folders for the variables of
     // boards' model paths, which Insert Board, Update Link, opening a
-    // design and the links' check read (commands.md "Circuit boards: 3D
+    // design and the links' check read (reference/manufacturing.md "Circuit boards: 3D
     // model folders for variables").
 
     extern "Rust" {
@@ -1175,8 +1178,8 @@ mod ffi {
 
     // Point data files of unsaved full imports (mitcad#3434; app/
     // MainWindowPointClouds.cpp): the files of the point data folder that
-    // no design needs any more, removed (commands.md "Survey point clouds:
-    // large files, boundaries and cleanup").
+    // no design needs any more, removed (reference/import-export.md "Point data files no
+    // design needs").
 
     extern "Rust" {
         /// Sweeps the point data folder (`point_cloud_store::sweep`):
@@ -1189,7 +1192,7 @@ mod ffi {
     // Export Drawing Pack (mitcad#3493, pack.rs; app/files/DrawingPack.cpp,
     // tools/cli/pack.cpp): the deliverables of several designs of a project
     // written into one folder in one run, on designs read without a window
-    // (commands.md "Export Drawing Pack").
+    // (reference/import-export.md "Export Drawing Pack").
 
     extern "Rust" {
         /// What the computed design offers a pack (`{"name"}`: its file's
@@ -1242,6 +1245,22 @@ mod ffi {
             path: &str,
             format: &str,
         ) -> Result<PreviewedSave>;
+    }
+
+    // A profile's face built off the document (mitcad#5257): the view's
+    // refresh prepares the regions whose faces it has not kept while the
+    // document is idle, and builds them on all cores, each from its own
+    // copy of the numbers.
+    extern "Rust" {
+        /// What `profile_shape` builds its face from (the sketch's frame
+        /// and the region's pieces), copied; empty when there is no such
+        /// region.
+        fn prepare_profile(self: &Document, sketch: &str, region: &str) -> Box<PreparedProfile>;
+        type PreparedProfile;
+        /// The face `profile_shape` gives for the same region, or null; it
+        /// reads only the prepared copy, so several may be built at once
+        /// on other threads.
+        fn build(self: &PreparedProfile) -> SharedPtr<Shape>;
     }
 }
 
@@ -1858,6 +1877,45 @@ impl ClippedBodies {
             Some(Err(error)) => error.to_string(),
             _ => String::new(),
         }
+    }
+}
+
+/// `Document::prepare_profile` (mitcad#5257): a region's frame and pieces
+/// as the geometry library takes them, owned (plain numbers and names), so
+/// that its face is built without the document, on any thread.
+pub struct PreparedProfile(
+    Option<(
+        kernel::profile::ffi::Frame,
+        Vec<kernel::profile::ffi::Region>,
+    )>,
+);
+
+impl Document {
+    fn prepare_profile(&self, sketch: &str, region: &str) -> Box<PreparedProfile> {
+        let (Ok(sketch), Ok(region)) = (sketch.parse::<FeatureUid>(), region.parse::<RegionKey>())
+        else {
+            return Box::new(PreparedProfile(None));
+        };
+        // Every piece of a region a sketch change split (mitcad#407), as
+        // profile_shape takes them.
+        Box::new(PreparedProfile(self.0.profile_pieces(sketch, &region).map(
+            |(frame, regions, _)| {
+                (
+                    kernel::profile::frame(&frame),
+                    regions.into_iter().map(kernel::profile::region).collect(),
+                )
+            },
+        )))
+    }
+}
+
+impl PreparedProfile {
+    fn build(&self) -> SharedPtr<Shape> {
+        // The call OcctKernel::profile makes for profile_shape.
+        self.0
+            .as_ref()
+            .and_then(|(frame, regions)| kernel::profile::ffi::profile_shape(frame, regions).ok())
+            .unwrap_or_else(SharedPtr::null)
     }
 }
 

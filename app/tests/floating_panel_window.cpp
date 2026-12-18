@@ -22,6 +22,7 @@
 #include <QCoreApplication>
 #include <QDockWidget>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QKeySequence>
 #include <QLabel>
 #include <QList>
@@ -143,6 +144,16 @@ void windowTests() {
   CHECK(FloatingPanelWindow::isSystemWindow(dock));
   CHECK(dock->windowFlags() == FloatingPanelWindow::windowFlags(true));
   CHECK(ownedBy(dock, &window));
+  // The offscreen platform has no native window properties: nothing read
+  // (mitcad#4368; the UI tests read them on X11 and Windows).
+  if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+    CHECK(!FloatingPanelWindow::systemOwnershipReadable());
+    const FloatingPanelWindow::SystemOwnership held = FloatingPanelWindow::systemOwnership(dock);
+    CHECK(!held.readable);
+    CHECK(!held.owned);
+    CHECK(!held.detail.isEmpty());
+  }
+  CHECK(!FloatingPanelWindow::systemOwnership(nullptr).readable);
   // Its own shortcut is its window's now, not the main window's.
   CHECK(!FloatingPanelWindow::windowShortcuts(&window).contains(rename));
 

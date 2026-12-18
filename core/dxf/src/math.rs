@@ -183,6 +183,7 @@ impl Affine {
                     height,
                     rotation: direction.angle().rem_euclid(TAU),
                     content: text.content.clone(),
+                    face: text.face,
                 })
             }
         }
@@ -487,6 +488,7 @@ mod tests {
             height: 2.5,
             rotation: 0.0,
             content: "A".into(),
+            ..Default::default()
         });
         match text.transformed(&Affine::rotation(FRAC_PI_4).then_after(&Affine::scale(2.0, 2.0))) {
             Geometry::Text(t) => {

@@ -456,6 +456,10 @@ pub struct SketchDef<P = ParamId> {
     /// (mitcad#4328, `text_numbers.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub text_numbers: Vec<crate::text_numbers::TextNumber<P>>,
+    /// Linked Convert to Curve records (mitcad#4153, `curve_fits.rs`): the
+    /// splines fitted again from their original pieces after every solve.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub curve_fits: Vec<crate::curve_fits::SketchCurveFit>,
 }
 
 impl<P> Default for SketchDef<P> {
@@ -481,6 +485,7 @@ impl<P> Default for SketchDef<P> {
             assembly_projections: Vec::new(),
             unlinked_projections: Vec::new(),
             text_numbers: Vec::new(),
+            curve_fits: Vec::new(),
         }
     }
 }
@@ -542,6 +547,9 @@ struct SketchDefIn<P> {
     /// None in designs saved before mitcad#4328: the texts' own numbers.
     #[serde(default = "Vec::new")]
     text_numbers: Vec<crate::text_numbers::TextNumber<P>>,
+    /// None in designs saved before mitcad#4153.
+    #[serde(default)]
+    curve_fits: Vec<crate::curve_fits::SketchCurveFit>,
 }
 
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
@@ -569,6 +577,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             assembly_projections: def.assembly_projections,
             unlinked_projections: def.unlinked_projections,
             text_numbers: def.text_numbers,
+            curve_fits: def.curve_fits,
         };
         if !def.shapes.is_empty() {
             if !sketch.entities.is_empty() || !sketch.dimensions.is_empty() {
@@ -1100,6 +1109,7 @@ impl<P> SketchDef<P> {
                 .iter()
                 .map(|n| n.map_value(f))
                 .collect::<Result<_, _>>()?,
+            curve_fits: self.curve_fits.clone(),
         })
     }
 
@@ -1147,7 +1157,8 @@ impl<P> SketchDef<P> {
             .chain(self.dimensions.iter().map(|d| d.id.0))
             .chain(self.patterns.iter().map(|p| p.id.0))
             .chain(self.offsets.iter().map(|o| o.id.0))
-            .chain(self.blocks.iter().map(|b| b.id.0));
+            .chain(self.blocks.iter().map(|b| b.id.0))
+            .chain(self.curve_fits.iter().map(|f| f.id.0));
         ConstraintUid(used.max().map_or(1, |n| n + 1))
     }
 
@@ -1469,8 +1480,15 @@ impl SketchDef {
             ));
         }
         let index = EntityIndex::new(&self.entities);
-        let skip = derived_entities(&self.offsets, &index);
+        let mut skip = derived_entities(&self.offsets, &index);
         self.check_derived(&skip).map_err(SolveError::new)?;
+        // The splines of linked Convert to Curve records and their inner
+        // control points are computed after the solve (mitcad#4153); nothing
+        // may hold them.
+        let fitted = crate::curve_fits::fitted_entities(&self.curve_fits, &index);
+        crate::curve_fits::check_fitted(&self.constraints, &self.dimensions, &fitted)
+            .map_err(SolveError::new)?;
+        skip.extend(fitted);
         // Offsets made by constraints start where their sources' offsets
         // are now (mitcad#641: a source moved farther than the distance
         // before the solve flipped them); in the geometry the orientation
@@ -1617,6 +1635,9 @@ impl SketchDef {
         }
         offset::regenerate(&self.offsets, &self.entities, &mut solved, value)
             .map_err(SolveError::new)?;
+        // Linked Convert to Curve splines fitted again from their solved
+        // pieces (mitcad#4153).
+        crate::curve_fits::regenerate(&self.curve_fits, &self.entities, &mut solved);
         // Derived curves are as determined as their sources.
         for o in self.offsets.iter().filter(|o| o.derived) {
             if o.curves
@@ -2126,6 +2147,12 @@ impl<P> SketchDef<P> {
             return Ok(());
         };
         let index = EntityIndex::new(&self.entities);
+        // Not on a spline that follows its original pieces (mitcad#4153).
+        crate::curve_fits::check_fitted::<ParamId>(
+            std::slice::from_ref(c),
+            &[],
+            &crate::curve_fits::fitted_entities(&self.curve_fits, &index),
+        )?;
         // A midpoint only of a line or an arc, and not with its own curve
         // (mitcad#3356), before the solve, which has no point for another
         // one's and would find the other always met.
@@ -2179,6 +2206,14 @@ impl<P> SketchDef<P> {
         // solve, which has no point for another one's.
         for r in kind.refs().iter().filter(|r| r.is_mid()) {
             check_kinds(&index, &id.to_string(), &[(*r, ANY)])?;
+        }
+        // Not on a spline that follows its original pieces (mitcad#4153).
+        let fitted = crate::curve_fits::fitted_entities(&self.curve_fits, &index);
+        if let Some(r) = kind.refs().into_iter().find(|r| fitted.contains(&r.uid())) {
+            return Err(crate::said(
+                crate::curve_fits::FOLLOWS,
+                format!("{id} names {r}, which a linked Convert to Curve computes"),
+            ));
         }
         crate::spline_handles::check_dimension(&index, &self.equations, &id.to_string(), kind)?;
         // A control polygon segment the spline does not have (mitcad#4706).
@@ -2678,6 +2713,21 @@ impl<P> SketchDef<P> {
                 ));
             }
         }
+        // Linked Convert to Curve records (mitcad#4153).
+        for f in &self.curve_fits {
+            if f.id.0 == 0 || !constraint_ids.insert(f.id) {
+                return Err(format!(
+                    "curve fit {} is used more than once or is k0",
+                    f.id
+                ));
+            }
+            f.check(&index)?;
+        }
+        crate::curve_fits::check_fitted(
+            &self.constraints,
+            &self.dimensions,
+            &crate::curve_fits::fitted_entities(&self.curve_fits, &index),
+        )?;
         self.check_instances()?;
         self.check_derived(&derived_entities(&self.offsets, &index))?;
         if let Some(frame) = &self.frame {

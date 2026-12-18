@@ -177,6 +177,7 @@ fn every_kind() -> Drawing {
             height: 3.5,
             rotation: FRAC_PI_2,
             content: "Hole \u{2300}5 \u{E4}".into(),
+            ..Default::default()
         }),
     );
     d
@@ -959,6 +960,7 @@ fn a_hangul_text_names_a_font_with_hangul_and_latin_texts_keep_txt() {
             height: 3.5,
             rotation: 0.0,
             content: content.into(),
+            ..Default::default()
         })
     };
     let mut d = Drawing::new(Units::Millimeters);

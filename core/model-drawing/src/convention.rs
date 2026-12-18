@@ -1043,11 +1043,13 @@ fn covered_by(work: &[Option<ViewEdge>], i: usize, grid: &EdgeGrid, detail: f64)
 }
 
 /// The tangent edges as a union-find forest over the view's lines: their
-/// pieces of one visibility joined where exactly two of them end.
+/// pieces of one visibility joined where exactly two of them end, and
+/// where more end at one point, those that run on into each other there
+/// ([`join_runs_on`]).
 fn tangent_edge_sets(work: &[Option<ViewEdge>], detail: f64) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..work.len()).collect();
     let mut nodes = Nodes::new(detail * 0.02);
-    let mut ends_at: HashMap<(usize, bool), Vec<usize>> = HashMap::new();
+    let mut ends_at: HashMap<(usize, bool), Vec<(usize, usize)>> = HashMap::new();
     for (i, e) in work.iter().enumerate() {
         let Some(e) = e else { continue };
         if !is_smooth(e) {
@@ -1056,16 +1058,73 @@ fn tangent_edge_sets(work: &[Option<ViewEdge>], detail: f64) -> Vec<usize> {
         let Some(ends) = ends_of(&e.curve) else {
             continue;
         };
-        for p in ends {
-            ends_at.entry((nodes.of(p), e.visible)).or_default().push(i);
+        for (end, p) in ends.into_iter().enumerate() {
+            ends_at
+                .entry((nodes.of(p), e.visible))
+                .or_default()
+                .push((i, end));
         }
     }
     for pieces in ends_at.values() {
-        if let [a, b] = pieces[..] {
-            join(&mut parent, a, b);
+        match pieces[..] {
+            [(a, _), (b, _)] => join(&mut parent, a, b),
+            [_, _, _, ..] => join_runs_on(work, &mut parent, pieces),
+            _ => {}
         }
     }
     parent
+}
+
+/// How much a tangent edge may turn on the sheet where it runs on from one
+/// piece to the next at a point where other pieces end too
+/// ([`join_runs_on`]): the lines and arcs a projection fits to a curve
+/// meet at a few degrees; the tangent edges that branch off there, at a
+/// rounding's corner, turn by far more.
+const RUN_ON_TURN_DEGREES: f64 = 30.0;
+
+/// Where more than two pieces of tangent edges end at one point (`ends`:
+/// each piece with its end there), the pieces that run on into each other
+/// are joined: pairs by the least turn, each end in one pair at most, a
+/// turn of up to [`RUN_ON_TURN_DEGREES`]. Before (mitcad#5396), no piece
+/// was joined there: a rounding's tangent edge running through the point
+/// where another tangent edge ends on it fell apart, and its last piece,
+/// running into the outline in an isometric view at 1:2, lay within the
+/// pen of it all along and was left out alone, a gap of 0.7 mm in the
+/// tangent edge (the reported view of mitcad#2976, once a rounding's
+/// pieces were joined into one face).
+fn join_runs_on(work: &[Option<ViewEdge>], parent: &mut [usize], ends: &[(usize, usize)]) {
+    let into: Vec<Option<P2>> = ends
+        .iter()
+        .map(|&(i, end)| work[i].as_ref().and_then(|e| inward(&e.curve, end == 0)))
+        .collect();
+    let least = RUN_ON_TURN_DEGREES.to_radians().cos();
+    // Each pair that runs on: how straight (the cosine of its turn).
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for a in 0..ends.len() {
+        for b in a + 1..ends.len() {
+            if ends[a].0 == ends[b].0 {
+                continue;
+            }
+            let (Some(da), Some(db)) = (into[a], into[b]) else {
+                continue;
+            };
+            // Running on, the two point away from each other.
+            let straight = -dot2(da, db);
+            if straight >= least {
+                pairs.push((straight, a, b));
+            }
+        }
+    }
+    pairs.sort_by(|p, q| q.0.total_cmp(&p.0).then(p.1.cmp(&q.1)).then(p.2.cmp(&q.2)));
+    let mut paired = vec![false; ends.len()];
+    for (_, a, b) in pairs {
+        if paired[a] || paired[b] {
+            continue;
+        }
+        paired[a] = true;
+        paired[b] = true;
+        join(parent, ends[a].0, ends[b].0);
+    }
 }
 
 /// The tangent edges that run on from a detail drawn as a sharp corner
@@ -2927,7 +2986,7 @@ fn circle_of(curve: &ViewCurve, tol: f64) -> Option<(P2, f64, f64)> {
 /// The circle that fits points best (least squares on the circle's
 /// equation), if they all lie within `tol` of it: its centre, its radius
 /// and the angle the points go round it.
-fn fitted_circle(points: &[P2], tol: f64) -> Option<(P2, f64, f64)> {
+pub(crate) fn fitted_circle(points: &[P2], tol: f64) -> Option<(P2, f64, f64)> {
     if points.len() < 3 {
         return None;
     }

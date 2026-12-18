@@ -65,6 +65,7 @@
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/transform.hpp"
+#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -287,11 +288,21 @@ void check_case(const Shape& body, const std::vector<bool>& open_ends, bool roun
     // Unsolved (mitcad#3740): with an end kept, the geometry kernel's
     // offset does not close the wall at the tips where the end meets the
     // top and the bottom (Sharp and Rounded, and the cavity's closed
-    // offset alike). The shell refuses in words, without the faces' names;
-    // a shell that builds is checked in full below.
-    CHECK(!refused.empty());
-    CHECK(refused.find("F2") == std::string::npos && refused.find("F3") == std::string::npos &&
-          refused.find("F4") == std::string::npos && refused.find("F5") == std::string::npos);
+    // offset alike). The shell refuses in words, without the faces' names,
+    // saying that a kept face meets another only at a point and to remove
+    // such faces too, the two faces painted (a kept end among them) and
+    // named in the detail; a shell that builds is checked in full below.
+    const std::string said = error_message(refused);
+    CHECK(!said.empty());
+    CHECK(said.find("F2") == std::string::npos && said.find("F3") == std::string::npos &&
+          said.find("F4") == std::string::npos && said.find("F5") == std::string::npos);
+    CHECK(said.find("meets another kept face only at a point") != std::string::npos);
+    CHECK(said.find("remove such faces too") != std::string::npos);
+    bool kept_end_painted = false;
+    for (const std::string& name : kept_names) {
+      kept_end_painted = kept_end_painted || refused.find(name) != std::string::npos;
+    }
+    CHECK(kept_end_painted);
     std::printf("%s: refused (mitcad#3740, unsolved)\n", what.c_str());
     return;
   }

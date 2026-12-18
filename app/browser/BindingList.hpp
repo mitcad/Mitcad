@@ -13,7 +13,7 @@
 namespace mitcad {
 
 // Bindings at a glance (mitcad#862): the design's bindings (the model's
-// mitcad#800, commands.md "Bindings: values from expressions") read from the
+// mitcad#800, reference/core.md "Bindings: values from expressions") read from the
 // `bodies`, `timeline` and `components` queries, and written in words for
 // the browser's fx card (BindingsCard) and the Configurations window's
 // Bindings tab (ConfigurationBindingsPage). The UI says "follows" and

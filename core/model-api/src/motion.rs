@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands, queries and previews of motion studies and contact sets
-//! (mitcad#454, see `commands.md`, "Motion studies and contact sets").
+//! (mitcad#454, see `reference/assemblies.md`, "Motion studies and contact sets").
 
 use std::collections::{BTreeMap, BTreeSet};
 

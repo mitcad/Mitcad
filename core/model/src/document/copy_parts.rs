@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Insert as a Copy of chosen parts (mitcad#4094; `commands.md`, "Copy and
-//! Paste of bodies between designs").
+//! Insert as a Copy of chosen parts (mitcad#4094; `reference/solid-features.md`, "A copy
+//! of chosen parts of a design").
 //!
 //! `insert_component` with `link: false` and `parts` copies the design with
 //! its history as a copy of the whole design does, and then keeps only the

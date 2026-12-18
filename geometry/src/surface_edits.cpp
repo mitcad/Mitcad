@@ -4,26 +4,35 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepExtrema_SupportType.hxx>
+#include <BRepLib.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -33,14 +42,22 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Dir2d.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "face_select.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/surfaces.hpp"
+#include "mitcad/geometry/user_error.hpp"
+#include "moved_seams.hpp"
 #include "spine.hpp"
 #include "util.hpp"
 
@@ -52,9 +69,10 @@ constexpr double kTolerance = 1.0e-6;
 constexpr double kSewing = 1.0e-4;
 
 // The faces of the shape grouped into the pieces that hang together
-// through shared edges (not through an edge on the cutting tool, which
-// parts the faces at it), in the faces' order of TopExp.
-std::vector<std::vector<TopoDS_Shape>> connected_faces(const TopoDS_Shape& shape, const TopoDS_Shape& cutter) {
+// through shared edges (not through an edge on the cutting tool, at most
+// `within` from it, which parts the faces at it), in the faces' order of TopExp.
+std::vector<std::vector<TopoDS_Shape>> connected_faces(const TopoDS_Shape& shape, const TopoDS_Shape& cutter,
+                                                       double within = 1.0e-5) {
   ShapeMap faces;
   TopExp::MapShapes(shape, TopAbs_FACE, faces);
   std::vector<std::size_t> parent(static_cast<std::size_t>(faces.Extent()));
@@ -73,7 +91,7 @@ std::vector<std::vector<TopoDS_Shape>> connected_faces(const TopoDS_Shape& shape
     const BRepAdaptor_Curve curve(TopoDS::Edge(edges.FindKey(e)));
     const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
     BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeVertex(middle).Shape(), cutter);
-    if (gap.IsDone() && gap.Value() <= 1.0e-5) {
+    if (gap.IsDone() && gap.Value() <= within) {
       continue;
     }
     std::size_t first = std::numeric_limits<std::size_t>::max();
@@ -109,6 +127,236 @@ TopoDS_Shell shell_of(const std::vector<TopoDS_Shape>& faces) {
   return shell;
 }
 
+// How near the body a curve on it must lie (mm): the import's geometric
+// tolerance (mitcad#224), as Offset Curve's source must lie on its face.
+constexpr double kOnSurface = 1.0e-2;
+// The places of each curve measured against the body.
+constexpr int kSamples = 24;
+
+// A number in an error's detail for agents.
+std::string number_text(double value) {
+  std::ostringstream out;
+  out << std::setprecision(6) << value;
+  return out.str();
+}
+
+// Curves lying on a body (a curve feature's curve, mitcad#5358): their
+// edges, the tolerance they were given and the lengthening of open chains.
+struct OnSurface {
+  std::vector<TopoDS_Shape> edges;
+  // The largest tolerance of the edges: how far a curve is from the body.
+  double tolerance = kTolerance;
+};
+
+// The line from `point` (an open chain's free end on the body) along the
+// surface in the direction `outward` (the chain's tangent there, away from
+// it) to the boundary of the face the end lies inside: a line in the face's
+// parameters along the tangent, out to the face's parameter box, which the
+// general fuse cuts where it leaves the face. None when the end lies on the
+// face's boundary already (on an edge or a vertex of the body) or the
+// surface has no direction there (a pole).
+std::optional<TopoDS_Edge> lengthened(const TopoDS_Shape& body, const gp_Pnt& point, const gp_Vec& outward) {
+  BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Shape(), body);
+  if (!distance.IsDone() || distance.NbSolution() < 1) {
+    return std::nullopt;
+  }
+  for (int i = 1; i <= distance.NbSolution(); ++i) {
+    if (distance.SupportTypeShape2(i) != BRepExtrema_IsInFace) {
+      return std::nullopt; // on the boundary: it reaches it
+    }
+  }
+  const TopoDS_Face face = TopoDS::Face(distance.SupportOnShape2(1));
+  double u = 0.0;
+  double v = 0.0;
+  distance.ParOnFaceS2(1, u, v);
+  const BRepAdaptor_Surface surface(face);
+  gp_Pnt at;
+  gp_Vec du;
+  gp_Vec dv;
+  surface.D1(u, v, at, du, dv);
+  // The tangent in the face's parameters: the least-squares (su, sv) with
+  // su du + sv dv nearest the tangent.
+  const double a = du.Dot(du);
+  const double b = du.Dot(dv);
+  const double c = dv.Dot(dv);
+  const double det = a * c - b * b;
+  if (!(det > 1.0e-12 * a * c)) {
+    return std::nullopt;
+  }
+  const double ru = outward.Dot(du);
+  const double rv = outward.Dot(dv);
+  double su = (c * ru - b * rv) / det;
+  double sv = (a * rv - b * ru) / det;
+  const double length = std::hypot(su, sv);
+  if (!(length > 1.0e-12)) {
+    return std::nullopt;
+  }
+  su /= length;
+  sv /= length;
+  double umin = 0.0;
+  double umax = 0.0;
+  double vmin = 0.0;
+  double vmax = 0.0;
+  BRepTools::UVBounds(face, umin, umax, vmin, vmax);
+  // A periodic direction the face spans whole (a full cylinder) bounds
+  // nothing: half a turn each way at most.
+  if (surface.IsUPeriodic() && umax - umin >= surface.UPeriod() - 1.0e-9) {
+    umin = u - surface.UPeriod() / 2.0;
+    umax = u + surface.UPeriod() / 2.0;
+  }
+  if (surface.IsVPeriodic() && vmax - vmin >= surface.VPeriod() - 1.0e-9) {
+    vmin = v - surface.VPeriod() / 2.0;
+    vmax = v + surface.VPeriod() / 2.0;
+  }
+  double reach = std::numeric_limits<double>::infinity();
+  if (su > 1.0e-12) {
+    reach = std::min(reach, (umax - u) / su);
+  } else if (su < -1.0e-12) {
+    reach = std::min(reach, (umin - u) / su);
+  }
+  if (sv > 1.0e-12) {
+    reach = std::min(reach, (vmax - v) / sv);
+  } else if (sv < -1.0e-12) {
+    reach = std::min(reach, (vmin - v) / sv);
+  }
+  if (!std::isfinite(reach) || !(reach > 1.0e-9)) {
+    return std::nullopt;
+  }
+  const occ::handle<Geom2d_Line> line = new Geom2d_Line(gp_Pnt2d(u, v), gp_Dir2d(su, sv));
+  BRepBuilderAPI_MakeEdge make(occ::handle<Geom2d_Curve>(line), BRep_Tool::Surface(face), 0.0, reach);
+  if (!make.IsDone()) {
+    return std::nullopt;
+  }
+  TopoDS_Edge edge = make.Edge();
+  if (!BRepLib::BuildCurves3d(edge)) {
+    return std::nullopt;
+  }
+  return edge;
+}
+
+// The lengthening of an open chain (its wire) at its free ends along the
+// surface (lengthened()); none for a closed chain. Each line's start is
+// given `tolerance`, so that the general fuse joins it to the chain's end.
+std::vector<TopoDS_Shape> extensions(const TopoDS_Shape& body, const TopoDS_Wire& wire, double tolerance) {
+  std::vector<TopoDS_Shape> made;
+  TopoDS_Vertex first;
+  TopoDS_Vertex last;
+  TopExp::Vertices(wire, first, last);
+  if (first.IsNull() || last.IsNull() || first.IsSame(last) ||
+      BRep_Tool::Pnt(first).Distance(BRep_Tool::Pnt(last)) <= tolerance) {
+    return made;
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> ancestors;
+  TopExp::MapShapesAndAncestors(wire, TopAbs_VERTEX, TopAbs_EDGE, ancestors);
+  BRep_Builder builder;
+  for (const TopoDS_Vertex& end : {first, last}) {
+    const int index = ancestors.FindIndex(end);
+    if (index == 0 || ancestors.FindFromIndex(index).IsEmpty()) {
+      continue;
+    }
+    const TopoDS_Edge edge = TopoDS::Edge(ancestors.FindFromIndex(index).First());
+    const BRepAdaptor_Curve curve(edge);
+    const double t = BRep_Tool::Parameter(end, edge);
+    gp_Pnt point;
+    gp_Vec tangent;
+    curve.D1(t, point, tangent);
+    // Away from the chain: back along the curve at its start.
+    if (std::abs(t - curve.FirstParameter()) < std::abs(t - curve.LastParameter())) {
+      tangent.Reverse();
+    }
+    if (!(tangent.Magnitude() > 1.0e-12)) {
+      continue;
+    }
+    if (const std::optional<TopoDS_Edge> line = lengthened(body, point, tangent)) {
+      const TopoDS_Vertex start = TopExp::FirstVertex(*line);
+      if (BRep_Tool::Tolerance(start) < tolerance) {
+        builder.UpdateVertex(start, tolerance);
+      }
+      made.push_back(*line);
+    }
+  }
+  return made;
+}
+
+// The chains' edges that lie on the body, each with its tolerance (and its
+// vertices') widened to how far its curve is from the body, so that the
+// general fuse finds it on the faces; with `extend` the lines that lengthen
+// open chains along the surface (extensions()). Throws in words when a
+// curve is farther than kOnSurface from the body. The edges are the
+// chains' own, made here; the body is not changed.
+OnSurface curves_on_surface(const TopoDS_Shape& body, const std::vector<Path>& chains, bool extend) {
+  if (chains.empty()) {
+    throw std::invalid_argument("no curves to cut with");
+  }
+  OnSurface on;
+  BRep_Builder builder;
+  std::vector<TopoDS_Wire> wires;
+  for (const Path& chain : chains) {
+    const TopoDS_Wire wire = detail::path_wire(chain);
+    for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      const BRepAdaptor_Curve curve(edge);
+      double gap = 0.0;
+      gp_Pnt worst = curve.Value(curve.FirstParameter());
+      for (int i = 0; i <= kSamples; ++i) {
+        const double t =
+            curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / kSamples;
+        const gp_Pnt p = curve.Value(t);
+        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Shape(), body);
+        if (!distance.IsDone()) {
+          throw std::runtime_error("the curve could not be measured against the surface");
+        }
+        if (distance.Value() > gap) {
+          gap = distance.Value();
+          worst = p;
+        }
+      }
+      if (gap > kOnSurface) {
+        throw std::invalid_argument(placed_error("the curve does not lie on the surface: pick a curve drawn on it",
+                                                 "the curve is " + number_text(gap) +
+                                                     " mm from the surface; it must lie within " +
+                                                     number_text(kOnSurface) + " mm of it",
+                                                 {point_place(worst)}));
+      }
+      const double tolerance = std::max(BRep_Tool::Tolerance(edge), 1.5 * gap);
+      if (tolerance > BRep_Tool::Tolerance(edge)) {
+        builder.UpdateEdge(edge, tolerance);
+      }
+      for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+        const TopoDS_Vertex& vertex = TopoDS::Vertex(v.Current());
+        if (BRep_Tool::Tolerance(vertex) < tolerance) {
+          builder.UpdateVertex(vertex, tolerance);
+        }
+      }
+      on.tolerance = std::max(on.tolerance, tolerance);
+      on.edges.push_back(edge);
+    }
+    wires.push_back(wire);
+  }
+  if (extend) {
+    for (const TopoDS_Wire& wire : wires) {
+      for (const TopoDS_Shape& line : extensions(body, wire, on.tolerance)) {
+        on.edges.push_back(line);
+      }
+    }
+  }
+  return on;
+}
+
+// The one shape a general fuse's compound holds, else the compound.
+TopoDS_Shape single(const TopoDS_Shape& shape) {
+  if (shape.ShapeType() != TopAbs_COMPOUND) {
+    return shape;
+  }
+  TopoDS_Iterator it(shape);
+  if (!it.More()) {
+    return shape;
+  }
+  const TopoDS_Shape first = it.Value();
+  it.Next();
+  return it.More() ? shape : first;
+}
+
 // The curves' wires swept both ways along the direction past the body, a
 // wall for each chain.
 std::vector<TopoDS_Shape> curve_cutter(const TrimInput& input, const Shape& body) {
@@ -142,16 +390,22 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
   if (keep.empty()) {
     throw std::invalid_argument("trim: no point picks the pieces to keep");
   }
-  return detail::run("trim", [&] {
+  // The trim of `target` by `with`'s tool or curves.
+  const auto trim_once = [&keep](const Shape& target, const TrimInput& with) -> ShapePtr {
     // Each chain's wall, or each part of a body tool, a tool of its own:
-    // crossing curves each cut (mitcad#4456).
+    // crossing curves each cut (mitcad#4456). Curves on the surface cut it
+    // where they lie, each edge a tool (mitcad#5358).
+    const std::optional<OnSurface> on =
+        with.on_surface ? std::optional<OnSurface>(curves_on_surface(target.occt(), with.chains, with.extend))
+                        : std::nullopt;
     const std::vector<TopoDS_Shape> cutters =
-        input.tool ? detail::make_cutter(*input.tool, detail::box_of(body.occt()), input.extend).parts
-                   : curve_cutter(input, body);
+        on          ? on->edges
+        : with.tool ? detail::make_cutter(*with.tool, detail::box_of(target.occt()), with.extend).parts
+                    : curve_cutter(with, target);
     const TopoDS_Shape cutter = detail::compound_or_single(cutters);
     BRepAlgoAPI_Splitter splitter;
     NCollection_List<TopoDS_Shape> arguments;
-    arguments.Append(body.occt());
+    arguments.Append(target.occt());
     splitter.SetArguments(arguments);
     splitter.SetTools(detail::tool_list(cutters));
     splitter.SetNonDestructive(true);
@@ -160,11 +414,18 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
       throw std::runtime_error("trim: the surface could not be cut");
     }
     detail::FaceNamer namer(splitter.Shape());
-    namer.carry(splitter, body);
+    namer.carry(splitter, target);
     namer.finish();
     const ShapePtr all = namer.shape();
-    const std::vector<std::vector<TopoDS_Shape>> pieces = connected_faces(all->occt(), cutter);
+    const std::vector<std::vector<TopoDS_Shape>> pieces =
+        connected_faces(all->occt(), cutter, on ? std::max(1.0e-5, 2.0 * on->tolerance) : 1.0e-5);
     if (pieces.size() < 2) {
+      if (on) {
+        throw std::invalid_argument(
+            "trim: " + placed_error("the curve does not cut the surface apart: it must run across it from boundary "
+                                    "to boundary or close on itself",
+                                    "the curve on the surface does not cut it apart"));
+      }
       throw std::invalid_argument("trim: the tool does not cut the surface apart");
     }
     // The piece nearest each point.
@@ -194,6 +455,30 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
     trimmed->set_open_edge_names(all->named_open_edges());
     detail::require_valid(trimmed->occt(), "trim");
     return trimmed;
+  };
+  return detail::run("trim", [&] {
+    // (mitcad#5417) A trim that fails or whose result is invalid is made
+    // again on the body and the tool body with their faces that lie across
+    // their surface's seam line turned off it (moved_seams.hpp's
+    // patches_turned_off_seams): a cap of a cone cut out of a larger cap,
+    // the small cap's closed edge starting beside the cone's seam line and
+    // crossing it partway along, left the ring's two loops crossing.
+    return detail::with_patches_turned_on_failure(
+        [&] { return trim_once(body, input); },
+        [&]() -> std::optional<ShapePtr> {
+          const ShapePtr turned = detail::patches_turned_off_seams(body);
+          std::optional<TrimInput> again;
+          if (input.tool && input.tool->shape) {
+            if (ShapePtr tool = detail::patches_turned_off_seams(*input.tool->shape)) {
+              again = input;
+              again->tool->shape = std::move(tool);
+            }
+          }
+          if (!turned && !again) {
+            return std::nullopt;
+          }
+          return trim_once(turned ? *turned : body, again ? *again : input);
+        });
   });
 }
 
@@ -383,6 +668,73 @@ ShapePtr reverse_faces(const Shape& body, const std::vector<std::string>& faces)
       }
     }
     return std::make_shared<Shape>(detail::compound_or_single(parts), named);
+  });
+}
+
+ShapePtr split_faces_along_curves(const Shape& body, const std::vector<std::string>& faces,
+                                  const std::vector<Path>& chains, bool extend) {
+  detail::require_surfaces(body.occt(), "split faces");
+  const std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to split");
+  return detail::run("split faces", [&] {
+    const OnSurface on = curves_on_surface(body.occt(), chains, extend);
+    BRep_Builder builder;
+    TopoDS_Compound targets;
+    builder.MakeCompound(targets);
+    for (const int f : chosen) {
+      builder.Add(targets, body.face(f));
+    }
+    // The curves cut where they cross the faces' edges; their parts on the
+    // faces to split are the tools, so that other faces stay whole.
+    BRepAlgoAPI_Splitter clip;
+    clip.SetArguments(detail::tool_list(on.edges));
+    NCollection_List<TopoDS_Shape> clipTools;
+    clipTools.Append(targets);
+    clip.SetTools(clipTools);
+    clip.SetNonDestructive(true);
+    detail::build(clip);
+    if (!clip.IsDone() || clip.HasErrors()) {
+      throw std::runtime_error("split faces: the curve could not be cut at the faces' edges");
+    }
+    std::vector<TopoDS_Shape> parts;
+    const double within = std::max(1.0e-5, 2.0 * on.tolerance);
+    for (TopExp_Explorer it(clip.Shape(), TopAbs_EDGE); it.More(); it.Next()) {
+      const BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
+      const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
+      BRepExtrema_DistShapeShape gap(BRepBuilderAPI_MakeVertex(middle).Shape(), targets);
+      if (gap.IsDone() && gap.Value() <= within) {
+        parts.push_back(it.Current());
+      }
+    }
+    if (parts.empty()) {
+      throw std::invalid_argument(
+          placed_error("the curve does not lie on the faces to split",
+                       "no part of the curve lies on the faces to split"));
+    }
+    BRepAlgoAPI_Splitter splitter;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(body.occt());
+    splitter.SetArguments(arguments);
+    splitter.SetTools(detail::tool_list(parts));
+    splitter.SetNonDestructive(true);
+    detail::build(splitter);
+    if (!splitter.IsDone() || splitter.HasErrors()) {
+      throw std::runtime_error("split faces: the faces could not be split along the curve");
+    }
+    for (const int f : chosen) {
+      if (splitter.Modified(body.face(f)).Extent() < 2) {
+        const std::string name = detail::primary_name(body, f);
+        throw std::invalid_argument(face_error(
+            name,
+            "the curve does not split one of the faces: it must run across the face from edge to edge or close "
+            "on itself",
+            "the curve does not split face " + name));
+      }
+    }
+    detail::FaceNamer pieces(single(splitter.Shape()));
+    pieces.carry(splitter, body);
+    pieces.finish();
+    detail::require_valid(pieces.result(), "the split");
+    return pieces.shape();
   });
 }
 

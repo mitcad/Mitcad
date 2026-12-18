@@ -104,14 +104,50 @@ namespace {
 // A check box's text that wraps at the panel's width (InputDef::textWraps,
 // mitcad#4700): a click on it toggles the box beside it, as a click on a
 // check box's own text does.
+//
+// The box is centred on the text's first line (mitcad#5437, GitHub
+// mitcad/Mitcad#1735; docs/ui-conventions.md §18), not on the whole
+// wrapped text and not at its top: the text is drawn from the top of the
+// label, and whichever of the two is lower than the other is moved down by
+// half the difference (the box through `boxColumn`'s top margin, the text
+// through its own), again when the font or the style changes.
 class WrappedCheckText : public QLabel {
 public:
-  WrappedCheckText(const QString& text, QAbstractButton* box) : QLabel(text), m_box(box) {
+  WrappedCheckText(const QString& text, QAbstractButton* box, QBoxLayout* boxColumn)
+      : QLabel(text), m_box(box), m_boxColumn(boxColumn) {
     setTextFormat(Qt::PlainText);
     setWordWrap(true);
+    setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    alignWithBox();
+  }
+
+  // The top margins that put the box's centre on the first line's centre.
+  void alignWithBox() {
+    if (m_box == nullptr || m_boxColumn == nullptr) {
+      return;
+    }
+    const int line = fontMetrics().height();
+    const int box = m_box->sizeHint().height();
+    const int boxTop = std::max(0, (line - box) / 2);
+    const int textTop = std::max(0, (box - line) / 2);
+    if (m_boxColumn->contentsMargins().top() != boxTop) {
+      m_boxColumn->setContentsMargins(0, boxTop, 0, 0);
+    }
+    if (contentsMargins().top() != textTop) {
+      setContentsMargins(0, textTop, 0, 0);
+    }
   }
 
 protected:
+  bool event(QEvent* event) override {
+    const bool done = QLabel::event(event);
+    if (event->type() == QEvent::Polish || event->type() == QEvent::FontChange ||
+        event->type() == QEvent::StyleChange) {
+      alignWithBox();
+    }
+    return done;
+  }
+
   void mouseReleaseEvent(QMouseEvent* event) override {
     if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()) && m_box != nullptr &&
         m_box->isEnabled()) {
@@ -122,6 +158,7 @@ protected:
 
 private:
   QPointer<QAbstractButton> m_box;
+  QPointer<QBoxLayout> m_boxColumn;
 };
 
 // The ordinary value a form's value field shows whole at any width the
@@ -537,8 +574,9 @@ QString choiceLabel(const QString& label) {
     // Found unmarked by tools/choice-labels (mitcad#2362): End Cap's
     // Direction (commands/BuildEndCapCommand.cpp), a flange's and Hem's
     // Rolled form (commands/SheetCommands.cpp) and the hole fits' labels
-    // before the model's table is read (commands/HoleSizes.hpp; Normal is
-    // above).
+    // before the model's table is read (commands/HoleSizes.hpp; their
+    // Normal, the medium fit, is translated with a disambiguation of its
+    // own where it is shown, commands/HoleCommands.cpp, mitcad#5197).
     QT_TRANSLATE_NOOP("Choice", "Outward: past the end"),
     QT_TRANSLATE_NOOP("Choice", "Inward: the component cut back"), QT_TRANSLATE_NOOP("Choice", "Rolled"),
     QT_TRANSLATE_NOOP("Choice", "Fine"), QT_TRANSLATE_NOOP("Choice", "Coarse"),
@@ -584,8 +622,8 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "Both Sides"), QT_TRANSLATE_NOOP("Choice", "Solid"),
     QT_TRANSLATE_NOOP("Choice", "Cosmetic"),
     // The model's hole_sizes table (commands/HoleSizes.cpp): a clearance
-    // hole's Screw Standard and an inch screw's fits (mitcad#3034; Normal
-    // is above).
+    // hole's Screw Standard and an inch screw's fits (mitcad#3034; their
+    // Normal is the medium fit's, mitcad#5197).
     QT_TRANSLATE_NOOP("Choice", "Metric"), QT_TRANSLATE_NOOP("Choice", "Inch"),
     QT_TRANSLATE_NOOP("Choice", "Close"), QT_TRANSLATE_NOOP("Choice", "Loose"),
     // commands/HoleCommands.cpp: a thread's Fade Size (mitcad#3136; Custom,
@@ -1619,6 +1657,21 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
       call(key);
     }
   });
+  // A click on a row with an emphasis or marks chooses it (mitcad#5423:
+  // Interference's pair), and a button under the rows does its action
+  // (Interference's Isolate).
+  m_resultRows->setRowChosen([this](const QString& key) {
+    const auto call = CommandPresenter::actions().resultChosen;
+    if (call) {
+      call(key);
+    }
+  });
+  m_resultRows->setActionClicked([this](int index) {
+    const auto call = CommandPresenter::actions().resultAction;
+    if (call) {
+      call(index);
+    }
+  });
   layout->addWidget(m_resultRows);
   // A group folded or unfolded moves its rows and what is under them: the
   // places again (mitcad#528).
@@ -1928,6 +1981,16 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       row.order = new QListWidget;
       row.order->setFocusPolicy(Qt::NoFocus);
       row.order->setMaximumHeight(90);
+      // Its top level with the top of its ✕ (mitcad#5437, GitHub
+      // mitcad/Mitcad#1735): a list expanding in height (a scroll area's
+      // own policy) made its row take the panel's spare height, and the
+      // list, never higher than 90 px, stood in the middle of that row, far
+      // under its buttons. The list now asks for no spare height and stands
+      // at the row's top (orderedBox below) whatever height the row gets.
+      // (The macOS layout, the list over its buttons, as it was.)
+#ifndef MITCAD_MAC_UI
+      row.order->setSizePolicy(row.order->sizePolicy().horizontalPolicy(), QSizePolicy::Preferred);
+#endif
       row.order->setObjectName(QStringLiteral("order_") + key);
       // The pick under the pointer highlighted in the view (mitcad#2064),
       // in the row's words in the log.
@@ -1973,8 +2036,14 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
         moves->addWidget(up);
         moves->addWidget(down);
       }
-      auto* remove = smallButton(QStringLiteral("✕"), tr("Remove"));
+      // The ✕ says what it removes (mitcad#5437, GitHub mitcad/Mitcad#1735)
+      // and is enabled only while a pick's row is chosen
+      // (updateRemovePick): not while none is, nor for a target row's
+      // automatic scope, where its click would do nothing.
+      auto* remove = smallButton(QStringLiteral("✕"), tr("Remove highlighted row from selection"));
       remove->setObjectName(QStringLiteral("remove_pick_") + key);
+      row.removePick = remove;
+      remove->setEnabled(false); // the list is empty yet
       connect(remove, &QToolButton::clicked, this, [this, key, items] {
         const QListWidgetItem* current = items->currentItem();
         // Not a target row's automatic scope, which is no pick (mitcad#3545).
@@ -1982,10 +2051,24 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
           emit itemRemoved(key, items->currentRow());
         }
       });
+      connect(items, &QListWidget::currentRowChanged, this, [this, key](int) {
+        if (Row* changedRow = m_byKey.value(key, nullptr)) {
+          updateRemovePick(*changedRow);
+        }
+      });
       moves->addWidget(remove);
+#ifdef MITCAD_MAC_UI
       moves->addStretch();
       orderedBox->addWidget(row.order, 1);
       orderedBox->addLayout(moves);
+#else
+      // The list's top and the buttons' top level (mitcad#5437): both at
+      // the row's top, with no stretch under the buttons that would make
+      // the row take the panel's spare height.
+      orderedBox->addWidget(row.order, 1, Qt::AlignTop);
+      orderedBox->addLayout(moves);
+      orderedBox->setAlignment(moves, Qt::AlignTop);
+#endif
       if (input.ordered) {
         column->addWidget(line);
         field = ordered;
@@ -2425,11 +2508,19 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       box->setAccessibleName(input.label);
       box->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
       lineLayout->setSpacing(box->style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, box));
-      auto* text = new WrappedCheckText(input.label, box);
+      // The box at the top of a column of its own, as far down as centres
+      // it on the text's first line (WrappedCheckText::alignWithBox,
+      // mitcad#5437): no stretch under it, so the line takes no more height
+      // than its text or its box needs.
+      auto* boxColumn = new QVBoxLayout;
+      boxColumn->setContentsMargins(0, 0, 0, 0);
+      boxColumn->setSpacing(0);
+      boxColumn->addWidget(box, 0, Qt::AlignTop);
+      auto* text = new WrappedCheckText(input.label, box, boxColumn);
       text->setObjectName(QStringLiteral("text_") + key);
       text->setToolTip(input.tooltip);
       text->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-      lineLayout->addWidget(box, 0, Qt::AlignTop);
+      lineLayout->addLayout(boxColumn);
       lineLayout->addWidget(text, 1);
       connect(box, &QCheckBox::clicked, this, [this, key](bool on) { emit checkChanged(key, on); });
       if (input.type == InputDef::Type::Check && input.makeDefault && key == input.id) {
@@ -3125,6 +3216,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
                                     .arg(m_def.name, row.key, texts.join(QStringLiteral("; ")));
         }
       }
+      updateRemovePick(row); // the chosen row may be another one, or none
       updatePicksShown(row, changed);
     }
     break;
@@ -3927,6 +4019,22 @@ void CommandPanel::updatePicksShown(Row& row, bool changed) {
     row.picks->setVisible(shown);
     scheduleLogLayout();
   }
+}
+
+void CommandPanel::updateRemovePick(Row& row) {
+  if (row.removePick == nullptr || row.order == nullptr) {
+    return;
+  }
+  const QListWidgetItem* current = row.order->currentItem();
+  // A pick's row: not the automatic scope of a target row (mitcad#3545).
+  const bool live = current != nullptr && current->flags().testFlag(Qt::ItemIsSelectable);
+  // Its own state, not its parent's (a panel disabled meanwhile).
+  if (live == !row.removePick->testAttribute(Qt::WA_ForceDisabled)) {
+    return;
+  }
+  row.removePick->setEnabled(live);
+  qDebug().noquote() << QStringLiteral("Panel %1 pick %2 remove %3")
+                            .arg(m_def.name, row.key, live ? QStringLiteral("enabled") : QStringLiteral("disabled"));
 }
 
 void CommandPanel::updateNote(Row& row) {

@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 
+#include "SketchFieldStyle.hpp" // kMinValueFieldCharacters (mitcad#5161)
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad::sketch {
@@ -389,6 +390,22 @@ bool showSketchAxes() { return QSettings().value(QLatin1String(kShowAxesSetting)
 
 void saveShowSketchAxes(bool on) { QSettings().setValue(QLatin1String(kShowAxesSetting), on); }
 
+// Show dimensions and Show constraints (mitcad#5365).
+namespace {
+
+const char* const kShowDimensionsSetting = "sketch/showDimensions";
+const char* const kShowConstraintsSetting = "sketch/showConstraints";
+
+} // namespace
+
+bool showSketchDimensions() { return QSettings().value(QLatin1String(kShowDimensionsSetting), true).toBool(); }
+
+void saveShowSketchDimensions(bool on) { QSettings().setValue(QLatin1String(kShowDimensionsSetting), on); }
+
+bool showSketchConstraints() { return QSettings().value(QLatin1String(kShowConstraintsSetting), true).toBool(); }
+
+void saveShowSketchConstraints(bool on) { QSettings().setValue(QLatin1String(kShowConstraintsSetting), on); }
+
 } // namespace mitcad::sketch
 
 // Keep the selection after a constraint (mitcad#4537; the setting itself
@@ -477,5 +494,53 @@ bool pausesAlignmentHints(Qt::KeyboardModifiers modifiers) {
   }
   return (modifiers & hintPauseKeys(hintPauseKey())) != Qt::NoModifier;
 }
+
+} // namespace mitcad::sketch
+
+// Dark value fields on a dark view (mitcad#5162).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kDarkValueFieldsSetting = "sketch/darkValueFields";
+
+} // namespace
+
+bool darkValueFields() { return QSettings().value(QLatin1String(kDarkValueFieldsSetting), false).toBool(); }
+
+void saveDarkValueFields(bool on) {
+  const bool before = darkValueFields();
+  QSettings().setValue(QLatin1String(kDarkValueFieldsSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().darkValueFieldsChanged(on);
+  }
+}
+
+} // namespace mitcad::sketch
+
+// Value field width (mitcad#5161).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kValueFieldCharactersSetting = "sketch/valueFieldCharacters";
+
+} // namespace
+
+int valueFieldCharacters() {
+  bool ok = false;
+  const int characters = QSettings().value(QLatin1String(kValueFieldCharactersSetting)).toInt(&ok);
+  return ok && characters > 0 ? std::max(characters, kMinValueFieldCharacters) : 0;
+}
+
+void saveValueFieldCharacters(int characters, int defaultCharacters) {
+  if (characters >= defaultCharacters) {
+    resetValueFieldCharacters();
+    return;
+  }
+  QSettings().setValue(QLatin1String(kValueFieldCharactersSetting), std::max(characters, kMinValueFieldCharacters));
+}
+
+void resetValueFieldCharacters() { QSettings().remove(QLatin1String(kValueFieldCharactersSetting)); }
 
 } // namespace mitcad::sketch

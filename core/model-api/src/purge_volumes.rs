@@ -2,7 +2,7 @@
 //! Commands and queries of purge volumes on filament changes (mitcad#705,
 //! `document/purge_volumes.rs`, `mitcad_model::print_purge`): the pairs of
 //! materials set by hand, the table of the bodies' filament slots and a
-//! colour's default values. See `commands.md`, "Purge volumes".
+//! colour's default values. See `reference/printing.md`, "Purge volumes".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

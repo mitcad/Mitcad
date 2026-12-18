@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A design outside projects that another MitCad edits or changes (mitcad#5170), tools/ui-design-file-lock-test.sh: a box on the xy plane whose length is the parameter Span (the runner writes others with 40 mm and 60 mm)."},
+  {"cmd":"add_parameter","name":"Span","value":"20 mm"},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":"Span","width":"10 mm","height":"10 mm","operation":"new_body"}},
+  {"expect":{"feature":"F1","status":"ok"}}
+]

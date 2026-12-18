@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Copy and paste of a planar sketch as a sketch of its own (mitcad#2904,
-//! GitHub mitcad/Mitcad#798; `commands.md`, "Paste a sketch as a new
+//! GitHub mitcad/Mitcad#798; `reference/sketch-geometry.md`, "Paste a sketch as a new
 //! sketch"). The copy is a new sketch feature at the timeline marker, in
 //! the source's component, on the source's plane or face with its
 //! placement, its geometry, its constraints and its dimensions. The

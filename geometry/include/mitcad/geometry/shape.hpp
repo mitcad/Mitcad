@@ -18,6 +18,7 @@
 // they put into a new shape, which nothing reads. Triangulating it (the
 // view) writes into its faces: not while another thread computes with it.
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <mutex>
@@ -341,6 +342,30 @@ public:
   bool unified() const { return m_unified; }
   void set_unified(bool unified) { m_unified = unified; }
 
+  // Faces, by one of their names each, that lie on one surface and meet
+  // but stay apart in the join of faces on one surface
+  // (join_same_surfaces): the pieces of one chamfer that the geometry
+  // kernel walked apart and the walked faces' conversion put on one cone,
+  // each keeping the name the chamfer gave it (canonical_walked,
+  // mitcad#4927). Carried with the notes (copy_notes); not kept in stored
+  // shapes.
+  void keep_apart(const std::string& a, const std::string& b) { m_keptApart.push_back({a, b}); }
+  bool kept_apart(int a, int b) const {
+    if (m_keptApart.empty() || a < 0 || b < 0 || a >= face_count() || b >= face_count()) {
+      return false;
+    }
+    const auto named = [this](int f, const std::string& name) {
+      const NameList& names = face_names(f);
+      return std::find(names.begin(), names.end(), name) != names.end();
+    };
+    for (const std::array<std::string, 2>& pair : m_keptApart) {
+      if ((named(a, pair[0]) && named(b, pair[1])) || (named(a, pair[1]) && named(b, pair[0]))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // A place a note is about (mitcad#1327): a face, an edge or a vertex of
   // the shape by its name, or a point in the shape's coordinates. The model
   // gives them as the warning notice's places, and the application paints
@@ -390,8 +415,10 @@ public:
     m_remarks.push_back(std::move(remark));
     m_remarkPlaces.push_back(std::move(places));
   }
-  // The other shape's notes, infos and remarks added to this one's.
+  // The other shape's notes, infos and remarks added to this one's, and
+  // the faces it keeps apart (keep_apart).
   void copy_notes(const Shape& other) {
+    m_keptApart.insert(m_keptApart.end(), other.m_keptApart.begin(), other.m_keptApart.end());
     // (Places kept beside their notes: one list per note.)
     m_notePlaces.resize(m_notes.size());
     m_notes.insert(m_notes.end(), other.m_notes.begin(), other.m_notes.end());
@@ -468,6 +495,7 @@ private:
   using FaceEdges = std::vector<std::vector<int>>;
   LazyValue<std::shared_ptr<const FaceEdges>> m_faceEdges;
   bool m_unified = false;
+  std::vector<std::array<std::string, 2>> m_keptApart;
   std::vector<std::string> m_notes;
   std::vector<std::vector<NotePlace>> m_notePlaces;
   std::vector<std::string> m_infos;

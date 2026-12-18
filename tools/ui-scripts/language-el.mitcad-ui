@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: el [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Αρχική Στερεά Επιφάνειες 'Εξαρτήματα φύλλου' Συναρμολόγηση Κατασκευή 'Εκτύπωση 3D' Λέιζερ CNC Διαχείριση
+expect-ribbon-labels Αρχική Στερεά Επιφάνειες Πλέγμα 'Εξαρτήματα φύλλου' Συναρμολόγηση Κατασκευή 'Εκτύπωση 3D' Λέιζερ CNC Διαχείριση
 
 command tools.search
 focus-widget commandSearchInput

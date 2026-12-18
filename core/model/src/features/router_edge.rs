@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Router Edge (mitcad#2604, step 6; commands.md "Router Edge"): a router
+//! Router Edge (mitcad#2604, step 6; reference/manufacturing.md "Router Edge"): a router
 //! bit's profile cut into a body, as the bit cuts it. The router sits on a
 //! planar face of the body (`face`): the bit's axis is the face's outward
 //! normal, and its cutter's lowest point goes `depth` below the face (by

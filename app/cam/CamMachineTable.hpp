@@ -6,6 +6,7 @@
 
 #include <functional>
 
+#include <QCoreApplication>
 #include <QJsonObject>
 #include <QString>
 #include <QWidget>
@@ -20,6 +21,10 @@ class QSpinBox;
 namespace mitcad {
 
 class CamMachineTablePage : public QWidget {
+  // Its texts in the context lupdate files them under: without Q_OBJECT its
+  // tr() would be QWidget's (docs/translations.md "Contexts").
+  Q_DECLARE_TR_FUNCTIONS(mitcad::CamMachineTablePage)
+
 public:
   // Evaluates a typed length in the document's units; false: not one.
   using Length = std::function<bool(const QString& typed, double* value)>;

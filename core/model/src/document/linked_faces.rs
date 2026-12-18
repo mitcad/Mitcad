@@ -670,7 +670,8 @@ fn drawing_markers(state: &DocState) -> Vec<(BrokenByLink, usize)> {
                         annotation: Some(annotation.id),
                         annotation_type,
                     },
-                    markers(&annotation.picks),
+                    // Its reference edge too (mitcad#5429).
+                    markers(&annotation.picks) + markers(&annotation.reference),
                 ));
             }
         }

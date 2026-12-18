@@ -43,7 +43,15 @@ AutosaveManager::~AutosaveManager() {
   // The shutdown's steps (mitcad#2275): lines only once MitCad quits.
   shutdown::step(QStringLiteral("autosave: recovery files discarded"));
   m_timer.stop();
-  discard();
+  if (m_keep) {
+    // The user's session ended (writeNow): the files are the next start's
+    // recovery; only the lock goes, as a killed session's would go stale.
+    m_retry.stop();
+    m_pool.waitForDone();
+    shutdown::step(QStringLiteral("autosave: recovery files kept as the session ended"));
+  } else {
+    discard();
+  }
   if (m_lock) {
     m_lock->unlock(); // removes the lock file
   }
@@ -73,11 +81,13 @@ void AutosaveManager::apply(const GeneralSettings& settings) {
 void AutosaveManager::replaced() {
   discard();
   m_baseDigest.clear();
+  emit baseChanged();
 }
 
 void AutosaveManager::saved(const QString& digest) {
   discard();
   m_baseDigest = digest;
+  emit baseChanged();
 }
 
 void AutosaveManager::saveSoon() {
@@ -92,6 +102,7 @@ void AutosaveManager::recovered(const QString& baseDigest, const QString& sessio
   m_baseDigest = baseDigest;
   m_recoveredSession = session;
   m_recoveredLock = std::move(lock);
+  emit baseChanged();
 }
 
 void AutosaveManager::releaseRecovered() {
@@ -155,18 +166,7 @@ void AutosaveManager::tick() {
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Autosave of results failed: %1").arg(QString::fromUtf8(e.what()));
   }
-  QJsonObject about{
-      {QStringLiteral("format"), QStringLiteral("mitcad-autosave")},
-      {QStringLiteral("session"), m_session},
-      {QStringLiteral("pid"), QCoreApplication::applicationPid()},
-      {QStringLiteral("application"), QCoreApplication::applicationName()},
-      {QStringLiteral("application_version"), QCoreApplication::applicationVersion()},
-      {QStringLiteral("document"), taken.name},
-      {QStringLiteral("path"), taken.path},
-      {QStringLiteral("base_digest"), m_baseDigest},
-      {QStringLiteral("saved_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
-      {QStringLiteral("revision"), static_cast<qint64>(now.revision)},
-  };
+  QJsonObject about = aboutOf(taken, now.revision);
   m_writing = true;
   m_haveFiles = true;
   m_writtenName = taken.name;
@@ -218,6 +218,76 @@ void AutosaveManager::written(quint64 generation, quint64 revision, bool ok) {
     // This session keeps the recovered document now.
     releaseRecovered();
   }
+}
+
+QJsonObject AutosaveManager::aboutOf(const Snapshot& taken, quint64 revision) const {
+  return QJsonObject{
+      {QStringLiteral("format"), QStringLiteral("mitcad-autosave")},
+      {QStringLiteral("session"), m_session},
+      {QStringLiteral("pid"), QCoreApplication::applicationPid()},
+      {QStringLiteral("application"), QCoreApplication::applicationName()},
+      {QStringLiteral("application_version"), QCoreApplication::applicationVersion()},
+      {QStringLiteral("document"), taken.name},
+      {QStringLiteral("path"), taken.path},
+      {QStringLiteral("base_digest"), m_baseDigest},
+      {QStringLiteral("saved_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+      {QStringLiteral("revision"), static_cast<qint64>(revision)},
+  };
+}
+
+bool AutosaveManager::writeNow(bool keep) {
+  m_retry.stop();
+  if (keep) {
+    m_keep = true;
+  }
+  if (m_directory.isEmpty() || !state || !snapshot) {
+    return false;
+  }
+  // A write under way ends first. Whether it succeeded is only known once
+  // its queued answer arrives: then the document is written again here.
+  m_pool.waitForDone();
+  const QString reason = blocked ? blocked() : QString();
+  if (!reason.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Recovery copy not written now (%1): the last autosave stays").arg(reason);
+    return false;
+  }
+  State now;
+  Snapshot taken;
+  try {
+    now = state();
+    if (!now.modified) {
+      // As on disk: nothing to recover.
+      discard();
+      return true;
+    }
+    if (!m_writing && m_written == now.revision) {
+      qInfo().noquote() << QStringLiteral("Recovery copy of %1 written already").arg(m_writtenName);
+      return true;
+    }
+    if (!lock()) {
+      return false;
+    }
+    taken = snapshot();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Recovery copy failed: %1").arg(QString::fromUtf8(e.what()));
+    return false;
+  }
+  // The answer of an earlier write still queued no longer counts.
+  ++m_generation;
+  m_writing = false;
+  m_haveFiles = true;
+  m_writtenName = taken.name;
+  QString error;
+  if (!publishAutosave(m_directory, m_session, taken.design, aboutOf(taken, now.revision), error)) {
+    qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(taken.name, error);
+    return false;
+  }
+  m_written = now.revision;
+  // This session keeps the recovered document now.
+  releaseRecovered();
+  qInfo().noquote() << QStringLiteral("Recovery copy of %1 written: %2 bytes to %3")
+                           .arg(taken.name, QString::number(taken.design.size()), m_directory);
+  return true;
 }
 
 bool AutosaveManager::lock() {

@@ -120,7 +120,7 @@ pub(super) fn refused_answer() -> Value {
 }
 
 impl ProjectRepo {
-    /// Runs a command of a project's folders and designs (commands.md,
+    /// Runs a command of a project's folders and designs (reference/documents.md,
     /// "Folders and designs"): its answer and the failure it reports. None
     /// when `name` is not one.
     pub(crate) fn folder_command(

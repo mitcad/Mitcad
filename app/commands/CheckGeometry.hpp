@@ -2,7 +2,7 @@
 #pragma once
 
 // Check Geometry (mitcad#3113, app/COMMANDS.md "Check Geometry"): the
-// model's `check_geometry` query (commands.md, "Check geometry") of the
+// model's `check_geometry` query (reference/construction-measure.md, "Check geometry") of the
 // picked solid and surface bodies and its answer in words: the result's
 // rows (each body's summary, then the findings grouped as invalid geometry,
 // openings and warnings, each painted while the pointer is over it and

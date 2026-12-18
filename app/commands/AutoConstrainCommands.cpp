@@ -4,7 +4,7 @@
 // geometry has (within the panel's tolerances), then with dimensions of the
 // values it has for what is left free. It acts on the curves and points
 // selected, or on the whole sketch when nothing is. Its definition is
-// `sketch.auto_constrain` (core/model-api/src/commands.md, "Auto Constrain
+// `sketch.auto_constrain` (core/model-api/src/reference/sketch-constraints.md, "Auto Constrain
 // of a sketch"): the preview runs it, so the panel says what it would add
 // before OK, and OK keeps it as one undo step; the status line then says
 // what it added.

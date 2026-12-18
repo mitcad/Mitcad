@@ -33,6 +33,8 @@ for chrome in floating docked; do
     ui_run_app "pointer-warnings-$chrome" --ui=qt --no-recovery --no-mcp --chrome="$chrome" \
     --open "$UI_OUT/files/pointer-warnings.mitcad"
   ui_expect_log 'Status error: Finish the command or the sketch first.' "$chrome: Rename refused while the sketch is open"
+  ui_expect_log 'Browser slow click rename of Root/Bodies/Body1 refused: Finish the command or the sketch first.' \
+    "$chrome: the slow second click refused while the sketch is open (mitcad#5426)"
   ui_expect_log 'Pointer notice: closed' "$chrome: the notice beside the pointer closed after its time"
   ui_expect_log 'Warning history row 1: error Finish the command or the sketch first.' \
     "$chrome: the warning history lists the refusal first"

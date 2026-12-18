@@ -57,6 +57,7 @@
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/OutsideProgram.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacChrome.hpp"
 #include "mitcad_bridge/lib.h"
@@ -272,9 +273,10 @@ void showFile(const QString& path) {
   explorer.setProgram(QStringLiteral("explorer.exe"));
   // Explorer reads `/select,"path"` its own way, not as quoted arguments.
   explorer.setNativeArguments(QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(path)));
-  if (explorer.startDetached()) return;
+  // The user's environment, not MitCad's (mitcad#4099).
+  if (startOutsideProgram(explorer)) return;
 #elif defined(Q_OS_MACOS)
-  if (QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path})) return;
+  if (startOutsideProgram(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path})) return;
 #endif
   QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
 }

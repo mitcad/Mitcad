@@ -26,7 +26,7 @@ tables otherwise only feed lookups in parameter expressions.
 
 | Field | Meaning |
 | --- | --- |
-| `objects` | Features (each copy built again with its row's values) or bodies (copied as they are, no `variables`), as a [pattern](../core/model-api/src/commands.md#patterns)'s. Patterns of features among them place their copies as for the other patterns. |
+| `objects` | Features (each copy built again with its row's values) or bodies (copied as they are, no `variables`), as a [pattern](../core/model-api/src/reference/solid-features.md#patterns)'s. Patterns of features among them place their copies as for the other patterns. |
 | `table` | The name of a table of the design. |
 | `placement.x`, `placement.y` | Columns of the places along the frame's x and y axes: lengths, or plain numbers in the design's length unit. Omitted: 0. |
 | `placement.angle` | Column of a turn of the copy about the frame's normal at its place: angles, or plain numbers in degrees. Omitted: none. |

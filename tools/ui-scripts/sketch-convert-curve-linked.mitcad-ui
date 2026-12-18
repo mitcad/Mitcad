@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# Edit Convert to Curve (mitcad#4153) on sketch-convert-curve-linked.json's
+# Sketch1: the reporter's line A c7, arc c8 and line C c10, kept as
+# construction geometry, and the spline c13 that follows them (record k3,
+# Tolerance 10, at most 4 control points):
+#   1. The spline picked, Edit Convert to Curve opens with the stored
+#      settings: Tolerance 10 mm, Maximum Control Points 4, the note naming
+#      the three original pieces; the preview fits it again; Cancel changes
+#      nothing.
+#   2. Again, Maximum Control Points 12 and OK: one undo step, the record
+#      keeps its spline c13 and stores 12.
+#   3. Opened once more: the panel shows the new setting; Cancel.
+#   4. Undo gives 4 back, Redo 12.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. ASCII only.
+# Run by tools/ui-sketch-convert-curve-linked-test.sh (Linux, in the
+# Floating and the Docked layout).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.state' '^current$'
+
+# 1. The stored settings, previewed; Cancel.
+mark
+sketch-click-curve c13
+wait-idle
+expect-selection 1 0
+capture-undo-depth before
+mark
+command sketch.edit_convert_to_curve
+wait-log '^Command Edit Convert to Curve started'
+wait-log '^Preview Edit Convert to Curve: ok'
+wait-log '^Panel Edit Convert to Curve note: Follows 3 original pieces'
+wait-idle
+expect-input-text tolerance '^10( mm)?$'
+expect-input-text max_control_points '^4$'
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-linked-edit.png'
+mark
+key Escape
+wait-log '^Command Edit Convert to Curve cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.settings.max_control_points' '^4$'
+
+# 2. Maximum Control Points 12 and OK.
+mark
+sketch-click-curve c13
+wait-idle
+mark
+command sketch.edit_convert_to_curve
+wait-log '^Command Edit Convert to Curve started'
+wait-log '^Preview Edit Convert to Curve: ok'
+wait-idle
+mark
+type-in '^Panel Edit Convert to Curve input max_control_points at [-0-9]+,[-0-9]+$' '12'
+wait-log '^Preview Edit Convert to Curve: ok'
+wait-idle
+key Return
+wait-log '^Edited Convert to Curve k3: tolerance 10( mm)?, at most 12 control points$'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.settings.max_control_points' '^12$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.state' '^current$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c13.type' '^spline$'
+
+# 3. Opened once more: the new setting.
+mark
+sketch-click-curve c13
+wait-idle
+mark
+command sketch.edit_convert_to_curve
+wait-log '^Command Edit Convert to Curve started'
+wait-log '^Preview Edit Convert to Curve: ok'
+wait-idle
+expect-input-text tolerance '^10( mm)?$'
+expect-input-text max_control_points '^12$'
+mark
+key Escape
+wait-log '^Command Edit Convert to Curve cancelled'
+wait-idle
+expect-undo-depth ${before} 1
+
+# 4. Undo and Redo.
+mark
+command edit.undo
+wait-log '^Undo: Edit Convert to Curve in Sketch1$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.settings.max_control_points' '^4$'
+mark
+command edit.redo
+wait-log '^Redo: Edit Convert to Curve in Sketch1$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'curve_fits.id=k3.settings.max_control_points' '^12$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

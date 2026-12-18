@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Circuit boards linked from their `.kicad_pcb` files (mitcad#2648,
-//! `commands.md` "Circuit boards from .kicad_pcb files"): `insert_board`
+//! `reference/manufacturing.md` "Circuit boards"): `insert_board`
 //! places a board as a linked component, `set_board_options` reads a
 //! linked board again with other options, and the `board_options` query
 //! gives a component's.

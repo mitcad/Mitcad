@@ -67,6 +67,9 @@ qt_add_executable(mitcad
   # File > Design Properties: the design's summary and statistics (mitcad#1088).
   browser/DesignPropertiesDialog.cpp
   browser/DesignPropertiesDialog.hpp
+  # Optimize Design: the design's unused resources removed (mitcad#5143).
+  browser/OptimizeDesignDialog.cpp
+  browser/OptimizeDesignDialog.hpp
   browser/ComponentColors.hpp
   browser/TimelineWidget.cpp
   browser/TimelineWidget.hpp
@@ -160,6 +163,9 @@ qt_add_executable(mitcad
   # Measure's Thread row: the thread on a face or a piece of it (mitcad#4533).
   commands/ThreadOfFace.cpp
   commands/ThreadOfFace.hpp
+  # Measure's face sets and a sheet's Flat Pattern rows (mitcad#5421).
+  commands/MeasureSets.cpp
+  commands/MeasureSets.hpp
   commands/JointCommands.cpp
   commands/ModifyCommands.cpp
   # Dragging components the joints move, animating joints (mitcad#55).
@@ -394,6 +400,18 @@ qt_add_executable(mitcad
   files/LockController.cpp
   files/LockController.hpp
   files/MainWindowLocks.cpp
+  # A design outside projects (mitcad#5170): its owner file, the watch of its
+  # own file and the comparison before Save.
+  files/DesignFileLock.cpp
+  files/DesignFileLock.hpp
+  files/DesignFileWatch.cpp
+  files/DesignFileWatch.hpp
+  files/DesignOwner.cpp
+  files/DesignOwner.hpp
+  files/DiskChange.cpp
+  files/DiskChange.hpp
+  files/FileWorker.hpp
+  files/MainWindowFileWatch.cpp
   # The Projects panel: projects, folders and designs (mitcad#145).
   projects/MainWindowProjectsPanel.cpp
   projects/ProjectsPanel.cpp
@@ -639,6 +657,17 @@ if(APPLE)
 endif()
 
 set_target_properties(mitcad PROPERTIES WIN32_EXECUTABLE ON)
+if(MSVC)
+  # The main thread's stack as on Linux and macOS (8 MB) instead of the
+  # linker's 1 MB: the command builders (camOperationCommand, camSetupCommand,
+  # plasticCommand, ...) have frames of several hundred kilobytes (each
+  # InputDef temporary its own slot), and a window opened from a nested event
+  # loop (Open Linked Design from the Browser's context menu) builds them
+  # deeper than the first one; at 1 MB that overflowed the stack in
+  # 0.93.0-rc1. Threads started without a size of their own reserve the
+  # same; it is address space only, committed as the stack grows.
+  target_link_options(mitcad PRIVATE /STACK:8388608)
+endif()
 
 # Automatic updates (mitcad#9, docs/updates.md). The requests go through Qt
 # Network (its TLS backends are Qt's plugins: no TLS library of Mitcad's
@@ -867,6 +896,9 @@ if(BUILD_TESTING)
   # Unit tests of the application's own helpers, on Qt's offscreen platform
   # (no window); Qt's DLLs are not next to the test on Windows.
   qt_add_executable(test_app tests/test_app.cpp)
+  # The run in parts with each entry point's time (mitcad#5182): plain Qt
+  # Core.
+  target_sources(test_app PRIVATE tests/UnitTestRun.cpp tests/UnitTestRun.hpp)
   # Numbers typed with a decimal comma or point (mitcad#2).
   target_sources(test_app PRIVATE framework/Numbers.cpp)
   # The sketch tools' precision cursor with its tool icons (mitcad#3); the
@@ -914,7 +946,18 @@ if(BUILD_TESTING)
     # Widget helpers used by unit tests render the same SF Symbols as the app.
     target_sources(test_app PRIVATE platform/macos/MacChrome.mm)
   endif()
-  add_test(NAME app.unit COMMAND test_app)
+  # app.unit in parts (mitcad#5182): test_app --part K/N runs the entry
+  # points whose name falls into part K (tests/UnitTestRun.hpp), each part a
+  # ctest of its own, app.unit-1 … app.unit-N, so that the runner places them
+  # side by side; most of the whole run's time was spent waiting (timers,
+  # worker threads, child processes), not computing. The parts follow from
+  # the entry points' names: a new test file edits no list here.
+  set(MITCAD_UNIT_TEST_PARTS 8)
+  set(mitcad_unit_test_parts "")
+  foreach(part RANGE 1 ${MITCAD_UNIT_TEST_PARTS})
+    add_test(NAME app.unit-${part} COMMAND test_app --part ${part}/${MITCAD_UNIT_TEST_PARTS})
+    list(APPEND mitcad_unit_test_parts app.unit-${part})
+  endforeach()
   # The viewer opens an X display even on Qt's offscreen platform (OCCT's
   # Aspect_DisplayConnection): on Linux a hidden one of its own, so that the
   # test neither needs nor uses the desktop's (the release's build root has
@@ -944,7 +987,7 @@ if(BUILD_TESTING)
   # No print server (mitcad#1591): the print tests' QPrinters print to PDF
   # files and must not wait for the machine's printers (CUPS sets up a queue
   # for a network printer it found and waits for that printer to answer).
-  set_tests_properties(app.unit app.render_devices PROPERTIES
+  set_tests_properties(${mitcad_unit_test_parts} app.render_devices PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CUPS_SERVER=/nonexistent/mitcad-test-cups.sock"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
@@ -1861,6 +1904,12 @@ target_sources(mitcad PRIVATE
   view/SnapshotDialog.cpp
   view/SnapshotDialog.hpp
   view/ViewSnapshot.cpp
+  # View › Quick Snapshot (mitcad#5432): the view saved without a dialog
+  # as the next numbered file; Save… of the Render workspace numbers too.
+  view/QuickSnapshot.cpp
+  view/QuickSnapshot.hpp
+  framework/NumberedFileName.cpp
+  framework/NumberedFileName.hpp
   # File > Export Turntable (mitcad#2523): frames through the turned
   # camera, the video by the FFmpeg program; the scene of Render Image
   # shared with its rendered frames.
@@ -1871,6 +1920,8 @@ target_sources(mitcad PRIVATE
   view/TurntableDialog.cpp
   view/TurntableDialog.hpp
   view/TurntableExport.cpp
+  # Export Turntable's Preview (mitcad#5433): the frames' cameras on the view.
+  view/TurntablePreviewView.cpp
   # View › Turntable (mitcad#3249): the live view turned on and on by the
   # same camera, at each frame the view draws.
   view/LiveTurntable.hpp
@@ -4504,3 +4555,138 @@ target_sources(mitcad PRIVATE browser/EyeSwipe.cpp browser/EyeSwipe.hpp browser/
 # Wrap Body in Solid › Modify after Scale (mitcad#5024, app/COMMANDS.md "Wrap
 # Body"): bodies bent round an axis parallel to a neutral face.
 target_sources(mitcad PRIVATE commands/WrapBodyCommands.cpp)
+
+# View › Zoom to Scale… (mitcad#5164, GitHub mitcad/Mitcad#1691,
+# app/COMMANDS.md "Zoom to Scale"): the view zoomed so that the design shows
+# at a typed scale on the physical screen, from the system's or a calibrated
+# screen density (Screen Calibration, also in Preferences › Display); the
+# densities and the arithmetic (plain Qt Core) read by the unit test
+# screen_scale and the UI test zoom-to-scale.
+target_sources(mitcad PRIVATE view/ScreenScale.cpp view/ScreenScale.hpp view/ZoomToScale.cpp view/ZoomToScale.hpp)
+
+# A shown sketch's entities and their copies through the bodies drawn by a
+# few batch objects per layer, each entity still picked and highlighted as
+# its own object (mitcad#5257); read by the UI test ui-dense-dxf.
+target_sources(mitcad PRIVATE view/SketchEntityBatch.cpp view/SketchEntityBatch.hpp)
+
+# Pop-ups over a full-screen window on Windows (mitcad#4097, GitHub
+# mitcad/Mitcad#1394, app/COMMANDS.md "Full Screen on Windows: pop-ups over
+# the window"): Qt's border in full screen for every window, through its
+# private Windows interfaces (Qt6::GuiPrivate: its own package from Qt 6.9,
+# part of Qt6::Gui's before); nothing elsewhere.
+target_sources(mitcad PRIVATE platform/WindowsFullScreen.hpp)
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/WindowsFullScreen.cpp)
+  find_package(Qt6 QUIET COMPONENTS GuiPrivate)
+  target_link_libraries(mitcad PRIVATE Qt6::GuiPrivate)
+endif()
+
+# Outside programs started with the user's environment (mitcad#4099, GitHub
+# mitcad/Mitcad#1401, app/COMMANDS.md "Outside programs get the user's
+# environment"): the slicer, a test's browser and the desktop's tools get the
+# user's QT_SCALE_FACTOR and the rest back, without MitCad's own changes; the
+# unit test outside_program (plain Qt Core).
+target_sources(mitcad PRIVATE framework/OutsideProgram.cpp framework/OutsideProgram.hpp)
+
+# The system's own keyboard layouts typed by the UI tests (mitcad#5001,
+# app/COMMANDS.md "Shortcuts with a non-Latin keyboard layout: the system's own
+# layouts"): the driver step key-layout types keys at their places as the
+# system's Russian or Ukrainian layout data types them; the unit test
+# keyboard_layout_input checks KeyPosition's tables against the same data.
+include("${PROJECT_SOURCE_DIR}/cmake/KeyboardLayoutInput.cmake")
+mitcad_keyboard_layout_input(mitcad)
+
+# A sketch's work steps above the timeline (mitcad#5214, GitHub
+# mitcad/Mitcad#1705, app/COMMANDS-2.md "The sketch's work steps in the
+# timeline's place"): Preferences › Display › Sketch steps, the edited
+# sketch's steps above the timeline it leaves in sight, and a sketch's steps
+# above its cell or row outside sketch mode; the preference read by the unit
+# test sketch_steps_place, the window by the UI test sketch-steps-above.
+target_sources(mitcad PRIVATE browser/MainWindowSketchSteps.cpp)
+
+# Select Parent and Select Child (mitcad#5212, app/COMMANDS.md "Select Parent
+# and Select Child"): the selection stepped up to its bodies and components
+# and back, by the commands, the selection card's arrows and Ctrl+Shift+wheel;
+# the rule, the stack and the wheel's notches (header-only) read by the unit
+# test selection_step and the UI test selection-step.
+target_sources(mitcad PRIVATE MainWindowSelectionStep.cpp framework/SelectionStep.hpp)
+
+# A body's edges against the other bodies' faces (mitcad#5232, docs/architecture.md
+# "Edges against other bodies' faces"): each body's number in the stencil where its
+# faces are the nearest, its edges drawn over its own faces with their offset and
+# over the others' at their own depth; OCCT's structures made by the view's driver.
+target_sources(mitcad PRIVATE view/BodyStencil.cpp view/BodyStencil.hpp)
+
+# A submenu that fills itself from the model as it opens (Material ▸ and
+# Appearance ▸ of the context menus, mitcad#5273): filled after Qt has
+# opened it when its reads would wait; read by the unit test
+# menu_delayed_fill.
+target_sources(mitcad PRIVATE framework/MenuFill.cpp framework/MenuFill.hpp)
+
+# A cut's context seen where it places the cut's component (mitcad#5413,
+# docs/architecture.md "Extrude target conversion"): Extrude and Revolve from
+# a sketch seen through another component's occurrence (a linked design's
+# sketch in the root), and stored scopes saved with such a context repaired;
+# plain Qt Core, read by the unit test cut_context.
+target_sources(mitcad PRIVATE commands/CutContext.cpp commands/CutContext.hpp)
+
+# The end of the user's session asks nothing (mitcad#5442,
+# framework/SessionEnd.hpp): every modified design's recovery copy written
+# and kept, the windows closed without questions; open dialogs and windows
+# placed again when the screens change (framework/ScreenChanges.hpp, read by
+# the unit test screen_changes). The Windows end-session messages in
+# platform/windows/SessionEndMessage.cpp.
+target_sources(mitcad PRIVATE
+  framework/SessionEnd.cpp
+  framework/SessionEnd.hpp
+  framework/ScreenChanges.cpp
+  framework/ScreenChanges.hpp
+  platform/SessionEndMessage.hpp)
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/SessionEndMessage.cpp)
+endif()
+
+# Movement levels of components (mitcad#5279, GitHub mitcad/Mitcad#1701,
+# app/COMMANDS.md "Mode: Play, Joints and Full"): the Assemble group's Mode
+# button and its levels, their ceiling (read-only, the root's design policy;
+# plain Qt Core, read by the unit test movement_levels) and the window's side.
+target_sources(mitcad PRIVATE MainWindowMovement.cpp motion/MovementLevels.cpp motion/MovementLevels.hpp)
+
+# An open's UI-thread part lets the event loop turn without the user's input
+# while it draws a large design (mitcad#5372, framework/BusyTurns.hpp): no
+# Not Responding window, no hang watchdog line. The project lists' file
+# rows ask the system's icon once per file type (projects/FileTypeIcon.hpp).
+target_sources(mitcad PRIVATE framework/BusyTurns.cpp framework/BusyTurns.hpp
+  projects/FileTypeIcon.cpp projects/FileTypeIcon.hpp)
+
+# The window selection's box while it is dragged (mitcad#5419, app/COMMANDS.md
+# "The window selection's outline in the 3D view"): one look, solid to the
+# right and dashed to the left in the selection's colour, for the 3D view's
+# rubber band and the drawing sheet's box (header-only).
+target_sources(mitcad PRIVATE view/WindowBoxLook.hpp)
+
+# Menu rows that leave their menu open (mitcad#5424, Cloud report #2078): the
+# Selection Filters menu's filter rows, Unrestricted and Select All Filters
+# ticked and unticked with one opening of the menu; read by the unit test
+# menu_keep_open and the UI test selection-filters-menu.
+target_sources(mitcad PRIVATE framework/MenuKeepOpen.cpp framework/MenuKeepOpen.hpp)
+
+# Paths along curves of another component (mitcad#5438, mitcad#5456,
+# app/COMMANDS.md "Path links in the Loft panel and an edited Sweep's
+# auxiliary curve"): the `datum_links` the Pipe, Sweep and Loft panels write
+# for picks in another component, the picks put back where they were picked
+# on edit, and an edited feature's auxiliary curve's link kept; plain Qt
+# Core, read by the unit test path_links_edit.
+target_sources(mitcad PRIVATE commands/PathLinks.cpp commands/PathLinks.hpp)
+
+# Edit Named View… (mitcad#5476, Cloud report #2111): a named view's Pitch,
+# Yaw and Roll as numbers, opened from its Browser row; the angles' math in
+# view/ViewAngles.hpp (unit test view_angles, UI test named-view-angles).
+target_sources(mitcad PRIVATE view/EditNamedView.cpp view/EditNamedView.hpp view/ViewAngles.hpp)
+
+# A live MCP client's socket is deleted only once the call running inside
+# its readyRead has returned (mitcad#5466, mcp/SocketLifetime.hpp): a client
+# that closes its connection while a model call waits for its job no longer
+# frees the socket under Qt's emission. Plain Qt Network, read by the unit
+# test mcp_socket_lifetime.
+target_sources(mitcad PRIVATE mcp/SocketLifetime.cpp mcp/SocketLifetime.hpp)

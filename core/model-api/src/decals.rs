@@ -2,7 +2,7 @@
 //! Commands and queries of decals (mitcad#2244,
 //! `mitcad_model::Decal`): images put on planar, cylindrical and conical
 //! faces of bodies, following the faces, with their size, angle, flip,
-//! opacity and light bulb. See `commands.md`, "Decals".
+//! opacity and light bulb. See `reference/app-and-agents.md`, "Decals".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

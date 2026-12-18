@@ -511,6 +511,18 @@ pub use support_regions::{SupportRegion, SupportRegionsDef};
 // (mitcad#5024).
 pub mod wrap_body;
 pub use wrap_body::WrapBodyDef;
+// The curves of a surface Extrude or Revolve: a sketch's curves or a curve
+// feature's curve (mitcad#5021).
+pub mod sheet_curves;
+pub use sheet_curves::{FeatureCurveRef, SheetCurves};
+// The tool of Trim and Split Face: a face operation's tool or a curve
+// feature's curve on the surface (mitcad#5358).
+pub mod cut_tool;
+pub use cut_tool::CutTool;
+// Increments, a boundary and copies placed by hand of Rectangular,
+// Circular and Path Pattern (mitcad#5440).
+pub mod pattern_steps;
+pub use pattern_steps::{CopyOverride, ParamStep, PatternBoundary};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -914,23 +926,40 @@ impl FeatureDef {
     /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
     /// (mitcad#3200), a 3D Equation Curve (mitcad#3222), a Curve on Face or
     /// an Offset Curve (mitcad#3532), a Composite Curve (mitcad#3866), a
-    /// Curve Through Points (mitcad#4130).
+    /// Curve Through Points (mitcad#4130): the curve features
+    /// ([`FeatureDef::curve_feature`]); also a cosmetic weld and a Move of
+    /// curves.
     pub fn makes_curve(&self) -> bool {
-        matches!(
-            self,
-            FeatureDef::IntersectionCurve(_)
-                | FeatureDef::HelixCurve(_)
-                | FeatureDef::IsoparametricCurve(_)
-                | FeatureDef::BlendCurve(_)
-                | FeatureDef::ReferenceEdges(_)
-                | FeatureDef::EquationCurve(_)
-                | FeatureDef::CurveOnFace(_)
-                | FeatureDef::OffsetCurve(_)
-                | FeatureDef::CompositeCurve(_)
-                | FeatureDef::CurveThroughPoints(_)
-        ) || self.cosmetic_weld()
+        self.curve_feature() || self.cosmetic_weld()
             // A Move of curves (mitcad#3223): the moved curves are its own.
             || matches!(self, FeatureDef::Move(m) if !m.curves.is_empty())
+    }
+
+    /// The types whose every feature is a curve feature
+    /// ([`FeatureDef::curve_feature`]): the one list the application's
+    /// curve features follow (mitcad#5358, the timeline's `curve_feature`).
+    pub const CURVE_FEATURE_TYPES: &'static [&'static str] = &[
+        IntersectionCurveDef::<ParamId>::TYPE,
+        HelixCurveDef::<ParamId>::TYPE,
+        IsoparametricCurveDef::<ParamId>::TYPE,
+        BlendCurveDef::<ParamId>::TYPE,
+        ReferenceEdgesDef::<ParamId>::TYPE,
+        EquationCurveDef::<ParamId>::TYPE,
+        CurveOnFaceDef::<ParamId>::TYPE,
+        OffsetCurveDef::<ParamId>::TYPE,
+        CompositeCurveDef::<ParamId>::TYPE,
+        CurveThroughPointsDef::<ParamId>::TYPE,
+    ];
+
+    /// Whether it is a curve feature: one whose output is its 3D curve
+    /// alone, construction geometry with a light bulb of its own (the
+    /// application's Construction folder, its picks in the view and the
+    /// inputs that take a curve feature's curve; mitcad#5358). Every type
+    /// of [`FeatureDef::CURVE_FEATURE_TYPES`]; a cosmetic weld and a Move
+    /// of curves make curves too ([`FeatureDef::makes_curve`]) but are not
+    /// curve features.
+    pub fn curve_feature(&self) -> bool {
+        Self::CURVE_FEATURE_TYPES.contains(&self.type_name())
     }
 
     /// Whether it is a weld whose bead is cosmetic: its runs drawn as
@@ -1541,6 +1570,10 @@ pub struct EvalContext<'a, K: Kernel> {
     /// definition names it (mitcad#4547, [`EvalContext::edge_on`]): the
     /// cache keeps them for a later evaluation whose name ties.
     pub(crate) edge_places: Vec<(EdgeName, [f64; 3])>,
+    /// What a pattern with a Boundary or increments made of its elements
+    /// (mitcad#5454): kept with its result, for the patterns and mirrors
+    /// of it and its panel's dots.
+    pub(crate) copy_steps: Option<pattern_steps::CopySteps>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1595,6 +1628,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             in_position: None,
             setback_corners: None,
             edge_places: Vec::new(),
+            copy_steps: None,
         }
     }
 
@@ -2575,6 +2609,58 @@ mod tests {
         ] {
             let error = serde_json::from_str::<FeatureDef<String>>(json).unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
+        }
+    }
+
+    /// The application's curve features follow the model's (mitcad#5358,
+    /// GitHub mitcad/Mitcad#1727: an Offset Curve and a Curve on Face were
+    /// missing there): the timeline marks each `curve_feature`, and the
+    /// application's own list of their types
+    /// (`DocumentSnapshot::Feature::makesCurve` in
+    /// `app/browser/DocumentSnapshot.hpp`, for the places that have only a
+    /// type) names every type of [`FeatureDef::CURVE_FEATURE_TYPES`].
+    #[test]
+    fn the_application_lists_every_curve_feature_type() {
+        for name in FeatureDef::CURVE_FEATURE_TYPES {
+            assert!(FeatureDef::TYPE_NAMES.contains(name), "{name}");
+        }
+        for (json, curve) in [
+            (
+                r#"{"type": "offset_curve", "source": {"feature": "F2"},
+                    "face": {"body": "F1.b0", "face": "F1:side0"}, "distance": "d1"}"#,
+                true,
+            ),
+            (
+                r#"{"type": "curve_on_face", "face": {"body": "F1.b0", "face": "F1:top"},
+                    "points": [[0, 0, 10], [5, 5, 10]]}"#,
+                true,
+            ),
+            (r#"{"type": "sketch", "shapes": []}"#, false),
+        ] {
+            let def: FeatureDef<String> = serde_json::from_str(json).unwrap();
+            let def = def
+                .map_params(&mut |_, _| Ok::<_, ()>(ParamId::from_raw(1)))
+                .unwrap();
+            assert_eq!(def.curve_feature(), curve, "{json}");
+            assert_eq!(def.makes_curve(), curve, "{json}");
+        }
+        let header = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/browser/DocumentSnapshot.hpp");
+        let Ok(source) = std::fs::read_to_string(&header) else {
+            // The crate without the application's sources.
+            return;
+        };
+        let start = source
+            .find("static bool makesCurve(const QString& featureType)")
+            .unwrap_or_else(|| panic!("{}: no makesCurve", header.display()));
+        let body = &source[start..];
+        let body = &body[..body.find("\n    }").expect("the end of makesCurve")];
+        for name in FeatureDef::CURVE_FEATURE_TYPES {
+            assert!(
+                body.contains(&format!("QStringLiteral(\"{name}\")")),
+                "{}: makesCurve does not list {name}",
+                header.display()
+            );
         }
     }
 }

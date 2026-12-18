@@ -28,7 +28,10 @@ cmake_minimum_required(VERSION 3.24)
 # run with the timing traces of slow-steps.cmake (mitcad#4965): each run
 # prints how long both took, the import's items of 1 s or more on its clock
 # and the slow definitions, features and fillet tries (the edits' in
-# steps.log in WORK). Skipped when the folder or the archive is not there.
+# steps.log in WORK). Fillet1's kernel builds of 5 s or more are written
+# for the OCCT lab into WORK/dump (the import) and WORK/dump-edits (the
+# edits) with MITCAD_DRESSUP_DUMP_BUILDS, their lines printed (mitcad#5461).
+# Skipped when the folder or the archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P f3d-edit-reported-test.cmake
 
@@ -92,6 +95,14 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 set(trace_file "${WORK}/import.trace")
 mitcad_slow_steps_env(traced IMPORT)
+# Fillet1's (F35) kernel builds of 5 s or more written for DRAW into
+# WORK/dump as they were given to the kernel (MITCAD_DRESSUP_DUMP_BUILDS,
+# mitcad#5461): its 48- and 56-edge build of 15-19 s, to time and profile
+# that build alone in the OCCT lab. Builds under 5 s are not written (the
+# outermost fillet's input is, one body each time Fillet1 is evaluated), so
+# the import takes about as long as before. The dump lines are printed.
+file(MAKE_DIRECTORY "${WORK}/dump")
+list(APPEND traced "MITCAD_DRESSUP_DUMP=${WORK}/dump" MITCAD_DRESSUP_DUMP_ONLY=F35 MITCAD_DRESSUP_DUMP_BUILDS=5)
 string(TIMESTAMP began "%s" UTC)
 execute_process(COMMAND ${traced} "${CLI}" import-f3d "${design}" --save "${WORK}/imported.mitcad"
                         --report "${WORK}/report.json"
@@ -117,6 +128,11 @@ if(EXISTS "${WORK}/report.json")
   mitcad_slow_items("f3d edit reported: import" "${report}")
 endif()
 mitcad_slow_steps("f3d edit reported: import" "${trace_file}")
+# Fillet1's slow kernel builds written for the OCCT lab (mitcad#5461).
+file(STRINGS "${trace_file}" dumped REGEX "^dressup-dump: fillet F35: a kernel build")
+foreach(line IN LISTS dumped)
+  message(STATUS "f3d edit reported: ${line}")
+endforeach()
 # The replay's reason for an item (`name`) from the trace: its lines that say
 # a definition gave way or was cut short, how long it took, or that the item
 # fell back, each cut to 240 characters, the last 16.
@@ -166,6 +182,10 @@ message(STATUS "ok   ${row}")
 # (Each feature's and dressup try's time of the edits in steps.log, the slow
 # ones printed: slow-steps.cmake, mitcad#4965.)
 mitcad_slow_steps_env(traced)
+# (Fillet1's slow kernel builds of the edits, its 56-edge one, in
+# WORK/dump-edits, as for the import above, mitcad#5461.)
+file(MAKE_DIRECTORY "${WORK}/dump-edits")
+list(APPEND traced "MITCAD_DRESSUP_DUMP=${WORK}/dump-edits" MITCAD_DRESSUP_DUMP_ONLY=F35 MITCAD_DRESSUP_DUMP_BUILDS=5)
 string(TIMESTAMP began "%s" UTC)
 execute_process(COMMAND ${traced} "${CLI}" run "${SCRIPTS}/f3d_edit_reported.json" --open "${WORK}/imported.mitcad"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -178,5 +198,9 @@ if(NOT status EQUAL 0)
 endif()
 message(STATUS "f3d edit reported: the edits opened, recomputed and checked in ${run_wall} s of the wall clock")
 mitcad_slow_steps("f3d edit reported: edits" "${WORK}/steps.log")
+file(STRINGS "${WORK}/steps.log" dumped REGEX "^dressup-dump: fillet F35: a kernel build")
+foreach(line IN LISTS dumped)
+  message(STATUS "f3d edit reported: edits: ${line}")
+endforeach()
 message(STATUS "ok   the edits of the tower's height and two other dimensions recompute every feature after them, Fillet1 and Chamfer3 too (also after the support's height edit), and the final tower height follows")
 message(STATUS "ok   the fillet's rounding of 3 along the fin's foot and of 0.5 along its top's edges build")

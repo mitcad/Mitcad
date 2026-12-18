@@ -20,7 +20,7 @@ pub use mitcad_model::drawing::tables_def::*;
 
 use super::P2;
 use super::annotate::{Laid, group_bounds};
-use super::sheet::{Anchor, Group, Pen, text_width};
+use super::sheet::{Anchor, Group, Pen, TextFace, font_size, text_width, text_width_in};
 
 /// The height of a table's texts and of its rows, mm.
 const TEXT: f64 = 2.5;
@@ -56,7 +56,8 @@ pub fn header(column: &str) -> String {
 /// rows' cells; what it draws on its view (a hole table's tags, at their
 /// holes on the sheet) and where its X and Y are measured from (sheet).
 /// Its columns' own widths and alignment and its body rows' least height
-/// (mitcad#4704, [`TableData::formatted`]): the defaults when left out.
+/// (mitcad#4704, [`TableData::formatted`]), where its header row lies and
+/// how its headers are lettered (mitcad#5247): the defaults when left out.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableData {
     pub title: String,
@@ -66,13 +67,16 @@ pub struct TableData {
     pub origin: Option<P2>,
     pub formats: Vec<ColumnFormat>,
     pub row_height: Option<f64>,
+    pub header_row: HeaderRow,
+    pub header_style: HeaderStyle,
 }
 
 impl TableData {
     /// Its headers, its columns' widths and alignment and its row height as
     /// its settings give them (mitcad#4704): `columns` are the keys of the
     /// columns it shows, in order. A header typed for a column replaces the
-    /// column's own, as typed.
+    /// column's own, as typed. Its header row's side and its headers'
+    /// style too (mitcad#5247).
     pub fn formatted(mut self, settings: Option<&TableSettings>, columns: &[String]) -> Self {
         self.formats = columns
             .iter()
@@ -84,7 +88,18 @@ impl TableData {
             .map(|(c, f)| f.header.clone().unwrap_or_else(|| header(c)))
             .collect();
         self.row_height = settings.and_then(|s| s.row_height);
+        self.header_row = settings.map(|s| s.header_row).unwrap_or_default();
+        self.header_style = settings.map(|s| s.header_style).unwrap_or_default();
         self
+    }
+
+    /// Its headers' letters (mitcad#5247): bold and italic as its header
+    /// style says (underlined headers are drawn with a line under them).
+    pub fn header_face(&self) -> TextFace {
+        TextFace {
+            bold: self.header_style.bold,
+            italic: self.header_style.italic,
+        }
     }
 }
 
@@ -146,11 +161,12 @@ fn round_up(mm: f64) -> f64 {
     (mm * 100.0 - 1e-6).ceil() / 100.0
 }
 
-/// A cell's text in lines no wider than `room` at letters of `height`
-/// (mitcad#4704): broken between words, a word wider than the room broken
-/// between its letters; a text that fits stays one line as it is.
-fn wrap(text: &str, height: f64, room: f64) -> Vec<String> {
-    let fits = |s: &str| text_width(s, height) <= room + 1e-9;
+/// A cell's text in lines no wider than `room` at letters of `height` in
+/// this face (mitcad#4704; a bold header's wider letters, mitcad#5247):
+/// broken between words, a word wider than the room broken between its
+/// letters; a text that fits stays one line as it is.
+fn wrap(text: &str, height: f64, face: TextFace, room: f64) -> Vec<String> {
+    let fits = |s: &str| text_width_in(s, height, face) <= room + 1e-9;
     if !text.contains('\n') && fits(text) {
         return vec![text.to_owned()];
     }
@@ -202,24 +218,34 @@ struct Grid {
 fn grid(data: &TableData, scale: f64) -> Grid {
     let text = TEXT * scale;
     let format = |i: usize| data.formats.get(i).cloned().unwrap_or_default();
+    // A bold header is measured in its bold letters (mitcad#5247), so that
+    // an Auto column fits it and a column of its own wraps it.
+    let face = data.header_face();
     let columns: Vec<f64> = (0..data.header.len())
         .map(|i| match format(i).width {
             Some(width) => width.max(min_column_width(scale)),
-            None => std::iter::once(&data.header[i])
-                .chain(data.rows.iter().filter_map(|r| r.get(i)))
-                .map(|cell| text_width(cell, text) + PADDING * scale)
+            None => std::iter::once(text_width_in(&data.header[i], text, face))
+                .chain(
+                    data.rows
+                        .iter()
+                        .filter_map(|r| r.get(i))
+                        .map(|cell| text_width(cell, text)),
+                )
+                .map(|width| width + PADDING * scale)
                 .fold(8.0 * scale, f64::max),
         })
         .collect();
     let cells: Vec<Vec<Vec<String>>> = std::iter::once(&data.header)
         .chain(data.rows.iter())
-        .map(|row| {
+        .enumerate()
+        .map(|(r, row)| {
+            let face = if r == 0 { face } else { TextFace::default() };
             (0..columns.len())
                 .map(|i| {
                     let cell = row.get(i).map_or("", String::as_str);
                     match format(i).width {
                         // A width of its own: its texts wrap to it.
-                        Some(_) => wrap(cell, text, columns[i] - PADDING * scale),
+                        Some(_) => wrap(cell, text, face, columns[i] - PADDING * scale),
                         None => vec![cell.to_owned()],
                     }
                 })
@@ -258,20 +284,84 @@ pub struct TableEdges {
     pub bottom: f64,
 }
 
-/// The grid's edges of a table drawn at `place` at this scale.
+/// How far under its place a table's grid starts (mitcad#5427), mm: its
+/// title's height and the gap under it at this scale, or nothing when it
+/// has no title, so that a table without a title is placed by its grid's
+/// upper left corner.
+pub fn title_room(titled: bool, scale: f64) -> f64 {
+    if titled { (TITLE + 2.0) * scale } else { 0.0 }
+}
+
+/// The grid's edges of a table drawn at `place` at this scale: under its
+/// title (none when it was cleared, mitcad#5427) from its upper left
+/// corner, or with its header row at the bottom up from its lower left
+/// corner (mitcad#5247).
 pub fn table_edges(data: &TableData, place: P2, scale: f64) -> TableEdges {
     let g = grid(data, scale);
     let mut x = vec![place[0]];
     for w in &g.columns {
         x.push(x[x.len() - 1] + w);
     }
-    let top = place[1] - TITLE * scale - 2.0 * scale;
-    TableEdges {
-        x,
-        top,
-        bottom: top - g.rows.iter().sum::<f64>(),
+    let titled = !data.title.trim().is_empty();
+    let (_, top, bottom) = row_tops(&g.rows, data.header_row, titled, place, scale);
+    TableEdges { x, top, bottom }
+}
+
+/// Where a grid's rows lie on the sheet (mitcad#5247): the top of each of
+/// its rows in the grid's order (the header's first), and the grid's top
+/// and bottom. With the header row on top the grid hangs under the title
+/// (its room only when `titled`, mitcad#5427) from `place`, its rows
+/// downward in order; at the bottom it stands on `place`, the header
+/// lowest and the body rows upward in order, the first right over the
+/// header.
+fn row_tops(
+    rows: &[f64],
+    header_row: HeaderRow,
+    titled: bool,
+    place: P2,
+    scale: f64,
+) -> (Vec<f64>, f64, f64) {
+    let total: f64 = rows.iter().sum();
+    let mut tops = Vec::with_capacity(rows.len());
+    match header_row {
+        HeaderRow::Top => {
+            let top = place[1] - title_room(titled, scale);
+            let mut y = top;
+            for height in rows {
+                tops.push(y);
+                y -= height;
+            }
+            (tops, top, top - total)
+        }
+        HeaderRow::Bottom => {
+            let bottom = place[1];
+            let mut y = bottom;
+            for height in rows {
+                y += height;
+                tops.push(y);
+            }
+            (tops, bottom + total, bottom)
+        }
     }
 }
+
+/// Where a table's place goes when its header row is moved to `to`
+/// (mitcad#5247), so that its grid's lower left corner stays where it is
+/// and the table does not jump on the sheet: `edges` as it is drawn now,
+/// `scale` its letters' (the grid is as high either way), `titled` whether
+/// the table draws a title once moved (its room over the grid, mitcad#5427).
+pub fn place_keeping_corner(edges: &TableEdges, to: HeaderRow, titled: bool, scale: f64) -> P2 {
+    let x = edges.x.first().copied().unwrap_or_default();
+    match to {
+        HeaderRow::Bottom => [x, edges.bottom],
+        HeaderRow::Top => [x, edges.top + title_room(titled, scale)],
+    }
+}
+
+/// How far under its baseline an underlined header's line lies, per em
+/// (mitcad#5247: Helvetica's underline position); the line is the thin
+/// pen, about as thick as Helvetica's underline.
+const UNDERLINE_BELOW: f64 = 0.1;
 
 /// Orders cells as a table sorts them: numbers by value, tags (letters,
 /// then a number: A2, AA1) by their letters, shorter first, and then their
@@ -331,6 +421,12 @@ pub fn compare_cells(a: &str, b: &str) -> std::cmp::Ordering {
 /// Draws a table (its group `A<id>` of class `class`) with its upper left
 /// corner at `place`: its title, then its header and rows in cells as wide
 /// as their texts, then on its view its tags and the cross of its origin.
+/// With its header row at the bottom (mitcad#5247) `place` is its lower
+/// left corner: its header the lowest row, its body rows above it in their
+/// order, its title over them, so that it grows upward. Its headers in
+/// their style's letters, an underlined one with a line under it.
+/// Without a title (an empty one, mitcad#5427) its grid's upper left
+/// corner is at `place` (header row on top).
 /// `scale`: its letters and rows against their usual size (its own
 /// letters' height or its drawing's over 3.5 mm, mitcad#729).
 pub fn lay_out_table(
@@ -343,13 +439,7 @@ pub fn lay_out_table(
     let (title, text, row) = (TITLE * scale, TEXT * scale, ROW * scale);
     let mut g = Group::new(class);
     g.id = Some(format!("A{id}"));
-    g.text(
-        [place[0], place[1] - title],
-        title,
-        0.0,
-        Anchor::Start,
-        data.title.clone(),
-    );
+    let titled = !data.title.trim().is_empty();
     // Its columns as wide as their texts or as their own widths, its rows
     // as high as their lines or their own height (mitcad#4704).
     let Grid {
@@ -357,9 +447,24 @@ pub fn lay_out_table(
         rows,
         cells,
     } = grid(data, scale);
+    let (tops, top, bottom) = row_tops(&rows, data.header_row, titled, place, scale);
+    // The title over the grid; a cleared one (mitcad#5427) draws no text
+    // and keeps no room.
+    if titled {
+        let baseline = match data.header_row {
+            HeaderRow::Top => place[1] - title,
+            HeaderRow::Bottom => top + 2.0 * scale,
+        };
+        g.text(
+            [place[0], baseline],
+            title,
+            0.0,
+            Anchor::Start,
+            data.title.clone(),
+        );
+    }
     let width: f64 = columns.iter().sum();
-    let top = place[1] - title - 2.0 * scale;
-    let bottom = top - rows.iter().sum::<f64>();
+    let face = data.header_face();
     if !columns.is_empty() {
         g.rect(Pen::Thin, [place[0], bottom], [place[0] + width, top]);
         let mut x = place[0];
@@ -369,11 +474,18 @@ pub fn lay_out_table(
             }
             x += w;
         }
-        let mut y = top;
-        for (r, (lines, height)) in cells.iter().zip(&rows).enumerate() {
+        for (r, ((lines, height), y)) in cells.iter().zip(&rows).zip(tops).enumerate() {
+            // The line between it and the row before it: over it with the
+            // header on top, under it with the header at the bottom.
             if r > 0 {
-                g.line(Pen::Thin, [place[0], y], [place[0] + width, y]);
+                let between = match data.header_row {
+                    HeaderRow::Top => y,
+                    HeaderRow::Bottom => y - height,
+                };
+                g.line(Pen::Thin, [place[0], between], [place[0] + width, between]);
             }
+            let header = r == 0;
+            let letters = if header { face } else { TextFace::default() };
             let mut x = place[0];
             for (i, w) in columns.iter().enumerate() {
                 let cell = &lines[i];
@@ -391,17 +503,24 @@ pub fn lay_out_table(
                         continue;
                     }
                     let n = (cell.len() - 1 - k) as f64;
-                    g.text(
-                        [at, first + n * LINE_PITCH * scale],
-                        text,
-                        0.0,
-                        anchor,
-                        line.clone(),
-                    );
+                    let baseline = first + n * LINE_PITCH * scale;
+                    g.styled_text([at, baseline], text, 0.0, anchor, line.clone(), letters);
+                    // An underlined header (mitcad#5247): a line under each
+                    // of its lines, as wide as its letters and aligned
+                    // with them.
+                    if header && data.header_style.underline {
+                        let long = text_width_in(line, text, letters);
+                        let start = match anchor {
+                            Anchor::Start => at,
+                            Anchor::Middle => at - long / 2.0,
+                            Anchor::End => at - long,
+                        };
+                        let under = baseline - UNDERLINE_BELOW * font_size(text);
+                        g.line(Pen::Thin, [start, under], [start + long, under]);
+                    }
                 }
                 x += w;
             }
-            y -= height;
         }
     }
     for (at, tag) in &data.tags {
@@ -750,5 +869,42 @@ mod tests {
         assert_eq!(&cells[..2], ["-3", "-3"]);
         assert!(cells.iter().position(|c| *c == "A2") < cells.iter().position(|c| *c == "1a-2"));
         assert!(cells.iter().position(|c| *c == "25") < cells.iter().position(|c| *c == "100"));
+    }
+
+    #[test]
+    fn a_table_without_a_title_starts_its_grid_at_its_place() {
+        // mitcad#5427: an empty title draws no text and keeps no room; a
+        // title of spaces is none either.
+        let titled = bom();
+        for title in ["", "   "] {
+            let data = TableData {
+                title: title.to_owned(),
+                ..bom()
+            };
+            for scale in [1.0, 2.0] {
+                let laid = lay_out_table(4, "parts-list", &data, [20.0, 100.0], scale);
+                let texts = placed(&laid);
+                assert!(texts.iter().all(|t| !t.0.trim().is_empty()), "{texts:?}");
+                assert!(!texts.iter().any(|t| t.0 == "BILL OF MATERIALS"));
+                let edges = table_edges(&data, [20.0, 100.0], scale);
+                assert!((edges.top - 100.0).abs() < 1e-9, "{edges:?}");
+                assert!((laid.bounds.max[1] - 100.0).abs() < 1e-9);
+                // As the titled table's grid, only higher by the title's
+                // room: the same columns and rows.
+                let with = table_edges(&titled, [20.0, 100.0], scale);
+                assert_eq!(edges.x, with.x);
+                assert!((with.top - (100.0 - title_room(true, scale))).abs() < 1e-9);
+                assert!(((edges.top - edges.bottom) - (with.top - with.bottom)).abs() < 1e-9);
+            }
+        }
+        assert_eq!(title_room(false, 3.0), 0.0);
+        assert!((title_room(true, 1.0) - 5.5).abs() < 1e-9);
+        // The stored setting: left out keeps the type's own, empty is none.
+        let mut settings = TableSettings::at([0.0, 0.0]);
+        assert!(settings.has_title());
+        settings.title = Some(String::new());
+        assert!(!settings.has_title());
+        settings.title = Some("PARTS".to_owned());
+        assert!(settings.has_title());
     }
 }

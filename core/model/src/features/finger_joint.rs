@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Finger Joint (mitcad#1939; commands.md "Finger Joint"): laser-sheet
+//! Finger Joint (mitcad#1939; reference/sheet-metal.md "Finger Joint"): laser-sheet
 //! plates that meet at an edge get alternating fingers along it, each
 //! plate's fingers in the other's slots.
 //!

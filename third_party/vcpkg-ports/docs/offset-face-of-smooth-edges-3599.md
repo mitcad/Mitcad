@@ -100,7 +100,17 @@ for (Shell with one thickness) give no face an offset of its own.
   beside each other, two opposite, three and all four ends open, Sharp and
   Rounded. The joined plate is the exact full round; all four ends open
   builds with both joins. With an end kept, none builds (unsolved,
-  mitcad#3740), and the test checks that the refusal is in words.
+  mitcad#3740), and the test checks that the refusal says so in words:
+  MitCad's Shell finds two kept faces that meet only at a point, at an
+  angle, one of them joined smoothly to every face beside it there
+  (`geometry/src/faceops.cpp#point_meeting_error`), and refuses saying
+  so, painting both faces and the point and suggesting to remove such
+  faces too. The reporter's own design (MitCad Cloud report #1368, under
+  `MITCAD_MITCAD_REPORTED` in cloud-1368/; its three archives hold the
+  same design) is run by cli.shell_full_round_ends_reported: all four
+  ends open, Sharp and Rounded, previewed and committed, the wall checked
+  by sections; one, two beside each other, two opposite and three ends
+  open refuse with that text.
 - Why a kept end fails (OCCT lab case `3740-full-round-plate-kept-ends`,
   the geometry kernel alone, sharp and rounded joins, also the closed
   offset): the kept end meets the top only at the tip of the cusp, where

@@ -386,7 +386,10 @@ fn a_local_section_needs_a_closed_boundary_a_depth_and_a_base_or_projected_view(
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2,
                "add_local_section": {"boundary": boundary(), "depth": 10}}),
     );
-    assert!(error.contains("base or projected view"), "{error}");
+    assert!(
+        error.contains("base, projected or auxiliary view"),
+        "{error}"
+    );
     // Nothing of them was kept.
     assert_eq!(view(&doc, 1)["local_sections"], json!([]));
 }

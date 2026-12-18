@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Spacing sets (mitcad#478; `commands.md`, "BUILD: timber construction",
+//! Spacing sets (mitcad#478; `reference/build.md`, "BUILD: timber construction",
 //! *Spacing sets*): a member repeated at a centre distance (studs, joists)
 //! or as a board row with a gap (decks, fences, cladding), along a member's
 //! side or along a direction over a span; kept as one set that is edited

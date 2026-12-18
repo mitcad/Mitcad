@@ -500,6 +500,23 @@ mod arc_slot_5076_tests;
 // ids, without their kinds (mitcad#5071).
 #[cfg(test)]
 mod spatial_lead_ins_5071_tests;
+// A text on a path placed across the curve at four heights: Vertical
+// Alignment Middle centers it on the curve (mitcad#5231).
+#[cfg(test)]
+mod text_path_valign_5231_tests;
+// A closed SVG path whose last piece ends a hundredth of a micrometre short
+// of its start ends there, with no line that short back (mitcad#5169).
+#[cfg(test)]
+mod svg_closing_gap_5169_tests;
+// Linked Convert to Curve and Edit Convert to Curve (mitcad#4153, GitHub
+// mitcad/Mitcad#1372).
+pub mod curve_fits;
+#[cfg(test)]
+mod curve_fits_4153_tests;
+// Auto Constrain holds every fit point spline tangent, and a handle drag
+// keeps to its handle dimensions (mitcad#4728).
+#[cfg(test)]
+mod auto_constrain_held_handles_4728_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -3085,16 +3102,58 @@ impl TextVAlign {
 /// A text along a curve: on its left side (`above`, in the curve's
 /// direction) or hanging below it from its top (the capitals' top with
 /// `cap_height`, else the ascender); `fit` spreads the characters over the
-/// whole curve.
+/// whole curve. `valign` (mitcad#5231), when given, says instead which
+/// height of the text is on the curve ([`TextPath::on_curve`]); `above` is
+/// then not written.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "TextPathFields")]
 pub struct TextPath {
     #[serde(with = "curve_serde")]
     pub curve: EntityUid,
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[serde(skip_serializing_if = "is_true")]
     pub above: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "is_false")]
     pub fit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valign: Option<TextVAlign>,
+}
+
+impl TextPath {
+    /// Which height of the text is on the curve (mitcad#5231): `valign`,
+    /// else from `above` (the baseline, or hanging from the top).
+    pub fn on_curve(&self) -> TextVAlign {
+        self.valign.unwrap_or(if self.above {
+            TextVAlign::Baseline
+        } else {
+            TextVAlign::Top
+        })
+    }
+}
+
+/// A [`TextPath`] as written: with `valign` given, `above` is dropped
+/// (kept at its default), so that it is not written again (mitcad#5231).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TextPathFields {
+    #[serde(with = "curve_serde")]
+    curve: EntityUid,
+    #[serde(default = "yes")]
+    above: bool,
+    #[serde(default)]
+    fit: bool,
+    #[serde(default)]
+    valign: Option<TextVAlign>,
+}
+
+impl From<TextPathFields> for TextPath {
+    fn from(f: TextPathFields) -> Self {
+        Self {
+            curve: f.curve,
+            above: f.above || f.valign.is_some(),
+            fit: f.fit,
+            valign: f.valign,
+        }
+    }
 }
 
 fn yes() -> bool {

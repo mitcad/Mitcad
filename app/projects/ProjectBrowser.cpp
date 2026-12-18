@@ -15,7 +15,6 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QEvent>
-#include <QFileIconProvider>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHash>
@@ -43,12 +42,14 @@
 #include "../files/DesignPresetIcons.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "ProjectBrowserData.hpp"
+#include "FileTypeIcon.hpp"
 #include "ProjectRowText.hpp"
 #include "ProjectsTree.hpp"
 #include "../framework/UiSizes.hpp"
@@ -399,6 +400,8 @@ std::optional<ProjectBrowserResult> BrowserDialog::run() {
 }
 
 void BrowserDialog::fill(const QJsonObject& answer) {
+  // Its time on the UI thread, with the steps' timing (mitcad#5372).
+  ScopedTiming timing("project browser folders");
   m_projects = browsableProjects(projectRows(answer));
   m_keys = projectKeys(m_projects);
   m_building = true;
@@ -552,6 +555,8 @@ void BrowserDialog::showPlace(const BrowserPlace& place) {
 }
 
 void BrowserDialog::showEntries(const QVector<BrowserEntry>& entries, bool searching) {
+  ScopedTiming timing("project browser rows"); // mitcad#5372
+  timing.setDetail(QStringLiteral("%1 rows").arg(entries.size()));
   m_searching = searching;
   m_building = true;
   m_contents->clear();
@@ -570,7 +575,7 @@ void BrowserDialog::showEntries(const QVector<BrowserEntry>& entries, bool searc
       // Another file (mitcad#2204): the system's icon for its type, its
       // size in the tooltip; it opens with the system's app.
       const RowMarks marks = fileMarks(entry.file);
-      item->setIcon(kName, QFileIconProvider().icon(QFileInfo(QDir(entry.root).filePath(entry.path))));
+      item->setIcon(kName, fileTypeIcon(QFileInfo(QDir(entry.root).filePath(entry.path)))); // kept per type (mitcad#5372)
       item->setToolTip(kName, QStringLiteral("%1\n%2\n%3\n%4\n%5")
                                   .arg(entry.name, file, marks.full,
                                        Text::tr("Size: %1").arg(QLocale().formattedDataSize(entry.file.size)),

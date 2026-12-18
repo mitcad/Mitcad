@@ -784,6 +784,13 @@
             <numerusform>%n holes; %1 + click on the face adds one or takes one out</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Follows %n original pieces</source>
+        <translation>
+            <numerusform>Follows %n original piece</numerusform>
+            <numerusform>Follows %n original pieces</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -1058,6 +1065,13 @@
         <translation>
             <numerusform>Unground %n Component</numerusform>
             <numerusform>Unground %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed %n unused item(s), %1 in all.</source>
+        <translation>
+            <numerusform>Removed %n unused item, %1 in all.</numerusform>
+            <numerusform>Removed %n unused items, %1 in all.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

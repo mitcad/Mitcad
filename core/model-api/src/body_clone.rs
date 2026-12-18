@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Clone Body (mitcad#3834, see `commands.md`, "Clone Body"): the command
+//! Clone Body (mitcad#3834, see `reference/solid-features.md`, "clone_body"): the command
 //! `clone_body`, run by `Document::clone_body`, and the query
 //! `body_timeline`, by `Document::body_timeline`.
 

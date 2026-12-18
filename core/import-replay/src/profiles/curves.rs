@@ -943,6 +943,47 @@ pub(super) fn bridges(pieces: &[(Curve, f64, f64)]) -> Option<Vec<(Curve, f64, f
     Some(out)
 }
 
+/// The two ends of pieces that do not close up ([`closes`]) where exactly
+/// two ends have no other end near them: the one gap of a loop that lost a
+/// curve (mitcad#5083). None where the pieces close, or leave no such pair.
+pub(super) fn gap(pieces: &[(Curve, f64, f64)]) -> Option<(P, P)> {
+    let tol = 5.0 * TOL;
+    let mut ends: Vec<P> = Vec::new();
+    for (c, t0, t1) in pieces {
+        if c.is_closed() && t1 - t0 >= 1.0 - 1e-9 {
+            continue;
+        }
+        ends.push(c.point(*t0));
+        ends.push(c.point(*t1));
+    }
+    let loose: Vec<P> = ends
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            !ends
+                .iter()
+                .enumerate()
+                .any(|(j, q)| j != *i && dist(**p, *q) <= tol)
+        })
+        .map(|(_, p)| *p)
+        .collect();
+    match loose[..] {
+        [a, b] if dist(a, b) > tol => Some((a, b)),
+        _ => None,
+    }
+}
+
+/// Whether the whole curve `c` (not a closed one) runs from `a` to `b` or
+/// from `b` to `a`, its ends within the curves' meeting distance of them.
+pub(super) fn spans(c: &Curve, a: P, b: P) -> bool {
+    if c.is_closed() {
+        return false;
+    }
+    let tol = 5.0 * TOL;
+    let (s, e) = (c.point(0.0), c.point(1.0));
+    (dist(s, a) <= tol && dist(e, b) <= tol) || (dist(s, b) <= tol && dist(e, a) <= tol)
+}
+
 /// The first and last point of pieces walked one after the other (each
 /// given by the points it is walked from and to) as one open chain; None
 /// where they are not one chain walked one way: a piece walked against the
@@ -1127,6 +1168,14 @@ fn lies_on(c: &Curve, t0: f64, t1: f64, o: &Curve, u0: f64, u1: f64) -> bool {
 /// the loop must close. Of two pieces that lie on each other the first is
 /// kept. The even-odd rule ([`inside`]) counts such crossings once anyway.
 pub(super) fn uncovered(pieces: &[(Curve, f64, f64)]) -> Vec<(Curve, f64, f64)> {
+    uncovered_at(pieces)
+        .into_iter()
+        .map(|i| pieces[i].clone())
+        .collect()
+}
+
+/// [`uncovered`] by the pieces' indices.
+pub(super) fn uncovered_at(pieces: &[(Curve, f64, f64)]) -> Vec<usize> {
     let on = |i: usize, j: usize| {
         let (c, t0, t1) = &pieces[i];
         let (o, u0, u1) = &pieces[j];
@@ -1134,8 +1183,41 @@ pub(super) fn uncovered(pieces: &[(Curve, f64, f64)]) -> Vec<(Curve, f64, f64)> 
     };
     (0..pieces.len())
         .filter(|&i| !(0..pieces.len()).any(|j| j != i && on(i, j) && (j < i || !on(j, i))))
-        .map(|i| pieces[i].clone())
         .collect()
+}
+
+/// The stretches of `c` from `a` to `b` where both lie on it and are apart
+/// (mitcad#5027): each as the parameters it is walked from and to. An open
+/// curve has one (its parameter rising or falling), a closed one two (either
+/// way round; the one past its start with a parameter beyond 1). Ellipses
+/// and splines give none.
+pub(super) fn stretches(c: &Curve, a: P, b: P) -> Vec<(f64, f64)> {
+    if c.is_numeric() || !c.passes(a) || !c.passes(b) || dist(a, b) <= 5.0 * TOL {
+        return Vec::new();
+    }
+    let (ta, tb) = (c.param(a), c.param(b));
+    if !c.is_closed() {
+        return vec![(ta.clamp(0.0, 1.0), tb.clamp(0.0, 1.0))];
+    }
+    let (ta, tb) = (ta.rem_euclid(1.0), tb.rem_euclid(1.0));
+    let rising = if tb > ta { (ta, tb) } else { (ta, tb + 1.0) };
+    let falling = if tb < ta { (ta, tb) } else { (ta + 1.0, tb) };
+    vec![rising, falling]
+}
+
+/// Whether `p` lies on the piece of `c` from `t0` to `t1` (`t0` <= `t1`, as
+/// [`stretches`] gives them sorted) away from its ends.
+pub(super) fn within(c: &Curve, t0: f64, t1: f64, p: P) -> bool {
+    let tol = 5.0 * TOL;
+    if dist(p, c.point(t0)) <= tol || dist(p, c.point(t1)) <= tol || !c.passes(p) {
+        return false;
+    }
+    let t = c.param(p);
+    if c.is_closed() {
+        (t - t0).rem_euclid(1.0) < t1 - t0
+    } else {
+        t0 < t && t < t1
+    }
 }
 
 /// Whether every point along the piece lies on one of `curves` (the

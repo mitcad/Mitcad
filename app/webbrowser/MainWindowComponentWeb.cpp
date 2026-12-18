@@ -844,8 +844,130 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   m_webMoveOccurrence = occurrence;
   m_webMoveName = shownName;
   m_webMoveNote = m_shownParentsNote;
+  // The insert's undo step, which its placement joins (mitcad#5477).
+  m_webMoveDepth = depth;
+  m_webMoveLabel = tr("Insert %1").arg(file);
   m_webMovePending = true;
   return true;
+}
+
+namespace {
+
+// An occurrence's transform in the `components` query's answer, found by its
+// uid at any level; empty when it is not there.
+QJsonArray webOccurrenceTransform(const QJsonArray& level, const QString& uid) {
+  for (const QJsonValue& value : level) {
+    const QJsonObject placed = value.toObject();
+    if (placed.value(QStringLiteral("uid")).toString() == uid) {
+      return placed.value(QStringLiteral("transform")).toArray();
+    }
+    const QJsonArray inside = webOccurrenceTransform(placed.value(QStringLiteral("children")).toArray(), uid);
+    if (!inside.isEmpty()) {
+      return inside;
+    }
+  }
+  return {};
+}
+
+// Whether an occurrence is grounded, by its uid at any level.
+bool webOccurrenceGrounded(const QJsonArray& level, const QString& uid) {
+  for (const QJsonValue& value : level) {
+    const QJsonObject placed = value.toObject();
+    if (placed.value(QStringLiteral("uid")).toString() == uid) {
+      return placed.value(QStringLiteral("grounded")).toBool();
+    }
+    if (webOccurrenceGrounded(placed.value(QStringLiteral("children")).toArray(), uid)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace
+
+QStringList MainWindow::webTimelineFeatures() const {
+  QStringList uids;
+  const QJsonArray features =
+      queryObject({{QStringLiteral("query"), QStringLiteral("timeline")}}).value(QStringLiteral("features")).toArray();
+  for (const QJsonValue& value : features) {
+    uids << value.toObject().value(QStringLiteral("uid")).toString();
+  }
+  return uids;
+}
+
+void MainWindow::placeWebDownload(const WebPlacement& placement) {
+  const QString& name = placement.name;
+  // The step Move/Copy's OK added: one feature, a move_occurrence of the
+  // new occurrence alone (not of bodies, nor of further components picked
+  // in the panel); anything else stays as Move/Copy made it.
+  QStringList added;
+  for (const QString& uid : webTimelineFeatures()) {
+    if (!placement.featuresBefore.contains(uid)) {
+      added << uid;
+    }
+  }
+  QJsonObject def;
+  if (added.size() == 1) {
+    def = queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), added.first()}})
+              .value(QStringLiteral("def"))
+              .toObject();
+  }
+  const QJsonArray moved = def.value(QStringLiteral("occurrences")).toArray();
+  if (undoDepth() != placement.startDepth + 1 || added.size() != 1 ||
+      def.value(QStringLiteral("type")).toString() != QStringLiteral("move_occurrence") || moved.size() != 1 ||
+      moved.first().toString() != placement.occurrence) {
+    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: it is not a move "
+                                        "of the new component alone")
+                             .arg(name);
+    return;
+  }
+  // Where Move/Copy put it.
+  const QJsonArray occurrences = queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                                     .value(QStringLiteral("occurrences"))
+                                     .toArray();
+  const QJsonArray transform = webOccurrenceTransform(occurrences, placement.occurrence);
+  if (transform.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: its placement "
+                                        "was not found")
+                             .arg(name);
+    return;
+  }
+  // A grounded occurrence keeps its Move (set_occurrence_transform refuses
+  // it): the user's placement is not lost.
+  if (webOccurrenceGrounded(occurrences, placement.occurrence)) {
+    qInfo().noquote()
+        << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: it is grounded").arg(name);
+    return;
+  }
+  // The Move taken back and the placement set instead, as Paste does
+  // (BrowserController::paste).
+  if (!runModelCommand(cmd("undo"))) {
+    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2")
+                             .arg(name, m_lastError);
+    return;
+  }
+  if (!runModelCommand(cmd("set_occurrence_transform", {{QStringLiteral("occurrence"), placement.occurrence},
+                                                        {QStringLiteral("transform"), transform}}))) {
+    // Refused (one placed by a feature before the marker, one in a rigid
+    // group with a grounded one): the Move comes back.
+    const QString why = m_lastError;
+    runModelCommand(cmd("redo"));
+    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2").arg(name, why);
+    return;
+  }
+  // The insert and its placement one undo step, while the insert is the
+  // step right before (nothing came between, e.g. an undo beside an
+  // inspection Move waited for).
+  if (placement.insertDepth >= 0 && placement.startDepth == placement.insertDepth + 1 &&
+      undoDepth() > placement.insertDepth + 1) {
+    runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), placement.insertDepth},
+                                       {QStringLiteral("label"), placement.label}}));
+  }
+  QStringList at;
+  for (const QJsonValue& row : transform) {
+    at << QString::number(row.toArray().at(3).toDouble(), 'g', 6);
+  }
+  qInfo().noquote() << QStringLiteral("Component from Web: placed %1 at (%2)").arg(name, at.join(QStringLiteral(", ")));
 }
 
 void MainWindow::startWebDownloadMove() {
@@ -902,7 +1024,21 @@ void MainWindow::startWebDownloadMove() {
     }
     return;
   }
-  startCommand(QStringLiteral("solid.move"), {item}, nullptr);
+  // OK keeps where it was moved as the occurrence's own placement, joined
+  // to the insert's undo step, as Paste does (mitcad#5477); Cancel leaves
+  // it where the insert put it.
+  WebPlacement placement;
+  placement.occurrence = m_webMoveOccurrence;
+  placement.name = m_webMoveName;
+  placement.label = m_webMoveLabel;
+  placement.insertDepth = m_webMoveDepth;
+  placement.startDepth = undoDepth();
+  placement.featuresBefore = webTimelineFeatures();
+  startCommand(QStringLiteral("solid.move"), {item}, [this, placement](bool committed) {
+    if (committed) {
+      placeWebDownload(placement);
+    }
+  });
   if (m_mode != Mode::Command) {
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1").arg(m_webMoveName);
   } else if (!m_webMoveNote.isEmpty()) {

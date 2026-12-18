@@ -423,7 +423,8 @@ pub const AHEAD_MEMORY: f64 = 0.5;
 /// The share of the tightest memory limit at which the definitions being
 /// evaluated ahead are cut short ([`Progress::set_memory_share`]): the
 /// import's own definition keeps the memory, as without workers.
-pub(crate) const AHEAD_STOP: f64 = 0.6;
+/// (Public for the words of the trace's body cuts it stops too, mitcad#5394.)
+pub const AHEAD_STOP: f64 = 0.6;
 
 // One budget of threads for the work beside the import's own (mitcad#103):
 // the definitions `mitcad-import` evaluates ahead, and the history's bodies

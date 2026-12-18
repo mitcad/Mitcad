@@ -34,3 +34,14 @@ if(BUILD_TESTING)
                                                    TKPrim TKBO TKFillet)
   add_test(NAME geometry.analysis COMMAND test_geometry_base geometry_analysis)
 endif()
+
+if(BUILD_TESTING)
+  # Where the boolean differences of two nearly coincident bodies spend
+  # their time, stage by stage and face pair by face pair, on bodies written
+  # as the kernel's B-rep data (mitcad#5280). Not registered as a test of its
+  # own: run by hand on the final bodies an import writes with
+  # MITCAD_IMPORT_DUMP.
+  add_executable(test_probe_compare_booleans tests/probe_compare_booleans.cpp)
+  target_link_libraries(test_probe_compare_booleans PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase TKGeomAlgo
+                                                            TKTopAlgo TKBO mitcad_warnings)
+endif()

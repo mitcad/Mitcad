@@ -150,9 +150,9 @@ expect-dialog-gone '^Settings$'
 # Cmd+W from the global menu must close Parameters without replacing the design.
 focus-main
 command solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 key ctrl+w
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-model-bodies 1 48000
 focus-main
 mark

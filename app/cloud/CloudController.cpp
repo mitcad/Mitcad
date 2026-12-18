@@ -230,7 +230,7 @@ void CloudController::startUp() {
     qInfo().noquote() << QStringLiteral("Cloud: %1 (not the default)").arg(m_service);
   }
   if (!m_enabled) {
-    qInfo().noquote() << QStringLiteral("Cloud: off; MitCad does not contact MitCad Cloud");
+    qInfo().noquote() << QStringLiteral("Cloud: off; no session to resume");
     migrate();
     return;
   }
@@ -422,11 +422,13 @@ CloudActivity* CloudController::activity() {
 
 RemoteTask* CloudController::run(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done,
                                  bool connecting) {
-  // Off (mitcad#2322): the command never reaches the core's client; its
-  // answer says so, for callers that wait on the task. Only the step that
-  // connects (the app's own identity registered) is sent while off.
+  // While off, allow connecting and reading the public feedback limit
+  // (mitcad#5194). The public request carries no identity.
+  const bool publicFeedbackPolicy =
+      command.value(QStringLiteral("cmd")).toString() == QLatin1String("feedback_policy") &&
+      command.value(QStringLiteral("without_account")).toBool();
   RemoteTask* task = nullptr;
-  if (m_enabled || connecting) {
+  if (m_enabled || connecting || publicFeedbackPolicy) {
     task = cloudTask(command, this);
   } else {
     qInfo().noquote() << QStringLiteral("Cloud: %1 not sent: MitCad Cloud is off")
@@ -446,12 +448,13 @@ RemoteTask* CloudController::run(const QJsonObject& command, std::function<void(
       updateIndicator();
     }
   });
-  connect(task, &RemoteTask::finished, this, [this, task, done = std::move(done)] {
+  connect(task, &RemoteTask::finished, this, [this, task, done = std::move(done), publicFeedbackPolicy] {
     const QJsonObject answer = task->answer();
     m_tasks.removeAll(task);
     task->deleteLater();
-    // A task that ends after the cloud was turned off keeps nothing.
-    if (!m_enabled) {
+    // A public policy cannot change the session, even if an older
+    // service asks for sign-in. A task ending after turn-off also keeps nothing.
+    if (!m_enabled || publicFeedbackPolicy) {
       done(answer);
       return;
     }

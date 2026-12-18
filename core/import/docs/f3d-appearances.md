@@ -362,7 +362,7 @@ component; the decoder's dump gives them as the component's
 `isConstructionFolderLightBulbOn`, and the import closes the component's
 folder eyes where they are off (`Importer::folders`, at the end of the
 import; the `set_folder_visible` state,
-[commands.md](../../model-api/src/commands.md), *Folder eyes of copied
+[reference/app-and-agents.md](../../model-api/src/reference/app-and-agents.md), *Folder eyes of copied
 components and of imported designs*); the copies of the component take
 the eyes with them. A folder laid out otherwise gives nothing, and the
 folder stays shown. In the corpora (`MITCAD_F3D_CORPUS`,
@@ -477,8 +477,8 @@ The file's appearances and physical materials (mitcad#228): the decoder
 reads them into `_f3d.appearance` (`mitcad_f3d::design::appearance`,
 `mitcad_f3d::protein`; SCHEMA.md §2), and `appearances.rs`
 (`mitcad-import-appearances`, mitcad#791) gives them to the replayed
-bodies and faces after the replay (commands.md, *Appearances and
-materials of the file*). `mitcad-f3d-inspect assets <file> [-v]` lists
+bodies and faces after the replay (reference/import-export.md, *Appearances and
+materials of an .f3d file*). `mitcad-f3d-inspect assets <file> [-v]` lists
 a document's assets, `appearances <file> [--json]` what the design gives
 its bodies and faces, `blob-bodies <file> <blob>` a blob's bodies with
 their keys and their faces' appearance GUIDs.
@@ -704,7 +704,7 @@ component's coordinates; its scene graph keeps each occurrence's matrix):
   name, its place among its component's folders and the body records it
   holds (`appearance::body_folders`); the decoder gives each body's
   `folder`, the import puts the body there (the model's body folders,
-  commands.md, *Folders of the Bodies folder*). The folders of the design
+  reference/app-and-agents.md, *Folders of the Bodies folder*). The folders of the design
   do not nest; a folder that stores no name (one of the corpora) is
   named `Folder<place>`.
 - **Browser nodes.** The body record of class `D26351F0` (the one body

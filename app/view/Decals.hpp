@@ -16,7 +16,7 @@ using DecalPoint = std::array<double, 3>;
 
 // A decal as the view and the renderer draw it (mitcad#2244): an entry of
 // the model's `decals` query whose face is there at the marker, with its
-// grid on the face (core/model-api/src/commands.md, "Decals"): rows + 1
+// grid on the face (core/model-api/src/reference/app-and-agents.md, "Decals"): rows + 1
 // rows of columns + 1 points, from the image's top row to its bottom row,
 // each from its left column to its right column, with the face's outward
 // normal there and the image's coordinates (u from 0 at its left edge to 1

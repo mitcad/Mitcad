@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Wood fasteners and outer connectors at junctions of timber members
-//! (mitcad#478; `commands.md`, "BUILD: timber construction", *Wood
+//! (mitcad#478; `reference/build.md`, "BUILD: timber construction", *Wood
 //! fasteners* and *Brackets, hangers and post bases*): screws and nails
 //! driven through one member into the other, sized from the members when
 //! their row is not given, with warnings for a short embedment and edge

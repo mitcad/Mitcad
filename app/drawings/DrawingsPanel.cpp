@@ -59,6 +59,8 @@ QString viewName(const QString& type, int id, const QString& letter) {
   const QString kind = type == QStringLiteral("base")        ? DrawingsPanel::tr("Base View")
                        : type == QStringLiteral("projected") ? DrawingsPanel::tr("Projected View")
                        : type == QStringLiteral("section")   ? DrawingsPanel::tr("Section View")
+                       // Square to an edge of its parent (mitcad#5184).
+                       : type == QStringLiteral("auxiliary") ? DrawingsPanel::tr("Auxiliary View")
                        // A view of a linked design's drawing (mitcad#3661).
                        : type == QStringLiteral("linked") ? DrawingsPanel::tr("Linked View")
                                                           : DrawingsPanel::tr("Detail View");

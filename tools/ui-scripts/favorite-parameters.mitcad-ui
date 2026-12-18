@@ -44,7 +44,7 @@ mark
 click-logged '^Favorite parameters open at '
 wait-log '^Favorite parameters: Open Parameters$' 20
 wait-log '^Parameters dialog opened$' 20
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-ever '^Parameters width favorite at ' 20
 wait-idle
 mark
@@ -61,7 +61,7 @@ wait-idle
 mark
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-ever '^Favorite parameters width slider handle at ' 20
 expect-ever '^Favorite parameters depth at ' 20
 expect-never '^Favorite parameters depth slider handle at '
@@ -139,7 +139,7 @@ expect-model-parameter width 900
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$' 20
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-ever '^Parameters depth favorite at ' 20
 wait-idle
 mark
@@ -150,7 +150,7 @@ wait-idle
 mark
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 wait-idle
 mark
 model-command '{"cmd": "set_parameter", "name": "width", "favorite": false}'

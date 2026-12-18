@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# A reported design (MitCad Cloud report #1997, mitcad#5206; in
+# mitcad-reported/cloud-1997/): a turned body with chamfered rims,
+# brackets and a small hidden body, 38 timeline items (sketches,
+# extrusions, a construction plane and nine chamfers, none renamed), 27
+# history states, two bodies stored (the main one of 401316.743 mm3 and
+# 102.75 mm deep, and the small one of 81.640 mm3, hidden).
+# Its reporter imported it with --no-verify --no-fallback (0.89.0): with
+# the history not used, every extrusion took its profiles as decoded,
+# the first extrusion (#1) gave a body the file does not have and the
+# main body came out 9 mm too deep (+39.9 % in volume), five chamfers
+# (#3, #8, #24, #31, #35) found no edges ("missing_in_replay"), three
+# (#7, #11, #34) were taken as made by an earlier rounding (the check of
+# a design without its history: the edges' points outside both the
+# replay's bodies and the file's final ones, which the replay's wrong
+# bodies can satisfy as well), one (#16) ran out of its time, and the
+# join #33 left a sliver body of its own. That run is
+# cli.f3d_reported_no_verify's (tools/cli/ctests/f3d-reported-no-verify.cmake).
+# With the default options (the history used, fallbacks on) no run on dev
+# was at hand: diagnosed here, so that the bundle check prints each item
+# that is not parametric or not read with its note, deviation and trace
+# lines, without failing (`diagnosis:`). The row's `diagnosis:` goes when
+# the causes are read from that output and the items are parametric
+# (mitcad#5206); `inferred:`, the time and the face difference are then set
+# from its report.
+# The check time is an estimate (no bundle check has run the design yet).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37
+volume tolerance: 1e-4
+replay matches: yes
+check time: 120
+diagnosis: the import with the default options has not been run on dev, which items fall back or differ and why is read from this output (mitcad#5206)

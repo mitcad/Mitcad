@@ -169,11 +169,16 @@ std::optional<SaveMeshOptions> askOptions(QWidget* parent, const MeshPlan& plan)
   });
   showRows();
   format->setFocus();
-  qDebug().noquote() << QStringLiteral("Save As Mesh dialog opened: bodies %1%2; print bed face %3")
+  // The surface and empty bodies left out, then those left out as hidden
+  // in a component picked (mitcad#5366).
+  qDebug().noquote() << QStringLiteral("Save As Mesh dialog opened: bodies %1%2%3; print bed face %4")
                             .arg(plan.names.join(QStringLiteral(", ")),
                                  plan.skipped.isEmpty()
                                      ? QString()
                                      : QStringLiteral("; left out %1").arg(plan.skipped.join(QStringLiteral(", "))),
+                                 plan.hidden.isEmpty()
+                                     ? QString()
+                                     : QStringLiteral("; left out as hidden %1").arg(plan.hidden.join(QStringLiteral(", "))),
                                  plan.bedBlocked.isEmpty() ? QStringLiteral("available")
                                                            : QStringLiteral("unavailable (%1)").arg(plan.bedBlocked));
 

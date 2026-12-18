@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Casework (mitcad#2604, step 3; commands.md and app/COMMANDS.md,
+// Casework (mitcad#2604, step 3; reference/build.md and app/COMMANDS.md,
 // "Casework"): the Build tab's command, in the Place group beside Panel,
 // that makes a cabinet, a box or a drawer of wooden panels joined by Wood
 // Joints. A model command: OK sends the model's add_casework with the
@@ -31,7 +31,7 @@ const Choices kTypes = {{kCabinet, QStringLiteral("Cabinet")},
                         {kBox, QStringLiteral("Box")},
                         {kDrawer, QStringLiteral("Drawer")}};
 
-// The woods and wood-based panels of the material library (commands.md,
+// The woods and wood-based panels of the material library (reference/build.md,
 // set_body_material); none leaves the panels' material as it is.
 const QString kNoMaterial = QStringLiteral("none");
 

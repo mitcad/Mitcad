@@ -14,6 +14,10 @@ to a crease that begins at the end's vertex. Back to the
   crease while it touches the end plane (a horn torus about the crease)
   until its centre lies in the plane of the face at the end. Where the
   cut stays on the face, the face cuts the torus as before.
+- **5253** makes 1620's check whether that cut leaves the face cheap on a
+  long B-spline blend (mitcad#5253): the blend's surface is sampled once
+  per check, and the projections after a point's first one search locally
+  from the last foot. The same answer, in a fraction of the time.
 
 ## The case
 
@@ -102,6 +106,50 @@ file's tori 0.167 mm off. On the replay's body of the design the item's
 new faces are the file's within 1e-6 mm, and item 3's rims are as before
 (the cut stays on its face).
 
+## 5253: the cut check's projections
+
+### 5253-chfi3d-crease-pivot-cut-check-projects-locally-from-the-last-foot
+
+mitcad#5253, the follow-up of mitcad#5237. `ChFi3d_CutLeavesFace` (1620's
+check whether Fk's cut of the end piece leaves Fk) projects nine points
+of the cut's chord on the blend's surface and on Fk's plane in turn until
+each lies on both. Every projection on the blend was a new
+`GeomAPI_ProjectPointOnSurf`, which samples the whole surface before it
+searches: on a long B-spline blend some 20 ms a projection. A wavy plate
+(a sine of 0.5 over 200 mm, 5 thick, extruded 20) with its four long wavy
+edges rounded with 0.5 asks the check at the four corners whose end crease
+is acute; each made about 25 projections (two to five per chord point,
+the alternation converging fast), 0.55 to 0.6 s a corner, and answered no,
+so the try was not taken: most of the plate's rounding.
+
+Now the check initialises one projector on the surface (its bounds and the
+tolerance of a projector made for one point, `Precision::Confusion()`):
+each chord point's first projection is that projector's global search on
+a sampling built once; the steps after it start from a point moved only
+onto Fk's plane, a fraction of a micrometre from the last foot, and search
+locally from that foot (`Extrema_GenLocateExtPS`), with the global search
+where the local one finds no extremum. The other conditions of the pivot
+are left in their order: on the plate the check is the last one asked and
+answers no, so rejecting earlier would not have saved it.
+
+In the OCCT lab (case `5253-wavy-plate-corners-crease-pivot-check`): on
+the plate every foot, its parameters and the points on the cut were the
+same with and without the patch to the digits printed (1e-6), and the
+check answered no in 0.03 to 0.04 s instead of 0.55 to 0.6 s; the
+rounding took 1.0 to 1.5 s instead of 3.2 to 5.4 s (by the node), its body
+the same (valid, 10 faces, 24 edges, the same volume, area and largest
+tolerance). On the port test's plates of 24.5 waves the plate with acute
+end creases (the check asked at all eight corners) took 3.98 s without the
+patch and 0.61 s with it, the plate with obtuse end creases (never asked)
+0.45 s in both. The shared set (384 cases) against the chain without the
+patch: the RESULT lines of 381 the same; the 5253 case differs in its two
+time bounds, 3638-offset-arc-join-volume lists its edges' lengths in
+another order (the run-to-run variation noted under 4966), and
+3879-outward-offset-closed-chamfer-band-at-a-seam has an empty reference
+log (a run cut off on the shared reference; the slot's results are
+complete). OCCT's blend and chamfer groups: see the patch's section in
+[opencascade-patch-tests.md](opencascade-patch-tests.md#5253).
+
 ## Reports and tests
 
 - `geometry.fillet_crease_end_corner`
@@ -118,3 +166,12 @@ new faces are the file's within 1e-6 mm, and item 3's rims are as before
   the result valid with the stored body's faces, on it and it on the
   result within 0.01 mm, the material taken the stored body's within
   0.01 mm³. Each part fails without the patch.
+- `geometry.port.5253`
+  (`geometry/tests/port/p5253-crease-pivot-check-projects-locally.cpp`):
+  two wavy plates of 24.5 waves whose ends mirror each other, their four
+  long wavy edges rounded with 0.5: with acute end creases (the check
+  asked at eight corners) the rounding takes less than three times as long
+  as with obtuse ones (never asked); 1.3 with the patch, 8.9 without it in
+  the lab. Both valid with 10 faces, each blend of area R pi / 2 times its
+  edge's length within 0.5 %. The check answering yes stays covered by
+  `geometry.fillet_crease_end_corner` above.

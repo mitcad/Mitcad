@@ -86,6 +86,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
+#include <QLineF>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -287,6 +288,9 @@ public:
   // spaceMouseInput, fit).
   void setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMouseMode mode);
   void spaceMouseInput(bool deflected);
+  // Navigation's Reverse the zoom direction for the sheet's wheel, read at
+  // each wheel event (mitcad#5407, DrawingSheetView::setReverseZoomReader).
+  void setReverseZoomReader(std::function<bool()> reader);
   // Fit the whole sheet in the space available beside the drawing's cards.
   void fitSheet();
   // A sheet's row of the Drawings card (mitcad#3129): the sheet tab's menu
@@ -437,6 +441,9 @@ private:
   // column's Column Header, Column Width (mm) and Alignment, and the
   // table's Row Height (mm) (mitcad#4704); `shown`: its columns in order.
   void fillTableColumnsPanel(int annotation, const QJsonObject& json, const QStringList& shown);
+  // A table's Header Row (Top, Bottom) and Header Style (Bold, Italic,
+  // Underline) (mitcad#5247); `table`: its settings.
+  void fillTableHeaderPanel(int annotation, const QJsonObject& table);
   void picked(ToolPicks picks);
   // An annotation tool's click: the model says what it picks; enough
   // picks lead to its placing click, or make it. The Dimension tool's
@@ -528,12 +535,24 @@ private:
   // mitcad#5003): edit_drawing_annotation with its points where they are
   // drawn, that one moved, and, drawn in a view, `refs`: the dragged
   // point's snap's pick (or null), the others' references kept. One undo
-  // step.
+  // step. A circle's grip (mitcad#5357): its centre moves it, its point on
+  // it going along; a quadrant makes it the circle about its centre
+  // through that point.
   void sketchEndDragged(int id, int point, QPointF to);
+  // A drawn rectangle's corner dragged (mitcad#5357): edit_drawing_annotation
+  // with its first and third corner (`rectangle`), the opposite corner kept
+  // and its sides along the sheet; drawn in a view, `refs` one per corner:
+  // the dragged one's snap's pick (or null), a corner left where it was
+  // its reference kept. One undo step.
+  void rectangleCornerDragged(int rectangle, int corner, QPointF to);
   // While Line's second end is placed near no point it snaps to
   // (mitcad#5003): the straight edge under the pointer, whose direction its
   // angle snap takes (DrawingSheetView::setEdgeDirection).
   void hoverEdgeDirection(int view, QPointF at);
+  // The straight edge of a view at a sheet point, as the view draws it on
+  // the sheet (Auxiliary View's first click, mitcad#5184); none where no
+  // straight edge is, or one seen as a point.
+  std::optional<QLineF> straightEdgeAt(int view, const QPointF& at);
   // Snap to Grid (mitcad#4635): the model's `drawing_snap` for a sheet
   // point, the grid point it lands on (the grid of `view` when not 0, else
   // the sheet's; `along` "x" or "y": that coordinate only); none while
@@ -578,6 +597,10 @@ private:
   // The datum letters a feature control frame can refer to: the model's
   // and the drawings' labels (the `drawing` query's `datum_letters`).
   QStringList datumLetters() const;
+  // The names of the shown sheet's template's own properties
+  // (mitcad#4505), which a Text's and a Note's Insert Property… offers
+  // as the title block's does (mitcad#5145).
+  QStringList templatePropertyNames() const;
   void annotationMoved(int annotation, QPointF delta);
   // A datum label's triangle or a frame's arrow dragged: its tip slides
   // along its edge (`edit_drawing_annotation` with `slide`, mitcad#1295).
@@ -620,6 +643,23 @@ private:
   // A balloon re-attached: the status bar says its number once the sheet
   // drawn after it shows it (showSheet).
   void sayReattachedBalloon();
+  // Re-attach as the Dimension tool picks (mitcad#5246): its hover asks
+  // what a click would pick with the same `drawing_pick` query (hoverPick,
+  // reattachWanted: the annotation's type, a dimension's Type, none for
+  // Auto). A dimension's Type starts at Auto (the picks choose it as for a
+  // new one) and is chosen in the panel (fillReattachPanel,
+  // setReattachChoice: the walk starts again with its picks for that
+  // Type). The first click on another view moves the annotation there
+  // (reattachTakesView: until a pick is clicked); its other picks are then
+  // clicked on that view.
+  void reattachWanted(QJsonObject& query) const;
+  bool reattachTakesView(int view) const;
+  void fillReattachPanel();
+  void setReattachChoice(const QString& choice);
+  // Its picks for the Type chosen: the annotation's own, as many as the
+  // Type takes (Radius and Diameter one, the others two, Auto as they
+  // are); a missing one is null, clicked before it is written.
+  void resetReattachPicks();
   // A base view's Shows list (subjectChoices): the drawing's component,
   // its occurrences and its bodies by name.
   QList<QPair<QString, QString>> subjects() const;
@@ -642,13 +682,21 @@ private:
   // folds the list under it (mitcad#2498), and the list: the component's
   // occurrences and bodies (subjectRows) checked as `subject` shows them,
   // as high as the panel has room for. A change sends the bodies checked
-  // as the view's subject.
-  void addShows(int view, const QJsonObject& subject);
+  // as the view's subject. Each row has a Hidden and a Tangent box at its
+  // right (mitcad#5158): the body's (an occurrence's over its bodies)
+  // hidden and tangent edges as the view's `body_edges` and its style
+  // (`viewJson`) draw them; a click sends edit_drawing_body_edges, the
+  // row's menu Use View Style clears its choice.
+  void addShows(int view, const QJsonObject& subject, const QJsonObject& viewJson);
   // The place of the base view's Shows tree in the panel (mitcad#2434),
   // kept by drawing and view before fillPanel takes the tree away, for
   // the tree it builds next: a visibility edit redraws the drawing and
   // rebuilds the panel, and the list stays unfolded and scrolled as it was.
-  void keepShowsPlace();
+  void keepShowsPlace(bool keyboard = false);
+  // The panel as wide as its edge chose, or as an open Shows list needs
+  // for its names whole when that is wider (mitcad#5377), between its
+  // narrowest and widest.
+  void fitPanelWidth();
   // The 3D view's direction for Current View; empty, with why in the
   // status bar, when there is none.
   QJsonObject cameraDirection();
@@ -906,6 +954,20 @@ private:
   int m_reattachFirst = 0; // the pick asked first: after the one before it, all are written
   bool m_reattachChanged = false;
   int m_reattachBalloon = 0;
+  // A dimension's Type while it is re-attached (mitcad#5246): the
+  // Dimension tool's Type values, "auto" first; empty for an annotation
+  // that has none. The view it is on (m_reattachView: the one its picks
+  // are clicked on, another once the first click moved it), its own
+  // direction (`along`) and picks as it was, and whether the pick asked
+  // first was clicked on what Auto dimensions alone (a click away from the
+  // view's geometry then dimensions it alone, as the Dimension tool's
+  // placing click does).
+  QString m_reattachChoice;
+  int m_reattachHome = 0;
+  QString m_reattachAlong;
+  QJsonArray m_reattachOwn;
+  bool m_reattachAlone = false;
+  QJsonArray m_reattachFirstAt; // where a dimension's pick asked first is, when clicked (its second's `from`)
   // The tools' options, by tool id and option id, kept between uses.
   QHash<QString, QHash<QString, QString>> m_options;
   // The Shows choice taken from the selection (setSelectionSubject): the
@@ -990,6 +1052,12 @@ private:
   QList<QLabel*> m_groupCaptions;
   DrawingSheetView* m_sheetView = nullptr;
   QWidget* m_panel = nullptr;
+  // The panel's width chosen by its edge (mitcad#1692) and the width a
+  // base view's open Shows list needs for its names whole beside its
+  // Hidden and Tangent columns (mitcad#5377; 0: none): the panel is the
+  // wider of the two (fitPanelWidth).
+  int m_panelChosenWidth = 0;
+  int m_panelNamesWidth = 0;
   QLabel* m_panelTitle = nullptr;
   // The page of the panel's fields under its title, which scrolls when the
   // panel is too low for them (mitcad#2498), and what the panel was built
@@ -1011,6 +1079,12 @@ private:
     QString current;
     bool shown = false;
     int height = 0;
+    // The current row's column: its name's, or the Hidden or Tangent box
+    // the keys reached (mitcad#5377).
+    int column = 0;
+    // The list had the keyboard: the rebuilt one takes it back once it
+    // is shown (mitcad#5377: Space on a box, then the next key).
+    bool keyboard = false;
   };
   QHash<QString, ShowsPlace> m_showsPlaces;
   QString m_loggedButtons;
@@ -1029,6 +1103,9 @@ private:
   // last (mitcad#1546).
   QString m_loggedLines;
   QString m_loggedPens;
+  // The views' hidden lines, how many and across which part of the sheet,
+  // as logged last (mitcad#5377).
+  QString m_loggedHiddenLines;
   // The widths of the sheet's thin, thick and extra thick pens as logged
   // last (mitcad#4870: the drawing's Line Widths).
   QString m_loggedPenWidths;

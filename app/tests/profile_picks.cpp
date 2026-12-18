@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -186,6 +187,14 @@ public:
     if (name == QStringLiteral("profiles")) {
       return m_profiles;
     }
+    // The sketches' names, when given (mitcad#5378).
+    if (name == QStringLiteral("timeline") && !m_names.isEmpty()) {
+      QJsonArray features;
+      for (auto it = m_names.constBegin(); it != m_names.constEnd(); ++it) {
+        features.append(QJsonObject{{QStringLiteral("uid"), it.key()}, {QStringLiteral("name"), it.value()}});
+      }
+      return QJsonObject{{QStringLiteral("features"), features}};
+    }
     // The active component (mitcad#3642), when one is given.
     if (name == QStringLiteral("components") && !m_active.isEmpty()) {
       return QJsonObject{{QStringLiteral("active"), m_active}};
@@ -218,11 +227,19 @@ public:
   // The sketches the `sketch` query was asked for.
   const QStringList& asked() const { return m_asked; }
 
+  // The view draws every sketch but these (mitcad#5378).
+  bool sketchDrawn(const QString& sketch) const override { return !m_hidden.contains(sketch); }
+  void setHidden(const QStringList& hidden) { m_hidden = hidden; }
+  // The sketches' names by uid, for the `timeline` query.
+  void setNames(const QHash<QString, QString>& names) { m_names = names; }
+
 private:
   QJsonArray m_profiles;
   QJsonObject m_planar;
   QStringList m_spatial;
   QString m_active;
+  QStringList m_hidden;
+  QHash<QString, QString> m_names;
   mutable QStringList m_asked;
 };
 
@@ -770,6 +787,125 @@ void wholeTextTests() {
   CHECK(!mitcad::isTextRegion(glyph));
 }
 
+// The reported case (mitcad#5378): three sketches on one plane, master
+// (F1, hidden), bottom (F11, shown) and top (F12, hidden, the newest),
+// bottom and top made of projections of master's curves, so their areas lie
+// on top of each other; top's closed curves cross.
+QJsonArray coincidentSketches(bool bottomUsed = false) {
+  return QJsonArray{marked("F1", "r{c1[c4,c2]}", Mark::Member),
+                    marked("F11", "r{c1[c4,c2]}", Mark::Member, bottomUsed),
+                    marked("F11", "r{c5}", Mark::Hole, bottomUsed),
+                    marked("F11", "r{c6}", Mark::Member, bottomUsed),
+                    marked("F12", "r{c1[c4,c2]}", Mark::Crossing),
+                    marked("F12", "r{c7[c9,c8]}", Mark::Crossing)};
+}
+
+void shownFirstTests() {
+  using mitcad::cmd::severalSketchesText;
+  const QStringList hidden{QStringLiteral("F1"), QStringLiteral("F12")};
+  // automaticProfile: the newest drawn sketch with an unused profile; a
+  // hidden one only when no drawn one has one; as before without hidden
+  // sketches.
+  CHECK(takes(automaticProfile(coincidentSketches(), QString(), hidden), "F11", "r{c6}"));
+  CHECK(takes(automaticProfile(coincidentSketches(), QStringLiteral("C0"), hidden), "F11", "r{c6}"));
+  CHECK(takes(automaticProfile(coincidentSketches(true), QString(), hidden), "F12", "r{c7[c9,c8]}"));
+  CHECK(takes(automaticProfile(coincidentSketches()), "F12", "r{c7[c9,c8]}"));
+  CHECK(takes(automaticProfile(coincidentSketches(), QString(), {QStringLiteral("F12")}), "F11", "r{c6}"));
+  // Every sketch hidden: the newest, as before.
+  CHECK(takes(automaticProfile(coincidentSketches(), QString(),
+                               {QStringLiteral("F1"), QStringLiteral("F11"), QStringLiteral("F12")}),
+              "F12", "r{c7[c9,c8]}"));
+
+  // Extrude's start with nothing selected: bottom's outline set, bottom
+  // the Sketch, no note of top's crossing curves; top is not taken.
+  {
+    ProfileModel model(coincidentSketches(), QJsonObject(), QStringList());
+    model.setHidden(hidden);
+    const CommandState state = sketchStart(model, false);
+    const Selection& profiles = state.items(QStringLiteral("profiles"));
+    CHECK(sketchHeld(state) == QStringLiteral("F11"));
+    CHECK(profiles.size() == 2 && holds(profiles, "F11", "r{c1[c4,c2]}") && holds(profiles, "F11", "r{c6}"));
+    CHECK(mitcad::cmd::crossingSketch(state).isEmpty());
+    // Manual Profile Selection on: bottom the Sketch, its areas for clicks.
+    const CommandState manual = sketchStart(model, true);
+    CHECK(sketchHeld(manual) == QStringLiteral("F11"));
+    CHECK(manual.items(QStringLiteral("profiles")).isEmpty());
+    // The other profile commands (newestProfile): bottom's region.
+    const Selection region = started(model);
+    CHECK(region.size() == 1 && holds(region, "F11", "r{c6}"));
+  }
+  // bottom used up: the hidden top, as before (the window shows it for the
+  // command), with the note that its closed curves cross.
+  {
+    ProfileModel model(coincidentSketches(true), QJsonObject(), QStringList());
+    model.setHidden(hidden);
+    const CommandState state = sketchStart(model, false);
+    CHECK(sketchHeld(state) == QStringLiteral("F12"));
+    CHECK(state.items(QStringLiteral("profiles")).size() == 1 &&
+          holds(state.items(QStringLiteral("profiles")), "F12", "r{c7[c9,c8]}"));
+    CHECK(mitcad::cmd::crossingSketch(state) == QStringLiteral("F12"));
+  }
+  // Without a view every sketch counts as drawn: the newest, top.
+  {
+    const ProfileModel model(coincidentSketches(), QJsonObject(), QStringList());
+    CHECK(sketchHeld(sketchStart(model, false)) == QStringLiteral("F12"));
+  }
+  // A whole sketch selected before still becomes the start, hidden or not.
+  {
+    ProfileModel model(coincidentSketches(), QJsonObject(), QStringList());
+    model.setHidden(hidden);
+    const SelectionItem topSketch{SelectKind::Sketch, QStringLiteral("F12"), QString(), QString()};
+    CHECK(sketchHeld(sketchStart(model, true, {topSketch})) == QStringLiteral("F12"));
+  }
+  // Started on top (picked in the panel), then the Sketch set to bottom:
+  // Profiles hold bottom's outline set alone.
+  {
+    ProfileModel model(coincidentSketches(), QJsonObject(), QStringList());
+    model.setHidden(hidden);
+    CommandState state = sketchStart(model, false);
+    chooseSketch(state, model, {SelectKind::Sketch, QStringLiteral("F12"), QString(), QString()});
+    CHECK(sketchHeld(state) == QStringLiteral("F12"));
+    chooseSketch(state, model, {SelectKind::Sketch, QStringLiteral("F11"), QString(), QString()});
+    const Selection& profiles = state.items(QStringLiteral("profiles"));
+    CHECK(sketchHeld(state) == QStringLiteral("F11"));
+    CHECK(profiles.size() == 2 && std::all_of(profiles.begin(), profiles.end(), [](const SelectionItem& item) {
+            return item.owner == QStringLiteral("F11");
+          }));
+  }
+
+  // The error of picks of several sketches names them (oneSketch).
+  {
+    ProfileModel model(coincidentSketches(), QJsonObject(), QStringList());
+    model.setNames({{QStringLiteral("F1"), QStringLiteral("master")},
+                    {QStringLiteral("F11"), QStringLiteral("bottom")},
+                    {QStringLiteral("F12"), QStringLiteral("top")}});
+    const SelectionItem bottomArea{SelectKind::Profile, QStringLiteral("F11"), QStringLiteral("r{c6}"),
+                                   QStringLiteral("plane")};
+    const SelectionItem topArea{SelectKind::Profile, QStringLiteral("F12"), QStringLiteral("r{c7[c9,c8]}"),
+                                QStringLiteral("plane")};
+    const SelectionItem masterArea{SelectKind::Profile, QStringLiteral("F1"), QStringLiteral("r{c1[c4,c2]}"),
+                                   QStringLiteral("plane")};
+    CHECK(severalSketchesText({bottomArea, bottomArea}, model).isEmpty());
+    CHECK(severalSketchesText({}, model).isEmpty());
+    CHECK(severalSketchesText({bottomArea, topArea}, model) ==
+          QStringLiteral("The selection holds areas of bottom and top: select areas of one sketch."));
+    CHECK(severalSketchesText({topArea, bottomArea, masterArea, topArea}, model) ==
+          QStringLiteral("The selection holds areas of top, bottom and master: select areas of one sketch."));
+    const SelectionItem curve{SelectKind::SketchCurve, QStringLiteral("F12"), QStringLiteral("c7"),
+                              QStringLiteral("line")};
+    const SelectionItem otherCurve{SelectKind::SketchCurve, QStringLiteral("F11"), QStringLiteral("c1"),
+                                   QStringLiteral("line")};
+    CHECK(severalSketchesText({curve, otherCurve}, model) ==
+          QStringLiteral("The selection holds curves of top and bottom: select curves of one sketch."));
+    const SelectionItem point{SelectKind::SketchPoint, QStringLiteral("F11"), QStringLiteral("p1"), QString()};
+    const SelectionItem otherPoint{SelectKind::SketchPoint, QStringLiteral("F1"), QStringLiteral("p2"), QString()};
+    CHECK(severalSketchesText({point, otherPoint}, model) ==
+          QStringLiteral("The selection holds points of bottom and master: select points of one sketch."));
+    CHECK(severalSketchesText({curve, bottomArea}, model) ==
+          QStringLiteral("The selection holds items of top and bottom: select items of one sketch."));
+  }
+}
+
 } // namespace
 
 int profilePicksTests() {
@@ -782,6 +918,7 @@ int profilePicksTests() {
   componentTests();
   sketchTests();
   wholeTextTests();
+  shownFirstTests();
   if (failures == 0) {
     std::printf("profile picks tests passed\n");
   }

@@ -12,10 +12,13 @@
 #include "commands/PatternOptions.hpp"
 #include "framework/Command.hpp"
 
+#include <cmath>
 #include <cstdio>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QVector>
 
 namespace {
 
@@ -341,6 +344,76 @@ void toObjectTests() {
                                                        "direction 2 symmetric, quantity 3, to object, offset 5 mm"));
 }
 
+// Pattern increments, boundary and copies placed by hand (mitcad#5440).
+void incrementTests() {
+  // The fields' defaults leave the keys out; any other value or any
+  // expression naming a parameter is written, as typed.
+  CHECK(isDefaultStep(QStringLiteral("0 mm"), 0.0, 0.0));
+  CHECK(isDefaultStep(QStringLiteral("0"), 0.0, 0.0));
+  CHECK(isDefaultStep(QStringLiteral("100"), 100.0, 100.0));
+  CHECK(isDefaultStep(QString(), std::nan(""), 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("-2.5 mm"), -2.5, 0.0));
+  CHECK(!isDefaultStep(QStringLiteral("0.03 in"), 0.762, 0.0));
+  CHECK(!isDefaultStep(QStringLiteral("90"), 90.0, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("120"), 120.0, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("0"), 0.0, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("-10"), -10.0, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("87.3"), 87.3, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("shrink"), 100.0, 100.0));
+  CHECK(!isDefaultStep(QStringLiteral("d5 - d5"), 0.0, 0.0));
+  CHECK(!isDefaultStep(QStringLiteral("oops"), std::nan(""), 0.0));
+
+  // Cells of a grid of 4 × 3, element = i + 4 j; symmetric positions 0, 1,
+  // -1 (three) and 0, 1, -1, -2 (four).
+  const QVector<int> grid{4, 3};
+  CHECK(elementCell(0, grid, {false, false}, false).isEmpty());
+  CHECK(cellText(elementCell(2, grid, {false, false}, false)) == QStringLiteral("2"));
+  CHECK(cellText(elementCell(5, grid, {false, false}, false)) == QStringLiteral("1, 1"));
+  CHECK(cellText(elementCell(8, grid, {false, false}, false)) == QStringLiteral("0, 2"));
+  CHECK(elementCell(12, grid, {false, false}, false).isEmpty());
+  CHECK(cellText(elementCell(3, grid, {true, false}, false)) == QStringLiteral("-2"));
+  CHECK(cellText(elementCell(10, grid, {false, true}, false)) == QStringLiteral("2, -1"));
+  // Two Sides: direction 1's run, then direction 2's after the original.
+  CHECK(cellText(elementCell(3, grid, {false, false}, true)) == QStringLiteral("3"));
+  CHECK(cellText(elementCell(4, grid, {false, false}, true)) == QStringLiteral("0, 1"));
+  CHECK(cellText(elementCell(5, grid, {false, false}, true)) == QStringLiteral("0, 2"));
+  CHECK(elementCell(6, grid, {false, false}, true).isEmpty());
+  // Typed back: trailing zeros left out, not a number gives none.
+  CHECK(cellText(cellOf(QStringLiteral(" 2 , 1 "))) == QStringLiteral("2, 1"));
+  CHECK(cellText(cellOf(QStringLiteral("3, 0, 0"))) == QStringLiteral("3"));
+  CHECK(cellOf(QStringLiteral("two")).isEmpty());
+  CHECK(cellOf(QString()).isEmpty());
+
+  // A dot's click turns a copy off and on again.
+  CHECK(toggledNumbers(QStringLiteral("5, 2"), 3) == QStringLiteral("2, 3, 5"));
+  CHECK(toggledNumbers(QStringLiteral("2, 3, 5"), 3) == QStringLiteral("2, 5"));
+
+  // The log's words: the steps, the boundary and the copies placed by hand
+  // added to what they said; a pattern without them reads as before.
+  const QJsonObject stepped{
+      {QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
+      {QStringLiteral("direction1"),
+       QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
+                   {QStringLiteral("quantity"), 4},
+                   {QStringLiteral("distance"), QStringLiteral("50 mm")},
+                   {QStringLiteral("distance_step"), QStringLiteral("-2.5 mm")},
+                   {QStringLiteral("size_step"), QStringLiteral("90")},
+                   {QStringLiteral("param_steps"),
+                    QJsonArray{QJsonObject{{QStringLiteral("parameter"), QStringLiteral("d33")},
+                                           {QStringLiteral("step"), QStringLiteral("-3")}}}}}},
+      {QStringLiteral("boundary"), QJsonObject{{QStringLiteral("type"), QStringLiteral("face")}}},
+      {QStringLiteral("overrides"), QJsonArray{QJsonObject{{QStringLiteral("cell"), QJsonArray{2}}}}}};
+  CHECK(patternOptionsText(stepped) ==
+        QStringLiteral("direction 1 one direction, quantity 4, spacing 50 mm, distance step -2.5 mm, size per step "
+                       "90 %, 1 parameter step; inside a boundary; 1 copy placed by hand"));
+  const QJsonObject turned{{QStringLiteral("type"), QStringLiteral("circular_pattern")},
+                           {QStringLiteral("quantity"), 6},
+                           {QStringLiteral("angle"), QStringLiteral("360 deg")},
+                           {QStringLiteral("angle_step"), QStringLiteral("5 deg")}};
+  CHECK(patternOptionsText(turned) ==
+        QStringLiteral("one direction, quantity 6, angle 360 deg, angle step 5 deg"));
+}
+
 } // namespace
 
 int patternOptionsTests() {
@@ -354,6 +427,7 @@ int patternOptionsTests() {
   cellNamesTests();
   layoutTests();
   toObjectTests();
+  incrementTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternOptionsTests);

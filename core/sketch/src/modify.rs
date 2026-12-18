@@ -452,6 +452,10 @@ impl SketchEdit<'_> {
                     entities.insert(e.id);
                 }
             }
+            // A linked Convert to Curve's spline takes its record and its
+            // other splines along; a record that loses a piece is unlinked
+            // (mitcad#4153).
+            self.forget_in_curve_fits(&mut entities);
             if entities.len() == before {
                 break;
             }
@@ -1000,6 +1004,9 @@ impl SketchEdit<'_> {
             match *target {
                 DragTarget::Point(p, to) => {
                     let at = self.at(p)?;
+                    // An inner control point of a spline that follows its
+                    // original pieces (mitcad#4153).
+                    self.fit_editable(p)?;
                     if self.computing_offset(p).is_some() {
                         let by = sub(to, at);
                         for q in self.moved_points(p)? {
@@ -2520,8 +2527,10 @@ impl SketchEdit<'_> {
     /// (mitcad#1220, see `tangent_at_join` and `drop_replaced_tangents`).
     pub fn trim(&mut self, id: EntityUid, at: P2) -> Result<(), String> {
         // An offset's curve is first freed from its source (mitcad#1755),
-        // a pattern's from its pattern (mitcad#2007).
+        // a pattern's from its pattern (mitcad#2007), a linked Convert to
+        // Curve's spline or piece from its record (mitcad#4153).
         self.free_offsets_of(&[id])?;
+        self.free_curve_fits_of(&[id], true)?;
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;
@@ -2818,8 +2827,11 @@ impl SketchEdit<'_> {
     /// point on the curve reached.
     pub fn extend(&mut self, id: EntityUid, at: P2) -> Result<Option<EntityUid>, String> {
         // An offset's curve is first freed from its source (mitcad#1755),
-        // a pattern's from its pattern (mitcad#2007).
+        // a pattern's from its pattern (mitcad#2007), a linked Convert to
+        // Curve's spline from its record (mitcad#4153; an extended piece
+        // refits it).
         self.free_offsets_of(&[id])?;
+        self.free_curve_fits_of(&[id], false)?;
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;
@@ -3475,8 +3487,10 @@ impl SketchEdit<'_> {
         radius: &ValueInput,
     ) -> Result<EntityUid, String> {
         // Offsets' curves are first freed from their sources (mitcad#1755),
-        // patterns' from their patterns (mitcad#2007).
+        // patterns' from their patterns (mitcad#2007), linked Convert to
+        // Curve records unlinked (mitcad#4153).
         self.free_offsets_of(&[a, b])?;
+        self.free_curve_fits_of(&[a, b], true)?;
         self.free_patterns_of(&[a, b]);
         self.shape_editable(a)?;
         self.shape_editable(b)?;
@@ -3533,6 +3547,8 @@ impl SketchEdit<'_> {
         // Offsets' curves are first freed from their sources (mitcad#1755).
         let rounded: Vec<EntityUid> = corners.iter().flat_map(|&(a, b, _)| [a, b]).collect();
         self.free_offsets_of(&rounded)?;
+        // Linked Convert to Curve records unlinked (mitcad#4153).
+        self.free_curve_fits_of(&rounded, true)?;
         // Patterns' curves from their patterns (mitcad#2007).
         self.free_patterns_of(&rounded);
         for &(a, b, _) in &corners {
@@ -4421,8 +4437,10 @@ impl SketchEdit<'_> {
         angle: Option<&ValueInput>,
     ) -> Result<EntityUid, String> {
         // Offsets' curves are first freed from their sources (mitcad#1755),
-        // patterns' from their patterns (mitcad#2007).
+        // patterns' from their patterns (mitcad#2007), linked Convert to
+        // Curve records unlinked (mitcad#4153).
         self.free_offsets_of(&[a, b])?;
+        self.free_curve_fits_of(&[a, b], true)?;
         self.free_patterns_of(&[a, b]);
         self.shape_editable(a)?;
         self.shape_editable(b)?;

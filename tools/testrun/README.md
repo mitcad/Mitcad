@@ -58,6 +58,24 @@ listing). A list that names no test, or none of the build tree's tests, or
 only tests that cannot run here, is an error (exit 2), never an empty run
 that passes; names the listing does not have are printed and left out.
 
+The tests labelled `extra-slow` (mitcad#5264; one `LABELS extra-slow` in
+a test's `set_tests_properties`) run only on request: every run leaves
+them out of its selection, a list's too, and prints one line, `testrun:
+left out: extra-slow <names> (run on request: --extra-slow or
+--only-extra-slow)`; they are not results of the run, so no report counts
+them as not run or failed. `--extra-slow` runs them with the others,
+`--only-extra-slow` only them (with the setup and cleanup tests of the
+fixtures they require; a selection without one runs nothing and says
+so). A `--tests-from` list whose every test is left out this way is an
+error (exit 2). `tools/check-all.sh --extra-slow` and `--only-extra-slow`
+pass the option through.
+
+The tests labelled `node-only` (mitcad#5268; one `LABELS node-only`)
+run only on a cluster node in a run with nodes, never on the machine of
+the runs, but one that no node could take, which runs there with one line
+saying so; a run without nodes runs them as any other test
+([Tests labelled node-only](#tests-labelled-node-only-mitcad5268)).
+
 On Windows (the VM), from a shell where `ctest` is on `PATH` (or with
 `--ctest <path to ctest.exe>`); the UI ctests need the build configured
 with `MITCAD_MESA_DIR` as before:
@@ -713,6 +731,7 @@ source covers a changed path that is that file or lies in that folder.
 Only these direct sources count, not the crates and libraries they use in
 turn, so that a change to a crate or library every test uses does not put
 every test in the lane (the fingerprints of `tools/ctest-fingerprints.py`
+and, with `--categories`, the test categories of `tools/test-categories.tsv`
 decide which tests run at all; this only orders them).
 
 ## Release fingerprints
@@ -808,6 +827,28 @@ switch, off by default:
   with the switch on says so (`Cluster switched on: N nodes listed`) and
   asks no node. Delete `enabled` to turn the cluster off at once; a run
   that has started keeps its nodes.
+- **Nodes kept out by the cluster's watch** (mitcad_private#374,
+  `cluster::KEPT_OUT`). The file `DIR/state/kept-out` lists the nodes the
+  cluster's watch keeps out (a node whose NFS session is held at one or
+  two slots, or whose I/O stalled, until it has been drained, reset and
+  found healthy), a line each: `ip since reason...` (the address, or the
+  node's name, first; the rest is free text shown in the reasons). The
+  watch writes it whole and renames it into place, so a reader never sees
+  half a file. A node listed there gets nothing new from any of the
+  runner's dispatchers, and every one of them reads the file as often as
+  `nodes.txt`: a run leaves it out at its start (not asked, `node-b left
+  out: kept out by the cluster's watch (state/kept-out: ...)`; a dry run
+  counts it, `Cluster switched on: 2 nodes listed, 1 more kept out ...`);
+  a running run reads the file again every 30 s and starts no new test on
+  a node listed there while its running tests end there (`testrun: node
+  node-b takes no new test: ...`, and `... takes tests again` when it is
+  no longer listed); the queue service leaves it out of its nodes at its
+  30 s re-read of the list; a heavy step on a node (`--step-on-node`)
+  leaves it out at each try while it waits. A missing or unreadable file
+  keeps no node out. A cluster folder of its own whose `enabled` is a link
+  to the cluster's (the release build's, with its own `nodes.txt`) and that
+  has no `state/kept-out` of its own reads the one in the folder the link
+  points into (`cluster::kept_out_file`).
 - **At the start** each listed node is asked: its agent
   (`http://<ip>:9101/`, JSON with `mem.total`, `mem.available`, a load per
   thread in `cores` and the load in `cpu`; `mem.reserved_unused`, what the
@@ -830,7 +871,10 @@ switch, off by default:
   folder, home, ssh) with the test's variables on top (a corpus test's
   children, its tables), its log and its memory limit. On the node the same
   program starts the test as here (`sys::spawn`: a systemd scope with
-  `MemoryMax`, the working set sampled, `wait4`'s CPU time), its output into
+  `MemoryMax`, the working set sampled, `wait4`'s CPU time) in the job's
+  working folder, set for the started test alone (`Spec::cwd`; the node's
+  process itself never moves there, mitcad#5203: a process-wide move raced
+  with other jobs started on parallel threads), its output into
   the test's log on the shared file system, and answers with one result
   line (exit, CPU time, peak, killed for memory), which ssh brings back
   into `<log>.node`. The test's timeout is kept by the runner: it closes
@@ -1051,6 +1095,31 @@ switch, off by default:
   with no history (`--default-wall`, 60 s), so such tests still start here
   while the nodes are full. UI entries keep 240 s: their rooms are learnt
   mostly here and each host has its own cap of them.
+  `cli.f3d_edit_reported` is one of them (mitcad#4946): predicted 177 to
+  235 s from its runs on nodes, it started here at the compile gate in 11
+  of the 18 checks from bundle-dev-952 to -966 (this machine calm for a
+  moment, the nodes at their CPU gate, 1 to 7 tests each) and ran 292 to
+  401 s here against 170 to 258 s on a node; in the two checks where only
+  its runs here were among its last five (predicted 363 and 391 s) it was
+  a long entry and went to a node. The 82 tests then predicted 120 to
+  240 s ran 90 times here in those checks (18 of them; a mean of 287 s, 40
+  times over 300 s) and 423 times on a node (a mean of 160 s, 11 times
+  over 300 s). In bundle-dev-967 to -978 it still started here (312 to
+  412 s) although the runner of the checks from bundle-dev-975 on had this
+  rule: those checks ran a pin on trial, and the queue, which decides
+  where a queued check's entries start, still ran the confirmed pin's
+  runner from before it (rules 59bbe2b3fd08 against the trial's
+  63431a5e4e9b; [the queue's program](#one-queue-for-the-cluster)).
+  **A node refusing by the lane's share** (mitcad#4946,
+  `cluster::drains_to`): while the check's priority lane waits, a node
+  whose other tests hold more than their share of its memory
+  (`--lane-share`) refuses an entry outside the lane before its load is
+  read. That share is freed as those tests end, as a slot is, so such a
+  node will take the entry (`cluster::will_take`) and it waits for the
+  node; before, a node at its CPU gate refused it for the lane's share,
+  counted as one that would never take it, and with every node so the
+  entry started here. A long entry is not held back by the lane's share,
+  so the nodes held for one are the same.
 - **A node held for a long entry** (mitcad#4038, `cluster::drain_for`).
   Every long entry (predicted 240 s or more, `schedule::long_entry`; a
   rerun keeps its own rule) goes to a node that admits it before anything
@@ -1192,7 +1261,8 @@ tenth-of-a-core tests beside them, not 14 or 18 (mitcad#4946), a node of
 entry and 17 beside a shorter one, and a long entry kept off such a node
 beside 15 busy threads where a one-core test still starts, an entry of
 140 s kept off the machine of the run while a busy node will take it,
-with no node held for it (mitcad#4906;
+with no node held for it, as `cli.f3d_edit_reported` of mitcad#4946, also
+when that node refuses it now by the lane's share (mitcad#4906;
 `schedule.rs`: the same on the machine of the run, the tests at once
 beside a long entry its whole cores; `processor.rs`: the whole cores of a
 processor), the node
@@ -1206,7 +1276,9 @@ entry that no node takes, none idle or too small, at most half of them;
 lane and within it, the lane leaving a long entry its claim on memory;
 `queue.rs`: the same long entry through the queue, a node held for a long
 entry across a check's clients and the newer checks, the older checks
-first), a run with the switch off
+first, `cli.f3d_edit_reported` of mitcad#4946 waiting for a full node
+through the queue, calm or busy here, and going there once it has room),
+a run with the switch off
 against one without a cluster (`tests/runs/cluster_off.rs`), and runs with
 two fake nodes (`tests/runs/cluster_nodes.rs`: loopback addresses with fake
 agents on `MITCAD_CLUSTER_AGENT_PORT` and a fake `ssh` that runs the
@@ -1535,6 +1607,104 @@ room) and `queue.rs` (such a test starts here at once, also without any
 node, while one a busy node could take waits for that node and a step's
 entry never starts here).
 
+### Tests labelled node-only (mitcad#5268)
+
+A ctest labelled `node-only` (one `LABELS node-only` in its
+`set_tests_properties`, beside other labels such as `extra-slow`;
+`ctest::NODE_ONLY_LABEL`, `TestDef::node_only`) runs only on a cluster
+node: in a run with nodes it waits for one over the whole run, whatever its
+predicted wall and the load here, and never starts on the machine of the
+runs, which compiles the next bundle while a check runs.
+`cli.f3d_relationship_contexts` is the first: about 3.3 GiB at its peak,
+it ran there in 3 of 6 bundle checks and took 432 to 595 s, against 227 to
+242 s on a node.
+- **Through the queue** (`--queue`) the test is a node-only entry with
+  `here_if_no_node` (`runner::waits_for_a_node`), as a run's test under
+  `--node-only` is within its seconds, but without their end: the queue
+  holds a node for it (`World::hold_for_long`) and keeps it off the machine
+  of the runs (`World::place_client`). A queue whose program keeps no
+  node-only entries makes the run place its own tests, as under
+  `--node-only`, and its placement line says so (`its tests labelled
+  node-only`).
+- **By the run's own rules** (no queue) its `Movable::for_a_node` is on
+  (`Runner::movable_now`): `cluster::here_first` lets it start here only
+  when no node's room could hold it (`stays_here`); with this machine first
+  (`--local-first`) it is kept from here on the same terms.
+- **A test no node could take still runs**: by the strand rule
+  (mitcad#4852; through the queue `World::strand`, by the run's own rules
+  `stays_here`) it starts here at once, and the run says so in one line,
+  `testrun: <name> is labelled node-only but runs on this machine: no node
+  could take it (<predicted> predicted, the largest node's room <room>)`.
+  The same line names the other reasons a labelled test runs here: it sets
+  up or cleans up a fixture, it lost its node twice, it runs alone across
+  the hosts (RUN_SERIAL), a rerun no idle node took, or no node of the run
+  takes tests (every node left out). A UI entry, a fixture's test, a rerun
+  and a test lost twice keep their own placement rules, as under
+  `--node-only`.
+- **A run without nodes** (no cluster, `--no-cluster`, a developer's
+  machine, the Windows and macOS runs) runs it as any other test, and says
+  nothing of it. With nodes the run's first lines name the labelled tests
+  (`Node-only (node-only): <names>: …`).
+
+The wait has no time limit: a labelled test some node could take waits
+until one does, so it belongs only to tests whose time on the machine of
+the runs costs the check more than the wait. Tested in `ctest.rs` (the
+label), `runner.rs` (which tests wait, and the line) and the run test
+`cluster_nodes.rs` (with both nodes' processors full the other tests run
+here and the labelled one waits until a node is calm; with nodes too small
+for it it runs here at once with its one line).
+
+**`cli.f3d_edit_reported` and `cli.f3d_mirrored_assembly` (mitcad#4946).**
+Both carry the label since the queue kept starting them on the machine of
+the runs: in bundle-dev-975 to -996 `cli.f3d_edit_reported` ran there in 16
+of 22 checks at 312 to 418 s (over 5 minutes in all of them), against 162
+to 285 s on a node, and `cli.f3d_mirrored_assembly` in 9 of 21 at 244 to
+333 s, against 112 to 154 s. `NODE_WALL` (mitcad#4906) would keep them off
+that machine too, but it is a placement rule of the queue's program, and
+the queue runs the confirmed pin's runner, which did not have it (**A pin
+on trial does not reach the queue**, below). The label travels with the
+check's own runner instead: its entries are node-only entries with
+`here_if_no_node`, which the queue keeps since mitcad#4759, so a check on
+a pin with mitcad#5268 places them on a node whatever rules the queue's
+program has. `cli.f3d_relationship_contexts` showed it: on nodes in all
+of bundle-dev-993 to -996 (213 to 234 s) under the same old queue.
+
+**A dealt part is planned by its own files (mitcad#4852, second round).**
+In bundle-dev-954b to -965, with the two changes above on the queue,
+`f3d.corpus_designs.1` got a node but started 105 to 279 s into the step,
+and `f3d.corpus_designs.7` ran here in every check, starting at 337 to
+2194 s (mostly 1100 to 1300 s), and ended the step (670 to 2402 s). The
+runner's `results.tsv` showed why: part 7 (10 designs, measured 2.7 to
+3.0 GiB and 120 to 205 s) was predicted at 9.9 GiB and 886 s, part 8 at
+7.6 GiB and 1078 s, parts 3 to 5 at 660 to 690 s, part 1 at 6.3 GiB and
+268 s. The f3d designs are dealt to the eight parts by their rows'
+known-good times (`f3d_design_deal`), which change with the bundles, and a
+part's profile keeps every file it ever ran for 60 days
+(`corpus::FILE_AGE`): part 7 had 54 files, nearly the whole corpus, and its
+demand summed and maxed them all (a 5 GiB design another part runs now).
+No node's budget held 9.9 GiB, so the queue started it here at once
+(`World::strand`), where it waited for this machine's memory until the
+check's other steps left it some; and the other parts' raised walls ranked
+them above part 1, the longest, which besides claimed 6.3 GiB (a 1.6 GiB
+design of an older deal) that few nodes had. Now a test that declares its
+files (`MITCAD_CORPUS_COUNT`) is planned by its files now
+(`corpus::current`): those of its newest runs, a whole run at a time (a
+run's rows share their time), newest first, until they are at least the
+declared count. Its demand, its peaks (`corpus::children_memory`) and its
+children's cores (`corpus::child_cores`, whose CPU time per file second
+was read over every file) come from them, and its walls are its own. The
+profile and the table handed to the test keep every file, as before.
+Read against the profiles after bundle-dev-968 (parts of 2, 5, 8, 9 and
+four of 10 designs): the parts' two children's claims become 4.1, 2.2,
+3.1, 2.2, 5.1, 5.1, 9.9 and 2.6 GiB (from 5.2 to 9.9 GiB) and their work
+206, 192, 195, 239, 304, 211, 621 and 394 s (from 480 to 2363 s), so part
+1 and part 7 rank first. Part 7's deal holds the corpus's largest design
+(5.1 GiB, 180 s, a timed-out newest run that took 5.3 GiB) now, so its
+claim stays what its own two largest designs take; the other parts'
+lower claims leave the nodes' budgets room for it. Tested in `corpus.rs`
+(a part's newest run, a newest run cut short, a run with more rows than
+designs, no count).
+
 ## One queue for the cluster
 
 Each check's runs scheduled their own tests, and the cluster's nodes still
@@ -1615,6 +1785,20 @@ tests of one check never filled the nodes the other left idle. The queue
     call. Every install, restart and wait is logged with its time (the
     pin's queue log beside its state file) and printed into the log of
     the check that started it.
+  - **A pin on trial does not reach the queue (mitcad#4946).** The pin
+    tool installs the confirmed pin's runner, not one on trial; a pin on
+    trial becomes the confirmed pin only when a check on it passes. So a
+    change of the placement rules places nothing until then, though the
+    checks run its runner: bundle-dev-975 to -978 ran a pin with
+    mitcad#4906's `NODE_WALL` on trial while the queue placed their
+    entries by the confirmed pin's rules (59bbe2b3fd08 against the
+    trial's 63431a5e4e9b), and `cli.f3d_edit_reported` started on the
+    machine of the runs in all four, which read as that rule's result.
+    The check script now writes the ping's second line into the check's
+    log beside its queue line (`== Placement: the cluster's test queue
+    decides by other placement rules (rules …) than this runner's (rules
+    …): …`), so the log of such a check says that its tests were placed
+    by other rules than its runner's.
 - **Its clients.** A scheduled run with `--queue` (the check script's
   ctest and corpus steps) and the check script's UI step
   (`--queue-ui FILE`) ask it at each decision: their ready entries (each
@@ -1992,3 +2176,19 @@ checkpoint).
   `--ui-cap` and hand its runs over with `--record-ui`. macOS's Aqua UI
   tests hold `macos_desktop`, so they stay one at a time while non-UI
   tests can use the remaining resources.
+
+## Programs the unit tests write (mitcad#5265)
+
+The crate's unit tests run on parallel threads of one process (ctest's
+`tools.testrun`), and many of them start child processes. Linux refuses to
+start a program that any process holds open for writing (`Text file busy`),
+and a child started on another thread holds a copy of each descriptor open
+in the process at that moment until it starts its own program. A unit test
+that writes a stand-in program and starts it therefore writes it with
+`test_program::write_program` (`src/test_program.rs`), which writes the
+file from a process of its own and waits for it: the test process never
+holds the program open for writing, so no other thread's child can, and
+the program starts at once. The integration tests (`tests/`) each run in a
+process of their own and may write their programs directly. The runner
+itself never writes a program it starts: `--queue-install` copies the
+runner for the queue's service, which a later service start runs.

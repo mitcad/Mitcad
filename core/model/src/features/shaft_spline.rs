@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Shaft Spline (mitcad#2646; commands.md "Shaft splines"): involute
+//! Shaft Spline (mitcad#2646; reference/holes-machine-elements.md "Shaft splines"): involute
 //! splines of ISO 4156 and DIN 5480 and straight-sided ones of ISO 14, cut
 //! into a cylindrical face: teeth on a shaft (an external spline), spaces
 //! in a bore (an internal one). The outlines are [`profile`]'s.

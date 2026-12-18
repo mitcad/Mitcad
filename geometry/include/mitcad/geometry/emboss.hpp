@@ -46,6 +46,15 @@ namespace mitcad::geometry {
 // hypot(s, t + ρ0) from the apex along a generator turned by
 // atan2(s, t + ρ0) / sin(half_angle) about the axis: lengths and angles on
 // the cone are the sketch's. The walls stand along the cone's normals.
+// The sketch plane is parallel to the axis or tangent to the cone
+// (mitcad#5404: its normal within 1e-6 of the half angle from right
+// angles to the axis, as the cone's normals are, either way). A tangent
+// plane is the development itself along the generator it touches: s runs
+// round the cone across that generator and t along it from the cone's
+// point at the sketch origin's height under the origin, so the plane's
+// points go onto the cone as the development rolled onto it there
+// (lengths along the generator and across it kept). A plane parallel to
+// that one (moved along its normal) maps as the plane it is parallel to.
 struct EmbossWrapSpec {
   std::string feature;
   Frame frame;
@@ -80,8 +89,9 @@ struct EmbossWrapSpec {
   double taper = 0.0;
 };
 
-// Throws std::invalid_argument for a sketch plane across the axis, sizes
-// that are not positive and profiles that reach around the cylinder, and
+// Throws std::invalid_argument for a sketch plane across the axis (on a
+// cone: neither parallel to its axis nor tangent to it), sizes that are not
+// positive and profiles that reach around the cylinder, and
 // std::runtime_error when the solid cannot be built.
 ShapePtr wrapped_emboss(const EmbossWrapSpec& spec);
 
@@ -142,7 +152,8 @@ struct EmbossProjectSpec {
 ShapePtr projected_emboss(const Shape& body, const EmbossProjectSpec& spec);
 
 // Sketch curves on a cylindrical or conical face (mitcad#1768): curves of
-// a sketch whose plane is parallel to `axis`, laid onto the cylinder of
+// a sketch whose plane is parallel to `axis` (on a cone, or tangent to it:
+// mitcad#5404), laid onto the cylinder of
 // `axis` and `radius` (or the cone of `half_angle`, `radius` its radius at
 // the frame origin's height) exactly as EmbossWrapSpec lays a profile's
 // edges, and each ruled along the surface's normals from the surface moved
@@ -162,8 +173,9 @@ struct WrappedCurvesSpec {
   double outer = 0.0;
 };
 
-// Throws std::invalid_argument for no curves, a plane across the axis, a
-// band of no width or one that reaches the axis, and std::runtime_error
+// Throws std::invalid_argument for no curves, a plane across the axis (on
+// a cone: neither parallel to its axis nor tangent to it), a band of no
+// width or one that reaches the axis, and std::runtime_error
 // when a curve cannot be laid onto the face.
 ShapePtr wrapped_curves(const WrappedCurvesSpec& spec);
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! T-Nut Slot (mitcad#1939; commands.md "T-Nut Slot"): the screw-and-nut
+//! T-Nut Slot (mitcad#1939; reference/sheet-metal.md "T-Nut Slot"): the screw-and-nut
 //! joint of laser-sheet plates, beside the tab and slot of Mortise and
 //! Tenon. A slot for the screw is cut into a plate from its planar end
 //! face, with a pocket across it for a square or hex nut, both through the

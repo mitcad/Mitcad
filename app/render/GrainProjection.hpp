@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The `grain` projection of a texture (mitcad#2186, commands.md "Texture
-// projections"): each face takes the image in a plane of its own, the
+// The `grain` projection of a texture (mitcad#2186, reference/app-and-agents.md
+// "Textures"): each face takes the image in a plane of its own, the
 // image's width (u) along the face's longest side, so a wood's grain runs
 // along each panel's length. The rule is the model's
 // (core/model-base/src/appearance/grain.rs, `grain_axes`), followed here

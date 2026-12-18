@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# Auto Constrain holds every Fit Point Spline tangent (mitcad#4728, cloud
+# report #1880) on sketch-auto-constrain-held-handles.json (Sketch1 on XY:
+# the spline c5 through four fixed points, p2 with its own level tangent,
+# no handle relation, 0 degrees of freedom):
+#   1. Auto Constrain with nothing selected gives each of the four fit
+#      points a handle length and a handle angle, the sketch still fully
+#      constrained; OK keeps it as one undo step, and p2's handle is held.
+#   2. The spline selected, a drag of p2's tip after it (at (19.714, 15))
+#      is refused in words: no undo step, the tangent as it was.
+#   3. Undo takes the run back, and the handle is free again.
+# Run by tools/ui-sketch-auto-constrain-held-handles-test.sh in the Floating
+# and the Docked layout.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1: 0 DOF, fully constrained$'
+command view.fit
+wait-idle
+capture-undo-depth baseline
+capture-model-number x0 '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.tangent.0
+capture-model-number y0 '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.tangent.1
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.drag '^free$'
+
+# 1. The whole sketch: every tangent held, one undo step.
+mark
+command sketch.auto_constrain
+wait-log '^Command Auto Constrain started'
+wait-log '^Preview Auto Constrain added: handle_angle 4, handle_length 4 \(dof 0\)$'
+wait-log '^Preview Auto Constrain: ok'
+expect-no-log '^Preview Auto Constrain: failed'
+mark
+key Return
+wait-log '^Added Auto Constrain$'
+expect-log '^Auto Constrain added: handle_angle 4, handle_length 4 \(dof 0\)$'
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.drag '^fixed$'
+
+# 2. A drag of p2's tip: refused in words, nothing changes.
+mark
+sketch-click-curve c5
+wait-log '^Selected: 1 sketch curve'
+wait-idle
+mark
+sketch-drag 19.714 15 19.714 21
+wait-log '^Handle drag of c5 at p2 refused: dimensions hold this handle.s length and direction'
+wait-log '^Tangent handle of c5 at p2 did not change$'
+expect-no-log '^Dragged the tangent handle of c5'
+wait-idle
+expect-undo-depth ${baseline} 1
+capture-model-number x1 '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.tangent.0
+capture-model-number y1 '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.tangent.1
+expect-near ${x1} ${x0} 0 1e-9
+expect-near ${y1} ${y0} 0 1e-9
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+screenshot '${MITCAD_TEST_WORK}/sketch-auto-constrain-held-handles.png'
+
+# 3. Undo: the run goes, the handle drags again.
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.handles.point=p2.drag '^free$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

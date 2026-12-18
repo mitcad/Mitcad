@@ -11,7 +11,9 @@
 # Community... while off; Turn on MitCad Cloud; the card's Browse Community;
 # a publication's Open read-only from the cache of Community parts, an edit
 # refused with Copy to My Projects offered; opened again from the cache;
-# Open Project... lists Browse Community... while on and not once signed out.
+# Open Project... lists Browse Community... while on and not once signed out;
+# Open leaves the service's projects as they were and makes no fork
+# (mitcad#2983).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-start-community-open-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -27,12 +29,19 @@ $parts = Join-Path $work 'parts'
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $parts
 $addressFile = Join-Path $work 'address'
 Remove-Item -Force -ErrorAction SilentlyContinue $addressFile
+# The service's projects, every account's, as its state lists them.
+function Service-Projects {
+  $state = Invoke-RestMethod -Method Post -Uri "$env:MITCAD_CLOUD_SERVICE/fake/state"
+  (@($state.projects) | Sort-Object) -join "`n"
+}
 $server = Start-Process -FilePath $Cli -ArgumentList @('cloud', 'test-server', '--address-file', "`"$addressFile`"", '--scenario', 'community') `
   -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $work 'server.log')
 try {
   for ($i = 0; $i -lt 100 -and -not (Test-Path $addressFile); $i++) { Start-Sleep -Milliseconds 100 }
   if (-not (Test-Path $addressFile)) { Ui-Fail 'the stand-in service did not start' }
   $env:MITCAD_CLOUD_SERVICE = (Get-Content -Raw $addressFile).Trim()
+  $projects = Service-Projects
+  if (-not $projects) { Ui-Fail 'the stand-in service lists no projects' }
   $env:MITCAD_START_PAGE = '1'
   $env:MITCAD_TEST_KEYCHAIN = 'off'
   # The preference decides (off with fresh preferences), not the test hook.
@@ -64,6 +73,10 @@ try {
   Ui-StopApp
   $record = Get-ChildItem -Path $parts -Recurse -Filter 'community-part.json' -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $record) { Ui-Fail "no part kept in $parts" }
+  if ((Service-Projects) -ne $projects) { Ui-Fail "Open changed the projects in MitCad Cloud: $(Service-Projects)" }
+  $community = Invoke-RestMethod -Method Post -Uri "$env:MITCAD_CLOUD_SERVICE/fake/community"
+  if (@($community.forks).Count -ne 0) { Ui-Fail 'Open made a fork' }
+  if ($community.opens -ne 1) { Ui-Fail "opened from the service $($community.opens) times, expected 1" }
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
 }

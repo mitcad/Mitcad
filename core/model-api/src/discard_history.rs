@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Discard History (mitcad#3720, see `commands.md`, "Discard History"):
+//! Discard History (mitcad#3720, see `reference/core.md`, "Discard History"):
 //! the command `discard_history`, run by `Document::discard_history`, and
 //! the query of the same name, by `Document::discard_history_plan`.
 

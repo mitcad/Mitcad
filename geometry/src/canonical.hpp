@@ -35,8 +35,14 @@ namespace mitcad::geometry::detail {
 // path_sweep.cpp). With `seams_away` a new cylinder, cone, sphere or torus
 // has its seam opposite the face's middle, through none of the face
 // (mitcad#1849: the path past narrow faces bounds its regions by the
-// surface with its own seam).
-ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact = 1e-7, bool seams_away = false);
+// surface with its own seam). With `by_face` (a fillet's or chamfer's
+// result, mitcad#4927) a converted face the converted body is refused for
+// is tried once more with its seam opposite its middle, then keeps the
+// kernel's surface while the others are converted again; null only where
+// no face is left or the refusal names none. Under MITCAD_DRESSUP_TRACE a
+// "dressup-trace:" line names each such face and why.
+ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact = 1e-7, bool seams_away = false,
+                           bool by_face = false);
 
 // canonical_dressup for the faces a fillet or chamfer walked (mitcad#4834).
 // Where OCCT has no analytic construction for a blend (a rounding between a
@@ -65,17 +71,37 @@ ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact
 // takes that surface (exact, the kernel's analytic piece beside a walked
 // one, or the piece beside it converted before it), so that the pieces are
 // one surface and the dressup's join of faces on one surface makes them
-// one face. The edges between such faces become lines and circles within
+// one face. A face exact within 1e-7 on a surface of its own that lies
+// within 1e-6 on the exact surface of such a piece beside it (not a
+// chamfer's face) is put on that surface so too, here rather than by
+// canonical_dressup (mitcad#4927: the torus recognized from a rounding's
+// piece alone did not check valid on it, and the piece stayed a B-spline
+// between the two pieces of its torus); pieces of one chamfer are put on one surface so too but stay
+// two faces, each named as the chamfer named it, the result marking them
+// for the join to leave apart (Shape::keep_apart; mitcad#4927: a rim's
+// bevel walked in two pieces at the cylinder's seam). The edges between such faces become lines and circles within
 // their faces' tolerance, an edge's tolerance covers how far it lies from
 // its faces, and a vertex's how far the new curves and pcurves at it end
 // from it (they end within the walk's tolerance of where the kernel put
-// the vertex, mitcad#4927). Null when no face converts beyond
-// canonical_dressup's 1e-7 (that one's result is then the same), or a
-// converted face does not check valid. With MITCAD_DRESSUP_TRACE set a
-// "dressup-trace:" line names each face converted or left, why it was left
-// (no axis beside it, how near the nearest surface lies, a seam off the
-// surface's), and the face and its problems where the converted body does
-// not check valid.
+// the vertex, mitcad#4927). A ring's seam goes on the surface's own seam
+// line, its pcurves the lines u = 0 and u = the period exactly; an edge
+// where the new surface and a surface about the same axis (or a plane
+// square to it) cross becomes the circle where their meridians cross,
+// which both hold exactly, so that the faces close the volume (a bevel
+// round a rim far from the origin; mitcad#4927). Where the converted body
+// is refused for some faces (they do not check valid, their area or their
+// share of the volume moves more than their fits explain, a face beside
+// them no longer checks valid), those keep the kernel's surfaces and the
+// others are converted again (mitcad#4927: one cone piece of a chamfer
+// whose edge had no curve on its cone left the whole chamfer as splines);
+// an edge whose projection by GeomProjLib fails is projected as the shape
+// healing does. Null when no face converts beyond canonical_dressup's 1e-7
+// (that one's result is then the same), or none beyond it is left after
+// the refused ones. With MITCAD_DRESSUP_TRACE set a "dressup-trace:" line
+// names each face converted or left, why it was left (no axis beside it,
+// how near the nearest surface lies, a seam off the surface's), the
+// faces exact within 1e-7 left to that conversion, and the face and its
+// problems where the converted body is refused.
 ShapePtr canonical_walked(const Shape& input, const Shape& result);
 
 // The cylinder, cone, plane square to the axis, sphere centred on it or

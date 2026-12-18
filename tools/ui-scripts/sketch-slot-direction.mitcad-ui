@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: MIT
+# A straight slot's second click near level or plumb with its first
+# (mitcad#5470), as the Midpoint Line tool infers a direction: within 6 px
+# the slot tool shows the Horizontal (Vertical) symbol at the guide's
+# middle, the click lands exactly level (plumb), and the slot's centre line
+# gets Horizontal (Vertical). On sketch-slot-direction.json (Sketch1 F1:
+# two free points that frame the fit), with grid snapping off, so that a
+# click that snaps to nothing lands on its pixel:
+#   1. Center to Center Slot, the second click 3 px below level: Horizontal.
+#   2. Overall Slot, the second click 3 px right of plumb: Vertical.
+#   3. Center Point Slot, the end 4 px above level and a typed Length of
+#      15: Horizontal, and the typed Length and Width still become its
+#      dimensions.
+#   4. Center to Center Slot, the second click 12 px below level: no
+#      symbol, no direction.
+#   5. Add constraints while drawing turned off in Preferences: a Center to
+#      Center Slot 3 px off level shows no symbol and gets no constraint
+#      (the direction logged as skipped); the preference on again.
+# Every click lies apart from the others' x and y and from the axes, so
+# that nothing snaps; the second clicks are placed in view pixels off a
+# point (sketch-pixels), whatever the zoom.
+# Run by tools/ui-sketch-slot-direction-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth baseline
+
+# 1. Center to Center Slot, 3 px off level: Horizontal.
+mark
+command sketch.slot
+wait-log '^Sketch tool Center to Center Slot'
+wait-idle
+sketch-click -40 25
+sketch-pixels move -10 25 0 3
+expect-sketch-tool-glyph horizontal
+sketch-pixels click -10 25 0 3
+sketch-move -10 30
+type 8
+key Return
+wait-log '^Added slot, width 8 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimension d[0-9]+ = 8 mm$'
+wait-log '^Constraint added automatically: horizontal c[0-9]+'
+expect-no-log ' not added: '
+key Escape
+wait-log '^Sketch tool ended: Center to Center Slot'
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# 2. Overall Slot, 3 px off plumb: Vertical.
+mark
+command sketch.slot_overall
+wait-log '^Sketch tool Overall Slot'
+wait-idle
+sketch-click 25 35
+sketch-pixels move 25 5 3 0
+expect-sketch-tool-glyph vertical
+sketch-pixels click 25 5 3 0
+sketch-move 30 18
+type 6
+key Return
+wait-log '^Added slot, width 6 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimension d[0-9]+ = 6 mm$'
+wait-log '^Constraint added automatically: vertical c[0-9]+'
+expect-no-log ' not added: '
+key Escape
+wait-log '^Sketch tool ended: Overall Slot'
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# 3. Center Point Slot, the end 4 px off level, a typed Length of 15:
+#    Horizontal, and the typed sizes are its dimensions.
+mark
+command sketch.slot_center
+wait-log '^Sketch tool Center Point Slot'
+wait-idle
+sketch-click 45 -15
+sketch-pixels move 58 -15 0 -4
+type 15
+expect-sketch-tool-glyph horizontal
+key Return
+sketch-move 55 -20
+type 6
+key Return
+wait-log '^Added slot, width 6 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimensions d[0-9]+ = 6 mm, d[0-9]+ = 15 mm$'
+wait-log '^Constraint added automatically: horizontal c[0-9]+'
+expect-no-log ' not added: '
+key Escape
+wait-log '^Sketch tool ended: Center Point Slot'
+expect-undo-depth ${baseline} 3
+wait-idle
+
+# 4. Center to Center Slot, 12 px off level: no direction.
+mark
+command sketch.slot
+wait-log '^Sketch tool Center to Center Slot'
+wait-idle
+sketch-click -45 -20
+sketch-pixels move -15 -20 0 12
+expect-sketch-tool-glyph none
+sketch-pixels click -15 -20 0 12
+sketch-move -15 -27
+type 8
+key Return
+wait-log '^Added slot, width 8 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimension d[0-9]+ = 8 mm$'
+key Escape
+wait-log '^Sketch tool ended: Center to Center Slot'
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 4
+wait-idle
+
+# 5. Add constraints while drawing off: no symbol, no constraint.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget addConstraintsWhileDrawing
+expect-widget-property addConstraintsWhileDrawing checked true
+key space
+expect-widget-property addConstraintsWhileDrawing checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: add constraints while drawing off$'
+expect-setting sketch/addConstraintsWhileDrawing false
+wait-idle
+mark
+command sketch.slot
+wait-log '^Sketch tool Center to Center Slot'
+wait-idle
+sketch-click -50 -40
+sketch-pixels move -20 -40 0 3
+expect-sketch-tool-glyph none
+sketch-pixels click -20 -40 0 3
+sketch-move -20 -45
+type 8
+key Return
+wait-log '^Added slot, width 8 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimension d[0-9]+ = 8 mm$'
+wait-log '^Auto constraint skipped: horizontal c[0-9]+.*: add constraints while drawing is off$'
+key Escape
+wait-log '^Sketch tool ended: Center to Center Slot'
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 5
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget addConstraintsWhileDrawing
+key space
+expect-widget-property addConstraintsWhileDrawing checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: add constraints while drawing on$'
+expect-setting sketch/addConstraintsWhileDrawing true
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/slot-direction.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Gear (mitcad#472; commands.md, "Gears"): spur, helical, herringbone,
+// Gear (mitcad#472; reference/holes-machine-elements.md, "Gears"): spur, helical, herringbone,
 // ring, rack and straight bevel gears with involute teeth, and gears, rings
 // and racks with cycloidal teeth (mitcad#2607: the Type list's Cycloid
 // entries, a model kind with `tooth_form: cycloid`), worms and worm wheels

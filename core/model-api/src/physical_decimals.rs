@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! The design's decimals of masses, areas and volumes (mitcad#3189,
-//! `mitcad_model::Document::set_physical_decimals`; see `commands.md`,
-//! "Decimals of physical properties"): the `set_physical_decimals` command
+//! `mitcad_model::Document::set_physical_decimals`; see `reference/parameters.md`,
+//! "Property value formats"): the `set_physical_decimals` command
 //! and the `physical_decimals` query. Physical Properties (the `properties`
 //! answer's `decimals`) and the drawings' title blocks
 //! (`drawing_templates.rs`) show these quantities with them. Beside them
 //! the design's Thousands separator (mitcad#4791, "Property value
-//! formats" in `commands.md`): `set_thousands_separator`, and the query's
+//! formats" in `reference/parameters.md`): `set_thousands_separator`, and the query's
 //! `thousands_separator`.
 
 use serde::Deserialize;

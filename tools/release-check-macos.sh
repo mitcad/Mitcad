@@ -29,7 +29,9 @@
 # earlier release check on macOS (kept in DIR/macos/<test>) and keeps this
 # run's passes; --all-geometry runs them all (tools/testrun/README.md,
 # "Release fingerprints"). The build step asks for CMake's file API, which
-# the fingerprints read.
+# the fingerprints read. The ctests labelled extra-slow (mitcad#5264) are
+# left out, as in every run of the test runner (its output names them);
+# "-- --extra-slow" runs them too, "-- --only-extra-slow" only them.
 # Environment: VCPKG_ROOT, QT_ROOT_DIR (as for the macos-release preset),
 # MITCAD_RENDER_DEPS (optional), MITCAD_SIGN_IDENTITY and
 # MITCAD_NOTARY_PROFILE (package-macos.sh). Logs: <build>/release-check/.

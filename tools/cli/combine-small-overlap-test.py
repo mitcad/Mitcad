@@ -29,7 +29,9 @@ import os
 import subprocess
 import sys
 
-TIMEOUT = 300
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(300)
 
 SLAB = 1000.0 * 1000.0 * 2.0
 COMMON = 2.0 * 2.0 * 2.0

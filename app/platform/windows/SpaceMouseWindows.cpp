@@ -435,12 +435,19 @@ private:
     if (!driver->start(device)) {
       return false;
     }
-    driver->connection = [this](bool present, const QString& deviceName) {
+    const std::uint64_t session = ++m_driverSession;
+    driver->connection = [this, session](bool present, const QString& deviceName) {
       if (present) {
         return;
       }
       // Closing the driver can destroy the native filter that called us.
-      QTimer::singleShot(0, &m_retry, [this, deviceName] {
+      QTimer::singleShot(0, &m_retry, [this, session, deviceName] {
+        // A session that went before this ran (a rehome closed it and
+        // opened another, or fell back to Raw Input itself; mitcad#5138)
+        // leaves the route as it is now.
+        if (!m_driverOpen || session != m_driverSession) {
+          return;
+        }
         if (connection) {
           connection(false, deviceName);
         }
@@ -463,7 +470,9 @@ private:
   // The driver's session closed for the window it was opened for and
   // opened again for the active design's (mitcad#2297), the same device:
   // no new "connected" line. A driver that does not open for it leaves
-  // Raw Input, the driver tried again every 5 s as at a start.
+  // Raw Input, the driver tried again every 5 s as at a start. The
+  // driver's runtime stays loaded and initialized between the close and
+  // the reopening (one for the process, mitcad#5138).
   void rehome() {
     const std::uintptr_t window = nativeWindow ? nativeWindow() : 0;
     if (!m_driverOpen || !m_backend || window == 0 || window == m_triedWindow) {
@@ -504,6 +513,9 @@ private:
   QString m_driverDevice;
   // The window the last driver start was given (0: none yet).
   std::uintptr_t m_triedWindow = 0;
+  // The open driver session's number: a loss reported by an earlier one is
+  // not this one's (mitcad#5138).
+  std::uint64_t m_driverSession = 0;
 };
 
 } // namespace

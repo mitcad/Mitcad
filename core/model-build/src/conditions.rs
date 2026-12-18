@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Joint conditions of profiles along sketch lines (mitcad#2200;
-//! `commands.md`, "BUILD: profile assemblies", *Joint conditions*): how
+//! `reference/build.md`, "BUILD: profile assemblies", *Joint conditions*): how
 //! the members meet at each joint, kept with the joint and edited later.
 //!
 //! - An **L** (two ends meeting at a point): `mitre` (the shared miter),

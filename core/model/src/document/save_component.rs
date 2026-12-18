@@ -106,6 +106,9 @@ pub enum CutKind {
     /// A feature takes the profiles of a sketch of another component
     /// (mitcad#3553, mitcad#3585).
     Profile,
+    /// A Pipe, a Sweep or a Loft runs along a curve of another component
+    /// (mitcad#5438).
+    Path,
 }
 
 impl CutKind {
@@ -121,6 +124,7 @@ impl CutKind {
             Self::Point => "point",
             Self::Axis => "axis",
             Self::Profile => "profile",
+            Self::Path => "path",
         }
     }
 }
@@ -139,6 +143,9 @@ pub struct CutReference {
     pub target: String,
     /// Frozen at its current geometry in the new design; false: left out.
     pub frozen: bool,
+    /// Why it is left out, in words, where that is known (mitcad#5456: a
+    /// path whose curves have no result).
+    pub reason: Option<String>,
 }
 
 impl CutReference {
@@ -152,7 +159,7 @@ impl CutReference {
         } else {
             "left out"
         };
-        match self.kind {
+        let line = match self.kind {
             CutKind::SketchPlane => format!("{name}: its plane on {target}, {done}"),
             CutKind::Projection => format!("{name}: its projection of {target}, {done}"),
             CutKind::Construction => format!("{name}: its geometry on {target}, {done}"),
@@ -163,6 +170,12 @@ impl CutReference {
             CutKind::Point => format!("{name}: its point on {target}, {done}"),
             CutKind::Axis => format!("{name}: its axis on {target}, {done}"),
             CutKind::Profile => format!("{name}: its profiles of {target}, {done}"),
+            CutKind::Path => format!("{name}: its path along {target}, {done}"),
+        };
+        // Why it is left out (mitcad#5456).
+        match &self.reason {
+            Some(reason) if !self.frozen => format!("{line}: {reason}"),
+            _ => line,
         }
     }
 }
@@ -740,6 +753,8 @@ impl<K: Kernel> Document<K> {
             self.freeze_points(&entry, &mut def, is_outside, references);
             // Profiles of sketches outside (mitcad#3585): of a sketch copy.
             self.freeze_profiles(state, &entry, &mut def, &outside, &mut copied, references)?;
+            // Paths along curves outside (mitcad#5438): fixed curves.
+            self.freeze_paths(&entry, &mut def, &outside, references)?;
             // The renames of this feature, and of the copies made for it by
             // body (for the features after it).
             let mut renames = Renames::default();
@@ -1571,7 +1586,11 @@ impl<K: Kernel> Document<K> {
                 FeatureDef::Flex(f) => &f.datum_links,
                 // A Curve on Face's ends (mitcad#4183).
                 FeatureDef::CurveOnFace(c) => &c.datum_links,
-                _ => continue,
+                // A path along its curves (mitcad#5438).
+                def => match def.path_links() {
+                    Some(links) => links,
+                    None => continue,
+                },
             };
             if let Some((datum, _)) = datum_links.iter().find(|&(_, link)| seen_in(link)) {
                 let datum = self
@@ -1964,7 +1983,9 @@ pub(super) fn relink(
     if let Some((_, link)) = def.seat_link_mut() {
         return shorten(link);
     }
-    match def {
+    // Curves of other components a path runs along (mitcad#5438).
+    let paths = def.path_links_mut().is_some_and(datums);
+    let changed = match def {
         FeatureDef::Extrude(x) => rekey(&mut x.object_links),
         FeatureDef::Revolve(r) => rekey(&mut r.object_links),
         FeatureDef::Sweep(s) => rekey(&mut s.body_links),
@@ -2023,7 +2044,8 @@ pub(super) fn relink(
         }
         // A primitive on another component's face (mitcad#4306).
         def => def.primitive_links_mut().is_some_and(rekey),
-    }
+    };
+    changed || paths
 }
 
 /// The features of the components `inside`.
@@ -2200,7 +2222,23 @@ pub(super) fn note(
         kind,
         target,
         frozen,
+        reason: None,
     });
+}
+
+/// [`note`] of a reference frozen, or left out for `reason` (in words)
+/// when given (mitcad#5456).
+pub(super) fn note_left_out(
+    references: &mut Vec<CutReference>,
+    entry: &FeatureEntry,
+    kind: CutKind,
+    target: String,
+    reason: Option<&str>,
+) {
+    note(references, entry, kind, target, reason.is_none());
+    if let Some(last) = references.last_mut() {
+        last.reason = reason.map(str::to_owned);
+    }
 }
 
 /// The copied features keep their names in the new design (the copier

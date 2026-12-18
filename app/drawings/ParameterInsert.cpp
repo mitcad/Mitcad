@@ -132,11 +132,13 @@ QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own) {
   return out;
 }
 
-QList<PropertyEntry> notePropertyEntries() {
+QList<PropertyEntry> notePropertyEntries(const QStringList& own) {
   // The component's values worked out (the model's COMPUTED_KEYS of a
-  // component) and its standing rows, as the user guide's "Parameters in
-  // texts" lists them.
-  return {
+  // component) and its standing rows, as the user guide's "Properties in
+  // texts" lists them; then the names a title block's field fills in and
+  // the template's own properties (mitcad#5145), which a note shows as
+  // the field does.
+  QList<PropertyEntry> out{
       {QStringLiteral("Mass"), QObject::tr("The mass, with the components below it")},
       {QStringLiteral("Volume"), QObject::tr("The volume, with the components below it")},
       {QStringLiteral("Area"), QObject::tr("The surface area, with the components below it")},
@@ -145,6 +147,8 @@ QList<PropertyEntry> notePropertyEntries() {
       {QStringLiteral("Kind"), QObject::tr("What kind of component it is")},
       {QStringLiteral("Part number"), QObject::tr("The property Part number")},
       {QStringLiteral("Description"), QObject::tr("The property Description")}};
+  out.append(titleBlockPropertyEntries(own));
+  return out;
 }
 
 std::optional<QString> askProperty(QWidget* parent, const QList<PropertyEntry>& properties) {

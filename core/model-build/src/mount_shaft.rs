@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A shaft mounted into a hole (mitcad#4605; `commands.md`, "Mount
+//! A shaft mounted into a hole (mitcad#4605; `reference/linked-designs.md`, "Mount
 //! Component: a shaft into a hole"): Mount Component with a round mount
 //! face. The component (a rod, a pin, an axle) goes coaxially into a hole
 //! of any body of the design (a profile's, a bearing's bore in an imported

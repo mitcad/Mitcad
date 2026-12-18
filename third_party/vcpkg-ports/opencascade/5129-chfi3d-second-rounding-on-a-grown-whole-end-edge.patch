@@ -1,0 +1,187 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a second rounding on a body whose first rounding made an OnSame
+end's edge whole (mitcad#5129, after mitcad#5107).
+
+Port patch 5107 makes the end face's edge with the opposite face one edge
+at an ordinary OnSame end, from its other vertex up to the rounding's
+contact. Two second roundings that were made on the old topology (the edge
+split at the old corner vertex) then failed; neither failure was in the
+code that 5107 changed.
+
+The walked corner: a block's top edge rounded with 2 beside a plate 2
+thick, then the arc where the plate's side meets that rounding rounded
+with 3, the first rounding a surface of revolution (port patch 0074's
+walked blend). 0074's cut at the arc's top end is made as before. The
+corner at the arc's lower end (a plate, PerformMoreThreeCorner) has three
+border curves in the plane of the plate's bottom: the blend's end section
+ends tangent to the edge along the bottom, a cusp of the border. The plate
+(GeomPlate_BuildPlateSurface) leaves out the point a curve shares with the
+next only where Geom2dInt_GInter reports their meeting, and at that cusp
+it did so or not as the curves' last bits went: with the whole edge the
+section's points differ from the old run's by 1e-16, the meeting was not
+reported, the common end was loaded twice (two pinpoint constraints 1.7e-18
+apart) and Plate_Plate's system was singular: the plate failed, and the
+whole fillet with it.
+
+- GeomPlate_BuildPlateSurface::Intersect: curves that meet end to end
+  (their ends within the 3d tolerance in space and ten times the 2d
+  tolerance on the surface) where no reported intersection covers the end
+  get the interval that a reported one would: the end on the first curve is
+  left out, the point on the other kept.
+
+The slot's full round under two posts (port patch 4548's case): the posts'
+foot rounding now leaves each slot floor edge whole from the hole up to the
+foot rounding's contact, so each stripe of the slot rounding has one
+SurfData on the plate instead of two. Every mouth's two contacts on the
+plate lie on the slot's middle line, which runs through both posts, and
+each stripe's walk runs on along it to the far post's hole before the
+corners cut it: the left post's inner stripes and the right post's inner
+stripes have the same contact line, run the other way. With one SurfData
+each, the pair search of the whole ride (two stripes whose contacts on a
+face are one line) took both right stripes as riders on a left one; the
+right mouth's own two blends then never met (ApplyRides found no SurfData
+for them), and the plate kept a strip of no width between them: a
+self-intersecting wire on the plate's bottom round the right post. With
+two SurfData each the pairs went through the rim ride, which paired each
+mouth's own stripes.
+
+- The whole ride's pair search: where the face goes on past the line (no
+  strip between the two edges), the two spine edges must face each other,
+  the middle of one projecting onto the other within its range
+  (edgesFaceEachOther); the contacts of two mouths of a slot, one line
+  only where the blends run on past the edges' ends, are no ride.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5129.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 78aea755..9ac5479a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -778,6 +778,34 @@ static bool isStripBetween(const TopoDS_Face& F, const TopoDS_Edge& EA, const To
+   return true;
+ }
+ 
++// Whether edges EA and EB face each other: the middle of one projects onto
++// the other within its range (mitcad#5129). Two edges of a face that goes on
++// past them whose contacts on it are one line only where the blends run on
++// past the edges' ends (a slot's full round under each of two posts, each
++// mouth's contacts on the plate's line through both, walked on to the far
++// post before the corners cut them) do not: their blends never meet.
++static bool edgesFaceEachOther(const TopoDS_Edge& EA, const TopoDS_Edge& EB)
++{
++  for (int r = 0; r < 2; r++)
++  {
++    const TopoDS_Edge&            E1 = r == 0 ? EA : EB;
++    const TopoDS_Edge&            E2 = r == 0 ? EB : EA;
++    double                        f1 = 0., l1 = 0., f2 = 0., l2 = 0.;
++    const occ::handle<Geom_Curve> C1 = BRep_Tool::Curve(E1, f1, l1);
++    const occ::handle<Geom_Curve> C2 = BRep_Tool::Curve(E2, f2, l2);
++    if (C1.IsNull() || C2.IsNull())
++    {
++      return true;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(C1->Value(0.5 * (f1 + l1)), C2, f2, l2);
++    if (aProj.NbPoints() > 0)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // Whether stripe A, of one SurfData, rolls on the whole of edge E: a side
+ // of it on curve E whose ends are E's two vertices, within tolerance Tol.
+ static bool rollsOnWholeEdge(const TopOpeBRepDS_DataStructure& DStr,
+@@ -11410,6 +11438,15 @@ void ChFi3d_Builder::Compute()
+             {
+               continue;
+             }
++            // (Where F goes on past the line's ends, only edges that face each
++            // other: the contacts of two mouths of a slot's full round, each
++            // walked on along the line to the other mouth before the corners,
++            // are one line too, mitcad#5129. With two SurfData each, where the
++            // edges were split, such a pair was no rim ride either.)
++            if (!isStripBetween(F, EA, EB) && !edgesFaceEachOther(EA, EB))
++            {
++              continue;
++            }
+             // (Where F goes on past the line's ends, B's line may run
+             // against A's, from A's end to its start, mitcad#4161: a slot's
+             // two walls, one running out of the ring and the other back in;
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomPlate/GeomPlate_BuildPlateSurface.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomPlate/GeomPlate_BuildPlateSurface.cxx
+index e431ffba..3d653be8 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomPlate/GeomPlate_BuildPlateSurface.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomPlate/GeomPlate_BuildPlateSurface.cxx
+@@ -2142,6 +2142,69 @@ void GeomPlate_BuildPlateSurface::Intersect(
+       }
+     }
+   }
++  // Curves meeting end to end where the intersection above reports no point
++  // (mitcad#5129): two curves leaving their common end in one direction, a
++  // cusp of the border, e.g. a rounding's section ending tangent to the edge
++  // it meets at a corner, which Geom2dInt_GInter reports or not as the
++  // curves' last bits go. The common end is then loaded from both curves,
++  // two pinpoint constraints at one point, and the plate's system is
++  // singular. The end on curve i is left out, as at a reported intersection
++  // (the point on curve j is kept).
++  for (int i = 1; i <= NTLinCont; i++)
++  {
++    const occ::handle<GeomPlate_CurveConstraint>& aLCi = myLinCont->Value(i);
++    if (aLCi->Curve2dOnSurf().IsNull())
++    {
++      continue;
++    }
++    Ci.Load(aLCi->Curve2dOnSurf());
++    for (int ei = 0; ei < 2; ei++)
++    {
++      const double ti    = ei == 0 ? aLCi->FirstParameter() : aLCi->LastParameter();
++      bool         isOut = false;
++      for (int l = 1; l + 1 <= PntInter->Value(i).Length() && !isOut; l += 2)
++      {
++        isOut = ti > PntInter->Value(i).Value(l) && ti < PntInter->Value(i).Value(l + 1);
++      }
++      gp_Pnt Pi;
++      aLCi->D0(ti, Pi);
++      const gp_Pnt2d aUVi = aLCi->Curve2dOnSurf()->Value(ti);
++      for (int j = i + 1; j <= NTLinCont && !isOut; j++)
++      {
++        const occ::handle<GeomPlate_CurveConstraint>& aLCj = myLinCont->Value(j);
++        if (aLCj->Curve2dOnSurf().IsNull())
++        {
++          continue;
++        }
++        for (int ej = 0; ej < 2 && !isOut; ej++)
++        {
++          const double tj = ej == 0 ? aLCj->FirstParameter() : aLCj->LastParameter();
++          gp_Pnt       Pj;
++          aLCj->D0(tj, Pj);
++          if (Pi.Distance(Pj) >= myTol3d
++              || aUVi.Distance(aLCj->Curve2dOnSurf()->Value(tj)) > myTol2d * 10)
++          {
++            continue;
++          }
++          // (The interval's length as at a reported intersection.)
++          double tolint = Ci.Resolution(myTol3d);
++          Ci.D1(ti, P2d, V2d);
++          const double aMag = V2d.Magnitude();
++          if (aMag > 1.e-7 && myTol3d / aMag <= 100 * tolint)
++          {
++            tolint = myTol3d / aMag;
++          }
++          else
++          {
++            tolint *= 100;
++          }
++          PntInter->ChangeValue(i).Append(ti - tolint);
++          PntInter->ChangeValue(i).Append(ti + tolint);
++          isOut = true;
++        }
++      }
++    }
++  }
+ }
+ 
+ //---------------------------------------------------------

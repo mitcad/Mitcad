@@ -3,7 +3,7 @@
 # check-all sources: app/commands/SymmetryCheck.cpp app/commands/SymmetryCheck.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp app/MainWindowPrintAnalysis.cpp
 # check-all sources: app/view/PrintOverlay.cpp app/view/PrintOverlay.hpp app/browser
-# check-all sources: core/model/src/document/analyses.rs core/model-api/src/commands.md
+# check-all sources: core/model/src/document/analyses.rs core/model-api/src/reference/construction-measure.md
 # check-all sources: tools/ui-scripts/symmetry-check.mitcad-ui tools/ui-scripts/symmetry-check.json tools/cli
 # Symmetry Check (mitcad#3867) through the real UI, the shared input script
 # tools/ui-scripts/symmetry-check.mitcad-ui (also run by

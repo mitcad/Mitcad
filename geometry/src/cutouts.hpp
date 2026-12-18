@@ -194,6 +194,18 @@ struct OverflowFound {
   // Whether the search ran to its end, so that the fields above are what it
   // found.
   bool searched = false;
+  // Where regions were found and nothing is returned: whether a selected
+  // edge was split or gone in the body filled (told before that body is
+  // checked), else the body filled was not one valid solid.
+  bool edges_split = false;
+  // Of a search with walls (`walls_too`): whether the search for the walls
+  // took anything, a wall taken away or a point where a wall's region
+  // touched the selected edges' vertices (mitcad#5445). Where it took
+  // nothing, the body filled is the very body the same search without walls
+  // fills (the same spaces past the far edges, nothing taken away, no end
+  // plane carried), so the dressup built on it is the one that try built:
+  // the try with walls is left out after it.
+  bool walls = true;
 };
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)

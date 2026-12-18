@@ -2,6 +2,7 @@
 //! Conversion of ASM bodies to the neutral B-rep model (millimetres).
 
 use crate::ids::{IdMap, View};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use crate::asm::file::AsmFile;
@@ -42,6 +43,40 @@ pub struct ConvertedBody {
     /// Faces on rolling-ball blends whose stored approximation is farther
     /// off than the import's tolerance (mitcad#622).
     pub stored_blends: Vec<StoredBlend>,
+    /// The offsets made from their definition and what checking them took
+    /// (mitcad#5341; boxed, as [`BodyPrefix`] holds a converted body).
+    pub offsets: Box<OffsetStats>,
+}
+
+/// The offsets stored with an approximation farther off than the import's
+/// tolerance that a conversion checked against their definition
+/// (mitcad#5236, mitcad#5259), and what that took (mitcad#5341): the
+/// import's reports give a part's conversion time with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OffsetStats {
+    /// Surfaces made as the offset of their support (a face's surface, or
+    /// a blend's support).
+    pub surfaces: usize,
+    /// Curves made along such an offset (an edge's curve on it).
+    pub curves: usize,
+    /// Different offsets checked against their definition (each once:
+    /// the face's surface and the curves of its edges share the check).
+    pub checked: usize,
+    /// Checks answered by the earlier check of the same offset.
+    pub reused: usize,
+    /// Seconds the checks took.
+    pub seconds: f64,
+}
+
+impl OffsetStats {
+    /// The stats of both conversions added.
+    pub fn add(&mut self, other: &OffsetStats) {
+        self.surfaces += other.surfaces;
+        self.curves += other.curves;
+        self.checked += other.checked;
+        self.reused += other.reused;
+        self.seconds += other.seconds;
+    }
 }
 
 /// A face on a rolling-ball blend whose stored approximation is farther
@@ -471,6 +506,87 @@ struct Ctx<'a> {
     limit: Limit,
     /// It stopped there, before the next face or edge.
     stopped: Option<Stop>,
+    /// The offsets checked against their definition, kept for the curves
+    /// on them, and the stats (mitcad#5341).
+    offsets: Offsets,
+}
+
+/// An offset stored with its approximation, as checked against its
+/// definition, and what the check gave (mitcad#5341). The key is the
+/// whole definition: the support, the distance, the approximation and its
+/// fit tolerance (and the support's chart where the check depends on it).
+struct OffsetEntry<T> {
+    distance: u64,
+    fit: u64,
+    support: AsmSurface,
+    support_chart: Option<Chart>,
+    approx: Bs3Surface,
+    value: T,
+}
+
+impl<T> OffsetEntry<T> {
+    fn is(
+        &self,
+        support: &AsmSurface,
+        support_chart: Option<&Chart>,
+        distance: f64,
+        approx: &Bs3Surface,
+        fit: f64,
+    ) -> bool {
+        self.distance == distance.to_bits()
+            && self.fit == fit.to_bits()
+            && self.approx.ctrl.len() == approx.ctrl.len()
+            && self.support_chart.as_ref() == support_chart
+            && self.support == *support
+            && self.approx == *approx
+    }
+}
+
+/// An offset checked by [`Ctx::offset_from_definition`]: the offset made,
+/// with whether its normal runs against the approximation's.
+type FromDefinition = OffsetEntry<Option<(Surface, bool)>>;
+
+/// An offset checked by [`Ctx::offset_on_definition`]: the offset made,
+/// with the map of the file's parameters onto its.
+type OnDefinition = OffsetEntry<Option<(Surface, ParamMap)>>;
+
+/// The offsets a conversion checked against their definition
+/// ([`Ctx::offset_from_definition`], [`Ctx::offset_on_definition`]),
+/// each once (mitcad#5341): a face's offset is checked for its surface
+/// and again for each curve of its edges on it (an intcurve carries its
+/// own copy of the surface), and each check evaluates the approximation,
+/// the support and their normals at nine points (an extrusion support at
+/// 512 samples along its profile for each).
+#[derive(Default)]
+struct Offsets {
+    stats: Cell<OffsetStats>,
+    from_definition: RefCell<Vec<FromDefinition>>,
+    on_definition: RefCell<Vec<OnDefinition>>,
+    /// Checks running (one inside another is timed with it).
+    depth: Cell<usize>,
+}
+
+impl Offsets {
+    fn count(&self, f: impl FnOnce(&mut OffsetStats)) {
+        let mut stats = self.stats.get();
+        f(&mut stats);
+        self.stats.set(stats);
+    }
+
+    /// `check`, its time added to the stats' unless it runs inside another
+    /// check.
+    fn timed<T>(&self, check: impl FnOnce() -> T) -> T {
+        let outer = self.depth.get() == 0;
+        self.depth.set(self.depth.get() + 1);
+        let started = std::time::Instant::now();
+        let value = check();
+        self.depth.set(self.depth.get().saturating_sub(1));
+        if outer {
+            let seconds = started.elapsed().as_secs_f64();
+            self.count(|s| s.seconds += seconds);
+        }
+        value
+    }
 }
 
 fn unit(v: P3) -> P3 {
@@ -636,6 +752,168 @@ fn as_cylinder(curve: &Curve, dir: P3) -> Option<(Surface, bool)> {
         },
         brep::dot(circle.normal, dir) < 0.0,
     ))
+}
+
+/// The point of a surface the builder makes of which `p` is an offset, and
+/// the surface's natural unit normal there (mitcad#5236): of a B-spline at
+/// the parameters `(u, v)` (an offset keeps its support's parameters); of
+/// a cone or a cylinder (OCCT's, its natural normal outwards) and of a
+/// linear extrusion of an ellipse or a B-spline (natural normal `dcurve/du
+/// x dir`) the point nearest `p`: on an extrusion its profile's point
+/// nearest `p` seen along the direction, among 512 samples and refined by
+/// golden sections. `None` for other surfaces, and for parameters off the
+/// B-spline.
+fn offset_foot(basis: &Surface, p: P3, u: f64, v: f64) -> Option<(P3, P3)> {
+    match basis {
+        Surface::BSpline(b) => {
+            let (u0, u1) = b.u_range();
+            let (v0, v1) = b.v_range();
+            if u < u0 || u > u1 || v < v0 || v > v1 {
+                return None;
+            }
+            Some((b.eval(u, v), b.normal(u, v)))
+        }
+        Surface::Cone {
+            origin,
+            axis,
+            radius,
+            half_angle,
+            ..
+        } => {
+            // In the half plane through the axis and `p`: `p` at the
+            // radius `rho` and height `h`, the generator `(radius + w sin,
+            // w cos)` and its normal `(cos, -sin)`.
+            let z = unit(*axis);
+            let q = brep::sub(p, *origin);
+            let h = brep::dot(q, z);
+            let radial = brep::sub(q, brep::scale(z, h));
+            let rho = brep::norm(radial);
+            if rho == 0.0 {
+                return None;
+            }
+            let (sin, cos) = half_angle.sin_cos();
+            let normal = brep::sub(brep::scale(radial, cos / rho), brep::scale(z, sin));
+            let off = (rho - radius) * cos - h * sin;
+            Some((brep::sub(p, brep::scale(normal, off)), normal))
+        }
+        Surface::Extrusion { curve, dir } => {
+            let dir = unit(*dir);
+            // An ellipse is searched over a turn, and on past its ends (a
+            // periodic B-spline too).
+            let (a, b, periodic) = match curve {
+                Curve::Ellipse { .. } => (0.0, std::f64::consts::TAU, true),
+                Curve::BSpline(c) => {
+                    let (a, b) = c.range();
+                    (a, b, c.periodic)
+                }
+                _ => return None,
+            };
+            let within = |t: f64| if periodic { t } else { t.clamp(a, b) };
+            // `p` less the profile's point at `t`, square to the direction.
+            let across = |t: f64| {
+                let q = brep::sub(p, curve.eval(t));
+                brep::sub(q, brep::scale(dir, brep::dot(q, dir)))
+            };
+            let gap = |t: f64| brep::norm(across(t));
+            const SAMPLES: usize = 512;
+            let at = |i: usize| a + (b - a) * i as f64 / SAMPLES as f64;
+            // Each sample's gap once (mitcad#5341), the first nearest.
+            let gaps: Vec<f64> = (0..=SAMPLES).map(|i| gap(at(i))).collect();
+            let nearest = (0..=SAMPLES).min_by(|&i, &j| gaps[i].total_cmp(&gaps[j]))?;
+            let step = (b - a) / SAMPLES as f64;
+            let mut lo = within(at(nearest) - step);
+            let mut hi = within(at(nearest) + step);
+            for _ in 0..100 {
+                let m1 = lo + (hi - lo) / 3.0;
+                let m2 = hi - (hi - lo) / 3.0;
+                if gap(m1) < gap(m2) {
+                    hi = m2;
+                } else {
+                    lo = m1;
+                }
+            }
+            let t = 0.5 * (lo + hi);
+            let h = (b - a) * 1e-7;
+            let tangent = brep::sub(curve.eval(within(t + h)), curve.eval(within(t - h)));
+            let normal = brep::normalize(brep::cross(tangent, dir));
+            Some((brep::sub(p, across(t)), normal))
+        }
+        _ => None,
+    }
+}
+
+/// An affine map of surface parameters, from the file's `(u, v)` onto the
+/// parameters of the surface the builder makes: `(u[0] u + u[1] v + u[2],
+/// v[0] u + v[1] v + v[2])` (mitcad#5259). Exact on parameter curves: a
+/// B-spline's poles mapped so are the mapped curve, rational ones too.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ParamMap {
+    u: [f64; 3],
+    v: [f64; 3],
+}
+
+impl ParamMap {
+    /// The same parameters.
+    const IDENTITY: ParamMap = ParamMap {
+        u: [1.0, 0.0, 0.0],
+        v: [0.0, 1.0, 0.0],
+    };
+
+    /// `v` times `k`, `u` as it is (a rolling ball's: its spine's).
+    fn scaled_v(k: f64) -> ParamMap {
+        ParamMap {
+            u: [1.0, 0.0, 0.0],
+            v: [0.0, k, 0.0],
+        }
+    }
+
+    fn apply(&self, u: f64, v: f64) -> [f64; 2] {
+        [
+            self.u[0] * u + self.u[1] * v + self.u[2],
+            self.v[0] * u + self.v[1] * v + self.v[2],
+        ]
+    }
+}
+
+/// The point at the parameters `(u, v)` of an offset surface the builder
+/// makes of a B-spline or a linear extrusion (OCCT's offset surface: the
+/// basis's point moved by the distance along its natural normal; of an
+/// extrusion `dcurve/du x dir`, the profile's tangent taken by central
+/// differences), `None` for other surfaces and degenerate normals
+/// (mitcad#5259).
+fn made_offset_point(surface: &Surface, u: f64, v: f64) -> Option<P3> {
+    let Surface::Offset { basis, distance } = surface else {
+        return None;
+    };
+    let (p, normal) = match &**basis {
+        Surface::BSpline(b) => (b.eval(u, v), b.normal(u, v)),
+        Surface::Extrusion { curve, dir } => {
+            let dir = unit(*dir);
+            // Within a bounded profile's range (a periodic one wraps).
+            let periodic = matches!(curve, Curve::BSpline(b) if b.periodic);
+            let (lo, hi, h) = match curve.range() {
+                Some((a, b)) if !periodic => (a, b, (b - a).abs().max(1.0) * 1e-7),
+                Some((a, b)) => (
+                    f64::NEG_INFINITY,
+                    f64::INFINITY,
+                    (b - a).abs().max(1.0) * 1e-7,
+                ),
+                None => (f64::NEG_INFINITY, f64::INFINITY, 1e-7),
+            };
+            let tangent = brep::sub(curve.eval((u + h).min(hi)), curve.eval((u - h).max(lo)));
+            let normal = brep::cross(tangent, dir);
+            if brep::norm(normal) == 0.0 {
+                return None;
+            }
+            (
+                brep::add(curve.eval(u), brep::scale(dir, v)),
+                brep::normalize(normal),
+            )
+        }
+        _ => return None,
+    };
+    let q = brep::add(p, brep::scale(normal, *distance));
+    q.iter().all(|x| x.is_finite()).then_some(q)
 }
 
 /// The curve moved by `by`.
@@ -908,6 +1186,9 @@ impl<'a> Ctx<'a> {
                     // parameter curve where the stored approximation is
                     // farther off than the import's tolerance (mitcad#622),
                     // as the blend is made.
+                    // A shell's inner face's iso-parameter line the same,
+                    // where the face is the offset made from its
+                    // definition (mitcad#5236).
                     IntGeom::Approximated { approx, fit, exact } => {
                         if fit * self.opt.scale > self.opt.max_fit
                             && let IntGeom::OnSurface {
@@ -915,6 +1196,7 @@ impl<'a> Ctx<'a> {
                                 pcurve,
                                 params,
                             } = &**exact
+                            && self.on_definition(chart)
                             && let Ok(c) = self.curve_on_surface(chart, pcurve, params)
                         {
                             return Ok((c, k));
@@ -960,17 +1242,60 @@ impl<'a> Ctx<'a> {
                     params,
                 );
             }
-            let (surface, k) = match &**surface {
+            // An offset stored with its approximation: the offset made from
+            // its definition along the parameter curve carried onto its
+            // parameters (mitcad#5236, of an extrusion mitcad#5259); where
+            // the approximation is its surface, or the parameters are not
+            // carried, the curve on that, as before.
+            let made = match &**surface {
                 AsmSurface::Spline {
-                    geom: SplineGeom::RollingBall(rb),
+                    geom:
+                        SplineGeom::Offset {
+                            support,
+                            distance,
+                            approx: Some(approx),
+                            fit,
+                            support_chart,
+                            ..
+                        },
                     ..
-                } => {
+                } => match self.offset_on_definition(
+                    support,
+                    support_chart.as_deref(),
+                    *distance,
+                    approx,
+                    *fit,
+                ) {
+                    Some(made) => {
+                        self.offsets.count(|s| s.curves += 1);
+                        Some(made)
+                    }
+                    None => {
+                        return self.curve_on_surface(
+                            &Chart::Spline(approx.clone()),
+                            pcurve,
+                            params,
+                        );
+                    }
+                },
+                _ => None,
+            };
+            let (surface, map) = match (made, &**surface) {
+                (Some(made), _) => made,
+                (
+                    None,
+                    AsmSurface::Spline {
+                        geom: SplineGeom::RollingBall(rb),
+                        ..
+                    },
+                ) => {
                     let vs = pcurve.ctrl.iter().map(|p| p[1]);
                     let lo = vs.clone().fold(f64::INFINITY, f64::min);
                     let hi = vs.fold(f64::NEG_INFINITY, f64::max);
-                    self.rolling_ball(rb, Some([lo, hi]))?
+                    let (surface, k) = self.rolling_ball(rb, Some([lo, hi]))?;
+                    (surface, ParamMap::scaled_v(k))
                 }
-                surface => (self.surface_geom(surface)?.0, 1.0),
+                (None, surface) => (self.surface_geom(surface)?.0, ParamMap::IDENTITY),
             };
             let mut mults = pcurve.mults.clone();
             let n = mults.len();
@@ -980,7 +1305,7 @@ impl<'a> Ctx<'a> {
                 degree: pcurve.degree,
                 knots: pcurve.knots.clone(),
                 mults,
-                poles: pcurve.ctrl.iter().map(|p| [p[0], k * p[1]]).collect(),
+                poles: pcurve.ctrl.iter().map(|p| map.apply(p[0], p[1])).collect(),
                 weights: pcurve
                     .rational
                     .then(|| pcurve.ctrl.iter().map(|p| p[2]).collect()),
@@ -1377,10 +1702,29 @@ impl<'a> Ctx<'a> {
                     }
                     Ok((surface, *reversed != flip))
                 }
+                // Stored with its approximation (mitcad#5236): the offset
+                // made from its definition where the approximation is
+                // farther off than the import's tolerance and shows the
+                // offset, else the approximation.
+                SplineGeom::Offset {
+                    support,
+                    distance,
+                    approx: Some(approx),
+                    fit,
+                    ..
+                } => match self.offset_from_definition(support, *distance, approx, *fit) {
+                    Some((surface, against)) => {
+                        self.offsets.count(|s| s.surfaces += 1);
+                        Ok((surface, *reversed != against))
+                    }
+                    None => Ok((Surface::BSpline(self.bspline_surface(approx)?), *reversed)),
+                },
                 SplineGeom::Offset {
                     support,
                     distance,
                     against,
+                    approx: None,
+                    ..
                 } => {
                     let (basis, _) = self.surface_geom(support)?;
                     // Along the basis's natural normal; the file's du x dv
@@ -1499,6 +1843,278 @@ impl<'a> Ctx<'a> {
                 b.kind()
             ))),
         }
+    }
+
+    /// An offset surface stored with its approximation `approx` (fit
+    /// tolerance `fit`, model units) where that is farther off than the
+    /// import's tolerance (mitcad#5236): the support as the builder makes
+    /// it, offset by `|distance|` on the side the approximation lies, with
+    /// whether the offset's natural normal runs against the
+    /// approximation's `du x dv` (the file's normal before the face's
+    /// sense). The approximation shows the offset: at nine points across
+    /// it, each lies at the distance from the support along the support's
+    /// natural normal, within twice its fit tolerance and the import's
+    /// tolerance, all on one side. Supports: B-splines (an approximated
+    /// sweep or loft; the approximation is in their parameters) and linear
+    /// extrusions of an ellipse or a B-spline (a `cyl_spl_sur`, an elliptic
+    /// cylinder), whose point under the approximation's is found by
+    /// projection. `None`: the approximation is the surface (close enough,
+    /// another support, or one that does not show the offset).
+    ///
+    /// Each offset is checked once (mitcad#5341): the face's surface and
+    /// the curves of its edges on it take the first check's answer.
+    fn offset_from_definition(
+        &self,
+        support: &AsmSurface,
+        distance: f64,
+        approx: &Bs3Surface,
+        fit: f64,
+    ) -> Option<(Surface, bool)> {
+        if fit * self.opt.scale <= self.opt.max_fit {
+            return None;
+        }
+        let known = self
+            .offsets
+            .from_definition
+            .borrow()
+            .iter()
+            .find(|e| e.is(support, None, distance, approx, fit))
+            .map(|e| e.value.clone());
+        if let Some(value) = known {
+            self.offsets.count(|s| s.reused += 1);
+            return value;
+        }
+        let value = self
+            .offsets
+            .timed(|| self.offset_checked(support, distance, approx, fit));
+        self.offsets.count(|s| s.checked += 1);
+        self.offsets.from_definition.borrow_mut().push(OffsetEntry {
+            distance: distance.to_bits(),
+            fit: fit.to_bits(),
+            support: support.clone(),
+            support_chart: None,
+            approx: approx.clone(),
+            value: value.clone(),
+        });
+        value
+    }
+
+    /// [`Ctx::offset_from_definition`]'s check itself.
+    fn offset_checked(
+        &self,
+        support: &AsmSurface,
+        distance: f64,
+        approx: &Bs3Surface,
+        fit: f64,
+    ) -> Option<(Surface, bool)> {
+        let s = self.opt.scale;
+        let delta = (distance * s).abs();
+        if !delta.is_finite() || delta == 0.0 {
+            return None;
+        }
+        let approx = self.bspline_surface(approx).ok()?;
+        let (basis, _) = self.surface_geom(support).ok()?;
+        let tolerance = 2.0 * fit * s + self.opt.max_fit;
+        let (u0, u1) = approx.u_range();
+        let (v0, v1) = approx.v_range();
+        let mut side = None;
+        let mut against = None;
+        for fu in [0.2, 0.5, 0.8] {
+            for fv in [0.2, 0.5, 0.8] {
+                let (u, v) = (u0 + fu * (u1 - u0), v0 + fv * (v1 - v0));
+                let p = approx.eval(u, v);
+                let (foot, normal) = offset_foot(&basis, p, u, v)?;
+                let d = brep::sub(p, foot);
+                let below = brep::dot(d, normal) < 0.0;
+                let signed = if below { -delta } else { delta };
+                let off = brep::norm(brep::sub(d, brep::scale(normal, signed)));
+                if off.is_nan() || off > tolerance || *side.get_or_insert(below) != below {
+                    return None;
+                }
+                let a = brep::dot(approx.normal(u, v), normal) < 0.0;
+                if *against.get_or_insert(a) != a {
+                    return None;
+                }
+            }
+        }
+        Some((
+            Surface::Offset {
+                basis: Box::new(basis),
+                distance: if side? { -delta } else { delta },
+            },
+            against?,
+        ))
+    }
+
+    /// Whether curves on `chart` are made on the surface the builder makes
+    /// from its definition: not on an offset whose stored approximation is
+    /// its surface (mitcad#5236; [`Ctx::offset_from_definition`]), nor on
+    /// one whose parameters are not carried onto the offset made
+    /// (mitcad#5259; [`Ctx::offset_on_definition`]).
+    fn on_definition(&self, chart: &Chart) -> bool {
+        match chart {
+            Chart::Procedural(surface) => match &**surface {
+                AsmSurface::Spline {
+                    geom:
+                        SplineGeom::Offset {
+                            support,
+                            distance,
+                            approx: Some(approx),
+                            fit,
+                            support_chart,
+                            ..
+                        },
+                    ..
+                } => self
+                    .offset_on_definition(
+                        support,
+                        support_chart.as_deref(),
+                        *distance,
+                        approx,
+                        *fit,
+                    )
+                    .is_some(),
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    /// An offset stored with its approximation, made from its definition
+    /// ([`Ctx::offset_from_definition`]), with the map of the file's
+    /// parameters onto the offset's (mitcad#5259): curves on it are the
+    /// offset along their parameter curve carried so. `None` where the
+    /// approximation is the surface or the parameters are not carried
+    /// ([`Ctx::offset_parameters`]). Each offset once, as
+    /// [`Ctx::offset_from_definition`] (mitcad#5341).
+    fn offset_on_definition(
+        &self,
+        support: &AsmSurface,
+        support_chart: Option<&Chart>,
+        distance: f64,
+        approx: &Bs3Surface,
+        fit: f64,
+    ) -> Option<(Surface, ParamMap)> {
+        if fit * self.opt.scale <= self.opt.max_fit {
+            return None;
+        }
+        let known = self
+            .offsets
+            .on_definition
+            .borrow()
+            .iter()
+            .find(|e| e.is(support, support_chart, distance, approx, fit))
+            .map(|e| e.value.clone());
+        if let Some(value) = known {
+            self.offsets.count(|s| s.reused += 1);
+            return value;
+        }
+        let value = self.offsets.timed(|| {
+            let (surface, _) = self.offset_from_definition(support, distance, approx, fit)?;
+            let map = self.offset_parameters(support, support_chart, &surface, approx, fit)?;
+            Some((surface, map))
+        });
+        self.offsets.on_definition.borrow_mut().push(OffsetEntry {
+            distance: distance.to_bits(),
+            fit: fit.to_bits(),
+            support: support.clone(),
+            support_chart: support_chart.cloned(),
+            approx: approx.clone(),
+            value: value.clone(),
+        });
+        value
+    }
+
+    /// The map of an offset's parameters in the file onto those of the
+    /// offset `made` of its support (mitcad#5259). An offset keeps its
+    /// support's parameters: a B-spline's are the builder's; a
+    /// `cyl_spl_sur`'s, `C(u) + v dir`, are the extrusion's profile
+    /// parameter (`k u`, `k` the profile's parameter scale as made) and the
+    /// distance along the unit direction (`|dir| v`, in model units); an
+    /// elliptic cylinder's, a cone's chart (`u` along the generator scaled
+    /// by its `|cos| u_scale`, negated when its u sense is reversed, `v`
+    /// the angle from the major axis), are the extrusion's angle on its
+    /// ellipse (`v`) and the distance along its axis. The map holds where
+    /// the approximation shows it: at nine points across it, the offset
+    /// made at the mapped parameters lies within twice the approximation's
+    /// fit tolerance and the import's tolerance of the approximation at
+    /// the file's, as [`Ctx::offset_from_definition`] checks the offset's
+    /// distance. `None` for other supports (a cylinder, which the builder
+    /// makes in its own angle) and where the approximation does not show
+    /// the map.
+    fn offset_parameters(
+        &self,
+        support: &AsmSurface,
+        support_chart: Option<&Chart>,
+        made: &Surface,
+        approx: &Bs3Surface,
+        fit: f64,
+    ) -> Option<ParamMap> {
+        let s = self.opt.scale;
+        let Surface::Offset { basis, .. } = made else {
+            return None;
+        };
+        let map = match (support, &**basis) {
+            (
+                AsmSurface::Spline {
+                    geom: SplineGeom::BSpline { .. },
+                    ..
+                },
+                Surface::BSpline(_),
+            ) => ParamMap::IDENTITY,
+            (
+                AsmSurface::Spline {
+                    geom: SplineGeom::Extrusion { curve, dir },
+                    ..
+                },
+                Surface::Extrusion { .. },
+            ) => {
+                let (_, k) = self.curve(curve).ok()?;
+                ParamMap {
+                    u: [k, 0.0, 0.0],
+                    v: [0.0, brep::norm(*dir) * s, 0.0],
+                }
+            }
+            (
+                AsmSurface::Cone { .. },
+                Surface::Extrusion {
+                    curve: Curve::Ellipse { .. },
+                    ..
+                },
+            ) => {
+                let Some(Chart::Cone {
+                    cos,
+                    u_scale,
+                    u_reversed,
+                    ..
+                }) = support_chart
+                else {
+                    return None;
+                };
+                let sense = if *u_reversed { -1.0 } else { 1.0 };
+                ParamMap {
+                    u: [0.0, 1.0, 0.0],
+                    v: [cos.abs() * u_scale * sense * s, 0.0, 0.0],
+                }
+            }
+            _ => return None,
+        };
+        let approx = self.bspline_surface(approx).ok()?;
+        let tolerance = 2.0 * fit * s + self.opt.max_fit;
+        let (u0, u1) = approx.u_range();
+        let (v0, v1) = approx.v_range();
+        for fu in [0.2, 0.5, 0.8] {
+            for fv in [0.2, 0.5, 0.8] {
+                let (u, v) = (u0 + fu * (u1 - u0), v0 + fv * (v1 - v0));
+                let [mu, mv] = map.apply(u, v);
+                let q = made_offset_point(made, mu, mv)?;
+                let off = brep::norm(brep::sub(approx.eval(u, v), q));
+                if off.is_nan() || off > tolerance {
+                    return None;
+                }
+            }
+        }
+        Some(map)
     }
 
     /// The stored approximation of a rolling-ball blend where it is close
@@ -2291,6 +2907,7 @@ pub fn edge_curve_along(
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
+        offsets: Offsets::default(),
     };
     let mut c = ctx.cursor(body)?;
     c.ptr()?; // lump
@@ -2338,6 +2955,7 @@ pub fn vertex_position(
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
+        offsets: Offsets::default(),
     };
     let mut c = ctx.cursor(body)?;
     c.ptr()?; // lump
@@ -2402,6 +3020,7 @@ pub fn face_surface(
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
+        offsets: Offsets::default(),
     };
     let mut c = ctx.cursor(body)?;
     c.ptr()?; // lump
@@ -2479,6 +3098,7 @@ pub fn convert_body_at(
             tidied: LoopTidy::default(),
             check: CheckReport::default(),
             stored_blends: Vec::new(),
+            offsets: Box::default(),
         },
     }
 }
@@ -2552,6 +3172,7 @@ pub fn convert_body_prefix(
         overlay,
         limit,
         stopped: None,
+        offsets: Offsets::default(),
     };
     let mut skipped_faces = 0;
     let result: Result<(), GeomError> = (|| {
@@ -2624,6 +3245,7 @@ pub fn convert_body_prefix(
         tidied: ctx.tidied,
         check,
         stored_blends: ctx.stored_blends,
+        offsets: Box::new(ctx.offsets.stats.get()),
     })
 }
 
@@ -2720,6 +3342,7 @@ mod tests {
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
+            offsets: Offsets::default(),
         };
         // Degree 1 both ways, three poles round in u (the last on the
         // first), two in v; the file's end multiplicities are the degree.
@@ -2819,6 +3442,7 @@ mod tests {
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
+            offsets: Offsets::default(),
         };
         let revolution = |reversed| AsmSurface::Spline {
             reversed,
@@ -2872,6 +3496,7 @@ mod tests {
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
+            offsets: Offsets::default(),
         }
     }
 
@@ -3334,6 +3959,9 @@ mod tests {
                 support: Box::new(support),
                 distance: 0.5,
                 against,
+                approx: None,
+                fit: 0.0,
+                support_chart: None,
             },
             ranges: [[None; 2]; 2],
         };
@@ -3383,6 +4011,528 @@ mod tests {
             matches!(&surface, Surface::Offset { basis, distance } if matches!(**basis, Surface::BSpline(_)) && *distance == 5.0),
             "{surface:?}"
         );
+    }
+
+    /// A bilinear B-spline through four corners (model units): `u` from
+    /// `p00` to `p10`, `v` from `p00` to `p01`, both over [0, 1].
+    fn bilinear(p00: P3, p10: P3, p01: P3, p11: P3) -> Bs3Surface {
+        let w = |p: P3| [p[0], p[1], p[2], 1.0];
+        Bs3Surface {
+            u_degree: 1,
+            v_degree: 1,
+            rational: false,
+            u_closure: 0,
+            v_closure: 0,
+            u_knots: vec![0.0, 1.0],
+            u_mults: vec![1, 1],
+            v_knots: vec![0.0, 1.0],
+            v_mults: vec![1, 1],
+            nu: 2,
+            nv: 2,
+            // Stored with u varying fastest.
+            ctrl: vec![w(p00), w(p10), w(p01), w(p11)],
+        }
+    }
+
+    /// An `off_spl_sur` of `support` by `distance` stored with its
+    /// approximation `approx` of fit tolerance `fit` (model units).
+    fn stored_offset(
+        support: AsmSurface,
+        distance: f64,
+        approx: Bs3Surface,
+        fit: f64,
+        reversed: bool,
+    ) -> AsmSurface {
+        AsmSurface::Spline {
+            reversed,
+            subtype: "off_spl_sur".into(),
+            geom: SplineGeom::Offset {
+                support: Box::new(support),
+                distance,
+                against: false,
+                approx: Some(Box::new(approx)),
+                fit,
+                support_chart: None,
+            },
+            ranges: [[None; 2]; 2],
+        }
+    }
+
+    /// mitcad#5341: a conversion checks each offset against its definition
+    /// once. The same offset again (an intcurve's own copy of its face's
+    /// surface) takes the first check's answer, the same surface, and the
+    /// stats count it; another offset is checked on its own, one whose
+    /// approximation is close enough not at all, and one that does not show
+    /// the offset keeps its answer too.
+    #[test]
+    fn offsets_are_checked_once_in_a_conversion() {
+        let file = AsmFile::parse(&crate::asm::writer::Writer::new(1, 2).finish()).unwrap();
+        let ctx = empty_ctx(&file);
+        let patch = |z: f64| bilinear([0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z], [1.0, 1.0, z]);
+        let support = || AsmSurface::Spline {
+            reversed: false,
+            subtype: "sweep_sur".into(),
+            geom: SplineGeom::BSpline {
+                surface: Box::new(patch(0.0)),
+                exact: false,
+            },
+            ranges: [[None; 2]; 2],
+        };
+        let above = || stored_offset(support(), -0.2, patch(0.2), 0.005, false);
+        let first = ctx.surface_geom(&above()).unwrap();
+        let again = ctx.surface_geom(&above()).unwrap();
+        assert!(matches!(first.0, Surface::Offset { .. }), "{first:?}");
+        assert_eq!(first, again);
+        let stats = ctx.offsets.stats.get();
+        assert_eq!((stats.surfaces, stats.checked, stats.reused), (2, 1, 1));
+        assert!(stats.seconds >= 0.0);
+        // Another approximation (below): checked on its own, made.
+        let (below, _) = ctx
+            .surface_geom(&stored_offset(support(), 0.2, patch(-0.2), 0.005, false))
+            .unwrap();
+        assert!(
+            matches!(below, Surface::Offset { distance, .. } if distance == -2.0),
+            "{below:?}"
+        );
+        // Close enough: the approximation, not checked.
+        ctx.surface_geom(&stored_offset(support(), -0.2, patch(0.2), 0.0005, false))
+            .unwrap();
+        let stats = ctx.offsets.stats.get();
+        assert_eq!((stats.surfaces, stats.checked, stats.reused), (3, 2, 1));
+        // Not at the offset's distance: checked once, not made, twice.
+        for _ in 0..2 {
+            let (surface, _) = ctx
+                .surface_geom(&stored_offset(support(), -0.2, patch(0.25), 0.005, false))
+                .unwrap();
+            assert!(matches!(surface, Surface::BSpline(_)), "{surface:?}");
+        }
+        let stats = ctx.offsets.stats.get();
+        assert_eq!((stats.surfaces, stats.checked, stats.reused), (3, 3, 2));
+        // Curves on the first offset: its check is taken, the parameters'
+        // check is made once.
+        let chart = Chart::Procedural(Box::new(above()));
+        assert!(ctx.on_definition(&chart));
+        assert!(ctx.on_definition(&chart));
+        let stats = ctx.offsets.stats.get();
+        assert_eq!((stats.checked, stats.reused), (3, 4));
+    }
+
+    #[test]
+    fn offsets_stored_with_an_approximation_too_far_off_are_made_from_their_definition() {
+        // mitcad#5236: a shell's inner faces stored as offsets with their
+        // approximation up to 0.07 mm off: where the fit tolerance is
+        // larger than the import's, the support offset on the side the
+        // approximation lies; else, or where the approximation does not
+        // lie at the offset's distance, the approximation.
+        let file = AsmFile::parse(&crate::asm::writer::Writer::new(1, 2).finish()).unwrap();
+        let ctx = empty_ctx(&file);
+        let patch = |z: f64| bilinear([0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z], [1.0, 1.0, z]);
+        let support = || AsmSurface::Spline {
+            reversed: false,
+            subtype: "sweep_sur".into(),
+            geom: SplineGeom::BSpline {
+                surface: Box::new(patch(0.0)),
+                exact: false,
+            },
+            ranges: [[None; 2]; 2],
+        };
+        let offset_of = |surface: &Surface| match surface {
+            Surface::Offset { basis, distance } if matches!(**basis, Surface::BSpline(_)) => {
+                Some(*distance)
+            }
+            _ => None,
+        };
+        // 2 mm above, its approximation 0.05 mm off: the offset, along the
+        // support's du x dv (+z), as the approximation's.
+        let (surface, flip) = ctx
+            .surface_geom(&stored_offset(support(), -0.2, patch(0.2), 0.005, false))
+            .unwrap();
+        assert_eq!(offset_of(&surface), Some(2.0), "{surface:?}");
+        assert!(!flip);
+        // Below: the other side, whatever the stored distance's sign.
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(support(), 0.2, patch(-0.2), 0.005, false))
+            .unwrap();
+        assert_eq!(offset_of(&surface), Some(-2.0), "{surface:?}");
+        // The support's and the approximation's u the other way (an offset
+        // keeps its support's parameters): the support's du x dv down, the
+        // offset above it at -2 mm; the face's sense as stored.
+        let turned = |z: f64| bilinear([1.0, 0.0, z], [0.0, 0.0, z], [1.0, 1.0, z], [0.0, 1.0, z]);
+        let turned_support = AsmSurface::Spline {
+            reversed: false,
+            subtype: "sweep_sur".into(),
+            geom: SplineGeom::BSpline {
+                surface: Box::new(turned(0.0)),
+                exact: false,
+            },
+            ranges: [[None; 2]; 2],
+        };
+        let (surface, flip) = ctx
+            .surface_geom(&stored_offset(
+                turned_support.clone(),
+                -0.2,
+                turned(0.2),
+                0.005,
+                true,
+            ))
+            .unwrap();
+        assert_eq!(offset_of(&surface), Some(-2.0), "{surface:?}");
+        assert!(flip);
+        // Parameters other than the support's: not the offset's.
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(
+                turned_support,
+                -0.2,
+                patch(0.2),
+                0.005,
+                false,
+            ))
+            .unwrap();
+        assert!(matches!(surface, Surface::BSpline(_)), "{surface:?}");
+        // Close enough (0.005 mm): the approximation.
+        let (surface, flip) = ctx
+            .surface_geom(&stored_offset(support(), -0.2, patch(0.2), 0.0005, false))
+            .unwrap();
+        assert!(matches!(surface, Surface::BSpline(_)), "{surface:?}");
+        assert!(!flip);
+        // An approximation 0.5 mm from the distance: not the offset's.
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(support(), -0.2, patch(0.25), 0.005, false))
+            .unwrap();
+        assert!(matches!(surface, Surface::BSpline(_)), "{surface:?}");
+
+        // An elliptic cylinder (20 by 10 mm about z): a linear extrusion
+        // of its ellipse, natural normal outwards. Its offset 2 mm out
+        // near the major axis's end, approximated by a small plane patch
+        // (0.001 mm off the offset there).
+        let elliptic = || AsmSurface::Cone {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            major: [2.0, 0.0, 0.0],
+            ratio: 0.5,
+            sin: 0.0,
+            cos: 1.0,
+        };
+        let out = |t: f64, by: f64, z: f64| {
+            let n = brep::normalize([t.cos(), 2.0 * t.sin(), 0.0]);
+            [2.0 * t.cos() + by * n[0], t.sin() + by * n[1], z]
+        };
+        let strip = |by: f64| {
+            bilinear(
+                out(-0.01, by, 0.0),
+                out(0.01, by, 0.0),
+                out(-0.01, by, 1.0),
+                out(0.01, by, 1.0),
+            )
+        };
+        let (surface, flip) = ctx
+            .surface_geom(&stored_offset(elliptic(), -0.2, strip(0.2), 0.005, false))
+            .unwrap();
+        assert!(
+            matches!(&surface, Surface::Offset { basis, distance } if matches!(**basis, Surface::Extrusion { .. }) && (*distance - 2.0).abs() < 1e-12),
+            "{surface:?}"
+        );
+        assert!(!flip);
+        // Stored with its u the other way round: its du x dv inwards,
+        // against the extrusion's natural normal.
+        let turned = bilinear(
+            out(0.01, 0.2, 0.0),
+            out(-0.01, 0.2, 0.0),
+            out(0.01, 0.2, 1.0),
+            out(-0.01, 0.2, 1.0),
+        );
+        let (surface, flip) = ctx
+            .surface_geom(&stored_offset(elliptic(), -0.2, turned, 0.005, false))
+            .unwrap();
+        assert!(
+            matches!(&surface, Surface::Offset { distance, .. } if (*distance - 2.0).abs() < 1e-12),
+            "{surface:?}"
+        );
+        assert!(flip);
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(elliptic(), -0.2, strip(-0.2), 0.005, false))
+            .unwrap();
+        assert!(
+            matches!(&surface, Surface::Offset { distance, .. } if (*distance + 2.0).abs() < 1e-12),
+            "{surface:?}"
+        );
+        // 1 mm out is not the offset's 2 mm.
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(elliptic(), -0.2, strip(0.1), 0.005, false))
+            .unwrap();
+        assert!(matches!(surface, Surface::BSpline(_)), "{surface:?}");
+
+        // A cylinder of 20 mm about z, its offset 2 mm in.
+        let cylinder = || AsmSurface::Cone {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            major: [2.0, 0.0, 0.0],
+            ratio: 1.0,
+            sin: 0.0,
+            cos: 1.0,
+        };
+        let inside = |t: f64, z: f64| [1.8 * t.cos(), 1.8 * t.sin(), z];
+        let approx = bilinear(
+            inside(-0.001, 0.0),
+            inside(0.001, 0.0),
+            inside(-0.001, 1.0),
+            inside(0.001, 1.0),
+        );
+        let (surface, _) = ctx
+            .surface_geom(&stored_offset(cylinder(), 0.2, approx, 0.005, false))
+            .unwrap();
+        assert!(
+            matches!(&surface, Surface::Offset { basis, distance } if matches!(**basis, Surface::Cone { .. }) && (*distance + 2.0).abs() < 1e-9),
+            "{surface:?}"
+        );
+    }
+
+    #[test]
+    fn iso_lines_of_offsets_made_from_their_definition_are_on_them() {
+        // mitcad#5236: a par_int_cur along a shell's inner face, stored
+        // with an approximation of the face's fit tolerance: on the offset
+        // where that is made from its definition, else its approximation.
+        let file = AsmFile::parse(&crate::asm::writer::Writer::new(1, 2).finish()).unwrap();
+        let ctx = empty_ctx(&file);
+        let patch = |z: f64| bilinear([0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z], [1.0, 1.0, z]);
+        let support = AsmSurface::Spline {
+            reversed: false,
+            subtype: "sweep_sur".into(),
+            geom: SplineGeom::BSpline {
+                surface: Box::new(patch(0.0)),
+                exact: false,
+            },
+            ranges: [[None; 2]; 2],
+        };
+        let line = |surface_fit: f64| AsmCurve::Int {
+            reversed: false,
+            subtype: "par_int_cur".into(),
+            geom: IntGeom::Approximated {
+                approx: Bs3Curve {
+                    degree: 1,
+                    rational: false,
+                    closure: 0,
+                    knots: vec![0.0, 1.0],
+                    mults: vec![1, 1],
+                    ctrl: vec![[0.2, 0.5, 0.2, 1.0], [0.8, 0.5, 0.2, 1.0]],
+                },
+                fit: 0.005,
+                exact: Box::new(IntGeom::OnSurface {
+                    chart: Chart::Procedural(Box::new(stored_offset(
+                        support.clone(),
+                        -0.2,
+                        patch(0.2),
+                        surface_fit,
+                        false,
+                    ))),
+                    pcurve: Bs2Curve {
+                        degree: 1,
+                        rational: false,
+                        closure: 0,
+                        knots: vec![0.0, 1.0],
+                        mults: vec![1, 1],
+                        ctrl: vec![[0.2, 0.5, 1.0], [0.8, 0.5, 1.0]],
+                    },
+                    params: Vec::new(),
+                }),
+            },
+        };
+        let (curve, _) = ctx.curve(&line(0.005)).unwrap();
+        assert!(
+            matches!(&curve, Curve::OnSurface { surface, .. } if matches!(**surface, Surface::Offset { .. })),
+            "{curve:?}"
+        );
+        // The face's approximation close enough: the curve's own.
+        let (curve, _) = ctx.curve(&line(0.0005)).unwrap();
+        assert!(matches!(curve, Curve::BSpline(_)), "{curve:?}");
+    }
+
+    #[test]
+    fn iso_lines_of_offsets_of_extrusions_are_on_them() {
+        // mitcad#5259: a par_int_cur along a shell's inner face that is an
+        // offset of an extruded ellipse (a cyl_spl_sur, an elliptic
+        // cylinder) made from its definition: the offset along its
+        // parameter curve, the file's parameters carried onto the
+        // extrusion's, on the exact offset within 0.000 001 mm. Where the
+        // parameters are not carried, the curve's approximation.
+        let file = AsmFile::parse(&crate::asm::writer::Writer::new(1, 2).finish()).unwrap();
+        let ctx = empty_ctx(&file);
+        // 2 mm out from the ellipse of 20 by 10 mm about z (cm) at its
+        // angle t, at the height z.
+        let out = |t: f64, z: f64| -> P3 {
+            let n = brep::normalize([t.cos(), 2.0 * t.sin(), 0.0]);
+            [2.0 * t.cos() + 0.2 * n[0], t.sin() + 0.2 * n[1], z]
+        };
+        // An approximation over u x v through the offset's points `at` its
+        // corners (bilinear: within 0.006 mm of the offset).
+        let approx_of = |u: [f64; 2], v: [f64; 2], at: &dyn Fn(f64, f64) -> P3| {
+            let mut b = bilinear(
+                at(u[0], v[0]),
+                at(u[1], v[0]),
+                at(u[0], v[1]),
+                at(u[1], v[1]),
+            );
+            b.u_knots = u.to_vec();
+            b.v_knots = v.to_vec();
+            b
+        };
+        // An iso-parameter line on `surface` from `from` to `to` (the
+        // file's parameters), its approximation through its ends.
+        let iso =
+            |surface: &AsmSurface, from: [f64; 2], to: [f64; 2], at: &dyn Fn(f64, f64) -> P3| {
+                let (a, b) = (at(from[0], from[1]), at(to[0], to[1]));
+                AsmCurve::Int {
+                    reversed: false,
+                    subtype: "par_int_cur".into(),
+                    geom: IntGeom::Approximated {
+                        approx: Bs3Curve {
+                            degree: 1,
+                            rational: false,
+                            closure: 0,
+                            knots: vec![0.0, 1.0],
+                            mults: vec![1, 1],
+                            ctrl: vec![[a[0], a[1], a[2], 1.0], [b[0], b[1], b[2], 1.0]],
+                        },
+                        fit: 0.005,
+                        exact: Box::new(IntGeom::OnSurface {
+                            chart: Chart::Procedural(Box::new(surface.clone())),
+                            pcurve: Bs2Curve {
+                                degree: 1,
+                                rational: false,
+                                closure: 0,
+                                knots: vec![0.0, 1.0],
+                                mults: vec![1, 1],
+                                ctrl: vec![[from[0], from[1], 1.0], [to[0], to[1], 1.0]],
+                            },
+                            params: Vec::new(),
+                        }),
+                    },
+                }
+            };
+        // The made curve on the offset 2 mm out from the extrusion, and
+        // the largest distance (mm) of its points from the exact offset at
+        // the file's parameters, at 11 points along it.
+        let off_the_offset = |curve: &Curve,
+                              from: [f64; 2],
+                              to: [f64; 2],
+                              at: &dyn Fn(f64, f64) -> P3|
+         -> f64 {
+            let Curve::OnSurface { surface, pcurve } = curve else {
+                panic!("{curve:?}")
+            };
+            assert!(
+                matches!(&**surface, Surface::Offset { basis, distance } if matches!(**basis, Surface::Extrusion { .. }) && (*distance - 2.0).abs() < 1e-12),
+                "{surface:?}"
+            );
+            let (a, b) = (pcurve.poles[0], pcurve.poles[1]);
+            (0..=10)
+                .map(|i| {
+                    let s = i as f64 / 10.0;
+                    let lerp = |p: [f64; 2], q: [f64; 2]| {
+                        [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]
+                    };
+                    let [u, v] = lerp(from, to);
+                    let [mu, mv] = lerp(a, b);
+                    let made = made_offset_point(surface, mu, mv).unwrap();
+                    brep::norm(brep::sub(made, brep::scale(at(u, v), 10.0)))
+                })
+                .fold(0.0, f64::max)
+        };
+
+        // A cyl_spl_sur of the ellipse along z, 5 mm a unit of v: at (u,
+        // v) the offset's point out(u, 0.5 v).
+        let extruded = AsmSurface::Spline {
+            reversed: false,
+            subtype: "cyl_spl_sur".into(),
+            geom: SplineGeom::Extrusion {
+                curve: Box::new(AsmCurve::Ellipse {
+                    center: [0.0; 3],
+                    normal: [0.0, 0.0, 1.0],
+                    major: [2.0, 0.0, 0.0],
+                    ratio: 0.5,
+                }),
+                dir: [0.0, 0.0, 0.5],
+            },
+            ranges: [[None; 2]; 2],
+        };
+        let on_extruded = |u: f64, v: f64| out(u, 0.5 * v);
+        let face = stored_offset(
+            extruded.clone(),
+            -0.2,
+            approx_of([-0.02, 0.02], [0.0, 1.0], &on_extruded),
+            0.005,
+            false,
+        );
+        for (from, to) in [([0.005, 0.2], [0.005, 0.8]), ([-0.015, 0.5], [0.015, 0.5])] {
+            let (curve, _) = ctx.curve(&iso(&face, from, to, &on_extruded)).unwrap();
+            let off = off_the_offset(&curve, from, to, &on_extruded);
+            assert!(off < 1e-6, "{from:?} to {to:?}: {off} mm");
+        }
+        // An approximation in other parameters (the angle a tenth of u):
+        // the face is the offset, its curves keep their approximation.
+        let slow = |u: f64, v: f64| out(0.1 * u, 0.5 * v);
+        let face = stored_offset(
+            extruded,
+            -0.2,
+            approx_of([-0.2, 0.2], [0.0, 1.0], &slow),
+            0.005,
+            false,
+        );
+        let (surface, _) = ctx.surface_geom(&face).unwrap();
+        assert!(matches!(surface, Surface::Offset { .. }), "{surface:?}");
+        let (curve, _) = ctx
+            .curve(&iso(&face, [0.05, 0.2], [0.05, 0.8], &slow))
+            .unwrap();
+        assert!(matches!(curve, Curve::BSpline(_)), "{curve:?}");
+
+        // An elliptic cylinder: in the cone's chart, u along the axis (by
+        // |cos| u_scale, 2.5 mm a unit, against it when the cone's u sense
+        // is reversed), v the angle.
+        let cone = AsmSurface::Cone {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            major: [2.0, 0.0, 0.0],
+            ratio: 0.5,
+            sin: 0.0,
+            cos: -1.0,
+        };
+        for u_reversed in [false, true] {
+            let sense = if u_reversed { -1.0 } else { 1.0 };
+            let on_cone = move |u: f64, v: f64| out(v, sense * 0.25 * u);
+            let mut face = stored_offset(
+                cone.clone(),
+                -0.2,
+                approx_of([0.0, 1.0], [-0.02, 0.02], &on_cone),
+                0.005,
+                false,
+            );
+            // Without the cone's chart its parameters are not known.
+            let (curve, _) = ctx
+                .curve(&iso(&face, [0.2, 0.005], [0.8, 0.005], &on_cone))
+                .unwrap();
+            assert!(matches!(curve, Curve::BSpline(_)), "{curve:?}");
+            if let AsmSurface::Spline {
+                geom: SplineGeom::Offset { support_chart, .. },
+                ..
+            } = &mut face
+            {
+                *support_chart = Some(Box::new(Chart::Cone {
+                    center: [0.0; 3],
+                    axis: [0.0, 0.0, 1.0],
+                    major: [2.0, 0.0, 0.0],
+                    minor: [0.0, 1.0, 0.0],
+                    sin: 0.0,
+                    cos: -1.0,
+                    u_scale: 0.25,
+                    u_reversed,
+                }));
+            }
+            for (from, to) in [([0.2, 0.005], [0.8, 0.005]), ([0.5, -0.015], [0.5, 0.015])] {
+                let (curve, _) = ctx.curve(&iso(&face, from, to, &on_cone)).unwrap();
+                let off = off_the_offset(&curve, from, to, &on_cone);
+                assert!(off < 1e-6, "{u_reversed} {from:?} to {to:?}: {off} mm");
+            }
+        }
     }
 
     #[test]
@@ -3732,6 +4882,7 @@ mod tests {
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
+            offsets: Offsets::default(),
         };
         let t = ctx.transform(1).unwrap();
         // x goes to y, y to -x, scaled by 2; the translation in mm.
@@ -3771,6 +4922,7 @@ mod tests {
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
+            offsets: Offsets::default(),
         };
         // From (1, 2) to (3, 2), degree 1.
         let pcurve = Bs2Curve {

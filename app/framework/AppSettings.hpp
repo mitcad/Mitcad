@@ -79,6 +79,12 @@ struct GeneralSettings {
   // last design quit MitCad. Off by default: the window stays on the Start
   // page with no design open (WindowManager::closeDesign).
   bool quitOnLastClose = false;
+  // Lock designs outside projects while editing (mitcad#5170; the setting
+  // documents/lockDesigns, on by default): a hidden owner file beside the
+  // design tells another MitCad who edits it (app/files/DesignOwner.hpp).
+  // With no saved value, MITCAD_DESIGN_LOCKS=0 turns it off: the UI test
+  // libraries set it, as their tests count files and kill MitCad.
+  bool lockDesigns = true;
   // Save of a design that has no file yet (mitcad#2183; the setting
   // documents/newDesignSave): "ask" (the default: the question On this
   // computer or To a project when a remote project is known, else Save As

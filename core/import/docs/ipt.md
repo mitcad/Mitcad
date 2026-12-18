@@ -13,7 +13,7 @@ points: `mitcad-cli import-ipt part.ipt [--save part.mitcad] [--report
 report.json] [--reference part.stp [--max-relative X] [--deviation]]
 [--bodies-only] [--no-verify] [--no-fallback] [--no-compare] [--time-limit
 S] [--hang-limit S] [--dump design.json] [--design design.json] [--json]`, the `import_ipt`
-command ([commands.md](../../model-api/src/commands.md#ipt-import)) and File ›
+command ([reference/import-export.md](../../model-api/src/reference/import-export.md#ipt-import)) and File ›
 Open or Import in the application (the import process, as for `.f3d` and
 FreeCAD documents; Cancel only).
 

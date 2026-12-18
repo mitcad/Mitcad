@@ -58,10 +58,12 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "5efa01f5"  # the reporter's archive
 FOLDER = "github-1329"
 SKIP = "sheet convert formed 1329 reported: skipped"
-TIMEOUT = 900
+TIMEOUT = test_time_scale.limit(900)
 
 # Each part by its content id: its name in the work folder and what its
 # conversion gives (the bends' inside radii and the blank's area, or the

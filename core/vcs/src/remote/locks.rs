@@ -39,7 +39,7 @@
 //!   receipt and is removed by whoever's poll sees it
 //!   (`ProjectRepo::tidy_requests`).
 //!
-//! The JSON commands are in `commands.rs` (`core/model-api/src/commands.md`,
+//! The JSON commands are in `commands.rs` (`core/model-api/src/reference/documents.md`,
 //! "Edit locks").
 
 pub(crate) mod commands;

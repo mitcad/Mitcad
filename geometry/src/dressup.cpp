@@ -112,11 +112,13 @@
 
 #include "blend.hpp"
 #include "canonical.hpp"
+#include "chain_jogs.hpp"
 #include "cored_dressup.hpp"
 #include "corner.hpp"
 #include "cutouts.hpp"
 #include "dressup_check.hpp"
 #include "dressup_crossing.hpp"
+#include "dressup_groups.hpp"
 #include "dressup_strips.hpp"
 #include "dressup_words.hpp"
 #include "touching_lines.hpp"
@@ -133,6 +135,7 @@
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "mitred_dressup.hpp"
+#include "narrow_faces.hpp"
 #include "node_dressup.hpp"
 #include "protrusion_in_band.hpp"
 #include "remnant_patch.hpp"
@@ -1069,9 +1072,18 @@ std::string with_faulty_where(const std::string& what, const Shape& result, cons
 
 } // namespace
 
-// (util.hpp) A fault next to a face the operation made or changed is not
-// inherited: the faults must lie away from its work, and a face it should
-// have changed (`touched`) but holds unchanged leaves the work unfinished.
+// (util.hpp) A faulty edge next to a face the operation made or changed is
+// not inherited: an edge's fault is measured against every face it bounds,
+// and must lie away from the operation's work. A face it should have
+// changed (`touched`) but holds unchanged leaves the work unfinished. A
+// faulty face of the input left as it was is inherited whatever lies
+// beside it (mitcad#5263): OCCT's checker finds a face's faults in the face
+// itself (its outline crossing itself, its wires' orientation) and marks it
+// for a faulty edge of its, and such an edge is held to its neighbours
+// here. A rounding ending at the corners of slivers whose outlines cross
+// themselves (0.0172, 0.0228 and 0.1499 mm², a stored body's own) was
+// refused for them, the slivers as they were and beside the spline face
+// the rounding rebuilt.
 bool detail::inherited_faults_only(const TopoDS_Shape& result, const TopoDS_Shape& input, const ShapeMap& touched) {
   const ShapeMap now = faulty_parts(result);
   if (now.IsEmpty()) {
@@ -1086,6 +1098,9 @@ bool detail::inherited_faults_only(const TopoDS_Shape& result, const TopoDS_Shap
     const TopoDS_Shape& part = now(i);
     if (!before.Contains(part) || touched.Contains(part)) {
       return false;
+    }
+    if (part.ShapeType() == TopAbs_FACE) {
+      continue;
     }
     for (TopExp_Explorer e(part, TopAbs_EDGE); e.More(); e.Next()) {
       const int index = faces_of.FindIndex(e.Current());
@@ -1250,18 +1265,30 @@ thread_local int t_fillet_depth = 0;
 // tolerances for a short edge (mitcad#4371), on whichever body a way of
 // the fillet builds on. False outside a fillet.
 thread_local bool t_short_selected = false;
+// Set by the outermost fillet() too (mitcad#4855): whether an edge that
+// meets the fillet's own selection as given at one of its edges' vertices,
+// itself not selected, is shorter than kShortEdge and not one point
+// (short_edge_beside). Only then does dress() take the tighter tolerances
+// for such an edge beside a selected one. False outside a fillet.
+thread_local bool t_short_beside = false;
 
 class ShortSelectedScope {
 public:
-  explicit ShortSelectedScope(bool short_selected) : m_previous(t_short_selected) {
+  ShortSelectedScope(bool short_selected, bool short_beside)
+      : m_previous(t_short_selected), m_previous_beside(t_short_beside) {
     t_short_selected = short_selected;
+    t_short_beside = short_beside;
   }
-  ~ShortSelectedScope() { t_short_selected = m_previous; }
+  ~ShortSelectedScope() {
+    t_short_selected = m_previous;
+    t_short_beside = m_previous_beside;
+  }
   ShortSelectedScope(const ShortSelectedScope&) = delete;
   ShortSelectedScope& operator=(const ShortSelectedScope&) = delete;
 
 private:
   bool m_previous;
+  bool m_previous_beside;
 };
 
 class FilletDepthScope {
@@ -1361,6 +1388,30 @@ bool tries_trace_on() {
 #else
     const char* value = std::getenv("MITCAD_DRESSUP_TRIES");
     return value != nullptr && value[0] != '\0';
+#endif
+  }();
+  return on;
+}
+
+// Whether MITCAD_DRESSUP_TRIES is `starts`: TryTime then also writes a
+// line when a try begins and at the steps it notes (TryTime::step), at
+// once, so that a try that never ends still shows where it runs
+// (mitcad#5380: a gear's rounding ran on with no try ended, and no stack
+// sample could be taken where the process could not be attached to).
+bool tries_starts_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_DRESSUP_TRIES") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = std::strcmp(value, "starts") == 0;
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_DRESSUP_TRIES");
+    return value != nullptr && std::strcmp(value, "starts") == 0;
 #endif
   }();
   return on;
@@ -1485,14 +1536,153 @@ void dump_fillet_input(const std::string& feature, const Shape& body, const std:
   std::fprintf(stderr, "dressup-dump: fillet %s: wrote %s and %s\n", feature.c_str(), brep.c_str(), tcl.c_str());
 }
 
+// With MITCAD_DRESSUP_DUMP: a weighted fillet's rolling ball result, before
+// the re-cut with the conics (weighted_fillet, mitcad#5074), written as
+// `fillet-rolled-<stamp>-<n>-<feature>.brep` beside the inputs, so that a
+// re-cut that fails can be run again on the body it was given.
+void dump_rolled_result(const std::string& feature, const Shape& rolled) {
+  const std::string folder = dressup_dump_folder();
+  if (folder.empty() || !dressup_dump_feature(feature)) {
+    return;
+  }
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  static std::atomic<int> count{0};
+  std::string name;
+  for (const char c : feature) {
+    name += std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_';
+  }
+  const std::string brep = folder + "/fillet-rolled-" + stamp + "-" + std::to_string(++count) + "-" + name + ".brep";
+  if (!BRepTools::Write(rolled.occt(), brep.c_str())) {
+    std::fprintf(stderr, "dressup-dump: could not write %s\n", brep.c_str());
+    return;
+  }
+  std::fprintf(stderr, "dressup-dump: fillet %s: its rolling ball result before the re-cut: wrote %s\n",
+               feature.c_str(), brep.c_str());
+}
+
+// The fewest seconds a kernel fillet build takes to be written with
+// MITCAD_DRESSUP_DUMP (dump_kernel_build): MITCAD_DRESSUP_DUMP_BUILDS, 0
+// (none written) when it is not set or not a positive number.
+double dressup_dump_builds() {
+  static const double least = [] {
+    std::string named;
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_DRESSUP_DUMP_BUILDS") == 0 && value != nullptr) {
+      named = value;
+      std::free(value);
+    }
+#else
+    if (const char* value = std::getenv("MITCAD_DRESSUP_DUMP_BUILDS")) {
+      named = value;
+    }
+#endif
+    char* end = nullptr;
+    const double parsed = std::strtod(named.c_str(), &end);
+    return named.empty() || end == named.c_str() || !(parsed > 0.0) ? 0.0 : parsed;
+  }();
+  return least;
+}
+
+// One edge given to a kernel fillet build, in the order it was added
+// (dump_kernel_build): its index in the body, and its constant radius, or
+// a negative one for an edge of another size (variable, spline).
+struct BuildEdge {
+  int edge;
+  double radius;
+};
+
+// With MITCAD_DRESSUP_DUMP and MITCAD_DRESSUP_DUMP_BUILDS (mitcad#5461):
+// one kernel fillet build of round_edges (a foot corners' pass, a retry)
+// that took at least that many seconds (`seconds`, ending as `outcome`
+// says), written as it was given to the kernel, to run and time that very
+// build in the OCCT lab: the body (which the build does not change) as
+// `build-<stamp>-<n>-<feature>-<edges>.brep` and beside it a DRAW script
+// of the same name (`.tcl`) that restores it from its own folder, numbers
+// its edges (`explode b e`) and builds the rounding as MitCad does
+// (`mitcadblend`: the contours stopped at the given edges' turns and
+// carried across notches) with the edges in the order they were added,
+// timed (`dchrono`). What `mitcadblend` does not set (tight or finer walks,
+// the kernel's ends, vanishing ends, slivers rolled on past, edges of other
+// sizes) is listed in comments. A "dressup-dump:" line on standard error
+// names the files.
+void dump_kernel_build(const std::string& feature, const Shape& body, const std::vector<BuildEdge>& added,
+                       const std::string& notes, double seconds, const std::string& outcome) {
+  const double least = dressup_dump_builds();
+  if (least <= 0.0 || seconds < least) {
+    return;
+  }
+  const std::string folder = dressup_dump_folder();
+  if (folder.empty() || !dressup_dump_feature(feature)) {
+    return;
+  }
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  static std::atomic<int> count{0};
+  std::string name;
+  for (const char c : feature) {
+    name += std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_';
+  }
+  const std::string base = folder + "/build-" + stamp + "-" + std::to_string(++count) + "-" + name + "-" +
+                           std::to_string(added.size());
+  const std::string brep = base + ".brep";
+  if (!BRepTools::Write(body.occt(), brep.c_str())) {
+    std::fprintf(stderr, "dressup-dump: could not write %s\n", brep.c_str());
+    return;
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> numbered;
+  TopExp::MapShapes(body.occt(), TopAbs_EDGE, numbered);
+  std::string pairs;
+  std::string other;
+  for (const BuildEdge& given : added) {
+    const std::string edge = "b_" + std::to_string(numbered.FindIndex(body.edge(given.edge)));
+    if (given.radius > 0.0) {
+      char radius[32];
+      std::snprintf(radius, sizeof radius, "%.17g", given.radius);
+      pairs += std::string(" ") + radius + " " + edge;
+    } else {
+      other += " " + edge;
+    }
+  }
+  char took[64];
+  std::snprintf(took, sizeof took, "%.3f", seconds);
+  std::string script = "# kernel fillet build of " + feature + ", " + std::to_string(added.size()) + " edges, " +
+                       outcome + " in " + took + " s (mitcad#5461: MITCAD_DRESSUP_DUMP_BUILDS)\n";
+  if (!notes.empty()) {
+    script += "# not set by mitcadblend:" + notes + "\n";
+  }
+  if (!other.empty()) {
+    script += "# edges of other sizes, left out:" + other + "\n";
+  }
+  const std::string file_name = brep.substr(brep.find_last_of("/\\") + 1);
+  script += "pload MODELING\nrestore " + file_name + " b\nexplode b e\ndchrono t -restart\nmitcadblend r b" + pairs +
+            "\ndchrono t -stop -counter kernel_build\ncheckshape r\n";
+  const std::string tcl = base + ".tcl";
+  if (std::FILE* file = std::fopen(tcl.c_str(), "w")) {
+    std::fputs(script.c_str(), file);
+    std::fclose(file);
+  }
+  std::fprintf(stderr, "dressup-dump: fillet %s: a kernel build of %zu edges, %s in %s s: wrote %s and %s\n",
+               feature.c_str(), added.size(), outcome.c_str(), took, brep.c_str(), tcl.c_str());
+}
+
 // How many TryTime scopes of this thread are open, for the lines' indent.
 thread_local int t_try_depth = 0;
+
+class TryTime;
+// The innermost TryTime of this thread that is timing (mark_try).
+thread_local TryTime* t_innermost_try = nullptr;
 
 // With MITCAD_DRESSUP_TRIES: a "dressup-tries:" line on standard error when
 // a try of a fillet or chamfer ends (the whole outermost fillet or chamfer,
 // each way dress() takes, each kernel rounding or bevel), indented by how
 // deep it runs inside other tries, with how it ended (returned, or left by
-// an exception), what it noted on the way (`mark`: the kernel's build and
+// an exception, "(cancelled)" where the operation's cancel was asked for
+// then, mitcad#5376), what it noted on the way (`mark`: the kernel's build and
 // how it ended) and its time (mitcad#4855: three CLI tests of reported and
 // imported designs grew from about a minute to four, and nothing said which
 // tries of which rounding or bevel took the time). Nothing is written, and
@@ -1505,15 +1695,27 @@ public:
       m_what = std::move(what);
       m_exceptions = std::uncaught_exceptions();
       m_start = std::chrono::steady_clock::now();
+      if (tries_starts_on()) {
+        std::fprintf(stderr, "dressup-tries-start: %*s%s %s\n", 2 * t_try_depth, "", m_feature.c_str(),
+                     m_what.c_str());
+        std::fflush(stderr);
+      }
       ++t_try_depth;
+      m_outer = t_innermost_try;
+      t_innermost_try = this;
     }
   }
   ~TryTime() {
     if (!m_on) {
       return;
     }
+    t_innermost_try = m_outer;
     --t_try_depth;
-    const char* how = std::uncaught_exceptions() > m_exceptions ? "left by an exception" : "returned";
+    // (Left while the operation's cancel was asked for: noticed it here,
+    // mitcad#5376.)
+    const char* how = std::uncaught_exceptions() <= m_exceptions ? "returned"
+                      : cancel_requested()                      ? "left by an exception (cancelled)"
+                                                                : "left by an exception";
     std::fprintf(stderr, "dressup-tries: %*s%s %s: %s%s in %.3f s\n", 2 * t_try_depth, "", m_feature.c_str(),
                  m_what.c_str(), how, m_marks.c_str(), elapsed());
   }
@@ -1531,6 +1733,16 @@ public:
     }
   }
 
+  // With MITCAD_DRESSUP_TRIES=starts: a line at once that the try reached
+  // the step `words` (tries_starts_on).
+  void step(const std::string& words) const {
+    if (m_on && tries_starts_on()) {
+      std::fprintf(stderr, "dressup-tries-step: %*s%s %s: %s at %.3f s\n", 2 * (t_try_depth - 1), "",
+                   m_feature.c_str(), m_what.c_str(), words.c_str(), elapsed());
+      std::fflush(stderr);
+    }
+  }
+
 private:
   double elapsed() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count(); }
 
@@ -1540,7 +1752,19 @@ private:
   std::string m_marks;
   int m_exceptions = 0;
   std::chrono::steady_clock::time_point m_start;
+  TryTime* m_outer = nullptr;
 };
+
+// `words` with the time since it began in the line of the innermost try
+// that is timed (TryTime::mark), for the steps of a helper that has no try
+// of its own (mitcad#4855: a rounding's 4.9 s ending it where it ran past a
+// chain's end, its steps not told apart). Nothing without
+// MITCAD_DRESSUP_TRIES.
+void mark_try(const std::string& words) {
+  if (t_innermost_try != nullptr) {
+    t_innermost_try->mark(words);
+  }
+}
 
 // The number of edges `owner` selects, for TryTime's words.
 std::string selected_count(const std::vector<int>& owner) {
@@ -1814,6 +2038,92 @@ ShapePtr over_touching_lines(const std::string& feature, const Shape& input, con
     }
     throw std::runtime_error(text);
   }
+}
+
+// Set while a dressup builds on the body without the jogs in its chains
+// (over_chain_jogs): none is looked for again there.
+thread_local bool t_chain_jogs = false;
+
+// (mitcad#5169) A fillet or chamfer whose chains break at a jog: a face no
+// wider than a micrometre across the rim, with an edge that short there,
+// the rim's edges on its two sides running on into each other
+// (chain_jogs.hpp: a drawing's outline closed a hundredth of a micrometre
+// short of its start, extruded into a pocket; the chain stopped at the
+// jog on both sides, and the geometry kernel could not end the rounding
+// against a face that thin, at any radius). `build` (the dressup itself)
+// works on the body without those faces (narrow_faces.hpp, sewn within
+// the jog's size), the selected edges named as there: the faces keep
+// their names, so the edges between them do too, and the chain runs on
+// round the whole rim. Its errors are the dressup's on that body. Null
+// where the chains meet no jog, or a selected edge has no name of its own
+// on that body; the dressup then goes on with the input as it is.
+template <class Set, class Build>
+ShapePtr over_chain_jogs(const Shape& input, const std::vector<Set>& sets, Build&& build) {
+  if (t_chain_jogs) {
+    return nullptr;
+  }
+  std::vector<int> owner;
+  try {
+    owner = select_edges(input, sets);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception&) {
+    return nullptr; // the dressup names what is wrong with the selection
+  }
+  std::vector<char> runs_on;
+  for (const Set& set : sets) {
+    runs_on.push_back(set.tangent_chain ? 1 : 0);
+  }
+  ShapeMap jogs;
+  ShapePtr cleared;
+  try {
+    OCC_CATCH_SIGNALS
+    std::vector<int> chain = owner;
+    detail::follow_tangent_chains(input, chain, runs_on);
+    jogs = detail::chain_jog_faces(input, chain, runs_on);
+    if (jogs.IsEmpty()) {
+      return nullptr;
+    }
+    int taken = 0;
+    cleared = detail::without_narrow_faces(input, jogs, ShapeMap(), detail::kChainJog, taken, std::string());
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  } catch (const std::exception&) {
+    return nullptr;
+  }
+  if (!cleared) {
+    return nullptr;
+  }
+  // The jogs' own edges go with them.
+  ShapeMap gone;
+  for (int i = 1; i <= jogs.Extent(); ++i) {
+    TopExp::MapShapes(jogs(i), TopAbs_EDGE, gone);
+  }
+  std::vector<Set> on_cleared = sets;
+  for (Set& set : on_cleared) {
+    set.edges.clear();
+    set.faces.clear();
+  }
+  for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    const int set = owner[static_cast<std::size_t>(e)];
+    if (set < 0 || gone.Contains(input.edge(e))) {
+      continue;
+    }
+    const std::string& name = input.edge_name(e);
+    if (name.empty() || cleared->find_edges(name).size() != 1) {
+      return nullptr;
+    }
+    on_cleared[static_cast<std::size_t>(set)].edges.push_back(name);
+  }
+  struct Guard {
+    Guard() { t_chain_jogs = true; }
+    ~Guard() { t_chain_jogs = false; }
+    Guard(const Guard&) = delete;
+    Guard& operator=(const Guard&) = delete;
+  } guard;
+  return build(*cleared, on_cleared);
 }
 
 // Whether edge `a` runs along edge `b`: its ends and its middle lie on b
@@ -4974,6 +5284,134 @@ std::vector<int> convex_over_consumed_face(const Shape& body, const std::vector<
   return later;
 }
 
+// The groups of a fillet's edges that the geometry kernel rounds apart
+// (independent_edge_groups, owner lists of the edges of `t_apart_input`,
+// the body the fillet was given), set while fillet() builds them
+// (ApartGroupsScope), for the foot corners' passes of round_edges
+// (mitcad#5289).
+thread_local const Shape* t_apart_input = nullptr;
+thread_local const std::vector<std::vector<int>>* t_apart_groups = nullptr;
+
+class ApartGroupsScope {
+public:
+  ApartGroupsScope(const Shape& input, const std::vector<std::vector<int>>& groups)
+      : m_input(t_apart_input), m_groups(t_apart_groups) {
+    t_apart_input = &input;
+    t_apart_groups = &groups;
+  }
+  ~ApartGroupsScope() {
+    t_apart_input = m_input;
+    t_apart_groups = m_groups;
+  }
+  ApartGroupsScope(const ApartGroupsScope&) = delete;
+  ApartGroupsScope& operator=(const ApartGroupsScope&) = delete;
+
+private:
+  const Shape* m_input;
+  const std::vector<std::vector<int>>* m_groups;
+};
+
+// The edges of `first` (an owner list of `body`'s edges: a foot corners'
+// pass's first build) that lie in the groups the kernel rounds apart
+// (t_apart_groups) holding one of the edges `later`, as an owner list of
+// `body`'s edges. Empty where those groups hold all of `first`'s edges or
+// none, where no groups are known, or where `body` is not the fillet's
+// input or a working copy of it (its edges in the same order with the same
+// names, as detail::working_copy makes it).
+std::vector<int> first_in_own_groups(const Shape& body, const std::vector<int>& first, const std::set<int>& later) {
+  if (!t_apart_input || !t_apart_groups || t_apart_groups->size() < 2) {
+    return {};
+  }
+  const Shape& input = *t_apart_input;
+  const std::size_t count = static_cast<std::size_t>(body.edge_count());
+  if (input.edge_count() != body.edge_count() || first.size() != count) {
+    return {};
+  }
+  for (const std::vector<int>& group : *t_apart_groups) {
+    if (group.size() != count) {
+      return {};
+    }
+  }
+  const auto same_edge = [&](int e) {
+    return e >= 0 && e < body.edge_count() && !body.edge_name(e).empty() && body.edge_name(e) == input.edge_name(e);
+  };
+  std::vector<const std::vector<int>*> held;
+  for (const int e : later) {
+    if (!same_edge(e)) {
+      return {};
+    }
+    for (const std::vector<int>& group : *t_apart_groups) {
+      if (group[static_cast<std::size_t>(e)] >= 0 && std::find(held.begin(), held.end(), &group) == held.end()) {
+        held.push_back(&group);
+      }
+    }
+  }
+  std::vector<int> own(count, -1);
+  int in_first = 0, in_own = 0;
+  for (std::size_t e = 0; e < count; ++e) {
+    if (first[e] < 0) {
+      continue;
+    }
+    ++in_first;
+    if (std::any_of(held.begin(), held.end(), [&](const std::vector<int>* group) { return (*group)[e] >= 0; })) {
+      if (!same_edge(static_cast<int>(e))) {
+        return {};
+      }
+      own[e] = first[e];
+      ++in_own;
+    }
+  }
+  if (in_own == 0 || in_own == in_first) {
+    return {};
+  }
+  return own;
+}
+
+// Where the kernel's fillet build of `contours` contours stood at progress
+// `position` (a fraction of its range: one step per contour, then one for
+// the corners and one for the reconstruction, ChFi3d_Builder::Compute).
+std::string fillet_build_phase(double position, int contours) {
+  const int steps = contours + 2;
+  const double step = position * steps;
+  if (step < 0.5) {
+    return "before its contours";
+  }
+  if (step < contours + 0.5) {
+    const int k = static_cast<int>(std::floor(step + 1.0e-6));
+    return "in contour " + std::to_string(k) + " of " + std::to_string(contours) +
+           (k == contours ? " or the passes after the contours" : "");
+  }
+  if (step < contours + 1.5) {
+    return "in its corners";
+  }
+  return "in its reconstruction or after it (the rounding over slot mouths)";
+}
+
+// For the tries' trace: how a cancel stopped the kernel's fillet build
+// (mitcad#5376), from its questions for a user break (`watch`, seconds
+// since the build began): when it was last answered no, when it first
+// answered yes and where the build stood then, and when it came back. A
+// long time between the last no and the first yes, or between the yes and
+// the return, is a stretch of the build that asked nothing.
+std::string stopped_build(const detail::BreakWatch& watch, int contours) {
+  char text[512];
+  const double back = watch.elapsed();
+  if (watch.first_broken() >= 0.0) {
+    std::snprintf(text, sizeof text,
+                  "the kernel stopped by the cancel: last asked unbroken %.3f s into its build (%s), "
+                  "the break answered at %.3f s (%s), back at %.3f s",
+                  watch.last_unbroken(), fillet_build_phase(watch.last_unbroken_position(), contours).c_str(),
+                  watch.first_broken(), fillet_build_phase(watch.first_broken_position(), contours).c_str(), back);
+  } else {
+    std::snprintf(text, sizeof text,
+                  "the kernel came back after the cancel without being asked again: last asked unbroken %.3f s "
+                  "into its build (%s), back at %.3f s",
+                  watch.last_unbroken(), fillet_build_phase(watch.last_unbroken_position(), contours).c_str(),
+                  back);
+  }
+  return text;
+}
+
 // The rolling ball fillets of the sets (none asymmetric or G2) that own the
 // body's edges, at their sizes times `scale`, their contours added in the
 // order the sets list their edges (`listed`) or in the body's.
@@ -4988,6 +5426,8 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
   // core swept by the ball, or refused in words with no smaller retry,
   // mitcad#1954.)
   if (rolling_ball_corners) {
+    // (Each step a line at once with MITCAD_DRESSUP_TRIES=starts, mitcad#5380.)
+    time.step("corners meeting in an edge's middle looked for");
     if (ShapePtr cored = where_corners_meet(feature, body, sets, owner, scale)) {
       return cored;
     }
@@ -4998,8 +5438,10 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
   // for no foot corners again, nor does the retry in the body's order
   // below.)
   if (rolling_ball_corners && foot_corners) {
+    time.step("foot corners looked for");
     FootCorners corners(body, owner);
     const std::vector<std::set<int>> groups = corners.groups();
+    time.step(std::to_string(groups.size()) + " groups of foot corners");
     ShapePtr best;
     std::set<int> taken;
     for (const std::set<int>& group : groups) {
@@ -5013,6 +5455,21 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
           for (const int edge : pass) {
             first[static_cast<std::size_t>(edge)] = -1;
           }
+        }
+        // Where the fillet's edges lie in groups the kernel rounds apart
+        // (t_apart_groups), the first build's edges in the groups of this
+        // corner's edges first, alone: where they fail, the first build of
+        // all fails too (the other groups' contours do not touch them, and
+        // a lens's two roundings are joined only where no other contour
+        // failed, port patch 0821), so the pass is left out at the cost of
+        // that small build (mitcad#5289: a pattern's four copies of a fin
+        // whose foot is a lens rounded on both edges; each copy's pass left
+        // the lens's concave edge alone in a build of 10 edges, which the
+        // kernel failed in 1.7 s, twice a copy, 14 s where the edge alone
+        // failed in 0.06 s).
+        const std::vector<int> own_first = first_in_own_groups(body, first, group);
+        if (!own_first.empty()) {
+          round_edges(feature, body, sets, own_first, rolling_ball_corners, scale, tight, listed, false);
         }
         ShapePtr result = round_edges(feature, body, sets, first, rolling_ball_corners, scale, tight, listed, false);
         for (const std::vector<int>& pass : passes) {
@@ -5044,6 +5501,7 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
       return best;
     }
   }
+  time.step("the kernel's contours set up");
   BRepFilletAPI_MakeFillet maker(body.occt());
   if (tight) {
     maker.SetParams(kTight[0], kTight[1], kTight[2], kTight[3], kTight[4], kTight[5]);
@@ -5106,8 +5564,21 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
   // others of their pass, FootCorners.)
   std::stable_partition(order.begin(), order.end(),
                         [&](int edge) { return std::find(late.begin(), late.end(), edge) == late.end(); });
+  // (Every selected edge in this order, for MITCAD_DRESSUP_DUMP_BUILDS:
+  // dump_kernel_build, mitcad#5461.)
+  std::vector<BuildEdge> given;
   for (const int edge : order) {
     const int s = owner[static_cast<std::size_t>(edge)];
+    if (s >= 0) {
+      const FilletSet& set = sets[static_cast<std::size_t>(s)];
+      double radius = -1.0;
+      if (set.size == FilletSize::Constant || set.size == FilletSize::FullRound) {
+        radius = set.radius * scale;
+      } else if (set.size == FilletSize::ChordLength) {
+        radius = chord_radius(body, edge, set.chord) * scale;
+      }
+      given.push_back(BuildEdge{edge, radius});
+    }
     if (s < 0 || maker.Contour(body.edge(edge)) != 0) {
       continue;
     }
@@ -5203,15 +5674,67 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
     // (The single build's failure stands.)
     return nullptr;
   };
+  // (With MITCAD_DRESSUP_DUMP_BUILDS, a build that took long written for
+  // DRAW once it ends, however it ends: dump_kernel_build, mitcad#5461.)
+  const auto dump_if_slow = [&](const std::chrono::steady_clock::time_point began, const std::string& outcome) {
+    if (dressup_dump_builds() <= 0.0) {
+      return;
+    }
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    std::string notes;
+    if (tight) {
+      notes += " tight tolerances (kTight);";
+    } else if (t_finer_walk) {
+      notes += " a finer walk (kFinerWalk);";
+    }
+    if (t_kernel_ends) {
+      notes += " the kernel's ends (StopChainsAtEndsOf);";
+    }
+    if (!vanishing.IsEmpty()) {
+      notes += " vanishing ends (StopChainsAtVanishingEnds);";
+    }
+    if (t_selected_themselves != nullptr) {
+      notes += " slivers rolled on past only as selected (RollOnPastSliversInto);";
+    }
+    if (!setbacks.empty()) {
+      notes += " setback corners;";
+    }
+    if (!late.empty()) {
+      notes += " a foot corner's convex edges last (in the order given);";
+    }
+    // (A dump that fails changes nothing of the build's outcome.)
+    try {
+      OCC_CATCH_SIGNALS
+      dump_kernel_build(feature, body, given, notes, seconds, outcome);
+    } catch (...) {
+      std::fprintf(stderr, "dressup-dump: fillet %s: a kernel build could not be written\n", feature.c_str());
+    }
+  };
+  time.step("the kernel's build of " + std::to_string(maker.NbContours()) + " contours started");
+  // (With the tries' trace, where the kernel's build stood when a cancel
+  // stopped it, mitcad#5376.)
+  detail::BreakWatch watch;
+  const std::chrono::steady_clock::time_point build_began = std::chrono::steady_clock::now();
   try {
-    detail::build(maker);
+    detail::build(maker, time.on() ? &watch : nullptr);
+  } catch (const Cancelled&) {
+    dump_if_slow(build_began, "stopped by a cancel");
+    time.step("the kernel's build stopped by a cancel");
+    if (time.on()) {
+      time.mark(stopped_build(watch, maker.NbContours()));
+    }
+    throw;
   } catch (const Standard_Failure&) {
+    dump_if_slow(build_began, "the kernel threw");
     time.mark("the kernel threw");
+    time.step("the kernel threw");
     if (ShapePtr made = concave_first()) {
       return made;
     }
     throw;
   }
+  dump_if_slow(build_began, maker.IsDone() ? "built" : "not built");
+  time.step(maker.IsDone() ? "the kernel built it" : "the kernel did not build it");
   if (time.on()) {
     time.mark(maker.IsDone() ? std::string("the kernel built it")
                              : "the kernel did not build it (failure " +
@@ -5693,11 +6216,16 @@ detail::G2Corner curvature_corner(const Shape& body, int vertex, const std::vect
 // there is not rounded, the chains meet in a mitre. An asymmetric or
 // weighted chain that meets other rounded edges where every edge is
 // rounded is unsupported. Weighted tangent chains whose chamfer or bevels
-// cannot be built are re-cut from their rolling ball fillet (mitcad#4894).
+// cannot be built are re-cut from their rolling ball fillet (mitcad#4894),
+// or built as valleys of tubes through their nodes, each re-cut with its
+// conic, where the rolling ball fails there (mitcad#5074).
 ShapePtr bevelled_and_blended(const std::string& feature, const Shape& start, BRepFilletAPI_MakeChamfer& maker,
                               const std::vector<FilletSet>& sets, const std::map<std::string, int>& set_of_edge,
                               const std::map<std::string, detail::BlendSection>& kinds, double scale,
                               const std::vector<detail::G2Corner>& corners);
+
+ShapePtr node_roundings(const std::string& feature, const Shape& body, const std::vector<FilletSet>& sets,
+                        const std::vector<int>& owner);
 
 ShapePtr round_and_blend(const std::string& feature, const Shape& input, const std::vector<FilletSet>& sets,
                          const std::vector<int>& input_owner, const std::vector<char>& blended,
@@ -5952,8 +6480,14 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
                                       : "unsupported: curvature continuous fillets with a variable radius");
     }
   }
-  // Every edge of the chains, with its set's cross-section.
+  // Every edge of the chains, with its set's cross-section, and its set by
+  // index: the geometry kernel's tangent chain of a weighted set runs on
+  // past the edges it selected (a valley between two tubes split by the
+  // booleans), and the valleys' roundings through the nodes below take the
+  // whole chain, as the rolling ball's take Mitcad's own chains
+  // (mitcad#5074).
   std::map<std::string, detail::BlendSection> kinds;
+  std::vector<int> chain_owner(static_cast<std::size_t>(start.edge_count()), -1);
   for (int ic = 1; ic <= maker.NbContours(); ++ic) {
     int s = -1;
     for (int ie = 1; ie <= maker.NbEdges(ic) && s < 0; ++ie) {
@@ -5975,6 +6509,10 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
       if (const auto name = start.name_of_edge(maker.Edge(ic, ie))) {
         kinds[*name] = kind;
       }
+      const int e = start.edge_index(maker.Edge(ic, ie));
+      if (e >= 0 && e < static_cast<int>(chain_owner.size())) {
+        chain_owner[static_cast<std::size_t>(e)] = s;
+      }
     }
   }
   // Weighted tangent chains only, with no corner to patch: where their
@@ -5982,8 +6520,11 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
   // past what bevels can take, three meeting past a consumed tip), the
   // rolling ball fillet of the same edges re-cut with the conics
   // (reweight_blends, mitcad#4894). The conic's contact lines are the
-  // rolling ball's, so the two give one rounding; the bevels' error stands
-  // where the re-cut cannot be made either.
+  // rolling ball's, so the two give one rounding. Where the re-cut cannot
+  // be made either, its error stands when the rolling ball fillet was
+  // built, the bevels' error when it was not. Where the kernel's rolling
+  // ball itself fails at nodes where tubes meet, the valleys' roundings
+  // through the nodes are built with the conics instead (mitcad#5074).
   bool all_weighted = corners.empty() && !set_of_edge.empty();
   for (const auto& [name, s] : set_of_edge) {
     all_weighted = all_weighted && weighted(sets[static_cast<std::size_t>(s)]);
@@ -6001,6 +6542,12 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
     bevels_failed = std::current_exception();
   }
   TryTime time(feature, "weighted roundings re-cut from the rolling ball's");
+  // Where the rolling ball fillet was built and only its re-cut failed,
+  // the re-cut's error is the one that says why (mitcad#5042): its text,
+  // in place of the bevels' where theirs is not a refusal in words (whose
+  // kind the callers act on).
+  bool rolled_made = false;
+  std::optional<std::string> recut_failed;
   try {
     OCC_CATCH_SIGNALS
     std::vector<FilletSet> rolling = sets;
@@ -6015,7 +6562,42 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
         start_owner[static_cast<std::size_t>(e)] = s;
       }
     }
-    const ShapePtr rolled = round_edges(feature, start, rolling, start_owner, rolling_ball_corners, scale, tight);
+    ShapePtr rolled;
+    std::exception_ptr ball_failed;
+    try {
+      OCC_CATCH_SIGNALS
+      rolled = round_edges(feature, start, rolling, start_owner, rolling_ball_corners, scale, tight);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (...) {
+      ball_failed = std::current_exception();
+    }
+    if (!rolled) {
+      // Where the kernel's rolling ball fails at the nodes where tubes
+      // meet, the valleys' roundings run on through the nodes, as the
+      // rolling ball's own are at the exact size (or_mitred), each re-cut
+      // with its conic (node_roundings, mitcad#5074), along the whole
+      // chains (chain_owner: a valley's chain that stopped at the selected
+      // edges would end between its two tubes, at no node and no plane).
+      if (rolling_ball_corners && scale == 1.0) {
+        std::vector<int> whole = start_owner;
+        for (std::size_t e = 0; e < whole.size() && e < chain_owner.size(); ++e) {
+          if (whole[e] < 0) {
+            whole[e] = chain_owner[e];
+          }
+        }
+        ShapePtr node = node_roundings(feature, *detail::working_copy(start), sets, whole);
+        if (node) {
+          time.mark("the valleys' roundings through the nodes");
+          return node;
+        }
+      }
+      if (ball_failed) {
+        std::rethrow_exception(ball_failed);
+      }
+      throw std::runtime_error("the rolling ball fillet of the weighted roundings was not built");
+    }
+    rolled_made = true;
     ShapePtr result = detail::reweight_blends(feature, start, *rolled, kinds);
     result->copy_notes(*rolled);
     return result;
@@ -6023,10 +6605,26 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
     throw;
   } catch (const Standard_Failure& e) {
     time.mark(std::string("not made: ") + e.what());
+    if (rolled_made) {
+      recut_failed = e.what();
+    }
   } catch (const std::exception& e) {
     time.mark(std::string("not made: ") + e.what());
+    if (rolled_made) {
+      recut_failed = e.what();
+    }
   } catch (...) {
     time.mark("not made");
+  }
+  if (recut_failed) {
+    try {
+      std::rethrow_exception(bevels_failed);
+    } catch (const std::invalid_argument&) {
+      throw;
+    } catch (...) {
+      const bool said = recut_failed->rfind("fillet failed", 0) == 0 || recut_failed->rfind("unsupported", 0) == 0;
+      throw std::runtime_error(said ? *recut_failed : "fillet failed; " + *recut_failed);
+    }
   }
   std::rethrow_exception(bevels_failed);
 }
@@ -6146,7 +6744,8 @@ ShapePtr mitred_roundings(const std::string& feature, const Shape& body, const s
 // The fillet's roundings as valleys of tubes run on through their nodes
 // (node_dressup.hpp): roundings of constant radius of concave edges between
 // tubes of one radius, meeting at nodes whose facets are narrower than the
-// radius; null when they are not such roundings or cannot be built so.
+// radius; null when they are not such roundings or cannot be built so. A
+// weighted tangent set's valleys take its conic (mitcad#5074).
 ShapePtr node_roundings(const std::string& feature, const Shape& body, const std::vector<FilletSet>& sets,
                         const std::vector<int>& owner) {
   std::vector<detail::NodeEdge> edges;
@@ -6156,10 +6755,10 @@ ShapePtr node_roundings(const std::string& feature, const Shape& body, const std
       continue;
     }
     const FilletSet& set = sets[static_cast<std::size_t>(s)];
-    if (shaped(set) || set.size != FilletSize::Constant) {
+    if (set.curvature || set.size != FilletSize::Constant) {
       return nullptr;
     }
-    edges.push_back({edge, set.radius});
+    edges.push_back({edge, set.radius, weighted(set) ? set.weight : 1.0});
   }
   return detail::node_fillet(feature, body, edges);
 }
@@ -6906,24 +7505,65 @@ ShapePtr with_piece_names(const ShapePtr& result, const MergedEdges& merged, con
 // not one point: an edge whose two vertices overlap within their
 // tolerances is one point to OCCT, no piece a rounding is walked along
 // (mitcad#4507).
+// Whether `edge` is shorter than kShortEdge and not one point (neither
+// degenerated nor with its two vertices overlapping within their
+// tolerances); false where OCCT fails on it.
+bool short_piece(const TopoDS_Edge& edge) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    const TopoDS_Vertex first_vertex = TopExp::FirstVertex(edge);
+    const TopoDS_Vertex last_vertex = TopExp::LastVertex(edge);
+    const bool one_point = !first_vertex.IsNull() && !last_vertex.IsNull() && !first_vertex.IsSame(last_vertex) &&
+                           BRep_Tool::Pnt(first_vertex).Distance(BRep_Tool::Pnt(last_vertex)) <=
+                               BRep_Tool::Tolerance(first_vertex) + BRep_Tool::Tolerance(last_vertex);
+    return !one_point && edge_length(edge) < kShortEdge;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
 bool short_selected_edge(const Shape& body, const std::vector<int>& owner) {
   for (int e = 0; e < body.edge_count() && e < static_cast<int>(owner.size()); ++e) {
-    const TopoDS_Edge& edge = body.edge(e);
-    if (owner[static_cast<std::size_t>(e)] < 0 || BRep_Tool::Degenerated(edge)) {
+    if (owner[static_cast<std::size_t>(e)] >= 0 && short_piece(body.edge(e))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether an edge of `body` that `owner` does not select, but that meets a
+// selected edge at one of its vertices, is shorter than kShortEdge and not
+// one point (short_piece, mitcad#4855). At the defaults OCCT walks the
+// rounding's end at that vertex within more than the short edge's length,
+// as along a short selected edge (mitcad#4371, whose first form took these
+// edges too): a reported nut design's roundings beside a thread's pieces
+// failed at the defaults and were built only past the narrow faces or over
+// the cut-outs after searches of 15 s and more. The piece one point to
+// OCCT that mitcad#4432's tangent chain took on is left out by short_piece.
+bool short_edge_beside(const Shape& body, const std::vector<int>& owner) {
+  ShapeMap vertices;
+  for (int e = 0; e < body.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    if (owner[static_cast<std::size_t>(e)] >= 0) {
+      TopExp::MapShapes(body.edge(e), TopAbs_VERTEX, vertices);
+    }
+  }
+  if (vertices.IsEmpty()) {
+    return false;
+  }
+  for (int e = 0; e < body.edge_count(); ++e) {
+    if (e < static_cast<int>(owner.size()) && owner[static_cast<std::size_t>(e)] >= 0) {
       continue;
     }
-    try {
-      OCC_CATCH_SIGNALS
-      const TopoDS_Vertex first_vertex = TopExp::FirstVertex(edge);
-      const TopoDS_Vertex last_vertex = TopExp::LastVertex(edge);
-      const bool one_point =
-          !first_vertex.IsNull() && !last_vertex.IsNull() && !first_vertex.IsSame(last_vertex) &&
-          BRep_Tool::Pnt(first_vertex).Distance(BRep_Tool::Pnt(last_vertex)) <=
-              BRep_Tool::Tolerance(first_vertex) + BRep_Tool::Tolerance(last_vertex);
-      if (!one_point && edge_length(edge) < kShortEdge) {
-        return true;
-      }
-    } catch (const Standard_Failure&) {
+    const TopoDS_Edge& edge = body.edge(e);
+    bool meets = false;
+    for (TopExp_Explorer vx(edge, TopAbs_VERTEX); vx.More() && !meets; vx.Next()) {
+      meets = vertices.Contains(vx.Current());
+    }
+    if (meets && short_piece(edge)) {
+      return true;
     }
   }
   return false;
@@ -6932,9 +7572,11 @@ bool short_selected_edge(const Shape& body, const std::vector<int>& owner) {
 } // namespace
 
 namespace detail {
-namespace {
-// (Defined with chamfer_trace below.)
+// (Defined with chamfer_trace below; node_dressup.cpp and blend.cpp use
+// them too.)
 bool chamfer_trace_on();
+void trace_line(const std::string& line);
+namespace {
 std::string handled_error();
 } // namespace
 } // namespace detail
@@ -6949,7 +7591,7 @@ namespace {
 // only "none built" at their end).
 void dressup_step_trace(const char* role, const std::string& feature, const std::string& what) {
   if (detail::chamfer_trace_on()) {
-    std::fprintf(stderr, "dressup-trace: %s %s: %s\n", role, feature.c_str(), what.c_str());
+    detail::trace_line(std::string(role) + " " + feature + ": " + what);
   }
 }
 
@@ -6966,7 +7608,8 @@ std::string step_seconds(std::chrono::steady_clock::time_point start) {
 // same algorithm on the input with the pieces of its edges merged
 // (merge_edge_pieces), then, with `tighten` (fillets), where a selected
 // edge is a knife edge or, where the fillet's own selection holds one
-// (t_short_selected), shorter than kShortEdge and not one point, with
+// (t_short_selected), shorter than kShortEdge and not one point, or where
+// such an edge meets the selection at a vertex (t_short_beside), with
 // OCCT's tolerances tightened (kTight), on the input and on the merged one, then
 // on the input with the faces of one surface at its edges' vertices joined
 // as well (merge_edge_pieces with faces), and last on the input with the
@@ -7055,14 +7698,23 @@ ShapePtr dress(const Shape& input, const std::vector<Set>& sets, const std::vect
   // suppressed fillet, built with the suppressed features before it, from
   // coming in, mitcad#4432).
   const bool short_edge = tighten && !knife && t_short_selected && short_selected_edge(input, owner);
-  tighten = tighten && (knife || short_edge);
+  // And where an edge meeting a selected edge at one of its vertices, not
+  // selected itself, is such an edge (short_edge_beside, mitcad#4855):
+  // only where one meets the fillet's own selection as given
+  // (t_short_beside), never for one that meets only edges a tangent chain
+  // or a way of the fillet brings in, nor one that is one point to OCCT.
+  const bool short_beside =
+      tighten && !knife && !short_edge && t_short_beside && short_edge_beside(input, owner);
+  tighten = tighten && (knife || short_edge || short_beside);
   bool merges = true;
   for (const bool tight : {false, true}) {
     if (tight && tighten) {
       start = std::chrono::steady_clock::now();
       try {
         OCC_CATCH_SIGNALS
-        const TryTime time(feature, try_words(knife ? "tight, a knife edge" : "tight, a short edge"));
+        const TryTime time(feature, try_words(knife        ? "tight, a knife edge"
+                                              : short_edge ? "tight, a short edge"
+                                                           : "tight, a short edge beside"));
         const ShapePtr copy = detail::working_copy(input);
         return closed(dressup(*copy, owner, scale, true));
       } catch (const Cancelled&) {
@@ -7475,6 +8127,20 @@ ShapePtr over_narrow_faces(const std::string& feature, const char* role, const S
   };
   // (The searches of the tries without walls that ran to their end.)
   std::vector<Searched> searched;
+  // The tries without walls that filled a body and built the dressup on it,
+  // which did not end the path (mitcad#5445). A try with walls of the same
+  // kind whose search took no wall (OverflowFound::walls) fills that very
+  // body, and the dressup on it ends as it did: it is left out. A rounding
+  // past 21 narrow faces at corners took 14 s on each such body (four
+  // builds of the geometry kernel's rounding, every one failing at the
+  // corners), its try with walls found none and built it again.
+  struct Built {
+    bool at_corners;
+    bool sectors;
+    bool short_ends;
+    std::size_t number;
+  };
+  std::vector<Built> built;
   // (By grouping, each edge at a corner apart or not: no face counted.)
   bool no_face[2] = {false, false};
   ShapePtr unmerged;
@@ -7527,7 +8193,8 @@ ShapePtr over_narrow_faces(const std::string& feature, const char* role, const S
                     : !found.regions ? std::string(" (no space past the far edges") + (walls ? ", no wall" : "") +
                                            (past_known_empty ? ", the spaces as the try without walls found them" : "") +
                                            ")"
-                                     : " (the body filled is not one valid solid with the edges whole)";
+                    : found.edges_split ? " (a selected edge is split in the body filled)"
+                                        : " (the body filled is not one valid solid)";
           if (!found.faces) {
             no_face[at_corners ? 1 : 0] = true;
           }
@@ -7539,6 +8206,23 @@ ShapePtr over_narrow_faces(const std::string& feature, const char* role, const S
         continue;
       }
       const std::string filled = "filled in " + step_seconds(start);
+      // (The body a try without walls of the same kind built on, its walls'
+      // search having taken nothing: left out, mitcad#5445.)
+      if (walls && found.searched && !found.walls) {
+        const auto same = std::find_if(built.begin(), built.end(), [&](const Built& before) {
+          return before.at_corners == at_corners && before.sectors == mode.sectors &&
+                 before.short_ends == mode.short_ends;
+        });
+        if (same != built.end()) {
+          dressup_step_trace(role, feature,
+                             which + ": " + filled + ", left out: no wall, the body filled is the one try " +
+                                 std::to_string(same->number) + " built on");
+          continue;
+        }
+      }
+      if (!walls && found.searched) {
+        built.push_back({at_corners, mode.sectors, mode.short_ends, m + 1});
+      }
       const auto built_from = std::chrono::steady_clock::now();
       detail::Cutouts cutouts = *cleared;
       ShapePtr chamfered;
@@ -7615,6 +8299,96 @@ bool folded_out(const Shape& target, const std::vector<int>& own, const Shape& m
 gp_Pnt middle_of(const TopoDS_Edge& edge) {
   const BRepAdaptor_Curve curve(edge);
   return curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+}
+
+// The edge of `body` that `piece` is a part of: longer than it, its ends
+// and the points at a quarter, the middle and three quarters of it within
+// `near` of that edge (the pieces of an arc split at a closed face's seam,
+// joined into one edge once the face is cut open, mitcad#5077); -1 where
+// there is none.
+int whole_of_piece(const Shape& body, const TopoDS_Edge& piece, double near) {
+  if (BRep_Tool::Degenerated(piece)) {
+    return -1;
+  }
+  const BRepAdaptor_Curve curve(piece);
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  std::vector<gp_Pnt> points;
+  for (const double t : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+    points.push_back(curve.Value(first + (last - first) * t));
+  }
+  const double length = edge_length(piece);
+  for (int i = 0; i < body.edge_count(); ++i) {
+    const TopoDS_Edge& candidate = TopoDS::Edge(body.edge(i));
+    if (BRep_Tool::Degenerated(candidate)) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(candidate, box);
+    box.Enlarge(near);
+    if (box.IsOut(points[2]) || edge_length(candidate) <= length + near) {
+      continue;
+    }
+    bool on = true;
+    for (const gp_Pnt& p : points) {
+      BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), candidate);
+      on = distance.IsDone() && distance.Value() <= near;
+      if (!on) {
+        break;
+      }
+    }
+    if (on) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Whether the picked edges `pieces` of `input` make one run whose every
+// meeting is at a vertex of a closed face's seam (an edge of `input` that
+// one face of it has on both sides): the only case where the pieces of one
+// edge of the cleared body are taken as that edge (mitcad#5077); pieces
+// split elsewhere are left to the other routes.
+bool pieces_meet_at_seams(const Shape& input, const std::vector<int>& pieces) {
+  std::vector<TopoDS_Vertex> meetings;
+  for (std::size_t a = 0; a < pieces.size(); ++a) {
+    TopoDS_Vertex a0;
+    TopoDS_Vertex a1;
+    TopExp::Vertices(TopoDS::Edge(input.edge(pieces[a])), a0, a1);
+    for (std::size_t b = a + 1; b < pieces.size(); ++b) {
+      TopoDS_Vertex b0;
+      TopoDS_Vertex b1;
+      TopExp::Vertices(TopoDS::Edge(input.edge(pieces[b])), b0, b1);
+      for (const TopoDS_Vertex& v : {a0, a1}) {
+        if (!v.IsNull() && (v.IsSame(b0) || v.IsSame(b1))) {
+          meetings.push_back(v);
+        }
+      }
+    }
+  }
+  if (meetings.size() + 1 != pieces.size()) {
+    return false;
+  }
+  for (const TopoDS_Vertex& v : meetings) {
+    bool seam = false;
+    for (int f = 0; f < input.face_count() && !seam; ++f) {
+      const TopoDS_Face face = TopoDS::Face(input.face(f));
+      for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !seam; x.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
+        if (!BRep_Tool::IsClosed(edge, face)) {
+          continue;
+        }
+        TopoDS_Vertex e0;
+        TopoDS_Vertex e1;
+        TopExp::Vertices(edge, e0, e1);
+        seam = v.IsSame(e0) || v.IsSame(e1);
+      }
+    }
+    if (!seam) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Whether MITCAD_TRACE_END_PLANES is set (not empty): ended_on_end_planes
@@ -8361,6 +9135,7 @@ std::optional<EndPlane> wall_end(const Shape& input, const detail::EdgeFaces& ed
       }
       end.past = past;
     } else {
+      trace_end_planes("wall: a face at the end is neither a plane nor a cylinder, face", f);
       continue;
     }
     if (found) {
@@ -8421,6 +9196,13 @@ std::vector<EndPlane> band_wall_ends(const std::vector<EndPlane>& banded, const 
       }
     }
     if (region.IsNull() || allowed.size() < 2) {
+      if (tracing_end_planes()) {
+        std::fprintf(stderr,
+                     "end planes: band: no band past the wall at the end of edge %d at (%.6g, %.6g, %.6g)%s, %d "
+                     "ends allowed\n",
+                     end.edge, end.at.X(), end.at.Y(), end.at.Z(), region.IsNull() ? " (the cut failed)" : "",
+                     static_cast<int>(allowed.size()));
+      }
       continue;
     }
     BRepExtrema_DistShapeShape near_picked(region, picked);
@@ -8432,6 +9214,10 @@ std::vector<EndPlane> band_wall_ends(const std::vector<EndPlane>& banded, const 
       const gp_Pnt touch = near_picked.PointOnShape2(k);
       only = std::any_of(allowed.begin(), allowed.end(),
                          [&](const gp_Pnt& p) { return touch.Distance(p) <= 10.0 * tolerance; });
+      if (!only && tracing_end_planes()) {
+        std::fprintf(stderr, "end planes: band: the band past the wall at the end of edge %d touches at (%.6g, %.6g, %.6g)\n",
+                     end.edge, touch.X(), touch.Y(), touch.Z());
+      }
     }
     if (!only) {
       trace_end_planes("the band past the wall touches a picked edge elsewhere, edge", static_cast<double>(end.edge));
@@ -8484,6 +9270,21 @@ std::vector<EndPlane> end_planes(const Shape& input, const std::vector<int>& own
   // Wall ends whose region past the wall touches a picked edge elsewhere
   // (band_wall_ends, mitcad#4896).
   std::vector<EndPlane> banded;
+  // (The exact form: the picked edges' boxes, made once, so that the
+  // distance from a box past a plane is measured only to the edges whose
+  // boxes come within the tolerance of it. An edge whose box lies farther
+  // lies farther itself; the distances to a thread's turns, most of them
+  // far from the end, were measured one by one for each end, mitcad#4855.)
+  std::vector<std::optional<Bnd_Box>> picked_boxes(static_cast<std::size_t>(input.edge_count()));
+  const auto apart_by_boxes = [&](const Bnd_Box& near, int other) {
+    std::optional<Bnd_Box>& box = picked_boxes[static_cast<std::size_t>(other)];
+    if (!box) {
+      box.emplace();
+      // (From its curve, never a mesh's polygon, which may cut across it.)
+      BRepBndLib::Add(input.edge(other), *box, false);
+    }
+    return !box->IsVoid() && box->IsOut(near);
+  };
   for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
     if (owner[static_cast<std::size_t>(e)] < 0) {
       continue;
@@ -8525,6 +9326,11 @@ std::vector<EndPlane> end_planes(const Shape& input, const std::vector<int>& own
         bool only = near_picked.IsDone();
         for (int i = 1; only && i <= near_picked.NbSolution(); ++i) {
           only = near_picked.Value() > tolerance || near_picked.PointOnShape2(i).Distance(at) <= 10.0 * tolerance;
+          if (!only && tracing_end_planes()) {
+            const gp_Pnt touch = near_picked.PointOnShape2(i);
+            std::fprintf(stderr, "end planes: the region past the end of edge %d touches at (%.6g, %.6g, %.6g)\n", e,
+                         touch.X(), touch.Y(), touch.Z());
+          }
         }
         return only;
       };
@@ -8639,11 +9445,15 @@ std::vector<EndPlane> end_planes(const Shape& input, const std::vector<int>& own
       bool clear = true;
       if (exact) {
         past = box_past(at, gp_Dir(gp_Vec(at, beyond)), s, 0.0);
+        // (Its box grown by the tolerance: what lies outside lies farther.)
+        Bnd_Box near_past;
+        BRepBndLib::Add(past, near_past, false);
+        near_past.Enlarge(2.0 * tolerance);
         // (It touches the picked edges at the end only: the others not at
         // all, this one not past a stretch at its end.)
         for (int other = 0; clear && other < input.edge_count() && other < static_cast<int>(owner.size());
              ++other) {
-          if (other == e || owner[static_cast<std::size_t>(other)] < 0) {
+          if (other == e || owner[static_cast<std::size_t>(other)] < 0 || apart_by_boxes(near_past, other)) {
             continue;
           }
           BRepExtrema_DistShapeShape near_other(past, input.edge(other));
@@ -8854,7 +9664,7 @@ ShapePtr with_names_on_surfaces(const ShapePtr& result, const Shape& named, doub
 template <class Build>
 ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& owner, double contact,
                                     const std::string& generated, Build&& build, double extent,
-                                    bool exact = false) {
+                                    bool exact = false, const std::vector<EndPlane>* found = nullptr) {
   try {
     OCC_CATCH_SIGNALS
     const TopoDS_Shape& solid = input.occt();
@@ -8868,7 +9678,10 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
     }
     // (A rounding's faces are named <feature>:fillet(...).)
     const bool rounding = generated.find(":fillet(") != std::string::npos;
-    const std::vector<EndPlane> planes = end_planes(input, owner, contact, extent, tolerance, exact, rounding);
+    // (`found`: these ends as the caller found them, for this extent and
+    // form, not looked for again.)
+    const std::vector<EndPlane> planes =
+        found != nullptr ? *found : end_planes(input, owner, contact, extent, tolerance, exact, rounding);
     std::vector<TopoDS_Shape> pasts;
     std::vector<const EndPlane*> ends;
     // (Ends on two walls, mitcad#4033.)
@@ -8980,6 +9793,9 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
     trace_end_planes("faces of the cleared body", static_cast<double>(body.face_count()));
     // The picked edges on that body, found by their middles.
     std::vector<int> moved(static_cast<std::size_t>(body.edge_count()), -1);
+    // (Picked edges found as pieces of an edge of the body: that edge and
+    // the picked edge, mitcad#5077.)
+    std::vector<std::pair<int, int>> joined_pieces;
     for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
       if (owner[static_cast<std::size_t>(e)] < 0) {
         continue;
@@ -9017,11 +9833,72 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
           }
         }
       }
+      // (Else an edge of the body that the picked edge is a piece of: where
+      // a chain's edge was split at a vertex of a closed face's seam (a
+      // hole's rim on the far side of a rib across the hole, the hole's
+      // seam on that arc), the cut takes the face's part between the walls
+      // away, the face is no longer closed and the merge after the cut
+      // drops the seam and joins the pieces into one edge, mitcad#5077.)
+      bool piece = false;
+      if (found < 0) {
+        found = whole_of_piece(body, TopoDS::Edge(input.edge(e)), 10.0 * tolerance);
+        piece = found >= 0;
+      }
       if (found < 0) {
         trace_end_planes("a picked edge is not found on the cleared body", static_cast<double>(e));
         return nullptr;
       }
+      if (piece) {
+        if (moved[static_cast<std::size_t>(found)] >= 0 &&
+            moved[static_cast<std::size_t>(found)] != owner[static_cast<std::size_t>(e)]) {
+          trace_end_planes("pieces of one edge of the cleared body in two sets, edge", static_cast<double>(e));
+          return nullptr;
+        }
+        joined_pieces.emplace_back(found, e);
+      }
       moved[static_cast<std::size_t>(found)] = owner[static_cast<std::size_t>(e)];
+    }
+    // (An edge of the body found as the whole of picked pieces is made of
+    // those pieces only: else the dressup would run on along an edge not
+    // picked. The face the dressup makes on it is named after its first
+    // piece, as the input names it.)
+    std::vector<std::pair<std::string, std::string>> piece_names;
+    for (std::size_t k = 0; k < joined_pieces.size(); ++k) {
+      const int whole = joined_pieces[k].first;
+      bool first = true;
+      double length = 0.0;
+      int count = 0;
+      std::vector<int> group;
+      for (std::size_t j = 0; j < joined_pieces.size(); ++j) {
+        if (joined_pieces[j].first == whole) {
+          first = first && j >= k;
+          length += edge_length(TopoDS::Edge(input.edge(joined_pieces[j].second)));
+          ++count;
+          group.push_back(joined_pieces[j].second);
+        }
+      }
+      if (!first) {
+        continue;
+      }
+      // (Only pieces split at a closed face's seam, as above: else the
+      // route leaves them, as before mitcad#5077.)
+      if (!pieces_meet_at_seams(input, group)) {
+        trace_end_planes("picked pieces joined on the cleared body do not meet at a seam, edge", static_cast<double>(whole));
+        return nullptr;
+      }
+      const double whole_length = edge_length(TopoDS::Edge(body.edge(whole)));
+      if (std::abs(whole_length - length) > 10.0 * tolerance * count) {
+        trace_end_planes("an edge of the cleared body is longer than its picked pieces by", whole_length - length);
+        return nullptr;
+      }
+      const std::string& own = body.edge_name(whole);
+      const std::string& theirs = input.edge_name(joined_pieces[k].second);
+      if (!own.empty() && !theirs.empty() && own != theirs) {
+        piece_names.emplace_back(own, theirs);
+      }
+      if (tracing_end_planes()) {
+        std::fprintf(stderr, "end planes: %d picked pieces joined into edge %d of the cleared body\n", count, whole);
+      }
     }
     ShapePtr dressed;
     try {
@@ -9177,7 +10054,7 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
         return nullptr;
       }
     }
-    ShapePtr result = with_input_names(joined, body, input);
+    ShapePtr result = with_input_names(with_renames(joined, piece_names), body, input);
     if (!result) {
       trace_end_planes("the faces of one surface do not join");
       return nullptr;
@@ -9294,11 +10171,20 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
 // shape; where the faces it cuts (a thread's flanks past a bore's rim) do
 // not join again, another may (GitHub #353's owner case: a bevel of 2 and
 // 2.2 mm built with the smaller boxes, one of 2.7 mm with the largest).
+// `at_first`: the ends of the first extent (1.5) in the `exact` form as the
+// caller found them (ended_where_run_past), not looked for again. Each
+// extent's end is marked in the try being timed (mark_try, mitcad#4855).
 template <class Build>
 ShapePtr ended_on_end_planes(const Shape& input, const std::vector<int>& owner, double contact,
-                             const std::string& generated, Build&& build, bool exact = false) {
-  for (const double extent : {1.5, 2.2, 3.0}) {
-    if (ShapePtr ended = ended_on_end_planes_within(input, owner, contact, generated, build, extent, exact)) {
+                             const std::string& generated, Build&& build, bool exact = false,
+                             const std::vector<EndPlane>* at_first = nullptr) {
+  constexpr double kExtents[3] = {1.5, 2.2, 3.0};
+  constexpr const char* kExtentWords[3] = {"1.5", "2.2", "3"};
+  for (int i = 0; i < 3; ++i) {
+    ShapePtr ended = ended_on_end_planes_within(input, owner, contact, generated, build, kExtents[i], exact,
+                                                i == 0 ? at_first : nullptr);
+    mark_try(std::string("ended on the end planes within ") + kExtentWords[i] + (ended ? ": built" : ": none"));
+    if (ended) {
       return ended;
     }
   }
@@ -9798,6 +10684,8 @@ ShapePtr ended_where_run_past(const Shape& input, const std::vector<int>& owner,
     }
     bool ran_past = false;
     const std::vector<EndPlane> ends = end_planes(input, owner, contact, 1.5, tolerance, true);
+    // (Each step's end marked in the try being timed, mitcad#4855.)
+    mark_try(std::to_string(ends.size()) + " end planes found");
     for (const EndPlane& end : ends) {
       if (end.continued || runs_on_own_curve(input, end, tolerance) || !runs_along_past(input, end, tolerance) ||
           rolls_on_past_ledge(input, end, contact, tolerance)) {
@@ -9822,10 +10710,14 @@ ShapePtr ended_where_run_past(const Shape& input, const std::vector<int>& owner,
         break;
       }
     }
+    mark_try(ran_past ? "ran past an end plane" : "ran past none");
     if (!ran_past) {
       return nullptr;
     }
-    ShapePtr ended = ended_on_end_planes(input, owner, contact, generated, build, true);
+    // (The ends of the first extent as found above: the same search,
+    // end_planes in the exact form within 1.5 reaches; the rounding's form
+    // matters outside the exact form only.)
+    ShapePtr ended = ended_on_end_planes(input, owner, contact, generated, build, true, &ends);
     if (!ended) {
       return nullptr;
     }
@@ -9890,6 +10782,567 @@ std::pair<double, double> span_along(const TopoDS_Shape& shape, const gp_Pnt& or
   return {z0, z1};
 }
 
+// The selected edges (`owner`, of `input`) on a body rebuilt with spaces
+// past their ends (carried_on_past_ends, filled_on_past_ends): those on a
+// carried edge's line within its span and its spaces' (`run_to`: per end
+// carried on, its edge and the far end of its space on the edge's line; the
+// edge carried on through them), the others by their middles, `near` the
+// distance allowed. Empty where a selected edge is not found on `body`.
+std::vector<int> picked_on_rebuilt(const Shape& input, const std::vector<int>& owner, const Shape& body,
+                                   const std::vector<std::pair<int, gp_Pnt>>& run_to, double near) {
+  std::vector<int> moved(static_cast<std::size_t>(body.edge_count()), -1);
+  for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    if (owner[static_cast<std::size_t>(e)] < 0) {
+      continue;
+    }
+    const TopoDS_Edge& edge = TopoDS::Edge(input.edge(e));
+    const BRepAdaptor_Curve curve(edge);
+    bool found = false;
+    if (curve.GetType() == GeomAbs_Line) {
+      const gp_Lin line = curve.Line();
+      double low = ElCLib::Parameter(line, curve.Value(curve.FirstParameter()));
+      double high = ElCLib::Parameter(line, curve.Value(curve.LastParameter()));
+      if (low > high) {
+        std::swap(low, high);
+      }
+      for (const std::pair<int, gp_Pnt>& run : run_to) {
+        if (run.first == e) {
+          const double t = ElCLib::Parameter(line, run.second);
+          low = std::min(low, t);
+          high = std::max(high, t);
+        }
+      }
+      for (int i = 0; i < body.edge_count(); ++i) {
+        const TopoDS_Edge& candidate = TopoDS::Edge(body.edge(i));
+        if (BRep_Tool::Degenerated(candidate)) {
+          continue;
+        }
+        const BRepAdaptor_Curve on(candidate);
+        const gp_Pnt a = on.Value(on.FirstParameter());
+        const gp_Pnt b = on.Value(on.LastParameter());
+        const gp_Pnt m = on.Value(0.5 * (on.FirstParameter() + on.LastParameter()));
+        if (line.Distance(a) > near || line.Distance(b) > near || line.Distance(m) > near) {
+          continue;
+        }
+        const double t = ElCLib::Parameter(line, m);
+        if (t < low - near || t > high + near) {
+          continue;
+        }
+        moved[static_cast<std::size_t>(i)] = owner[static_cast<std::size_t>(e)];
+        found = true;
+      }
+    } else {
+      const gp_Pnt m = middle_of(edge);
+      for (int i = 0; i < body.edge_count() && !found; ++i) {
+        if (!BRep_Tool::Degenerated(TopoDS::Edge(body.edge(i))) &&
+            middle_of(TopoDS::Edge(body.edge(i))).Distance(m) <= near) {
+          moved[static_cast<std::size_t>(i)] = owner[static_cast<std::size_t>(e)];
+          found = true;
+        }
+      }
+    }
+    if (!found) {
+      trace_end_planes("carried on: a picked edge is not found on the filled body", static_cast<double>(e));
+      return {};
+    }
+  }
+  return moved;
+}
+
+// The prism of the quadrilateral `apex`, `apex` + `first`, `apex` + `first`
+// + `second`, `apex` + `second` (`first` and `second` at right angles to
+// `along`) moved along `along`, from `from` to `to` past `apex`
+// (filled_on_past_ends: a thin slab behind a face).
+TopoDS_Shape slab_along(const gp_Pnt& apex, const gp_Vec& first, const gp_Vec& second, const gp_Dir& along,
+                        double from, double to) {
+  const gp_Pnt start = apex.Translated(gp_Vec(along) * from);
+  BRepBuilderAPI_MakePolygon outline(start, start.Translated(first), start.Translated(first + second),
+                                     start.Translated(second), true);
+  const TopoDS_Face section = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
+  return BRepPrimAPI_MakePrism(section, gp_Vec(along) * (to - from)).Shape();
+}
+
+// A rounding of concave selected edges (`owner`) that the geometry kernel
+// built (`made`), its fill run on past an end along the edge's line and
+// merged with the body (mitcad#5061; the concave counterpart of
+// carried_on_past_ends, whose convex rounding takes material where this
+// one adds it). The case is a channel's floor and outer wall rounded with
+// 9: the channel ends at a wall 1 thick with a slot through it that
+// reaches the floor in front of the rounding, then a gap 1 wide and a block
+// beyond. The kernel ends the rounding against the end wall; the design's
+// stored body has the rounding's cylinder run on straight through the
+// slot, over the end wall's top and across the gap up to the block, the end
+// wall's faces beside the slot cut down to it. Built so: past each such end
+// the corner between the edge's two planes continued (out to a quarter
+// more than the contact) is cleared of material, along the edge's line as
+// far as the corner holds air joined on from the end, and a little further
+// into the material that stops it (as carried_on_past_ends measures its
+// pieces); `build` rounds the edges, carried on through the cleared space,
+// and the material taken out is put back. The result holds more than the
+// kernel's, the same outside the spaces; its faces are named as the
+// kernel's build names them (with_kernel_names).
+// An end counts where all of these hold:
+// - the edge is a line between two planes, at a chain's end (no other
+//   selected edge at the vertex);
+// - air in the rounding's corner past the plane through the end at right
+//   angles to the edge, touching that plane, has a face on one of the
+//   edge's two planes there: the floor goes on past the end (where the
+//   slot stops short of the floor, as at the channel's other end, the
+//   rounding ends against the wall, as the kernel builds it);
+// - the run ends in material within the body;
+// - the body's material lies behind both of the edge's planes along the
+//   whole run (a thin slab behind each, as wide as the contact): both
+//   faces go on as walls. Points just past the end behind both planes are
+//   classified first, so that an end where a face's wall stops (a rib's
+//   side, a ledge's top) costs no boolean on the body (a floor's ribs
+//   rounded against a box's walls on a body of 900 faces went past its
+//   item's time share with a boolean per end). Where the wall behind one of them ends within the
+//   run (a rib that ends at the end wall's back, a gap behind it), the
+//   design turns the rounding's section round the rib's end, which is not
+//   built here: the kernel's end stays;
+// - no edge of the body lies on the edge's line past the end within the
+//   run (another corner along the same line, which the run would join).
+// Null where no end counts, the build fails or the result is not one valid
+// closed solid holding a made face (`generated`, its faces' names' start);
+// never throws but for cancelling.
+template <class Build>
+ShapePtr filled_on_past_ends(const Shape& input, const std::vector<int>& owner, double contact,
+                             const std::string& generated, const Shape& made, Build&& build) {
+  try {
+    OCC_CATCH_SIGNALS
+    if (!(contact > 0.0)) {
+      return nullptr;
+    }
+    const detail::EdgeFaces edge_faces(input);
+    const auto between_planes = [&](int e) {
+      if (e < 0 || e >= input.edge_count() || e >= static_cast<int>(owner.size()) ||
+          owner[static_cast<std::size_t>(e)] < 0 || BRep_Tool::Degenerated(TopoDS::Edge(input.edge(e))) ||
+          BRepAdaptor_Curve(TopoDS::Edge(input.edge(e))).GetType() != GeomAbs_Line) {
+        return false;
+      }
+      const std::vector<int> two = edge_faces.at(e);
+      return two.size() == 2 && two[0] != two[1] &&
+             BRepAdaptor_Surface(input.face(two[0]), false).GetType() == GeomAbs_Plane &&
+             BRepAdaptor_Surface(input.face(two[1]), false).GetType() == GeomAbs_Plane;
+    };
+    const TopoDS_Shape& solid = input.occt();
+    const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(solid, TopAbs_VERTEX));
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges_at;
+    TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
+    Bnd_Box bounds;
+    BRepBndLib::Add(solid, bounds);
+    const double span = std::sqrt(bounds.SquareExtent());
+    const double whole = std::abs(detail::volume_of(solid));
+    const double least = 1.0e-9 * std::max(1.0, whole);
+    // (The space cleared reaches a quarter of the contact past the
+    // rounding's contact lines; the corner measured reaches to them; the
+    // slabs behind the faces are a twentieth of the contact thick.)
+    const double width = 1.25 * contact + 10.0 * tolerance;
+    const double touch = contact + 10.0 * tolerance;
+    const double behind = 0.05 * contact;
+    const double near = 10.0 * tolerance;
+    std::vector<EndPlane> carried;
+    std::vector<TopoDS_Shape> spaces;
+    // (The material taken out of the spaces, put back after the rounding.)
+    std::vector<TopoDS_Shape> restore;
+    std::vector<std::pair<int, gp_Pnt>> run_to;
+    std::unique_ptr<BRepClass3d_SolidClassifier> classifier;
+    trace_end_planes("filled on: try, contact", contact);
+    for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+      if (!between_planes(e)) {
+        if (owner[static_cast<std::size_t>(e)] >= 0) {
+          trace_end_planes("filled on: not a line between two planes, edge", static_cast<double>(e));
+        }
+        continue;
+      }
+      const TopoDS_Edge& edge = TopoDS::Edge(input.edge(e));
+      const std::vector<int> own = edge_faces.at(e);
+      const gp_Pln plane0 = BRepAdaptor_Surface(input.face(own[0]), false).Plane();
+      const gp_Pln plane1 = BRepAdaptor_Surface(input.face(own[1]), false).Plane();
+      const gp_XYZ axis0 = plane0.Axis().Direction().XYZ();
+      const gp_XYZ axis1 = plane1.Axis().Direction().XYZ();
+      gp_XYZ line = axis0.Crossed(axis1);
+      if (line.Modulus() <= 1.0e-6) {
+        continue;
+      }
+      line.Normalize();
+      const double on0 = axis0.Dot(plane0.Location().XYZ());
+      const double on1 = axis1.Dot(plane1.Location().XYZ());
+      const gp_Vec normal0(outward_plane_normal(input.face(own[0])));
+      const gp_Vec normal1(outward_plane_normal(input.face(own[1])));
+      for (const TopoDS_Vertex& vertex : {TopExp::FirstVertex(edge), TopExp::LastVertex(edge)}) {
+        if (vertex.IsNull() || !edges_at.Contains(vertex)) {
+          continue;
+        }
+        if (tracing_end_planes()) {
+          const gp_Pnt p = BRep_Tool::Pnt(vertex);
+          std::fprintf(stderr, "end planes: filled on: end of edge %d at (%.6g, %.6g, %.6g)\n", e, p.X(), p.Y(), p.Z());
+        }
+        int chained = 0;
+        for (const TopoDS_Shape& other : edges_at.FindFromKey(vertex)) {
+          const int i = input.edge_index(other);
+          chained += i >= 0 && i < static_cast<int>(owner.size()) && owner[static_cast<std::size_t>(i)] >= 0 ? 1 : 0;
+        }
+        if (chained != 1) {
+          trace_end_planes("filled on: selected edges at the end", static_cast<double>(chained));
+          continue;
+        }
+        const gp_Pnt at = BRep_Tool::Pnt(vertex);
+        // Along the line where the edge's two planes meet, away from the
+        // edge, and the point of that line at the end: the spaces cleared
+        // lie on the two planes exactly, so that their faces join the
+        // edge's.
+        gp_XYZ toward = line;
+        if (gp_Vec(middle_of(edge), at).XYZ().Dot(toward) < 0.0) {
+          toward.Reverse();
+        }
+        const gp_Dir along(toward);
+        const double on_end = toward.Dot(at.XYZ());
+        const gp_Pnt apex((axis1.Crossed(toward) * on0 + toward.Crossed(axis0) * on1 + axis0.Crossed(axis1) * on_end) /
+                          axis0.Dot(axis1.Crossed(toward)));
+        if (apex.Distance(at) > near) {
+          trace_end_planes("filled on: the end is off the planes' corner by", apex.Distance(at));
+          continue;
+        }
+        // The ways into the edge's two faces, at right angles to it: each
+        // over the other face's plane, on the air's side, the edge being
+        // concave.
+        gp_Vec into0 = gp_Vec(along).Crossed(normal0);
+        gp_Vec into1 = gp_Vec(along).Crossed(normal1);
+        if (into0.Magnitude() <= 1.0e-9 || into1.Magnitude() <= 1.0e-9) {
+          trace_end_planes("filled on: a face's normal runs along the edge, edge", static_cast<double>(e));
+          continue;
+        }
+        into0.Normalize();
+        into1.Normalize();
+        if (into0.Dot(normal1) < 0.0) {
+          into0.Reverse();
+        }
+        if (into1.Dot(normal0) < 0.0) {
+          into1.Reverse();
+        }
+        if (into0.Dot(normal1) < 1.0e-6 || into1.Dot(normal0) < 1.0e-6) {
+          trace_end_planes("filled on: the faces meet at no angle, edge", static_cast<double>(e));
+          continue;
+        }
+        // (Material just past the end behind both faces, a few points
+        // across each, as the slabs below need along the whole run: where
+        // a face's wall ends at the end (a rib's side, a ledge's top), the
+        // end is refused before any boolean on the body, which on a large
+        // body costs seconds for each end.)
+        if (!classifier) {
+          classifier = std::make_unique<BRepClass3d_SolidClassifier>(solid);
+        }
+        bool backed = true;
+        for (int w = 0; w < 2 && backed; ++w) {
+          const gp_Vec& over = w == 0 ? into0 : into1;
+          const gp_Vec& out = w == 0 ? normal0 : normal1;
+          for (const double across : {0.1, 0.5, 0.9}) {
+            const gp_Pnt probe = apex.Translated(gp_Vec(along) * (0.5 * near) + over * (across * touch) +
+                                                 out * (-0.5 * behind));
+            classifier->Perform(probe, 0.1 * near);
+            if (classifier->State() == TopAbs_OUT) {
+              backed = false;
+              break;
+            }
+          }
+        }
+        if (!backed) {
+          trace_end_planes("filled on: a face the rounding runs along ends at the end, edge", static_cast<double>(e));
+          continue;
+        }
+        const gp_Pln end_plane(apex, along);
+        const auto on_end_plane = [&](const TopoDS_Shape& shape) {
+          for (TopExp_Explorer vx(shape, TopAbs_VERTEX); vx.More(); vx.Next()) {
+            if (end_plane.Distance(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current()))) <= near) {
+              return true;
+            }
+          }
+          return false;
+        };
+        const auto on_own_plane = [&](const TopoDS_Face& face) {
+          const BRepAdaptor_Surface surface(face, false);
+          if (surface.GetType() != GeomAbs_Plane) {
+            return false;
+          }
+          const gp_Pln plane = surface.Plane();
+          for (const gp_Pln* own_plane : {&plane0, &plane1}) {
+            if (std::abs(std::abs(plane.Axis().Direction().Dot(own_plane->Axis().Direction())) - 1.0) <= 1.0e-9 &&
+                own_plane->Distance(plane.Location()) <= near) {
+              return true;
+            }
+          }
+          return false;
+        };
+        // The air in the rounding's corner past the end, in pieces: those
+        // on the end's plane, then each that begins where those reach.
+        const TopoDS_Shape air = untouched_boolean<BRepAlgoAPI_Cut>(
+            wedge_along(apex, into0 * touch, into1 * touch, along, 0.0, span + width), solid);
+        if (air.IsNull()) {
+          trace_end_planes("filled on: the corner past the end is not cut out of the body, edge", static_cast<double>(e));
+          continue;
+        }
+        struct Piece {
+          double from = 0.0;
+          double to = 0.0;
+          bool at_plane = false;
+          bool joined = false;
+        };
+        std::vector<Piece> pieces;
+        bool floor_goes_on = false;
+        for (TopExp_Explorer ex(air, TopAbs_SOLID); ex.More(); ex.Next()) {
+          if (std::abs(detail::volume_of(ex.Current())) <= least) {
+            continue;
+          }
+          const std::pair<double, double> lies = span_along(ex.Current(), apex, along);
+          Piece piece;
+          piece.from = lies.first;
+          piece.to = lies.second;
+          piece.at_plane = on_end_plane(ex.Current());
+          if (piece.at_plane && !floor_goes_on) {
+            for (TopExp_Explorer fx(ex.Current(), TopAbs_FACE); fx.More() && !floor_goes_on; fx.Next()) {
+              const TopoDS_Face& face = TopoDS::Face(fx.Current());
+              floor_goes_on = on_own_plane(face) && on_end_plane(face);
+            }
+          }
+          pieces.push_back(piece);
+        }
+        double runs = 0.0;
+        bool started = false;
+        for (Piece& piece : pieces) {
+          if (piece.at_plane) {
+            runs = started ? std::max(runs, piece.to) : piece.to;
+            started = true;
+            piece.joined = true;
+          }
+        }
+        if (!started) {
+          trace_end_planes("filled on: no air past the end, edge", static_cast<double>(e));
+          continue;
+        }
+        if (!floor_goes_on) {
+          trace_end_planes("filled on: neither face goes on past the end, edge", static_cast<double>(e));
+          continue;
+        }
+        for (bool grew = true; grew;) {
+          grew = false;
+          for (Piece& piece : pieces) {
+            if (!piece.joined && piece.from <= runs + near) {
+              piece.joined = true;
+              runs = std::max(runs, piece.to);
+              grew = true;
+            }
+          }
+        }
+        if (runs <= near || runs >= span) {
+          trace_end_planes("filled on: the run does not end in the body's material, edge", static_cast<double>(e));
+          continue;
+        }
+        double next = Precision::Infinite();
+        for (const Piece& piece : pieces) {
+          if (!piece.joined) {
+            next = std::min(next, piece.from);
+          }
+        }
+        // (The body's material behind both faces along the whole run.)
+        bool walls = true;
+        const gp_Vec* const faces_of_edge[2][2] = {{&into0, &normal0}, {&into1, &normal1}};
+        for (const auto& wall : faces_of_edge) {
+          const TopoDS_Shape slab = slab_along(apex, *wall[0] * touch, *wall[1] * -behind, along, 0.0, runs);
+          const double slab_volume = std::abs(detail::volume_of(slab));
+          const TopoDS_Shape held = untouched_boolean<BRepAlgoAPI_Common>(slab, solid);
+          walls = walls && !held.IsNull() &&
+                  std::abs(detail::volume_of(held)) >= slab_volume - std::max(least, 1.0e-6 * slab_volume);
+        }
+        if (!walls) {
+          trace_end_planes("filled on: a face the rounding runs along does not go on behind the run, edge",
+                           static_cast<double>(e));
+          trace_end_planes("filled on: the run is", runs);
+          continue;
+        }
+        // (No edge of the body on the edge's line past the end within the
+        // run.)
+        const gp_Lin own_line(apex, along);
+        bool on_line = false;
+        for (int i = 0; i < input.edge_count() && !on_line; ++i) {
+          const TopoDS_Edge& other = TopoDS::Edge(input.edge(i));
+          if (i == e || BRep_Tool::Degenerated(other)) {
+            continue;
+          }
+          const BRepAdaptor_Curve curve(other);
+          if (curve.GetType() != GeomAbs_Line) {
+            continue;
+          }
+          const gp_Pnt a = curve.Value(curve.FirstParameter());
+          const gp_Pnt b = curve.Value(curve.LastParameter());
+          if (own_line.Distance(a) > near || own_line.Distance(b) > near) {
+            continue;
+          }
+          const double ta = gp_Vec(apex, a).Dot(gp_Vec(along));
+          const double tb = gp_Vec(apex, b).Dot(gp_Vec(along));
+          on_line = std::max(ta, tb) > near && std::min(ta, tb) < runs;
+        }
+        if (on_line) {
+          trace_end_planes("filled on: an edge lies on the edge's line past the end, edge", static_cast<double>(e));
+          continue;
+        }
+        const double to = runs + std::min(width, 0.5 * (next - runs));
+        const TopoDS_Shape space = wedge_along(apex, into0 * width, into1 * width, along, -near, to);
+        const TopoDS_Shape taken = untouched_boolean<BRepAlgoAPI_Common>(space, solid);
+        if (taken.IsNull()) {
+          trace_end_planes("filled on: the material in the space is not found, edge", static_cast<double>(e));
+          continue;
+        }
+        if (tracing_end_planes()) {
+          std::fprintf(stderr, "end planes: filled on past the end of edge %d by %.9g\n", e, to);
+        }
+        EndPlane end;
+        end.plane = end_plane;
+        end.out = along;
+        end.at = apex;
+        end.reach = std::max(to, width);
+        end.edge = e;
+        carried.push_back(end);
+        spaces.push_back(space);
+        if (std::abs(detail::volume_of(taken)) > least) {
+          restore.push_back(taken);
+        }
+        run_to.emplace_back(e, apex.Translated(gp_Vec(along) * to));
+      }
+    }
+    if (spaces.empty()) {
+      trace_end_planes("filled on: no end counts");
+      return nullptr;
+    }
+    const auto fused = [](const std::vector<TopoDS_Shape>& solids) {
+      TopoDS_Shape all = solids.front();
+      for (std::size_t i = 1; i < solids.size() && !all.IsNull(); ++i) {
+        all = untouched_boolean<BRepAlgoAPI_Fuse>(all, solids[i]);
+      }
+      return all;
+    };
+    const TopoDS_Shape space_tool = fused(spaces);
+    if (space_tool.IsNull()) {
+      trace_end_planes("filled on: the spaces do not fuse");
+      return nullptr;
+    }
+    // The body with the spaces cleared: its largest piece rounded, any piece
+    // the clearing parted from it put back with the material taken out.
+    const BooleanResult cleared = boolean(BooleanOp::Cut, {&input}, Shape(space_tool));
+    trace_end_planes("filled on: pieces of the cleared body", static_cast<double>(cleared.pieces.size()));
+    ShapePtr largest;
+    double largest_volume = 0.0;
+    for (const BooleanPiece& part : cleared.pieces) {
+      const double v = std::abs(detail::volume_of(part.shape->occt()));
+      if (v > largest_volume) {
+        largest_volume = v;
+        largest = part.shape;
+      }
+    }
+    if (!largest) {
+      return nullptr;
+    }
+    for (const BooleanPiece& part : cleared.pieces) {
+      if (part.shape != largest && std::abs(detail::volume_of(part.shape->occt())) > least) {
+        restore.push_back(part.shape->occt());
+      }
+    }
+    const ShapePtr body = detail::join_same_surfaces(largest);
+    if (!body) {
+      trace_end_planes("filled on: the cleared body's faces do not join");
+      return nullptr;
+    }
+    const std::vector<int> moved = picked_on_rebuilt(input, owner, *body, run_to, near);
+    if (moved.empty()) {
+      return nullptr;
+    }
+    ShapePtr dressed;
+    try {
+      dressed = build(*body, moved);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception& error) {
+      if (tracing_end_planes()) {
+        std::fprintf(stderr, "end planes: filled on: the dressup of the cleared body fails: %s\n", error.what());
+      }
+      return nullptr;
+    }
+    if (!dressed) {
+      trace_end_planes("filled on: the dressup of the cleared body gives nothing");
+      return nullptr;
+    }
+    // The material taken out put back; solids of no volume beside the body
+    // dropped.
+    ShapePtr piece = dressed;
+    if (!restore.empty()) {
+      const TopoDS_Shape restore_tool = fused(restore);
+      if (restore_tool.IsNull()) {
+        return nullptr;
+      }
+      const BooleanResult back = boolean(BooleanOp::Join, {dressed.get()}, Shape(restore_tool));
+      piece = nullptr;
+      int pieces = 0;
+      for (const BooleanPiece& part : back.pieces) {
+        if (std::abs(detail::volume_of(part.shape->occt())) > least) {
+          piece = part.shape;
+          ++pieces;
+        }
+      }
+      if (pieces != 1) {
+        trace_end_planes("filled on: pieces after the material is put back", static_cast<double>(pieces));
+        return nullptr;
+      }
+    }
+    ShapePtr result = detail::join_same_surfaces(piece);
+    if (!result) {
+      trace_end_planes("filled on: the result's faces do not join");
+      return nullptr;
+    }
+    int solids = 0;
+    for (TopExp_Explorer ex(result->occt(), TopAbs_SOLID); ex.More(); ex.Next()) {
+      ++solids;
+    }
+    if (solids != 1 || !BRepCheck_Analyzer(result->occt()).IsValid() || !closed_solids(result->occt()) ||
+        !holds_made_face(*result, generated)) {
+      trace_end_planes("filled on: the result is not one valid closed solid with the rounding, solids",
+                       static_cast<double>(solids));
+      return nullptr;
+    }
+    // More added than the kernel's rounding adds, all of it within the
+    // spaces: outside them the two are the same.
+    const double allowed = 1.0e-6 * std::max(1.0, whole);
+    const double kept = std::abs(detail::volume_of(result->occt()));
+    const double kernel = std::abs(detail::volume_of(made.occt()));
+    const TopoDS_Shape result_outside = untouched_boolean<BRepAlgoAPI_Cut>(result->occt(), space_tool);
+    const TopoDS_Shape kernel_outside = untouched_boolean<BRepAlgoAPI_Cut>(made.occt(), space_tool);
+    if (result_outside.IsNull() || kernel_outside.IsNull()) {
+      trace_end_planes("filled on: the results outside the spaces are not found");
+      return nullptr;
+    }
+    const double off = std::abs(detail::volume_of(result_outside)) - std::abs(detail::volume_of(kernel_outside));
+    if (tracing_end_planes()) {
+      std::fprintf(stderr, "end planes: filled on: %.9g added more than the kernel's, %.9g outside the spaces\n",
+                   kept - kernel, off);
+    }
+    if (kept <= kernel + allowed || std::abs(off) > allowed) {
+      return nullptr;
+    }
+    result->copy_notes(*dressed);
+    // (Its faces named as the kernel's build names them.)
+    ShapePtr named = with_kernel_names(result, made, carried, tolerance);
+    trace_end_planes(named ? "filled on: built" : "filled on: the faces are not named as the kernel's");
+    return named;
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception& error) {
+    trace_end_planes_text("filled on: failed", error.what());
+    return nullptr;
+  } catch (...) {
+    trace_end_planes("filled on: failed");
+    return nullptr;
+  }
+}
+
 // A rounding of the selected edges (`owner`) that the geometry kernel built
 // (`made`) ending on an end face narrower than its section, where a face it
 // runs along goes on past that end (mitcad#4266; the mirror of
@@ -9919,7 +11372,8 @@ std::pair<double, double> span_along(const TopoDS_Shape& shape, const gp_Pnt& or
 // rounding's corner parallel to the edge: the rounding carried on would
 // round that edge along its length, where the design ends it on the plane
 // (GitHub #722's block beside the rounded one, its front set back by less
-// than the radius, test fillet_end_beside_block). Null where no end counts,
+// than the radius, test fillet_end_beside_block). Concave selected edges go
+// to filled_on_past_ends (mitcad#5061). Null where no end counts,
 // the build fails or the result is not one valid closed solid holding a
 // made face (`generated`, its faces' names' start); never throws but for
 // cancelling.
@@ -9952,8 +11406,13 @@ ShapePtr carried_on_past_ends(const Shape& input, const std::vector<int>& owner,
       return nullptr;
     }
     const std::optional<detail::DressupSide> side = detail::dressup_side(input, owner);
-    if (!side || *side != detail::DressupSide::Within) {
+    if (!side) {
       return nullptr;
+    }
+    // (Concave edges: the rounding's fill run on past the ends and merged
+    // with the body, filled_on_past_ends, mitcad#5061.)
+    if (*side == detail::DressupSide::Outside) {
+      return filled_on_past_ends(input, owner, contact, generated, made, build);
     }
     const TopoDS_Shape& solid = input.occt();
     const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(solid, TopAbs_VERTEX));
@@ -10238,65 +11697,10 @@ ShapePtr carried_on_past_ends(const Shape& input, const std::vector<int>& owner,
     if (!body) {
       return nullptr;
     }
-    // The selected edges on the filled body: those on a carried edge's line
-    // within its span and its spaces' (the edge carried on through them), the
-    // others by their middles.
-    std::vector<int> moved(static_cast<std::size_t>(body->edge_count()), -1);
-    const double near = 10.0 * tolerance;
-    for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
-      if (owner[static_cast<std::size_t>(e)] < 0) {
-        continue;
-      }
-      const TopoDS_Edge& edge = TopoDS::Edge(input.edge(e));
-      const BRepAdaptor_Curve curve(edge);
-      bool found = false;
-      if (curve.GetType() == GeomAbs_Line) {
-        const gp_Lin line = curve.Line();
-        double low = ElCLib::Parameter(line, curve.Value(curve.FirstParameter()));
-        double high = ElCLib::Parameter(line, curve.Value(curve.LastParameter()));
-        if (low > high) {
-          std::swap(low, high);
-        }
-        for (const std::pair<int, gp_Pnt>& run : run_to) {
-          if (run.first == e) {
-            const double t = ElCLib::Parameter(line, run.second);
-            low = std::min(low, t);
-            high = std::max(high, t);
-          }
-        }
-        for (int i = 0; i < body->edge_count(); ++i) {
-          const TopoDS_Edge& candidate = TopoDS::Edge(body->edge(i));
-          if (BRep_Tool::Degenerated(candidate)) {
-            continue;
-          }
-          const BRepAdaptor_Curve on(candidate);
-          const gp_Pnt a = on.Value(on.FirstParameter());
-          const gp_Pnt b = on.Value(on.LastParameter());
-          const gp_Pnt m = on.Value(0.5 * (on.FirstParameter() + on.LastParameter()));
-          if (line.Distance(a) > near || line.Distance(b) > near || line.Distance(m) > near) {
-            continue;
-          }
-          const double t = ElCLib::Parameter(line, m);
-          if (t < low - near || t > high + near) {
-            continue;
-          }
-          moved[static_cast<std::size_t>(i)] = owner[static_cast<std::size_t>(e)];
-          found = true;
-        }
-      } else {
-        const gp_Pnt m = middle_of(edge);
-        for (int i = 0; i < body->edge_count() && !found; ++i) {
-          if (!BRep_Tool::Degenerated(TopoDS::Edge(body->edge(i))) &&
-              middle_of(TopoDS::Edge(body->edge(i))).Distance(m) <= near) {
-            moved[static_cast<std::size_t>(i)] = owner[static_cast<std::size_t>(e)];
-            found = true;
-          }
-        }
-      }
-      if (!found) {
-        trace_end_planes("carried on: a picked edge is not found on the filled body", static_cast<double>(e));
-        return nullptr;
-      }
+    // The selected edges on the filled body.
+    const std::vector<int> moved = picked_on_rebuilt(input, owner, *body, run_to, 10.0 * tolerance);
+    if (moved.empty()) {
+      return nullptr;
     }
     ShapePtr dressed;
     try {
@@ -10546,9 +11950,10 @@ std::string worded_failure(const std::string& kernel, const std::string& where) 
   return with_detail(start + where, " (the geometry kernel: " + error_message(kernel).substr(start.size()) + ")");
 }
 
-namespace {
 // (Defined with chamfer_trace below; fillet_trace uses them too.)
 bool chamfer_trace_on();
+void trace_line(const std::string& line);
+namespace {
 std::string handled_error();
 } // namespace
 
@@ -10566,7 +11971,7 @@ using detail::worded_failure;
 // to all of them at once; the corpus check of the .f3d designs sets it).
 void fillet_trace(const std::string& feature, const std::string& what) {
   if (detail::chamfer_trace_on()) {
-    std::fprintf(stderr, "dressup-trace: fillet %s: %s\n", feature.c_str(), what.c_str());
+    detail::trace_line("fillet " + feature + ": " + what);
   }
 }
 
@@ -10810,6 +12215,111 @@ ShapePtr rolled_on_far_edges(const std::string& feature, const Shape& body, cons
   }
 }
 
+// A rounding of concave selected edges (`owner`) that the geometry kernel
+// failed to build at its exact size and that was built another way
+// (`built`: ended on an end face's plane, or over narrow faces
+// continued), its fill run on past the ends where the floor goes on
+// through the end wall (filled_on_past_ends, mitcad#5061). The case's
+// channel ends at a wall whose slot reaches the floor in front of the
+// rounding: the end face does not reach across the rounding's section
+// there, so the kernel cannot end the rounding on it and
+// ended_on_end_planes ends it on the end face's plane; the design runs it
+// on through the slot. `build` rounds the edges on the body with the
+// corner past those ends cleared; where the kernel cannot end the
+// rounding at another end (the channel's start wall), that end is ended on
+// its plane as above. `built` where the edges are not all concave or no
+// end counts; never throws but for cancelling.
+template <class Build>
+ShapePtr filled_on_where_built(const Shape& input, const std::vector<int>& owner, double contact,
+                               const std::string& generated, ShapePtr built, Build&& build) {
+  if (!built) {
+    return built;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    const std::optional<detail::DressupSide> side = detail::dressup_side(input, owner);
+    if (!side || *side != detail::DressupSide::Outside) {
+      trace_end_planes("filled on: the edges are not all concave");
+      return built;
+    }
+    const auto build_or_ended = [&](const Shape& on, const std::vector<int>& edges) -> ShapePtr {
+      try {
+        return build(on, edges);
+      } catch (const std::invalid_argument&) {
+        throw;
+      } catch (const Cancelled&) {
+        throw;
+      } catch (...) {
+        if (ShapePtr ended = ended_on_end_planes(on, edges, contact, generated, build)) {
+          return ended;
+        }
+        throw;
+      }
+    };
+    if (ShapePtr filled = filled_on_past_ends(input, owner, contact, generated, *built, build_or_ended)) {
+      return filled;
+    }
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+  }
+  return built;
+}
+
+// The face past_narrow_faces works past, beside the edges `owner` of
+// `input`: overflow_failure's words for a face narrower than a rounding
+// reaching `given_contact` along it, else for one exactly as wide (within
+// the 0.1 % the smaller retry would take off, exactly_wide); empty where
+// there is none. `contact` becomes the reach the face was found at. Never
+// throws but for cancelling.
+std::string narrow_face_where(const Shape& input, const std::vector<int>& owner, double given_contact,
+                              double& contact) {
+  std::string where;
+  contact = given_contact;
+  try {
+    where = detail::overflow_failure(*detail::working_copy(input), owner, contact, "fillet");
+    // A face exactly as wide as the rounding reaches along it (within the
+    // 0.1 % the smaller retry would take off) is taken away as a narrower
+    // one is (exactly_wide, GitHub #353: a rounding as large as the side
+    // face below its edge is high, ending on the face's far edge).
+    if (where.empty()) {
+      contact = exactly_wide(given_contact);
+      where = detail::overflow_failure(*detail::working_copy(input), owner, contact, "fillet");
+    }
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    where.clear();
+  }
+  return where;
+}
+
+} // namespace
+
+int detail::lone_narrow_group(const Shape& body, const std::vector<int>& owner,
+                              const std::vector<std::vector<int>>& groups, double contact) {
+  int lone = -1;
+  for (std::size_t g = 0; g < groups.size(); ++g) {
+    std::vector<int> selected(owner.size(), -1);
+    for (const int edge : groups[g]) {
+      if (edge >= 0 && static_cast<std::size_t>(edge) < owner.size()) {
+        selected[static_cast<std::size_t>(edge)] = owner[static_cast<std::size_t>(edge)];
+      }
+    }
+    double reach = contact;
+    if (narrow_face_where(body, selected, contact, reach).empty()) {
+      continue;
+    }
+    if (lone >= 0) {
+      return -1;
+    }
+    lone = static_cast<int>(g);
+  }
+  return lone;
+}
+
+namespace {
+
 // A rounding of the selected edges (`owner`) that the geometry kernel
 // failed to build at its exact size, or left open (OpenResult); called
 // while that error is handled. Where a face beside the edges is narrower
@@ -10836,23 +12346,10 @@ template <class Build, class Rings, class Ends, class Rolled, class OnFarEdges>
 ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const std::vector<int>& owner,
                            double given_contact, Build&& build, Rings&& rings, Ends&& ends, Rolled&& rolled,
                            OnFarEdges&& on_far_edges) {
-  std::string where;
   double contact = given_contact;
-  try {
-    where = detail::overflow_failure(*detail::working_copy(input), owner, contact, "fillet");
-    // A face exactly as wide as the rounding reaches along it (within the
-    // 0.1 % the smaller retry would take off) is taken away as a narrower
-    // one is (exactly_wide, GitHub #353: a rounding as large as the side
-    // face below its edge is high, ending on the face's far edge).
-    if (where.empty()) {
-      contact = exactly_wide(given_contact);
-      where = detail::overflow_failure(*detail::working_copy(input), owner, contact, "fillet");
-    }
-  } catch (const Cancelled&) {
-    throw;
-  } catch (...) {
-    where.clear();
-  }
+  std::string where = narrow_face_where(input, owner, given_contact, contact);
+  // (Each way's end marked in the try being timed, mitcad#4855.)
+  mark_try(where.empty() ? "no narrow face" : "a narrow face found");
   if (where.empty()) {
     // No face beside the edges narrower than the rounding: a chain ending
     // against a plane that does not reach across the rounding there is
@@ -10872,10 +12369,10 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
                                                }
                                                return made;
                                              })) {
-      if (ShapePtr whole = detail::without_strips(*ended, input, given_contact)) {
-        return whole;
-      }
-      return ended;
+      ShapePtr whole = detail::without_strips(*ended, input, given_contact);
+      // (Concave edges whose fill runs on through the end wall:
+      // filled_on_where_built, mitcad#5061.)
+      return filled_on_where_built(input, owner, given_contact, feature + ":fillet(", whole ? whole : ended, build);
     }
     throw;
   }
@@ -10890,6 +12387,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
   if (ShapePtr rolled_on = rolled(input, contact)) {
     return rolled_on;
   }
+  mark_try("rolled over a narrow face: none");
   // A rounding of whole circles that runs over a neighbouring face is built
   // as rings first, as before this path (`rings`, as or_rings builds them:
   // a hole's rim running onto a front edge's rounding, mitcad#1327).
@@ -10904,6 +12402,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
   if (ringed) {
     return ringed;
   }
+  mark_try("rings: none");
   // The end of a shallow groove (a tube ending in a flat end cap) rounded
   // wider than the end cap is high: on the body with the end cap continued
   // to the whole disc and the floor to the whole tube, the rounding closed
@@ -10922,6 +12421,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
   if (grooved) {
     return grooved;
   }
+  mark_try("groove ends: none");
   // (On the body with the narrow faces continued, a chain ending against a
   // plane that does not reach across the rounding is ended on it,
   // ended_on_end_planes.)
@@ -10956,6 +12456,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
   if (ShapePtr rolled_far = over_tangent_far_edges(feature, input, owner, contact, build_or_ended, tangent_far_edges)) {
     return rolled_far;
   }
+  mark_try("over tangent far edges: none");
   // A narrow face beside a convex edge whose far edge across it goes on
   // concavely into a face rising beyond (a ledge before a spike's foot):
   // the face beyond continued down to the edge's other face, the rounding
@@ -10979,6 +12480,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
     if (ShapePtr on_edge = on_far_edges(input)) {
       return on_edge;
     }
+    mark_try("rising far edges and on far edges: none");
   }
   ShapePtr over;
   bool freeform = false;
@@ -10991,6 +12493,7 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
     } catch (...) {
       over = nullptr;
     }
+    mark_try(over ? "over the narrow faces: built" : "over the narrow faces: none");
   }
   // A chain ending against a plane that does not reach across the rounding
   // there, with no narrow face continued: ended on that plane, the rounding
@@ -11022,10 +12525,10 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
                                });
   }
   if (over) {
-    if (ShapePtr whole = detail::without_strips(*over, input, contact)) {
-      return whole;
-    }
-    return over;
+    ShapePtr whole = detail::without_strips(*over, input, contact);
+    // (Concave edges whose fill runs on through the end wall:
+    // filled_on_where_built, mitcad#5061.)
+    return filled_on_where_built(input, owner, contact, feature + ":fillet(", whole ? whole : over, build);
   }
   // (A free-form B-spline face beside the edges, which cannot be continued
   // past its far edge: the words say so, mitcad#1849.)
@@ -11834,11 +13337,17 @@ ShapePtr surface_pieces_joined(const Shape& body, const std::vector<int>& owner,
 ShapePtr canonical(const Shape& input, ShapePtr result) {
   if (result) {
     if (t_dressup_depth <= 1 && !t_walked_kept) {
-      if (ShapePtr walked = detail::canonical_walked(input, *result)) {
+      ShapePtr walked = detail::canonical_walked(input, *result);
+      // (Marked in the try being timed, mitcad#4855: a fillet's "faces put
+      // on their surfaces", mitcad#4916.)
+      mark_try(walked ? "walked faces put on their surfaces" : "no walked face put on its surface");
+      if (walked) {
         return walked;
       }
     }
-    if (ShapePtr analytic = detail::canonical_dressup(input, *result)) {
+    // (A face it is refused for keeps the kernel's surface, the others
+    // are converted; mitcad#4927.)
+    if (ShapePtr analytic = detail::canonical_dressup(input, *result, 1e-7, false, true)) {
       return analytic;
     }
   }
@@ -11869,11 +13378,13 @@ ShapePtr walked_outermost(const Shape& input, ShapePtr result, bool join = true)
   } catch (const Standard_Failure&) {
     walked = nullptr;
   }
+  // (Marked in the try being timed, mitcad#4855.)
+  mark_try(walked ? "walked faces put on their surfaces" : "no walked face put on its surface");
   if (!walked) {
     return result;
   }
   if (detail::chamfer_trace_on()) {
-    std::fprintf(stderr, "dressup-trace: walked faces of a fillet made another way put on their surfaces\n");
+    detail::trace_line("walked faces of a fillet made another way put on their surfaces");
   }
   if (!join) {
     return walked;
@@ -12015,15 +13526,25 @@ std::optional<Narrowest> narrowest_between(const Shape& body, const TopoDS_Face&
 // measured). Asymmetric sets, whose distances are not radii, are left
 // out; so are curved edges, and curved faces but for cylinders and cones
 // between straight edges that close in on each other (narrowest_between,
-// mitcad#2038).
-std::string narrow_face_cause(const Shape& body, const std::vector<FilletSet>& sets, const std::vector<int>& owner) {
+// mitcad#2038). The text ends with the largest radius that fits both
+// (mitcad#5276): the radii scaled alike until the two contacts meet across
+// the face, each the same where both edges' radii are.
+struct NarrowFaceWords {
+  std::string plain;
+  std::string named;
+  std::vector<ErrorPlace> places;
+};
+
+std::optional<NarrowFaceWords> narrow_face_words(const Shape& body, const std::vector<FilletSet>& sets,
+                                                 const std::vector<int>& owner) {
   try {
     OCC_CATCH_SIGNALS
     const detail::EdgeFaces edge_faces(body);
     const int edges = std::min(body.edge_count(), static_cast<int>(owner.size()));
     // How far from each selected edge its rounding touches its faces; -1
-    // for the edges not measured.
+    // for the edges not measured. And its largest radius.
     std::vector<double> contact(static_cast<std::size_t>(body.edge_count()), -1.0);
+    std::vector<double> largest(static_cast<std::size_t>(body.edge_count()), 0.0);
     for (int e = 0; e < edges; ++e) {
       const int s = owner[static_cast<std::size_t>(e)];
       if (s < 0 || s >= static_cast<int>(sets.size()) ||
@@ -12038,8 +13559,8 @@ std::string narrow_face_cause(const Shape& body, const std::vector<FilletSet>& s
         OCC_CATCH_SIGNALS
         const double angle = detail::normal_angle(body.edge(e), body.face(faces[0]), body.face(faces[1]));
         if (angle > 1.0e-3 && angle < 2.0 * kHalfPi - 1.0e-3) {
-          contact[static_cast<std::size_t>(e)] =
-              largest_radius(body, sets[static_cast<std::size_t>(s)], e) * std::tan(angle / 2.0);
+          largest[static_cast<std::size_t>(e)] = largest_radius(body, sets[static_cast<std::size_t>(s)], e);
+          contact[static_cast<std::size_t>(e)] = largest[static_cast<std::size_t>(e)] * std::tan(angle / 2.0);
         }
       } catch (const Standard_Failure&) {
       } catch (const std::exception&) {
@@ -12149,7 +13670,7 @@ std::string narrow_face_cause(const Shape& body, const std::vector<FilletSet>& s
       }
     }
     if (worst.face < 0) {
-      return {};
+      return std::nullopt;
     }
     const NameList& names = body.face_names(worst.face);
     const std::string face = names.empty() ? std::string("an unnamed face") : "face " + names.front();
@@ -12165,23 +13686,298 @@ std::string narrow_face_cause(const Shape& body, const std::vector<FilletSet>& s
     const std::string edges_named = !a.empty() && !b.empty()
                                         ? "the edges " + a + " and " + b
                                         : describe_edge(body, worst.a) + " and " + describe_edge(body, worst.b);
+    // The largest radius that fits both (mitcad#5276): both radii scaled
+    // alike until the contacts meet across the face.
+    const double reach_a = contact[static_cast<std::size_t>(worst.a)];
+    const double reach_b = contact[static_cast<std::size_t>(worst.b)];
+    const double radius_a = largest[static_cast<std::size_t>(worst.a)];
+    const double radius_b = largest[static_cast<std::size_t>(worst.b)];
+    std::string fits;
+    if (reach_a + reach_b > 0.0 && radius_a > 0.0 && radius_b > 0.0) {
+      const double scale = worst.width / (reach_a + reach_b);
+      fits = std::abs(radius_a - radius_b) <= 1.0e-9 * std::max(radius_a, radius_b)
+                 ? "; the largest radius that fits both is " + millimetres(radius_a * scale) + " mm"
+                 : "; they fit with radii up to " + millimetres(radius_a * scale) + " and " +
+                       millimetres(radius_b * scale) + " mm";
+    }
     // In plain words for the person, the edges and the face painted; the
     // names for agents (mitcad#1612).
     const auto said = [&](const std::string& roundings, const std::string& into) {
-      return "the roundings of " + roundings + " reach " + millimetres(contact[static_cast<std::size_t>(worst.a)]) +
-             " and " + millimetres(contact[static_cast<std::size_t>(worst.b)]) + " mm into " + into +
-             " between them, which is only " + millimetres(worst.width) +
-             " mm wide there: the face would vanish under them" + more;
+      return "the roundings of " + roundings + " reach " + millimetres(reach_a) + " and " + millimetres(reach_b) +
+             " mm into " + into + " between them, which is only " + millimetres(worst.width) +
+             " mm wide there: the face would vanish under them" + more + fits;
     };
     std::vector<ErrorPlace> places{edge_place(a), edge_place(b)};
     if (!names.empty()) {
       places.push_back(face_place(names.front()));
     }
-    return placed_error(said("two edges", "the face"), said(edges_named, face), places);
+    return NarrowFaceWords{said("two edges", "the face"), said(edges_named, face), places};
   } catch (const Standard_Failure&) {
   } catch (const std::exception&) {
   }
-  return {};
+  return std::nullopt;
+}
+
+std::string narrow_face_cause(const Shape& body, const std::vector<FilletSet>& sets, const std::vector<int>& owner) {
+  const std::optional<NarrowFaceWords> words = narrow_face_words(body, sets, owner);
+  return words ? placed_error(words->plain, words->named, words->places) : std::string();
+}
+
+// The outward unit normal of `face` at its point nearest `point`, none
+// where it has none there.
+std::optional<gp_Dir> outward_normal_near(const TopoDS_Face& face, const gp_Pnt& point) {
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return std::nullopt;
+  }
+  GeomAPI_ProjectPointOnSurf on(point, surface);
+  if (on.NbPoints() == 0) {
+    return std::nullopt;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  on.LowerDistanceParameters(u, v);
+  gp_Pnt at;
+  gp_Vec du;
+  gp_Vec dv;
+  surface->D1(u, v, at, du, dv);
+  const gp_Vec normal = du.Crossed(dv);
+  if (normal.Magnitude() < 1.0e-12) {
+    return std::nullopt;
+  }
+  const gp_Dir outward(normal);
+  return face.Orientation() == TopAbs_REVERSED ? outward.Reversed() : outward;
+}
+
+// The selected edges of `given` (owner: each edge's set, -1 for none) that
+// the fillet's `result` still has whole and sharp between the two faces
+// they lay between (mitcad#5276: a rounding dropped, its edge left as it
+// was): edges of the result of the selected edge's name through five
+// points along all of it. Not an edge whose two sides are one face (a
+// seam, or two pieces of one face, E{X|X}) nor one whose faces meet
+// smoothly at its middle (nothing to round there), and not an edge the
+// rounding leaves in part (a rounding that runs out along it).
+std::vector<int> selected_edges_left_sharp(const Shape& given, const std::vector<int>& owner, const Shape& result) {
+  std::vector<int> sharp;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(given.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  for (int e = 0; e < given.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    const std::string& name = given.edge_name(e);
+    const TopoDS_Edge& selected = given.edge(e);
+    if (owner[static_cast<std::size_t>(e)] < 0 || name.empty() || BRep_Tool::Degenerated(selected) ||
+        !faces_of.Contains(selected)) {
+      continue;
+    }
+    // Its two faces: two faces of two names.
+    std::vector<TopoDS_Face> sides;
+    for (const TopoDS_Shape& face : faces_of.FindFromKey(selected)) {
+      if (std::none_of(sides.begin(), sides.end(), [&](const TopoDS_Face& f) { return f.IsSame(face); })) {
+        sides.push_back(TopoDS::Face(face));
+      }
+    }
+    if (sides.size() != 2 || BRep_Tool::IsClosed(selected, sides[0]) || BRep_Tool::IsClosed(selected, sides[1])) {
+      continue;
+    }
+    const int f0 = given.face_index(sides[0]);
+    const int f1 = given.face_index(sides[1]);
+    if (f0 < 0 || f1 < 0 || given.face_names(f0).empty() || given.face_names(f1).empty() ||
+        given.face_names(f0).front() == given.face_names(f1).front()) {
+      continue;
+    }
+    const std::vector<int> kept = result.matching_edges(name);
+    if (kept.empty()) {
+      continue;
+    }
+    try {
+      OCC_CATCH_SIGNALS
+      const BRepAdaptor_Curve curve(selected);
+      const double first = curve.FirstParameter();
+      const double span = curve.LastParameter() - first;
+      // (Faces meeting smoothly at its middle: within 0.01 rad.)
+      const gp_Pnt middle = curve.Value(first + 0.5 * span);
+      const std::optional<gp_Dir> n0 = outward_normal_near(sides[0], middle);
+      const std::optional<gp_Dir> n1 = outward_normal_near(sides[1], middle);
+      if (!n0 || !n1 || n0->Angle(*n1) < 1.0e-2) {
+        continue;
+      }
+      bool whole = true;
+      for (const double at : {0.05, 0.25, 0.5, 0.75, 0.95}) {
+        const TopoDS_Vertex point = BRepBuilderAPI_MakeVertex(curve.Value(first + at * span)).Vertex();
+        bool on = false;
+        for (const int k : kept) {
+          const TopoDS_Edge& edge = result.edge(k);
+          if (BRep_Tool::Degenerated(edge)) {
+            continue;
+          }
+          const double tolerance = 1.0e-4 + BRep_Tool::Tolerance(selected) + BRep_Tool::Tolerance(edge);
+          BRepExtrema_DistShapeShape distance(point, edge);
+          if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= tolerance) {
+            on = true;
+            break;
+          }
+        }
+        if (!on) {
+          whole = false;
+          break;
+        }
+      }
+      if (whole) {
+        sharp.push_back(e);
+      }
+    } catch (const Standard_Failure&) {
+    }
+  }
+  return sharp;
+}
+
+// The distinct faces an edge lies on.
+std::vector<TopoDS_Face> faces_of_edge(
+    const TopoDS_Edge& edge,
+    const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& faces_of) {
+  std::vector<TopoDS_Face> faces;
+  if (!faces_of.Contains(edge)) {
+    return faces;
+  }
+  for (const TopoDS_Shape& face : faces_of.FindFromKey(edge)) {
+    if (std::none_of(faces.begin(), faces.end(), [&](const TopoDS_Face& f) { return f.IsSame(face); })) {
+      faces.push_back(TopoDS::Face(face));
+    }
+  }
+  return faces;
+}
+
+// Whether the selected edge `e` of `given` is a rim of a strip of the
+// mitcad#5276 kind: a plane face between it and another selected straight
+// edge along it, the faces beyond the two edges planes facing opposite
+// ways, each meeting the strip at the same angle (a plate's side, a slot's
+// floor). Not an eave whose edges meet it at different angles
+// (mitcad#5310), nor a curved edge (a thread's crest).
+bool rim_of_parallel_strip(
+    const Shape& given, int e, const std::vector<int>& owner,
+    const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& faces_of) {
+  constexpr double kAngular = 1.0e-4;
+  const TopoDS_Edge& edge = given.edge(e);
+  const std::vector<TopoDS_Face> sides = faces_of_edge(edge, faces_of);
+  if (sides.size() != 2) {
+    return false;
+  }
+  const BRepAdaptor_Curve curve(edge);
+  if (curve.GetType() != GeomAbs_Line) {
+    return false;
+  }
+  const gp_Dir along = curve.Line().Direction();
+  const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+  const auto plane = [](const TopoDS_Face& face) {
+    return BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Plane;
+  };
+  for (std::size_t k = 0; k < 2; ++k) {
+    const TopoDS_Face& strip = sides[k];
+    const TopoDS_Face& beyond = sides[1 - k];
+    if (!plane(strip) || !plane(beyond)) {
+      continue;
+    }
+    const std::optional<gp_Dir> n_strip = outward_normal_near(strip, middle);
+    const std::optional<gp_Dir> n_beyond = outward_normal_near(beyond, middle);
+    if (!n_strip || !n_beyond) {
+      continue;
+    }
+    for (TopExp_Explorer x(strip, TopAbs_EDGE); x.More(); x.Next()) {
+      const TopoDS_Edge& other = TopoDS::Edge(x.Current());
+      if (other.IsSame(edge)) {
+        continue;
+      }
+      const int o = given.edge_index(other);
+      if (o < 0 || o >= static_cast<int>(owner.size()) || owner[static_cast<std::size_t>(o)] < 0) {
+        continue;
+      }
+      const BRepAdaptor_Curve other_curve(other);
+      if (other_curve.GetType() != GeomAbs_Line || !other_curve.Line().Direction().IsParallel(along, kAngular)) {
+        continue;
+      }
+      const std::vector<TopoDS_Face> other_sides = faces_of_edge(other, faces_of);
+      if (other_sides.size() != 2 || (!other_sides[0].IsSame(strip) && !other_sides[1].IsSame(strip))) {
+        continue;
+      }
+      const TopoDS_Face& other_beyond = other_sides[0].IsSame(strip) ? other_sides[1] : other_sides[0];
+      if (!plane(other_beyond)) {
+        continue;
+      }
+      const gp_Pnt other_middle =
+          other_curve.Value(0.5 * (other_curve.FirstParameter() + other_curve.LastParameter()));
+      const std::optional<gp_Dir> n_other = outward_normal_near(other_beyond, other_middle);
+      if (n_other && n_beyond->IsOpposite(*n_other, kAngular) &&
+          std::abs(n_strip->Angle(*n_beyond) - n_strip->Angle(*n_other)) < kAngular) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A fillet whose result still has selected edges sharp between their two
+// faces (selected_edges_left_sharp, mitcad#5276) fails rather than leaving
+// them so without a word, where the roundings of two selected edges reach
+// across a face too narrow for them (narrow_face_words finds one) and the
+// edge left sharp is a rim of a strip between parallel faces
+// (rim_of_parallel_strip): with that face and the largest radius that fits
+// both; the edges left sharp painted and named for agents. Otherwise it is
+// not refused: a rounding that runs out on its own (a thread's crest cut by
+// its run-out) leaves the rest of its edge as the geometry gives it, and
+// an eave's obtuse edge left sharp (port patches 1650 and 1658) is
+// mitcad#5310's.
+void refuse_edges_left_sharp(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result) {
+  std::vector<int> owner;
+  try {
+    owner = select_edges(given, sets);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    return;
+  }
+  std::vector<int> sharp = selected_edges_left_sharp(given, owner, result);
+  if (sharp.empty()) {
+    return;
+  }
+  // Only the rims of strips between parallel faces (rim_of_parallel_strip).
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(given.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  sharp.erase(std::remove_if(sharp.begin(), sharp.end(),
+                             [&](int e) {
+                               try {
+                                 OCC_CATCH_SIGNALS
+                                 return !rim_of_parallel_strip(given, e, owner, faces_of);
+                               } catch (const Standard_Failure&) {
+                                 return true;
+                               }
+                             }),
+              sharp.end());
+  if (sharp.empty()) {
+    return;
+  }
+  std::string names;
+  std::vector<ErrorPlace> places;
+  for (const int e : sharp) {
+    names += (names.empty() ? "" : ", ") + given.edge_name(e);
+    places.push_back(edge_place(given.edge_name(e)));
+  }
+  const bool one = sharp.size() == 1;
+  const std::string plain_left = one ? std::string("a selected edge would be left sharp")
+                                     : std::to_string(sharp.size()) + " selected edges would be left sharp";
+  const std::string named_left = (one ? "edge " : "edges ") + names + " would be left sharp";
+  const std::optional<NarrowFaceWords> narrow = narrow_face_words(given, sets, owner);
+  if (!narrow) {
+    return;
+  }
+  const std::string plain = narrow->plain + "; " + plain_left;
+  const std::string named = narrow->named + "; " + named_left;
+  for (const ErrorPlace& place : narrow->places) {
+    if (std::none_of(places.begin(), places.end(), [&](const ErrorPlace& p) {
+          return p.kind == place.kind && p.name == place.name;
+        })) {
+      places.push_back(place);
+    }
+  }
+  throw std::runtime_error("fillet failed; " + placed_error(plain, named, places));
 }
 
 // A fillet's error with the cause narrow_face_cause found: the error's
@@ -13360,8 +15156,15 @@ double closed_volume(const TopoDS_Shape& shape) {
 // features of a group each build them, where the geometry kernel's build of
 // all of them at once has failed and so has the path past narrow faces
 // (mitcad#2165: the vertical edges of a step's upper and lower face, each
-// pair taking its face away). `exact` builds the edges `owner` of a body at
-// their exact size, or throws; the groups in the order `order` gives their
+// pair taking its face away). `exact(on, edges, past_narrow)` builds the
+// edges `edges` of a body `on` at their exact size, or throws, with the way
+// past the narrow faces after its own try where `past_narrow` says so: not
+// for the only group with a face beside it that counts as narrow
+// (lone_narrow_group, mitcad#5445), whose way past those faces the build of
+// all at once has run already (a rounding of 34 edges past 21 narrow faces,
+// in two groups apart, ran that way a second time for its group of 33: 43 s
+// more, failing as the first did, before the 0.1 % smaller retry built it).
+// The groups in the order `order` gives their
 // edges. Kept only where it is the body the build of all at once would be:
 // the groups do not change each other's roundings, so that the volume the
 // body loses (or gains) in all is the sum of what each group alone takes
@@ -13390,11 +15193,14 @@ ShapePtr groups_apart(const Shape& body, const std::vector<int>& owner, const st
   };
   try {
     OCC_CATCH_SIGNALS
+    // (The group whose way past the narrow faces is left out, mitcad#5445.)
+    const int lone = detail::lone_narrow_group(body, owner, groups, contact);
     const double volume = closed_volume(body.occt());
     double alone = 0.0;
     std::vector<ShapePtr> made;
     for (std::size_t g = 0; g < groups.size(); ++g) {
-      const ShapePtr single = exact(body, own(groups[g]));
+      const bool past_narrow = static_cast<int>(g) != lone;
+      const ShapePtr single = exact(body, own(groups[g]), past_narrow);
       if (!single) {
         return nullptr;
       }
@@ -13416,7 +15222,7 @@ ShapePtr groups_apart(const Shape& body, const std::vector<int>& owner, const st
           next[static_cast<std::size_t>(piece)] = owner[static_cast<std::size_t>(edge)];
         }
       }
-      ShapePtr built = exact(on, next);
+      ShapePtr built = exact(on, next, past_narrow);
       if (!built) {
         return nullptr;
       }
@@ -13620,6 +15426,8 @@ ShapePtr weighted_fillet(const std::string& feature, const Shape& given, const s
       }
       time.mark("the rolling ball built");
       if (rolled) {
+        // (Written for a re-run of the re-cut where MITCAD_DRESSUP_DUMP asks.)
+        dump_rolled_result(feature, *rolled);
         // Each selected edge's conic; the edges a tangent chain brings in
         // (the rolling ball's chains run on where the weighted sets keep
         // the kernel's) take the one conic all sets share.
@@ -13669,6 +15477,87 @@ ShapePtr weighted_fillet(const std::string& feature, const Shape& given, const s
   return run(sets);
 }
 
+std::string fitting_millimetres(double length);
+
+// (mitcad#5169) Why a fillet that failed could not be built where its
+// rounding is larger than its edges allow: on a flat face beside a convex
+// edge of its chain (the selection with the tangent chains the sets
+// follow), the rolling ball's contact runs parallel to the edge, r tan(a/2)
+// in from it (a: the angle between the faces' normals there; r at a right
+// angle), and where the edge bends towards the face's inside with a smaller
+// radius than that (a pocket's rim round the end of a tongue of material
+// between its arms), the contact turns inside out and the rounding crosses
+// itself (detail::crossing_bend, as the chamfer's refusal of mitcad#4563).
+// The words name the largest radius that fits there, the edge and the flat
+// face painted; agents read the edge's name, the reach and the bend. Only
+// constant sets are looked at. None where every reach fits, and where the
+// geometry kernel cannot tell.
+std::optional<std::string> rounding_past_bend(const Shape& given, const std::vector<FilletSet>& sets) {
+  try {
+    OCC_CATCH_SIGNALS
+    const std::vector<int> owner = select_edges(given, sets);
+    std::vector<int> chain = owner;
+    std::vector<char> follows;
+    for (const FilletSet& set : sets) {
+      follows.push_back(set.tangent_chain ? 1 : 0);
+    }
+    detail::follow_tangent_chains(given, chain, follows);
+    // The ball's reach along a face beside each edge per millimetre of
+    // radius, at the edge's middle.
+    const auto per_radius = [&](int e) {
+      const std::array<int, 2> faces = given.edge_faces(e);
+      if (faces[0] < 0 || faces[1] < 0 || faces[0] == faces[1]) {
+        return 0.0;
+      }
+      const double angle = detail::normal_angle(given.edge(e), given.face(faces[0]), given.face(faces[1]), 0.5);
+      // (Faces nearly tangent or folded back on each other: none.)
+      if (!(angle > 1.0e-3) || !(angle < 3.0)) {
+        return 0.0;
+      }
+      return std::tan(0.5 * angle);
+    };
+    const auto radius_of = [&](int e) {
+      const int s = chain[static_cast<std::size_t>(e)];
+      if (s < 0) {
+        return 0.0;
+      }
+      const FilletSet& set = sets[static_cast<std::size_t>(s)];
+      return set.size == FilletSize::Constant ? set.radius : 0.0;
+    };
+    const std::optional<detail::CrossingBend> bend = detail::crossing_bend(given, chain, [&](int e, int) {
+      const double radius = radius_of(e);
+      return radius > 0.0 ? radius * per_radius(e) : 0.0;
+    });
+    if (!bend) {
+      return std::nullopt;
+    }
+    const double radius = radius_of(bend->edge);
+    if (!(radius > 0.0) || !(bend->reach > 0.0)) {
+      return std::nullopt;
+    }
+    const std::string fits =
+        "at most " + fitting_millimetres(radius * bend->radius / bend->reach) + " mm fits";
+    const std::vector<std::string>& flat = given.face_names(bend->face);
+    std::vector<ErrorPlace> places{edge_place(given.edge_name(bend->edge))};
+    if (!flat.empty()) {
+      places.push_back(face_place(flat.front()));
+    }
+    return placed_error("the rounding is larger than the edge's tightest bend: " + fits,
+                        "the rounding of " + describe_edge(given, bend->edge) + " reaches " +
+                            fitting_millimetres(bend->reach) + " mm along face " +
+                            (flat.empty() ? std::string("(unnamed)") : flat.front()) +
+                            ", whose edge there bends towards it with a radius of " +
+                            fitting_millimetres(bend->radius) + " mm, and would cross itself there; " + fits,
+                        places);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
 } // namespace
 
 ShapePtr fillet(const std::string& feature, const Shape& given, const std::vector<FilletSet>& sets,
@@ -13685,36 +15574,60 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
     dump_fillet_input(feature, given, sets);
     // Whether the selection as given holds an edge shorter than kShortEdge
     // that is not one point, for every way the fillet is built below
-    // (t_short_selected, mitcad#4507). A selection that does not resolve
-    // is refused by the fillet itself.
+    // (t_short_selected, mitcad#4507), and whether such an edge meets it at
+    // one of its edges' vertices (t_short_beside, mitcad#4855). A selection
+    // that does not resolve is refused by the fillet itself.
     bool short_selected = false;
+    bool short_beside = false;
     try {
-      short_selected = short_selected_edge(given, select_edges(given, sets));
+      const std::vector<int> as_given = select_edges(given, sets);
+      short_selected = short_selected_edge(given, as_given);
+      short_beside = !short_selected && short_edge_beside(given, as_given);
     } catch (const Cancelled&) {
       throw;
     } catch (...) {
       short_selected = false;
+      short_beside = false;
     }
-    const ShortSelectedScope short_scope(short_selected);
-    return refusals_in_words([&] {
-      if (!setbacks.empty()) {
-        check_asked_setbacks(given, setbacks, fillet_setback_corners(given, sets, rolling_ball_corners), "fillet");
+    const ShortSelectedScope short_scope(short_selected, short_beside);
+    // A failure where the rounding is larger than a bend of its chain
+    // allows says so, with the radius that fits there (mitcad#5169);
+    // refusals in words stand as they are.
+    ShapePtr made;
+    try {
+      made = refusals_in_words([&] {
+        if (!setbacks.empty()) {
+          check_asked_setbacks(given, setbacks, fillet_setback_corners(given, sets, rolling_ball_corners), "fillet");
+        }
+        return with_asked_patches(feature, setbacks, open_results_placed("fillet", sets, [&] {
+                                    return open_at_opposed_corner("fillet", "rounding", given, sets, [&] {
+                                      // (Weighted sets: their exact size, then the rolling ball's
+                                      // ways re-cut with the conics, mitcad#5074.)
+                                      if (all_sets_weighted(sets)) {
+                                        return weighted_fillet(feature, given, sets,
+                                                               [&](const std::vector<FilletSet>& with) {
+                                                                 return fillet(feature, given, with,
+                                                                               rolling_ball_corners);
+                                                               });
+                                      }
+                                      return fillet(feature, given, sets, rolling_ball_corners);
+                                    });
+                                  }));
+      });
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::runtime_error&) {
+      if (std::optional<std::string> tight = rounding_past_bend(given, sets)) {
+        throw std::runtime_error("fillet failed; " + *tight);
       }
-      return with_asked_patches(feature, setbacks, open_results_placed("fillet", sets, [&] {
-                                  return open_at_opposed_corner("fillet", "rounding", given, sets, [&] {
-                                    // (Weighted sets: their exact size, then the rolling ball's
-                                    // ways re-cut with the conics, mitcad#5074.)
-                                    if (all_sets_weighted(sets)) {
-                                      return weighted_fillet(feature, given, sets,
-                                                             [&](const std::vector<FilletSet>& with) {
-                                                               return fillet(feature, given, with,
-                                                                             rolling_ball_corners);
-                                                             });
-                                    }
-                                    return fillet(feature, given, sets, rolling_ball_corners);
-                                  });
-                                }));
-    });
+      throw;
+    }
+    // (A result with a selected edge still sharp between its two faces
+    // fails in words, never silently so, mitcad#5276.)
+    if (made) {
+      refuse_edges_left_sharp(given, sets, *made);
+    }
+    return made;
   }
   const FilletDepthScope depth;
   const DressupDepthScope dressup_depth;
@@ -13744,6 +15657,13 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
         return fillet(feature, body, on_body, rolling_ball_corners);
       })) {
     return walked_outermost(given, apart);
+  }
+  // (A jog narrower than a micrometre where a chain breaks: rounded on the
+  // body without it, mitcad#5169.)
+  if (ShapePtr cleared = over_chain_jogs(given, sets, [&](const Shape& body, const std::vector<FilletSet>& on_body) {
+        return fillet(feature, body, on_body, rolling_ball_corners);
+      })) {
+    return walked_outermost(given, cleared);
   }
   // (Edges with a corner inside them, mitcad#2736: rounded on the body
   // split at the creases there. Not for sizes that vary along a chain,
@@ -13881,8 +15801,7 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
   // (narrow_face_cause, mitcad#1482).
   try {
     if (!result) {
-      result = canonical(input, with_own_chains("fillet", input, sets, owner,
-                                                      [&](const std::vector<int>& selected) {
+      ShapePtr built = with_own_chains("fillet", input, sets, owner, [&](const std::vector<int>& selected) {
       // A group of edges already tried alone on the input at its exact size
       // and failed so (the groups of one kind below): the same try is not
       // made again where the groups are built one by one.
@@ -13905,6 +15824,8 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
           if (quick || t_exact_size_pass) {
             throw std::runtime_error("no rings on the first pass");
           }
+          // (Timed, mitcad#4855.)
+          const TryTime time(feature, "rings");
           return kept_closed(ring_fillet(feature, body, sets, own_edges));
         };
         return or_rings("fillet", target, [&] {
@@ -14028,6 +15949,8 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                 return rolled_on_far_edges(feature, body, sets, own_edges);
               };
               try {
+                // (Timed with its ways marked, mitcad#4855.)
+                const TryTime time(feature, "past the narrow faces");
                 return kept_closed(past_narrow_faces(feature, target, own_edges, contact(), rounded_on, rings, ends,
                                                      rolled, on_far_edges));
               } catch (const std::invalid_argument&) {
@@ -14040,7 +15963,8 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                 // group builds them, where that is the body the build of
                 // all at once would be (groups_apart, mitcad#2165); else
                 // the error stands (the 0.1 % smaller retry follows).
-                const auto exact_on = [&](const Shape& on, const std::vector<int>& edges) -> ShapePtr {
+                const auto exact_on = [&](const Shape& on, const std::vector<int>& edges,
+                                          bool past_narrow) -> ShapePtr {
                   const auto rounded_here = [&] { return rounded_on(on, edges); };
                   try {
                     return !any_blended && rolling_ball_corners
@@ -14051,6 +15975,17 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                   } catch (const Cancelled&) {
                     throw;
                   } catch (...) {
+                    // (The only group beside narrow faces: its way past
+                    // them ran with all the edges, at the same reach where
+                    // the group holds the edge the rounding reaches
+                    // farthest from, mitcad#5445.)
+                    if (!past_narrow) {
+                      const double whole_reach = contact();
+                      if (largest_contact(on, sets, edges) >= whole_reach - 1.0e-9 * std::max(1.0, whole_reach)) {
+                        mark_try("a group's way past the narrow faces left out: run with all the edges");
+                        throw;
+                      }
+                    }
                     const auto rings_here = [&](const Shape& b) { return ring_fillet(feature, b, sets, edges); };
                     const auto ends_here = [&](const Shape& b) {
                       return groove_ends_rounded(feature, b, sets, edges);
@@ -14065,8 +16000,13 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                                              rings_here, ends_here, rolled_here, on_far_edges_here);
                   }
                 };
-                if (ShapePtr apart = groups_apart(target, own_edges, seed_order(target, sets, own_edges), contact(),
-                                                  exact_on)) {
+                ShapePtr apart;
+                {
+                  // (Timed, mitcad#4855.)
+                  const TryTime time(feature, "groups of edges apart");
+                  apart = groups_apart(target, own_edges, seed_order(target, sets, own_edges), contact(), exact_on);
+                }
+                if (apart) {
                   if (!closed_target || closed_solids(apart->occt())) {
                     return apart;
                   }
@@ -14183,6 +16123,9 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
       } catch (...) {
       }
       const std::vector<std::vector<int>> groups = independent_edge_groups(input, selected, 2.0 * reach);
+      // (For the foot corners' passes of the builds on the input below,
+      // first_in_own_groups, mitcad#5289.)
+      const ApartGroupsScope apart_groups(input, groups);
       if (!groups.empty()) {
         // Groups of one kind (the copies of a pattern's rounding,
         // one_group_of_each_kind) are tried first one of each kind alone
@@ -14330,6 +16273,8 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
         // (mitcad#311). Else the kernel's error stands.
         ShapePtr over;
         try {
+          // (Timed, mitcad#4855.)
+          const TryTime time(feature, "over the cut-outs");
           over = t_exact_size_pass ? nullptr : over_cutouts(input, sets, selected, build);
         } catch (const Cancelled&) {
           throw;
@@ -14341,7 +16286,14 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
         }
         throw;
       }
-    }));
+    });
+      // (The faces put on their surfaces timed apart from the build: on a
+      // text's letters rounded one by one it took about as long as the
+      // kernel's rounding, mitcad#4916.)
+      {
+        TryTime on_surfaces(feature, "fillet's faces put on their surfaces");
+        result = canonical(input, std::move(built));
+      }
       through_canonical = result != nullptr;
     }
     // (Whichever way it was built.)
@@ -14481,6 +16433,12 @@ ShapePtr fillet(const std::string& feature, const Shape& body, const std::vector
   set.radius = radius;
   return fillet(feature, body, {set});
 }
+
+namespace detail {
+void refuse_fillet_edges_left_sharp(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result) {
+  refuse_edges_left_sharp(given, sets, result);
+}
+} // namespace detail
 
 namespace detail {
 // The chamfer as the geometry kernel builds it, its errors as they come.
@@ -14824,6 +16782,13 @@ ShapePtr chamfer(const std::string& feature, const Shape& input, const std::vect
                                            })) {
     return apart;
   }
+  // (A jog narrower than a micrometre where a chain breaks: bevelled on the
+  // body without it, mitcad#5169.)
+  if (ShapePtr cleared = over_chain_jogs(input, sets, [&](const Shape& body, const std::vector<ChamferSet>& on_body) {
+        return chamfer(feature, body, on_body, corner);
+      })) {
+    return cleared;
+  }
   // (Edges with a corner inside them, mitcad#2736: bevelled on the body
   // split at the creases there.)
   if (ShapePtr split = over_edge_corners(feature, input, sets,
@@ -14922,9 +16887,12 @@ namespace {
 // so that those tries do not try again.
 thread_local bool trying_other_corners = false;
 
-// Whether MITCAD_DRESSUP_TRACE is set (not empty): chamfer_trace prints its
-// lines then.
-bool chamfer_trace_on() {
+// The lines of the innermost DressupTraceLines living on this thread
+// (mitcad#5148), or null.
+thread_local std::vector<std::string>* t_trace_lines = nullptr;
+
+// Whether MITCAD_DRESSUP_TRACE is set (not empty).
+bool trace_printed() {
   static const bool on = [] {
 #ifdef _MSC_VER
     char* value = nullptr;
@@ -14942,7 +16910,28 @@ bool chamfer_trace_on() {
   }();
   return on;
 }
+} // namespace
 
+// Whether the dressups' trace lines are wanted: MITCAD_DRESSUP_TRACE is
+// set, or a DressupTraceLines collects them on this thread (mitcad#5148).
+// (Outside the anonymous namespace: node_dressup.cpp's trace of the
+// construction through the nodes and blend.cpp's of a conic re-cut ask it
+// too, mitcad#5074.)
+bool chamfer_trace_on() { return trace_printed() || t_trace_lines != nullptr; }
+
+// A trace line: "dressup-trace: <line>" on standard error with
+// MITCAD_DRESSUP_TRACE, and into the DressupTraceLines living on this
+// thread. (Outside the anonymous namespace like chamfer_trace_on.)
+void trace_line(const std::string& line) {
+  if (trace_printed()) {
+    std::fprintf(stderr, "dressup-trace: %s\n", line.c_str());
+  }
+  if (t_trace_lines != nullptr) {
+    t_trace_lines->push_back(line);
+  }
+}
+
+namespace {
 // With MITCAD_DRESSUP_TRACE: a "dressup-trace:" line on standard error
 // for a step of a chamfer that gave way to another, with why (mitcad#3951:
 // a chamfer of the same definition on the same body that built in one
@@ -14951,7 +16940,7 @@ bool chamfer_trace_on() {
 // next such run's trace says where the two part).
 void chamfer_trace(const std::string& feature, const std::string& what) {
   if (chamfer_trace_on()) {
-    std::fprintf(stderr, "dressup-trace: chamfer %s: %s\n", feature.c_str(), what.c_str());
+    trace_line("chamfer " + feature + ": " + what);
   }
 }
 
@@ -14969,6 +16958,10 @@ std::string handled_error() {
 } // namespace
 
 int corner_type_tries() { return t_corner_type_tries; }
+
+DressupTraceLines::DressupTraceLines() : m_previous(t_trace_lines) { t_trace_lines = &m_lines; }
+
+DressupTraceLines::~DressupTraceLines() { t_trace_lines = m_previous; }
 
 ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, const std::vector<ChamferSet>& sets,
                              ChamferCorner corner) {

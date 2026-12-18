@@ -55,11 +55,13 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "ec31abf8"  # the reporter's archive
 DESIGN = "e5b7f8d6"  # the design in it
 FOLDER = "github-712"
 SKIP = "profile boundary reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 SKETCH = "F8"  # Sketch3, on the plate's top face

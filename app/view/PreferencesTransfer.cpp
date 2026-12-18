@@ -528,6 +528,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     through<BrowserRowSpacing>(before, {QStringLiteral("timeline/historyRowSpacing")},
                                [] { return historyRowSpacing(); },
                                [](const BrowserRowSpacing& spacing) { setHistoryRowSpacing(spacing); });
+    // Where a sketch's work steps show (mitcad#5214).
+    through<SketchStepsPlace>(before, {QStringLiteral("timeline/sketchSteps")}, [] { return sketchStepsPlace(); },
+                              [](const SketchStepsPlace& place) { setSketchStepsPlace(place); });
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
@@ -593,6 +596,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Project the face's edges into a sketch on a face (mitcad#4700): an
     // open Project panel's box as imported.
     emit sketch::SketchPreferenceNotifier::instance().projectFaceChanged(sketch::projectFaceOnCreate());
+    // Dark value fields on a dark view (mitcad#5162): every open sketch's
+    // value fields as imported.
+    emit sketch::SketchPreferenceNotifier::instance().darkValueFieldsChanged(sketch::darkValueFields());
     if (generalChanged) {
       generalChanged();
     }

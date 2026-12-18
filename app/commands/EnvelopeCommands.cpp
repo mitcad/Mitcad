@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Envelope (mitcad#1276; commands.md, "Envelope"): a light outer skin of a
+// Envelope (mitcad#1276; reference/solid-features.md, "envelope"): a light outer skin of a
 // component, an occurrence or bodies, in the SOLID tab's CREATE menu after
 // Mirror. Its source is what Source holds: nothing (the active component's
 // bodies with the components placed in it), one component picked in the

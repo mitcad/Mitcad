@@ -3,9 +3,9 @@
 
 // Between edit locks and live updates (mitcad#89): the lock controller
 // (files/LockController) keeps a Cloud project's designs' edit locks with
-// the git commands of the core (commands.md "Edit locks") and works
+// the git commands of the core (reference/documents.md "Edit locks") and works
 // without live updates; the live controller (files/LiveController) keeps
-// the MQTT connections of the core's LiveHub (commands.md "Live updates")
+// the MQTT connections of the core's LiveHub (reference/documents.md "Live updates")
 // and only makes things arrive sooner. They meet here:
 //
 // - The lock controller tells what others should learn at once through a

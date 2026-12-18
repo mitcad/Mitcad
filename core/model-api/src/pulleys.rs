@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Pulleys (mitcad#562): the `pulley_values` query, the derived values a
 //! Pulley panel shows (diameters, and with `belt_with` the belt's length,
-//! its nearest catalogue length and the teeth in mesh). See `commands.md`,
+//! its nearest catalogue length and the teeth in mesh). See `reference/holes-machine-elements.md`,
 //! "Pulleys".
 
 use serde::Deserialize;

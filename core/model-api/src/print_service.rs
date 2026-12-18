@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `print_service_check` query (mitcad#2214, `commands.md`, "Print
+//! The `print_service_check` query (mitcad#2214, `reference/printing.md`, "Print
 //! service check"): which bodies of the design, or of the bodies and
 //! components chosen, a cloud print service may take. A library may say
 //! that its components are not for print services (the manifest's

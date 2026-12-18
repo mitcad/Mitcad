@@ -16,4 +16,8 @@ edit here rechecks this crate and `mitcad-import`, not the core.
 
 Tests: the replay's tests in `mitcad-import` (`tests::joint_tests`,
 `tests::relationship_tests`, ctest `core.import`) run the whole replay
-with this family; the crate has no tests of its own.
+with this family; the crate's own unit tests (ctest `core.import-joints`)
+check the rules that need no replay: a relationship set's input
+provenance (mitcad#4985: `read` where every row is on the faces and edges
+the file's own references name, with the flips and offset senses the
+file's placements settle).

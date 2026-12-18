@@ -61,11 +61,13 @@ import sys
 import threading
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "6758c73a"  # the reporter's archive
 DESIGN = "36ce2a97"  # the design in it
 FOLDER = "github-764"
 SKIP = "section bounds reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 BODY = "F16.b0"  # Body1

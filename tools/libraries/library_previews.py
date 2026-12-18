@@ -52,7 +52,7 @@ STUDIO = {
     "samples": 64,
     "denoise": True,
     "seed": 0,
-    # The environment of the render settings (commands.md "Render
+    # The environment of the render settings (reference/app-and-agents.md "Render
     # settings"): the default studio's soft key, fill and top lights in
     # light grey surroundings, which the metals reflect, twice as strong
     # as the default and a quarter stop brighter, so that zinc plating is
@@ -62,7 +62,7 @@ STUDIO = {
     "environment": {"preset": "studio", "strength": 2.0, "rotation": 0.0},
     "ground": {"shadows": False},
     "film": {"exposure": 0.25, "view_transform": "neutral"},
-    # Softboxes (render lights, commands.md "Render lights") whose
+    # Softboxes (render lights, reference/app-and-agents.md "Render lights") whose
     # reflections are the metal's highlights. Each is placed where the
     # camera sees it mirrored in the part: `normal` is the part's surface
     # normal (in its frame, its axis Z) that shows the light, given

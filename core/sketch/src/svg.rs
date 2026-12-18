@@ -6,7 +6,9 @@
 //! of circles where the drawing's transforms keep them round and arcs of
 //! ellipses otherwise, so curves keep their shapes exactly. Texts become
 //! sketch texts. End points closer than a micrometre's thousandth become
-//! one sketch point (as a DXF drawing's).
+//! one sketch point (as a DXF drawing's). A closed path whose last line or
+//! Bézier curve ends within a tenth of a micrometre of its start ends
+//! there, with no line that short back to it (mitcad#5169).
 //!
 //! - Units: a user unit is a millimetre, unless the root `svg` gives its
 //!   size in units (`width="80mm"`, `"3in"`, `"300px"`, a pixel being
@@ -31,7 +33,7 @@ use std::f64::consts::TAU;
 
 use roxmltree::{Document, Node};
 
-use super::dxf::SharedPoints;
+use super::dxf::{LOOSE_ENDS, SharedPoints};
 use super::edit::SketchEdit;
 use super::geometry::{Curve2, Nurbs, P2};
 use super::offset::{self, Made};
@@ -530,6 +532,16 @@ fn rect_path(x: f64, y: f64, w: f64, h: f64, rx: f64, ry: f64) -> String {
 
 /// The end of a closed path's last piece moved onto its start, or a line
 /// back to it.
+///
+/// A drawing may end a closed path's last piece a hundredth of a
+/// micrometre short of its start (mitcad#5169: letters whose last Bézier
+/// pieces end 1e-5 to 2.3e-5 mm away, closed by `z`). A line that short
+/// became an edge of its own across the outline, and a pocket extruded from
+/// it a wall that thin, at which a Fillet's tangent chain round the rim
+/// stopped. Within [`LOOSE_ENDS`] (as a DXF drawing's loose ends,
+/// mitcad#4514) a line's or a Bézier curve's end moves onto the start
+/// instead (a cubic's last control point with it, so that its end keeps its
+/// direction); an arc's end, which cannot move, keeps its line.
 fn close(path: &mut SubPath) {
     if !path.closed {
         return;
@@ -540,9 +552,32 @@ fn close(path: &mut SubPath) {
     ) else {
         return;
     };
-    if (first[0] - last[0]).hypot(first[1] - last[1]) > 1e-9 {
-        path.segments.push(Segment::Line(last, first));
+    let gap = (first[0] - last[0]).hypot(first[1] - last[1]);
+    if gap <= 1e-9 {
+        return;
     }
+    if gap <= LOOSE_ENDS && path.segments.len() > 1 {
+        match path.segments.last_mut() {
+            Some(Segment::Line(_, end)) => {
+                *end = first;
+                return;
+            }
+            Some(Segment::Bezier(points)) => {
+                let shift = [first[0] - last[0], first[1] - last[1]];
+                let n = points.len();
+                let moved = if n >= 4 { 2 } else { 1 };
+                for p in &mut points[n - moved..] {
+                    p[0] += shift[0];
+                    p[1] += shift[1];
+                }
+                // (Exactly onto the start, whatever the sums' rounding.)
+                points[n - 1] = first;
+                return;
+            }
+            _ => {}
+        }
+    }
+    path.segments.push(Segment::Line(last, first));
 }
 
 fn start_of(segment: &Segment) -> P2 {

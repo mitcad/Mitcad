@@ -562,6 +562,8 @@ pub fn slot_unit(slot: &str) -> Unit {
         // Decimate Mesh's share of the triangles to keep, in percent
         // (mitcad#3528).
         || slot == "keep"
+        // A pattern's Size per Step, in percent (mitcad#5440).
+        || field == "size_step"
     {
         Unit::NONE
     } else {

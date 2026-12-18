@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A cut sheet's cutting paths and its plasma program (mitcad#2553;
-//! commands.md, "Cutting a cut sheet with a plasma torch"): the parts'
+//! reference/manufacturing.md, "Cutting a cut sheet with a plasma torch"): the parts'
 //! loops where they lie on the sheet, moved half the kerf away from the
 //! material once (`cut_sheet::kerf_compensated`, as the DXF and SVG
 //! exports move them; lines stay lines and arcs arcs, mitcad#2570, so that

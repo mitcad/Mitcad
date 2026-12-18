@@ -43,3 +43,21 @@ if(BUILD_TESTING)
                          PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endif()
 endif()
+
+# The context a text is looked up in at run time is the one lupdate files it
+# under (mitcad#5342, docs/translations.md "The context check"): the check of
+# a branch's changed files runs as a light check without a build; its test
+# here runs it on the planted sources of context-fixtures/ with Qt's lupdate.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  find_package(Qt6 QUIET COMPONENTS LinguistTools)
+  if(Python3_Interpreter_FOUND AND TARGET Qt6::lupdate)
+    add_test(NAME repo.translation-contexts
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-contexts.py" --self-test
+                     --lupdate "$<TARGET_FILE:Qt6::lupdate>"
+                     --work "${CMAKE_CURRENT_BINARY_DIR}/check-contexts-self-test")
+    set_tests_properties(repo.translation-contexts PROPERTIES
+                         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+                         REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/context-fixtures")
+  endif()
+endif()

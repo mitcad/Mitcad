@@ -6,7 +6,7 @@
   {"expect": {"feature": "F16", "status": "ok", "bodies": 1}},
   {"comment": "It unfolds to its blank with the crease allowances."},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [0, -204.8], "max": [1246.1, 358.8]}}}},
+    "result": {"status": "valid", "bounds": {"min": [-1246.1, -204.8], "max": [0, 358.8]}}}},
   {"comment": "Its die line: cut and crease layers for a cutting table, and as PDF."},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_0206.dxf"},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_0206.pdf"},
@@ -15,7 +15,7 @@
   {"cmd": "edit_standard_box", "rules": "F1", "length": 300},
   {"expect": {"feature": "F16", "status": "ok", "bodies": 1}},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [0, -204.8], "max": [1046.1, 358.8]}}}},
+    "result": {"status": "valid", "bounds": {"min": [-1046.1, -204.8], "max": [0, 358.8]}}}},
 
   {"comment": "Then of 4 mm corrugated polypropylene (crease deduction 0.4), inside 160 x 90 x 120: its rules F17, Face F20 and Folds F21 to F32, a second sheet body."},
   {"cmd": "add_standard_box", "style": "fefco_0206", "length": 160, "width": 90, "height": 120, "board": "polypropylene_4", "radius": 0.5},

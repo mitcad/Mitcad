@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Kerf Cuts (mitcad/Mitcad#964; commands.md, "Kerf Cuts"): kerfs cut into
+// Kerf Cuts (mitcad/Mitcad#964; reference/manufacturing.md, "Kerf Cuts"): kerfs cut into
 // the side of a flat board that ends up inside a bend, laid out as
 // blocklayer.com's kerf spacing calculator does, so that the board bends to
 // a radius when they close. In the Solid tab's Modify group, above Joinery.

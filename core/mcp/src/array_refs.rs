@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! References between the entries of a `model_command` array
-//! (mitcad#1897, `core/model-api/src/commands.md` "References between the
+//! (mitcad#1897, `core/model-api/src/reference/core.md` "References between the
 //! entries of a command array"). An entry names its result with
 //! `"as": "<name>"`; a later entry takes a value of that result with
 //! `{"ref": "<name>.<path>"}` wherever it takes an id or a point, so that an

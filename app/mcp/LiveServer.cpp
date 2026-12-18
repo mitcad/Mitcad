@@ -42,6 +42,7 @@
 #include "LocalEndpoint.hpp"
 #include "LogRing.hpp"
 #include "LoopbackListener.hpp"
+#include "SocketLifetime.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad::mcp {
@@ -84,6 +85,9 @@ struct LiveServer::State {
     // waits for the user's answer holds the connection's next requests.
     QString chat;
     QPointer<MainWindow> chatWindow;
+    // A window's chat owned the marker when it authenticated: the
+    // connection holds none of the clients' slots (mitcad#5208).
+    bool ownChat = false;
     QString document;
     bool waiting = false;
     rust::Box<LiveMcpSession> session = new_live_mcp_session();
@@ -107,6 +111,10 @@ struct LiveServer::State {
     // cancels the window's model job (mitcad#1917).
     QJsonValue running = QJsonValue(QJsonValue::Undefined);
     QPointer<MainWindow> runningIn;
+    // When its socket may be deleted (mitcad#5466): not while a call runs
+    // inside the socket's readyRead, whose model job waits in a nested
+    // event loop that also sees the client close its connection.
+    SocketLifetime lifetime;
   };
 
   // A chat agent's designs: its own and those it made (mitcad#1266).
@@ -487,6 +495,14 @@ struct LiveServer::State {
     }));
   }
 
+  // The connections that hold the clients' slots: the chat panel's own
+  // bridges do not (mitcad#5208).
+  int slotClients() const {
+    return static_cast<int>(std::count_if(clients.begin(), clients.end(), [](const auto& client) {
+      return client->authenticated && !client->ownChat && connected(*client);
+    }));
+  }
+
   // A tool's result back to the client, through the session's pending
   // request.
   void finishTool(Client& client, const QJsonObject& value, bool error) {
@@ -655,16 +671,27 @@ struct LiveServer::State {
       // the clients' slots (mitcad#935).
       bool accepted = (object.size() == 1 || chatMarked) &&
                       sameToken(object.value(QStringLiteral("mitcadAuth")).toString(), endpoint.token);
-      const bool full = accepted && !clientSlotFree(authenticatedClients());
+      // The window whose chat owns the marker: its own bridge always gets
+      // in (mitcad#5208), so that assistants connected from elsewhere
+      // cannot keep the chat panel from its tools.
+      MainWindow* chatOwner = nullptr;
+      if (accepted && chatMarked && manager) {
+        for (MainWindow* target : manager->windows()) {
+          if (target->chatGate() && target->chatGate()->ownsMarker(marker)) { chatOwner = target; break; }
+        }
+      }
+      const bool full = accepted && !clientAdmitted(slotClients(), chatOwner != nullptr);
       accepted = accepted && !full;
       write(client, accepted ? QByteArray("{\"authenticated\":true}\n")
-                    : full   ? QByteArray("{\"authenticated\":false,\"error\":\"too many clients\"}\n")
+                    : full   ? QByteArray("{\"authenticated\":false,\"error\":\"") + kTooManyClients + "\"}\n"
                              : QByteArray("{\"authenticated\":false}\n"));
       client.authenticated = accepted;
       if (accepted && chatMarked) {
         client.chat = marker;
-        if (manager) for (MainWindow* target : manager->windows()) {
-          if (target->chatGate() && target->chatGate()->ownsMarker(marker)) { client.chatWindow = target; client.document = target->mcpDocumentId(); break; }
+        if (chatOwner != nullptr) {
+          client.chatWindow = chatOwner;
+          client.document = chatOwner->mcpDocumentId();
+          client.ownChat = true;
         }
       }
       if (!accepted && client.socket) {
@@ -944,10 +971,19 @@ struct LiveServer::State {
       client->order = ++connections;
       client->opened.start();
       clients.push_back(client);
-      QObject::connect(socket, &QTcpSocket::readyRead, owner, [this, client] { drain(client); });
+      QObject::connect(socket, &QTcpSocket::readyRead, owner, [this, client] {
+        // The calls run inside this emission (mitcad#5466): a disconnect
+        // in a call's nested event loop deletes the socket only after it.
+        const SocketLifetime::Dispatch dispatch(client->lifetime, client->socket.data());
+        drain(client);
+      });
       const std::weak_ptr<Client> weak = client;
       QObject::connect(socket, &QTcpSocket::disconnected, owner, [this, socket, weak] {
-        socket->deleteLater();
+        // Deleted later at once between calls, or once the call that runs
+        // in the socket's readyRead has returned (mitcad#5466). Its call's
+        // result is then dropped: write() sends nothing to a closed socket.
+        if (const std::shared_ptr<Client> gone = weak.lock()) gone->lifetime.end(socket);
+        else socket->deleteLater();
         // Its stream of poses ends with it (mitcad#3224).
         if (const std::shared_ptr<Client> gone = weak.lock()) endMotion(*gone, QStringLiteral("its client disconnected"));
         // The chat's agent ended (mitcad#947): its card goes.

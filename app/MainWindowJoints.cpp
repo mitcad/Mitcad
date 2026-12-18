@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Joints in the view (mitcad#55; commands.md, "Joints"):
+// Joints in the view (mitcad#55; reference/assemblies.md, "Joints"):
 //   - Dragging components: a left drag that starts on a body of a
 //     component the joints move pulls the point it started at; per pointer
 //     move the model's `joint_drag` says where the occurrences go while
@@ -8,12 +8,18 @@
 //     (the driven motions take their new values). The pointer over such a
 //     body shows the move cursor and a hint; a drag on a body that does
 //     not drag says why in the status bar (mitcad#150, dragAnswer).
-//   - Assembly Pose (mitcad#3494): a component no joint holds, its Assembly
-//     Pose turned on in the Browser, drags freely: its bodies follow the
-//     pointer in the view, and the release poses it for the session
-//     (`pose_occurrence`: no undo step, no timeline feature). A joined
-//     component whose Assembly Pose is off shows where it is built and
-//     does not drag.
+//   - Assembly Pose (mitcad#3494): a component no joint holds drags freely:
+//     its bodies follow the pointer in the view, and the release poses it
+//     for the session (`pose_occurrence`: no undo step, no timeline
+//     feature; it turns the Assembly Pose on). Its Assembly Pose off, it
+//     drags so in idle mode all the same (mitcad#5166), unless an
+//     occurrence above it drags by its joints; Esc during any component's
+//     drag puts it back. A joined component whose Assembly Pose is off
+//     shows where it is built and does not drag. With several components
+//     selected (Browser rows, picks in the view), a drag on a body of one
+//     of them poses all of them by the same translation (mitcad#5418,
+//     selectionDragAnswer); a selection with one that would not be posed
+//     so drags nothing and says which and why.
 //   - Animate Joint: a joint's free motion shown back and forth through its
 //     range until Esc, Animate Joint again, another command, a change of
 //     the timeline's selection or an edit (mitcad#1790; once for an
@@ -147,9 +153,9 @@ QJsonObject flexibleUnit(const DocumentSnapshot& snapshot, const QStringList& pa
 
 void MainWindow::setUpOccurrenceDrag() {
   OccurrenceDrag drag;
-  drag.accepts = [this](const SelectionItem& item) { return dragAnswer(item).start; };
+  drag.accepts = [this](const SelectionItem& item) { return selectionDragAnswer(item).start; };
   drag.refused = [this](const SelectionItem& item) {
-    const QString why = dragAnswer(item).text;
+    const QString why = selectionDragAnswer(item).text;
     if (!why.isEmpty()) {
       showHint(why);
       m_dragHint.clear();
@@ -180,7 +186,8 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
     return {};
   }
   if (item.occurrence.isEmpty()) {
-    return {OccurrenceDragStart::Refuse, QString(), false, tr("Bodies of the root component do not move")};
+    return {OccurrenceDragStart::Refuse, QString(), false, tr("Bodies of the root component do not move"), false,
+            QString(), {}};
   }
   // The occurrences of the snapshot's tree, by uid.
   QHash<QString, const DocumentSnapshot::Occurrence*> occurrences;
@@ -197,11 +204,45 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
     return occurrence != nullptr ? occurrence->name : uid;
   };
   const QStringList uids = item.occurrence.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+  // A body of a component with several bodies (its innermost occurrence's):
+  // it does not pose its component unasked (mitcad#5166).
+  const DocumentSnapshot::Occurrence* innermost = occurrences.value(uids.last());
+  const DocumentSnapshot::Component* innerComponent =
+      innermost != nullptr ? m_snapshot.component(innermost->component) : nullptr;
+  const QString bodyName = m_snapshot.bodies.value(item.owner).name;
+  const bool multiBody = innerComponent != nullptr && innerComponent->bodies.size() > 1 && !bodyName.isEmpty();
+  // Whether an occurrence above the one at `depth` is flexible: a part in
+  // it moves only by joints (mitcad#2016), it is not posed unasked.
+  const auto inFlexibleChain = [&](int depth) {
+    for (int k = 0; k + 1 < depth; ++k) {
+      const DocumentSnapshot::Occurrence* above = occurrences.value(uids.at(k));
+      if (above != nullptr && above->flexible) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // An unjoined occurrence that the model does not pose (mitcad#3494): a
+  // copy a pattern places, or a part of a linked design.
+  const auto unposable = [&](const DocumentSnapshot::Occurrence& self, const QString& parent) {
+    if (!self.pattern.isEmpty()) {
+      return tr("%1 is placed by a pattern: it moves only with its pattern").arg(self.name);
+    }
+    const DocumentSnapshot::Component* holder = m_snapshot.component(parent);
+    if (holder != nullptr && (holder->linked || !holder->linkedIn.isEmpty())) {
+      return tr("%1 is part of a linked design: it moves only with that design").arg(self.name);
+    }
+    return QString();
+  };
   // From the innermost occurrence out: the first whose parent component has
   // joints and whose unit can move drags; else the innermost reason.
   QString refusal;
   bool unjoined = false; // the innermost reason: no joints of its own
   QString freeIn;        // the flexible occurrence the innermost one is free in
+  // The outermost occurrence no joint holds that a drag poses although its
+  // Assembly Pose is off (mitcad#5166): taken when no occurrence of the
+  // path drags otherwise; 0: none.
+  int poseDepth = 0;
   DragAnswer answer;
   for (int depth = static_cast<int>(uids.size()); depth >= 1 && answer.path.isEmpty(); --depth) {
     const QString uid = uids.at(depth - 1);
@@ -234,7 +275,9 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
     const DocumentSnapshot::Occurrence* self = occurrences.value(uid);
     const bool selfGrounded = self != nullptr && self->grounded;
     const bool grounded = selfGrounded || unit.value(QStringLiteral("grounded")).toBool();
-    if (!grounded && ((dof.isEmpty() && !viaFlexible) || (!unit.isEmpty() && joints.isEmpty()))) {
+    const bool loose = !grounded && ((dof.isEmpty() && !viaFlexible) || (!unit.isEmpty() && joints.isEmpty()));
+    const QString notPosed = loose && self != nullptr && !self->joined ? unposable(*self, parent) : QString();
+    if (loose && notPosed.isEmpty()) {
       // Its Assembly Pose on (mitcad#3494): it drags freely, posed for the
       // session, with no timeline feature.
       if (self != nullptr && self->assemblyPoseOn && !self->joined) {
@@ -244,8 +287,18 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
         answer.pose = true;
         continue;
       }
-      // No joints of its own in the parent component: components do not
-      // drag freely (mitcad#150); an occurrence above it may drag.
+      // Its Assembly Pose off (mitcad#5166): it drags all the same, posed
+      // for the session, unless an occurrence above it drags by its
+      // joints; the outermost such one, so that a subassembly no joint
+      // holds moves as a whole. Not under a reason found further in, nor
+      // inside a flexible occurrence, nor from a body of a component with
+      // several bodies.
+      if (self != nullptr && !self->joined && refusal.isEmpty() && freeIn.isEmpty() && !multiBody &&
+          !inFlexibleChain(depth)) {
+        poseDepth = depth;
+      }
+      // No joints of its own in the parent component; an occurrence above
+      // it may drag.
       unjoined = unjoined || refusal.isEmpty();
       continue;
     }
@@ -253,7 +306,11 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
     // A part BUILD placed (mitcad#2088): Placement moves it, not a drag;
     // the model says so in words.
     const QString held = unit.value(QStringLiteral("held")).toString();
-    if (!held.isEmpty()) {
+    if (!notPosed.isEmpty()) {
+      // A pattern's copy or a part of a linked design: the model does not
+      // pose it (mitcad#3494).
+      why = notPosed;
+    } else if (!held.isEmpty()) {
       why = held;
     } else if (grounded) {
       // Grounded itself, or in a rigid group with a grounded occurrence.
@@ -317,12 +374,21 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
       refusal = why;
     }
   }
+  // No occurrence of the path drags by its joints, nor is posed: a body of
+  // a component no joint holds drags in idle mode all the same, its drag
+  // posing the component for the session (mitcad#5166; `pose_occurrence`
+  // turns its Assembly Pose on). In a command or a sketch a drag there
+  // selects with a window as before.
+  if (answer.start != OccurrenceDragStart::Drag && poseDepth > 0 && body && idle) {
+    answer.start = OccurrenceDragStart::Drag;
+    answer.path = uids.mid(0, poseDepth).join(QLatin1Char('/'));
+    answer.text = tr("Drag to pose %1 (Assembly Pose: no timeline feature)").arg(nameOf(uids.at(poseDepth - 1)));
+    answer.pose = true;
+  }
   if (answer.start == OccurrenceDragStart::Drag) {
     // It would drag, but not now.
     QString now;
-    if (windowReadOnly()) {
-      now = readOnlyReason();
-    } else if (m_mode == Mode::Sketch) {
+    if (m_mode == Mode::Sketch) {
       now = tr("Finish the sketch to drag components");
     } else if (!idle) {
       now = tr("Close the command to drag components");
@@ -330,7 +396,24 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
       now = tr("Wait for the computation to finish to drag components");
     }
     if (!now.isEmpty()) {
-      return {OccurrenceDragStart::Refuse, QString(), false, now};
+      return {OccurrenceDragStart::Refuse, QString(), false, now, false, QString(), {}};
+    }
+    // The window's movement level (mitcad#5279). A pose keeps nothing: it
+    // drags in Play and in a read-only window too; the Mode Joints refuses
+    // posing, and the drag selects with a window, the hover saying why. A
+    // joint drag is kept at Joints and Full; in Play (also a read-only
+    // window's) it shows the components moved along the joints, view only.
+    if (answer.pose) {
+      if (movementLevel() == MovementLevel::Joints) {
+        DragAnswer select;
+        select.note = posingRefusal();
+        return select;
+      }
+      return answer;
+    }
+    if (movementLevel() == MovementLevel::Play) {
+      answer.viewOnly = true;
+      answer.text = tr("%1 (Play: shown only, nothing is kept)").arg(answer.text);
     }
     return answer;
   }
@@ -340,37 +423,133 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
     return {};
   }
   if (!unjoined && !refusal.isEmpty()) {
-    return {OccurrenceDragStart::Refuse, QString(), false, refusal};
+    return {OccurrenceDragStart::Refuse, QString(), false, refusal, false, QString(), {}};
   }
   // A free part of a flexible occurrence that no joint of the parent is on
   // (mitcad#2016): it moves only by joints.
   if (!freeIn.isEmpty()) {
     return {OccurrenceDragStart::Refuse, QString(), false,
             tr("%1 has no joints: it is free in %2, which is flexible, and moves only by joints")
-                .arg(nameOf(uids.last()), freeIn)};
+                .arg(nameOf(uids.last()), freeIn),
+            false, QString(), {}};
   }
   // The innermost occurrence has no joints in its parent component.
-  const DocumentSnapshot::Occurrence* innermost = occurrences.value(uids.last());
-  const DocumentSnapshot::Component* component =
-      innermost != nullptr ? m_snapshot.component(innermost->component) : nullptr;
-  const QString bodyName = m_snapshot.bodies.value(item.owner).name;
-  if (component != nullptr && component->bodies.size() > 1 && !bodyName.isEmpty()) {
+  if (multiBody) {
     return {OccurrenceDragStart::Refuse, QString(), false,
             tr("%1 is a body of %2: bodies move only with their component, and %3 has no joints in its parent "
                "component; Create Components from Bodies makes one component per body")
-                .arg(bodyName, component->name, nameOf(uids.last()))};
+                .arg(bodyName, innerComponent->name, nameOf(uids.last())),
+            false, QString(), {}};
   }
   // Its Assembly Pose (mitcad#3494) lets it be posed without a feature.
   return {OccurrenceDragStart::Refuse, QString(), false,
           tr("%1 has no joints in its parent component: turn on its Assembly Pose in the Browser to pose it")
-              .arg(nameOf(uids.last()))};
+              .arg(nameOf(uids.last())),
+          false, QString(), {}};
+}
+
+MainWindow::DragAnswer MainWindow::selectionDragAnswer(const SelectionItem& item) const {
+  DragAnswer answer = dragAnswer(item);
+  if (answer.start != OccurrenceDragStart::Drag || item.occurrence.isEmpty()) {
+    return answer;
+  }
+  // The selected components' occurrences, once each.
+  QStringList selected;
+  for (const SelectionItem& picked : m_selection) {
+    if (picked.kind == SelectKind::Component && !picked.occurrence.isEmpty() &&
+        !selected.contains(picked.occurrence)) {
+      selected << picked.occurrence;
+    }
+  }
+  const auto within = [](const QString& path, const QString& occurrence) {
+    return path == occurrence || path.startsWith(occurrence + QLatin1Char('/'));
+  };
+  // A body of one of them grabbed: they drag together; else the grabbed
+  // body's own drag. The Mode Joints poses nothing (mitcad#5279): there
+  // the grabbed body drags on its own, along its joints.
+  if (selected.size() < 2 || movementLevel() == MovementLevel::Joints || std::none_of(selected.cbegin(), selected.cend(), [&](const QString& path) {
+        return within(item.occurrence, path);
+      })) {
+    return answer;
+  }
+  const auto nameAt = [this](const QString& path) {
+    std::function<QString(const QVector<DocumentSnapshot::Occurrence>&)> find =
+        [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+          for (const DocumentSnapshot::Occurrence& occurrence : level) {
+            if (occurrence.path == path) {
+              return occurrence.name;
+            }
+            const QString inside = find(occurrence.children);
+            if (!inside.isEmpty()) {
+              return inside;
+            }
+          }
+          return QString();
+        };
+    const QString name = find(m_snapshot.occurrences);
+    return name.isEmpty() ? path : name;
+  };
+  // Each as a drag on a body of its own would move it: posed, the
+  // occurrence no joint holds or the free subassembly it moves with.
+  QStringList posed;
+  for (const QString& path : std::as_const(selected)) {
+    SelectionItem body;
+    body.kind = SelectKind::Body;
+    body.occurrence = path;
+    const DragAnswer own = dragAnswer(body);
+    if (own.start == OccurrenceDragStart::Drag && own.pose) {
+      if (!posed.contains(own.path)) {
+        posed << own.path;
+      }
+      continue;
+    }
+    QString why;
+    if (own.start == OccurrenceDragStart::Drag) {
+      why = tr("its joints move %1: drag it on its own").arg(nameAt(path));
+    } else if (!own.text.isEmpty()) {
+      why = own.text;
+    } else {
+      why = tr("%1 cannot be posed").arg(nameAt(path));
+    }
+    DragAnswer refused;
+    refused.start = OccurrenceDragStart::Refuse;
+    refused.text = tr("The selected components do not drag together: %1").arg(why);
+    return refused;
+  }
+  // One inside another moves with it.
+  QStringList group;
+  for (const QString& path : std::as_const(posed)) {
+    const bool inside = std::any_of(posed.cbegin(), posed.cend(), [&](const QString& other) {
+      return other != path && path.startsWith(other + QLatin1Char('/'));
+    });
+    if (!inside) {
+      group << path;
+    }
+  }
+  if (group.size() < 2) {
+    return answer; // they move as one
+  }
+  QStringList names;
+  for (const QString& path : std::as_const(group)) {
+    if (within(item.occurrence, path)) {
+      answer.path = path;
+    }
+    names << nameAt(path);
+  }
+  answer.start = OccurrenceDragStart::Drag;
+  answer.pose = true;
+  answer.viewOnly = false; // a pose keeps nothing in any Mode (mitcad#5279)
+  answer.group = group;
+  answer.text = tr("Drag to pose %1 together (Assembly Pose: no timeline feature)").arg(listed(names));
+  return answer;
 }
 
 void MainWindow::showDragHint(const SelectionItem& item) {
-  const DragAnswer answer = item.isValid() ? dragAnswer(item) : DragAnswer();
+  const DragAnswer answer = item.isValid() ? selectionDragAnswer(item) : DragAnswer();
   const bool drag = answer.start == OccurrenceDragStart::Drag;
   m_viewer->setDragCursor(drag);
-  const QString hint = drag ? answer.text : QString();
+  // Where the drag selects with a window instead, why (mitcad#5279).
+  const QString hint = drag ? answer.text : answer.note;
   if (hint == m_dragHint) {
     return;
   }
@@ -384,7 +563,7 @@ void MainWindow::showDragHint(const SelectionItem& item) {
 }
 
 void MainWindow::occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& grabbed) {
-  const DragAnswer answer = dragAnswer(item);
+  const DragAnswer answer = selectionDragAnswer(item);
   if (answer.start != OccurrenceDragStart::Drag) {
     return;
   }
@@ -415,11 +594,38 @@ void MainWindow::occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& 
       };
   state.name = nameOf(m_snapshot.occurrences);
   state.pose = answer.pose; // mitcad#3494
+  // Several selected components together (mitcad#5418): named in the log
+  // as a list, in the selection's order.
+  state.group = answer.group;
+  if (!state.group.isEmpty()) {
+    QStringList names;
+    for (const QString& member : std::as_const(state.group)) {
+      std::function<QString(const QVector<DocumentSnapshot::Occurrence>&)> find =
+          [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+            for (const DocumentSnapshot::Occurrence& occurrence : level) {
+              if (occurrence.path == member) {
+                return occurrence.name;
+              }
+              const QString inside = find(occurrence.children);
+              if (!inside.isEmpty()) {
+                return inside;
+              }
+            }
+            return QString();
+          };
+      names << find(m_snapshot.occurrences);
+    }
+    state.name = names.join(QStringLiteral(", "));
+  }
+  state.viewOnly = answer.viewOnly; // mitcad#5279
   m_drag = state;
+  const QString purpose = state.pose ? (state.group.isEmpty() ? QStringLiteral(" to pose it")
+                                                              : QStringLiteral(" to pose them"))
+                          : state.viewOnly ? QStringLiteral(" to show it moved (Play)")
+                                           : QString();
   qDebug().noquote() << QStringLiteral("Drag of %1 started at (%2, %3, %4)%5")
                             .arg(state.name, rounded(state.grabbed.X()), rounded(state.grabbed.Y()),
-                                 rounded(state.grabbed.Z()),
-                                 state.pose ? QStringLiteral(" to pose it") : QString());
+                                 rounded(state.grabbed.Z()), purpose);
 }
 
 namespace {
@@ -445,12 +651,16 @@ void MainWindow::occurrenceDragged(const OccurrencePointer& pointer) {
   if (m_drag->pose) {
     gp_Trsf moved;
     moved.SetTranslation(poseMotion(m_drag->parent, m_drag->grabbed, m_drag->target));
+    // The selected components dragged together (mitcad#5418) all by it.
+    const QStringList paths = m_drag->group.isEmpty() ? QStringList{m_drag->path} : m_drag->group;
     std::vector<BodyDisplay> bodies = m_drag->bodies;
     for (BodyDisplay& body : bodies) {
       const QString occurrence = QString::fromStdString(body.occurrence);
+      const bool follows = std::any_of(paths.cbegin(), paths.cend(), [&occurrence](const QString& path) {
+        return occurrence == path || occurrence.startsWith(path + QLatin1Char('/'));
+      });
       // A nested copy stays on its sheet (mitcad#3758).
-      if (body.nestCopy.empty() &&
-          (occurrence == m_drag->path || occurrence.startsWith(m_drag->path + QLatin1Char('/')))) {
+      if (body.nestCopy.empty() && follows) {
         body.placement = TopLoc_Location(moved * body.placement.Transformation());
       }
     }
@@ -595,17 +805,55 @@ void MainWindow::occurrenceDragFinished(const OccurrencePointer& pointer, bool c
   if (state.pose) {
     whenIdle(this, [this, state] {
       const gp_Vec by = poseMotion(state.parent, state.grabbed, state.target);
-      const QJsonObject command{
-          {QStringLiteral("cmd"), QStringLiteral("pose_occurrence")},
-          {QStringLiteral("occurrence"), state.path},
-          {QStringLiteral("by"), QJsonObject{{QStringLiteral("translation"), QJsonArray{by.X(), by.Y(), by.Z()}}}}};
-      if (!runModelCommand(command)) {
+      // Several selected components (mitcad#5418): each posed by the same
+      // translation, in one step of commands.
+      const QStringList paths = state.group.isEmpty() ? QStringList{state.path} : state.group;
+      QJsonArray commands;
+      for (const QString& path : paths) {
+        commands.append(QJsonObject{
+            {QStringLiteral("cmd"), QStringLiteral("pose_occurrence")},
+            {QStringLiteral("occurrence"), path},
+            {QStringLiteral("by"),
+             QJsonObject{{QStringLiteral("translation"), QJsonArray{by.X(), by.Y(), by.Z()}}}}});
+      }
+      const bool posed = commands.size() == 1 ? runModelCommand(commands.first().toObject())
+                                              : runModelCommands(commands, tr("Assembly Pose"));
+      if (!posed) {
         refreshScene(); // the bodies back where they are
         return;
       }
       qDebug().noquote() << QStringLiteral("Posed %1 by (%2, %3, %4)")
                                 .arg(state.name, rounded(by.X()), rounded(by.Y()), rounded(by.Z()));
     });
+    return;
+  }
+  // Play's joint drag (mitcad#5279): the components stay shown where the
+  // last preview put them (contact sets stopped it there, motion links
+  // moved what they drive); nothing is written. A joint of the drag whose
+  // motion returns on release (mitcad#2812) springs back as a kept drag
+  // would: the components shown where they are built again.
+  if (state.viewOnly) {
+    const QString parent = m_snapshot.occurrenceComponent(state.path.section(QLatin1Char('/'), 0, -2));
+    const QString uid = state.path.section(QLatin1Char('/'), -1);
+    bool springs = false;
+    for (const QJsonValue& unit :
+         m_snapshot.jointDof(parent.isEmpty() ? QStringLiteral("C0") : parent).value(QStringLiteral("units")).toArray()) {
+      if (!unit.toObject().value(QStringLiteral("occurrences")).toArray().contains(uid)) {
+        continue;
+      }
+      for (const QJsonValue& joint : unit.toObject().value(QStringLiteral("joints")).toArray()) {
+        const QJsonObject limits = m_snapshot.joint(joint.toString()).value(QStringLiteral("limits")).toObject();
+        for (const QJsonValue& limit : limits) {
+          springs = springs || limit.toObject().value(QStringLiteral("return_on_release")).toBool();
+        }
+      }
+    }
+    if (springs) {
+      qDebug().noquote() << QStringLiteral("Drag of %1 in Play returned on release").arg(state.name);
+      whenIdle(this, [this] { refreshScene(); });
+      return;
+    }
+    keepPlayMotion(state.name);
     return;
   }
   // Not inside the view's mouse event: the command is a job.

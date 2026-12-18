@@ -5474,6 +5474,16 @@ fn construction_points_planes_and_axes_by_their_inputs() {
 /// header: root part with two properties, then the members of
 /// [`sketch::parse_text`]'s layout up to the owning sketch's reference.
 fn text_record(slots: Option<(u64, u64)>, kind: u32, matrix: Option<[f64; 16]>) -> Vec<u8> {
+    text_record_of("1 mm", slots, kind, matrix)
+}
+
+/// [`text_record`] with its own string.
+fn text_record_of(
+    text: &str,
+    slots: Option<(u64, u64)>,
+    kind: u32,
+    matrix: Option<[f64; 16]>,
+) -> Vec<u8> {
     let attr = |key: &str, value: u64| {
         cat(&[
             &s8(key),
@@ -5501,7 +5511,7 @@ fn text_record(slots: Option<(u64, u64)>, kind: u32, matrix: Option<[f64; 16]>) 
         &slot(0),
         &u32b(3),
         &[0, 0, 0],
-        &s16("1 mm"),
+        &s16(text),
         &slot(1),
         &u32b(1),
         &[0],
@@ -5586,7 +5596,9 @@ fn text_path_constraint_records() {
     // The circle's reference direction points a little past the sketch's
     // y axis.
     let (rx, ry) = (-0.104_528_463_267_653_47, 0.994_521_895_368_273_3);
-    let build = |reversed: bool| {
+    // `normal_z`: the circle's normal along the sketch normal (1) or against
+    // it (-1, a circle turning clockwise, mitcad#5104).
+    let build = |reversed: bool, normal_z: f64| {
         let mut doc = Doc::default();
         for (g, p, v) in [
             (ROOT, "", 0),
@@ -5614,7 +5626,7 @@ fn text_path_constraint_records() {
                     0.0,
                     0.0,
                     0.0,
-                    1.0,
+                    normal_z,
                     rx,
                     ry,
                     0.0,
@@ -5679,7 +5691,7 @@ fn text_path_constraint_records() {
         );
         doc.segment()
     };
-    let seg = build(true);
+    let seg = build(true, 1.0);
     let o = seg.object(90).unwrap();
     let c = sketch::parse_constraint(&seg, o).unwrap();
     assert_eq!(
@@ -5703,11 +5715,160 @@ fn text_path_constraint_records() {
     let start = v["_f3d"]["pathStart"].as_f64().unwrap();
     assert!((start - (-ry).atan2(-rx)).abs() < 1e-12, "{start}");
     assert!((start.to_degrees() + 84.0).abs() < 1e-9, "{start}");
+    assert!(v["_f3d"].get("pathClockwise").is_none(), "{v}");
 
-    let seg = build(false);
+    let seg = build(false, 1.0);
     let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
     let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
     assert_eq!(v["definition"]["isAbovePath"], true);
+
+    // A circle turning clockwise about the sketch normal starts as a path
+    // opposite its reference direction too, and says it turns clockwise.
+    let seg = build(false, -1.0);
+    let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
+    let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
+    let start = v["_f3d"]["pathStart"].as_f64().unwrap();
+    assert!((start - (-ry).atan2(-rx)).abs() < 1e-12, "{start}");
+    assert_eq!(v["_f3d"]["pathClockwise"], true, "{v}");
+}
+
+/// mitcad#5379 (GitHub mitcad/Mitcad#1731): a reported jig's label of ten
+/// characters along a straight construction line. Its path constraint has
+/// an attribute (`EntityGenesis`) and then the byte 0, not 1, before the
+/// text; its ten placements put the sketch reference 1 393 bytes after the
+/// roles, past the 1 000 bytes the reader looked in. The text keeps its
+/// path and reads above it; where the placements do not read, the sketch
+/// is still found and the text keeps its path.
+#[test]
+fn a_longer_text_along_a_line_keeps_its_path() {
+    const LABEL: &str = "BOTTOM 25°";
+    let build = |readable: bool| {
+        let mut doc = Doc::default();
+        for (g, p, v) in [
+            (ROOT, "", 0),
+            (SKETCH, ROOT, 18),
+            (SKETCH_TEXT, ROOT, 0),
+            (USAGE, ROOT, 1),
+            (SKETCH_CURVE, ROOT, 1),
+            (SKETCH_ARC, SKETCH_CURVE, 2),
+            (SKETCH_CONSTRAINT, ROOT, 3),
+            (TEXT_PATH_CONSTRAINT, SKETCH_CONSTRAINT, 1),
+        ] {
+            doc.class(g, p, v);
+        }
+        doc.obj(40, SKETCH, vec![0, 0]);
+        doc.obj(82, SKETCH_TEXT, text_record_of(LABEL, None, 1, None));
+        // The path (the decoder reads no geometry of it here).
+        doc.obj(
+            83,
+            SKETCH_ARC,
+            cat(&[
+                &[0, 0],
+                &f64s(&[
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    4.25,
+                    0.0,
+                    std::f64::consts::TAU,
+                ]),
+                &r(40),
+            ]),
+        );
+        // The file's placements: each character's baseline along +y, the
+        // next one further along it (cm).
+        let placed: Vec<u8> = (0..LABEL.chars().count())
+            .flat_map(|k| {
+                let mut m = [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    -1.1853,
+                    1.0,
+                    0.0,
+                    0.0,
+                    -14.1166 + 0.6 * k as f64,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ];
+                if !readable && k == 4 {
+                    m[15] = 0.5;
+                }
+                cat(&[&u32b(16), &f64s(&m)])
+            })
+            .collect();
+        doc.obj(
+            90,
+            TEXT_PATH_CONSTRAINT,
+            cat(&[
+                &[1],
+                &u32b(2),
+                &r(83),
+                &u32b(0),
+                &r(82),
+                &u32b(0),
+                // One attribute, then the byte 0 before the text.
+                &[1],
+                &u32b(1),
+                &s8("EntityGenesis"),
+                &s8("IntrinsicMetaTypeuint64"),
+                &2u64.to_le_bytes(),
+                &[0],
+                &r(82),
+                &u32b(10),
+                &placed,
+                &r(40),
+                &0x200_0000_0000u64.to_le_bytes(),
+                &u32b(1),
+                &r(83),
+                &[0],
+            ]),
+        );
+        doc.segment()
+    };
+    let seg = build(true);
+    let o = seg.object(90).unwrap();
+    let c = sketch::parse_constraint(&seg, o).unwrap();
+    assert_eq!(
+        (c.sketch, c.mask, c.entities.clone()),
+        (40, 0x200_0000_0000, vec![83])
+    );
+    let placed = sketch::text_path(&seg, o).unwrap();
+    assert_eq!(placed.text, 82);
+    assert_eq!(placed.characters.len(), 10);
+    assert!((placed.characters[9][7] - (-14.1166 + 5.4)).abs() < 1e-9);
+    let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
+    assert_eq!((t.text.as_str(), t.kind), (LABEL, 1));
+    let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
+    assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition");
+    assert_eq!(v["definition"]["isAbovePath"], true);
+
+    // A placement that does not read: the sketch is still found (1 393
+    // bytes on), the text keeps its path, its side is not told.
+    let seg = build(false);
+    let o = seg.object(90).unwrap();
+    let c = sketch::parse_constraint(&seg, o).unwrap();
+    assert_eq!(
+        (c.sketch, c.mask, c.entities.clone()),
+        (40, 0x200_0000_0000, vec![83])
+    );
+    assert!(sketch::text_path(&seg, o).is_none());
+    let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
+    let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
+    assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition");
+    assert!(v["definition"].get("isAbovePath").is_none(), "{v}");
 }
 
 /// A reference to an object of another document through an assembly

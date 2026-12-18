@@ -48,10 +48,10 @@ wait-idle
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters: .*\btotal_length1 = [^;]*[(]100 mm[)]'
 key Escape
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 focus-main
 wait-idle
 
@@ -73,11 +73,11 @@ wait-idle 30
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 expect-no-log 'total_length1'
 key Escape
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 focus-main
 wait-idle
 

@@ -13,10 +13,13 @@
 // node, and joins them to the body: where they overlap at the node each
 // keeps what lies outside the others, so the three meet at a point of the
 // node's axis and the facet is buried (node_dressup.hpp). The stored
-// design behind it has two such nodes.
+// design behind it has two such nodes. At a tangency weight other than 1
+// (mitcad#5074) each valley's rounding is re-cut with the conic.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,9 +29,11 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -171,11 +176,9 @@ bool is_tube(const TopoDS_Face& face) {
   return s.GetType() == GeomAbs_Cylinder && std::abs(s.Cylinder().Radius() - kTube) < 1e-9;
 }
 
-void test_valleys_rounded_through_the_nodes() {
-  const TopoDS_Shape input = body();
-  CHECK(BRepCheck_Analyzer(input).IsValid());
-  const ShapePtr named = import_body(input, "F1", 1);
-  // The valleys: edges between two tubes with an end on a facet.
+// The valleys: the names of the edges between two tubes with an end on a
+// facet.
+std::vector<std::string> valley_edges(const Shape& named) {
   const std::vector<gp_Dir> axes = {axis_of(kA, kB, kC), axis_of(kA2, kB, kC)};
   const auto on_a_facet = [&](const gp_Pnt& p) {
     for (const gp_Dir& s : axes) {
@@ -186,10 +189,10 @@ void test_valleys_rounded_through_the_nodes() {
     return false;
   };
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
-  TopExp::MapShapesAndAncestors(named->occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  TopExp::MapShapesAndAncestors(named.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
   std::vector<std::string> names;
-  for (int i = 0; i < named->edge_count(); ++i) {
-    const TopoDS_Edge& edge = named->edge(i);
+  for (int i = 0; i < named.edge_count(); ++i) {
+    const TopoDS_Edge& edge = named.edge(i);
     const NCollection_List<TopoDS_Shape>& faces = faces_of.FindFromKey(edge);
     bool tubes = faces.Extent() == 2 && !faces.First().IsSame(faces.Last());
     for (const TopoDS_Shape& f : faces) {
@@ -199,9 +202,45 @@ void test_valleys_rounded_through_the_nodes() {
     TopoDS_Vertex v1;
     TopExp::Vertices(edge, v0, v1);
     if (tubes && (on_a_facet(BRep_Tool::Pnt(v0)) || on_a_facet(BRep_Tool::Pnt(v1)))) {
-      names.push_back(named->edge_name(i));
+      names.push_back(named.edge_name(i));
     }
   }
+  return names;
+}
+
+// How far a face lies off the nearest valley's pipe of radius r about its
+// ball's centre, at most, at 25 points inside its parameters.
+double off_the_pipes(const TopoDS_Face& face) {
+  const std::vector<Valley> valleys = {valley_of(kA, kB), valley_of(kA, kC), valley_of(kB, kC), valley_of(kA2, kB),
+                                       valley_of(kA2, kC)};
+  const BRepAdaptor_Surface s(face);
+  double best_valley = 1e300;
+  for (const Valley& v : valleys) {
+    double off = 0.0;
+    for (int i = 1; i < 6; ++i) {
+      for (int j = 1; j < 6; ++j) {
+        const gp_Pnt p = s.Value(s.FirstUParameter() + (s.LastUParameter() - s.FirstUParameter()) * i / 6.0,
+                                 s.FirstVParameter() + (s.LastVParameter() - s.FirstVParameter()) * j / 6.0);
+        off = std::max(off, std::abs(v.distance(p) - kR));
+      }
+    }
+    best_valley = std::min(best_valley, off);
+  }
+  return best_valley;
+}
+
+double volume_of(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(shape, props);
+  return props.Mass();
+}
+
+void test_valleys_rounded_through_the_nodes() {
+  const TopoDS_Shape input = body();
+  CHECK(BRepCheck_Analyzer(input).IsValid());
+  const ShapePtr named = import_body(input, "F1", 1);
+  const std::vector<gp_Dir> axes = {axis_of(kA, kB, kC), axis_of(kA2, kB, kC)};
+  const std::vector<std::string> names = valley_edges(*named);
   // (The booleans split the valley from node to node at its middle, where
   // it crosses the plane of its tubes' axes: two edges, one rounding.)
   CHECK(names.size() == 6);
@@ -212,8 +251,6 @@ void test_valleys_rounded_through_the_nodes() {
   CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
   // Each valley's rounding: one face, on the pipe of radius r about its
   // ball's centre (OCCT's rounding of the two tubes, approximated).
-  const std::vector<Valley> valleys = {valley_of(kA, kB), valley_of(kA, kC), valley_of(kB, kC),
-                                       valley_of(kA2, kB), valley_of(kA2, kC)};
   double worst = 0.0;
   for (const std::string& edge : names) {
     int count = 0;
@@ -226,20 +263,7 @@ void test_valleys_rounded_through_the_nodes() {
         continue;
       }
       ++count;
-      const BRepAdaptor_Surface s(rounded->face(f));
-      double best_valley = 1e300;
-      for (const Valley& v : valleys) {
-        double off = 0.0;
-        for (int i = 1; i < 6; ++i) {
-          for (int j = 1; j < 6; ++j) {
-            const gp_Pnt p = s.Value(s.FirstUParameter() + (s.LastUParameter() - s.FirstUParameter()) * i / 6.0,
-                                     s.FirstVParameter() + (s.LastVParameter() - s.FirstVParameter()) * j / 6.0);
-            off = std::max(off, std::abs(v.distance(p) - kR));
-          }
-        }
-        best_valley = std::min(best_valley, off);
-      }
-      worst = std::max(worst, best_valley);
+      worst = std::max(worst, off_the_pipes(rounded->face(f)));
     }
     CHECK(count == 1);
   }
@@ -267,11 +291,73 @@ void test_valleys_rounded_through_the_nodes() {
   }
 }
 
+// The same valleys rounded at tangency weight 2 (mitcad#5074): the
+// kernel's rolling ball fails at the nodes as above, and so does the
+// chamfer at the contact distance that a weighted rounding is built on.
+// Each valley's rounding is the one above, run on through the node, re-cut
+// with the conic through the ball's contact points (its middle weight
+// twice the arc's, fuller towards the valley's corner): one face for each
+// valley, off the ball's pipe now, and less material added than the
+// rolling ball's.
+void test_weighted_valleys_rounded_through_the_nodes() {
+  const ShapePtr named = import_body(body(), "F1", 1);
+  const std::vector<std::string> names = valley_edges(*named);
+  CHECK(names.size() == 6);
+  if (names.size() != 6) {
+    return;
+  }
+  FilletSet set;
+  set.edges = names;
+  set.size = FilletSize::Constant;
+  set.radius = kR;
+  set.weight = 2.0;
+  set.tangent_chain = true;
+  ShapePtr weighted;
+  try {
+    weighted = fillet("F2", *named, std::vector<FilletSet>{set});
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "the weighted valleys through the nodes failed: %s\n", error.what());
+    CHECK(false);
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(weighted->occt()).IsValid());
+  int solids = 0;
+  for (TopExp_Explorer it(weighted->occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  CHECK(solids == 1);
+  double nearest = 1e300;
+  for (const std::string& edge : names) {
+    int count = 0;
+    for (int f = 0; f < weighted->face_count(); ++f) {
+      bool mine = false;
+      for (const std::string& name : weighted->face_names(f)) {
+        mine = mine || name == "F2:fillet(" + edge + ")";
+      }
+      if (mine) {
+        ++count;
+        nearest = std::min(nearest, off_the_pipes(weighted->face(f)));
+      }
+    }
+    CHECK(count == 1);
+  }
+  std::printf("weighted roundings off the pipes by at least %.3g mm\n", nearest);
+  CHECK(nearest > 1e-2 && nearest < kR);
+  const ShapePtr round = fillet("F2", *named, names, kR);
+  const double before = volume_of(named->occt());
+  const double added = volume_of(weighted->occt()) - before;
+  const double added_round = volume_of(round->occt()) - before;
+  std::printf("the weighted valleys add %.3f mm3, the rolling ball's %.3f mm3\n", added, added_round);
+  CHECK(added > 0.0 && added < added_round);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_tube_node) {
   test::guarded("test_valleys_rounded_through_the_nodes", test::test_valleys_rounded_through_the_nodes);
+  test::guarded("test_weighted_valleys_rounded_through_the_nodes",
+                test::test_weighted_valleys_rounded_through_the_nodes);
   if (test::failures == 0) {
     std::puts("test_fillet_tube_node: all checks passed");
   }

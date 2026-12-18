@@ -14,6 +14,11 @@
 // its light bulb on meanwhile. A view state of the window: no model
 // command, nothing saved, no undo step.
 //
+// An input that holds the command's sketch (InputDef::showsSketch,
+// mitcad#5378: Extrude's Sketch) drives them while the command runs: the
+// sketch it held, shown only for the command, hides again when it holds
+// another sketch, which shows (follow).
+//
 // Plain Qt Core, for app.unit.
 
 #include <functional>
@@ -34,8 +39,12 @@ public:
 
   // The sketches a command uses: an edited feature's (`edited`, its
   // `sketches`), else the owners of the profiles, sketch curves and sketch
-  // points selected before a new command; each once, in that order.
-  static QStringList usedBy(const QStringList& edited, const Selection& preselection) {
+  // points selected before a new command, and the sketch an input holds
+  // as the command's (`chosen`, InputDef::showsSketch: Extrude's Sketch
+  // with Manual Profile Selection on, its areas left for clicks); each
+  // once, in that order.
+  static QStringList usedBy(const QStringList& edited, const Selection& preselection,
+                            const QString& chosen = QString()) {
     QStringList used;
     const auto add = [&used](const QString& sketch) {
       if (!sketch.isEmpty() && !used.contains(sketch)) {
@@ -52,6 +61,7 @@ public:
           add(item.owner);
         }
       }
+      add(chosen);
     }
     return used;
   }
@@ -63,6 +73,8 @@ public:
     m_used = used;
     m_label = label;
     m_temporary.clear();
+    m_followed.clear();
+    m_noted = false;
     for (const QString& sketch : used) {
       if (!shown(sketch)) {
         m_temporary << sketch;
@@ -86,6 +98,48 @@ public:
   const QStringList& temporaries() const { return m_temporary; }
   const QString& label() const { return m_label; }
 
+  // The sketch the command's sketch input holds once it has started
+  // (InputDef::showsSketch; empty: none), which follow compares with.
+  void noteSketch(const QString& sketch) {
+    m_followed = sketch;
+    m_noted = true;
+  }
+  struct Followed {
+    // The sketch input holds another sketch than at the last note.
+    bool changed = false;
+    // Hidden again: the sketch before, shown only for the command.
+    QStringList hidden;
+    // Shown only for the command now: the new sketch, which the model
+    // hides.
+    QStringList shown;
+  };
+  // The command's sketch input holds `sketch` now (empty: none). When it
+  // held another one, that one leaves the sketches the command uses,
+  // unless `kept` (the sketches of the other inputs' picks) still has it,
+  // and `sketch` joins them. Nothing before noteSketch.
+  Followed follow(const QString& sketch, const QStringList& kept, const Shown& shown) {
+    Followed result;
+    if (!m_noted || sketch == m_followed) {
+      return result;
+    }
+    const QString before = std::exchange(m_followed, sketch);
+    result.changed = true;
+    if (!before.isEmpty() && !kept.contains(before) && m_used.contains(before)) {
+      m_used.removeAll(before);
+      if (m_temporary.removeAll(before) > 0 && !shown(before)) {
+        result.hidden << before;
+      }
+    }
+    if (!sketch.isEmpty() && !m_used.contains(sketch)) {
+      m_used << sketch;
+      if (!shown(sketch)) {
+        m_temporary << sketch;
+        result.shown << sketch;
+      }
+    }
+    return result;
+  }
+
   struct Ended {
     QString sketch;
     // Its light bulb was turned on meanwhile: it stays shown.
@@ -102,6 +156,8 @@ public:
     m_used.clear();
     m_temporary.clear();
     m_label.clear();
+    m_followed.clear();
+    m_noted = false;
     return ended;
   }
 
@@ -109,6 +165,8 @@ private:
   QStringList m_used;
   QStringList m_temporary; // hidden by the model when the command started
   QString m_label;
+  QString m_followed; // the sketch input's sketch at the last note (follow)
+  bool m_noted = false;
 };
 
 } // namespace mitcad

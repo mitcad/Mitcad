@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Bearing (mitcad#577; commands.md, "Printable bearings"): a ball bearing
+// Bearing (mitcad#577; reference/printing.md, "Printable bearings"): a ball bearing
 // printed in one piece (dumbbell, roller or printed ball elements) or one
 // for bought airsoft balls in a snap-in cage, of a standard or custom size,
 // on a plane or with its raceway cut into a round face of a body (Groove

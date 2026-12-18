@@ -806,6 +806,12 @@ fn relocate_links(
                 follow(link, &BTreeSet::from([*slot.sketch]), own);
             }
         }
+        // The curves of other components a path runs along (mitcad#5438).
+        if let Some(links) = def.path_links_mut() {
+            for (feature, link) in links {
+                follow(link, &BTreeSet::from([*feature]), own);
+            }
+        }
         if def != entry.def {
             Arc::make_mut(entry).def = def;
         }

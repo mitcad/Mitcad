@@ -2,7 +2,7 @@
 #pragma once
 
 // Continuity Analysis (mitcad#2521, app/COMMANDS.md "Continuity
-// Analysis"): the model's `edge_continuity` query (commands.md,
+// Analysis"): the model's `edge_continuity` query (reference/construction-measure.md,
 // "Continuity analysis") asked for the picked edges, the edges of the
 // picked faces and every edge of the picked bodies, and its answer in
 // words, in the log's line and as what the view draws: each edge in the

@@ -62,6 +62,22 @@
 //! Link and Update All Links read its unchanged file for them. Choosing the
 //! whole design again instead of chosen parts (`set_link_parts`) links it
 //! with them at once, as a fresh insert does.
+//!
+//! A skeleton's 3D sketches and Curve Through Points curves come in the
+//! same way as its sketches (mitcad#5436, cloud report #1981: a 3D skeleton
+//! of parametric points joined by 3D lines). A 3D sketch becomes a 3D
+//! sketch of the linked component on its XY plane with its own frame where
+//! the skeleton solved it, its points and curves there with their ids,
+//! without relations, dimensions, reference curves or the records that
+//! drive them. A Curve Through Points becomes one through fixed points
+//! where the skeleton's points were, in the same order, with the same form
+//! and corner radii, its spline ends against fixed planes: the planes
+//! touching the skeleton's supports where the ends met them, which give
+//! the same end directions. Both count as what makes a design a skeleton
+//! ([`is_reference`]); Points from Coordinates come in as construction
+//! points, as before, so the linked lines and curves end on the linked
+//! points. A 3D sketch that a feature of this design uses keeps the points
+//! and curves the skeleton no longer has, as a sketch does.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -69,27 +85,31 @@ use std::sync::Arc;
 use super::mounts::SourceMount;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, LinkReferences, LinkTop, LinkedReference};
-use crate::datum::Datum;
+use crate::datum::{Datum, Vec3};
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
+use crate::features::geom_ref::{self, GeomRef, Resolver};
 use crate::features::{
-    BaseBody, ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef, FeatureDef,
-    FeatureEntry, FrameDef, SketchDef, SketchOutput, SketchPlane,
+    BaseBody, ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef,
+    CurveThroughPointsDef, FeatureDef, FeatureEntry, FrameDef, PointsEnd, SketchDef, SketchOutput,
+    SketchPlane, SpatialSketchDef, SpatialSketchOutput, ThroughEnd, ThroughForm, ThroughPoint,
+    ValueInput,
 };
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::recompute::{Cache, recompute};
+use crate::recompute::{Cache, FeatureResult, Recomputed, recompute};
 use crate::transform::Transform;
 
 /// One sketch or construction feature of a linked design as read
 /// (mitcad#3537): where it is in the design, its name, its geometry fixed
-/// as a definition of the linked component, and the light bulb the design
-/// gives it when it sets one.
+/// as a definition of the linked component (its values as numbers: a
+/// linked Curve Through Points' corner radii, mitcad#5436), and the light
+/// bulb the design gives it when it sets one.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ReadReference {
     pub occurrences: Vec<OccurrenceUid>,
     pub source: FeatureUid,
     pub name: String,
-    pub def: FeatureDef,
+    pub def: FeatureDef<ValueInput>,
     pub visible: Option<bool>,
 }
 
@@ -117,11 +137,15 @@ pub(super) struct ReferenceUpdate {
     pub added: Vec<ReadReference>,
 }
 
-/// Whether a feature is one a linked design without bodies brings.
+/// Whether a feature is one a linked design without bodies brings: a
+/// sketch, a 3D sketch, a Curve Through Points (mitcad#5436) or a
+/// construction plane, axis or point.
 fn is_reference(def: &FeatureDef) -> bool {
     matches!(
         def,
         FeatureDef::Sketch(_)
+            | FeatureDef::SpatialSketch(_)
+            | FeatureDef::CurveThroughPoints(_)
             | FeatureDef::ConstructionPlane(_)
             | FeatureDef::ConstructionAxis(_)
             | FeatureDef::ConstructionPoint(_)
@@ -279,6 +303,234 @@ fn linked_datum<P>(datum: &Datum, place: &Transform) -> FeatureDef<P> {
             }))
         }
     }
+}
+
+/// A 3D sketch of the design as a 3D sketch of the linked component
+/// (mitcad#5436): its points and curves where the design solved them (the
+/// arcs' and circles' normals and radii, the splines' end tangents), with
+/// their ids, on the XY plane with its own frame moved by `place`. Its
+/// relations, dimensions, reference curves, patterns and the records a
+/// converted planar sketch keeps stay behind: the design drives it. None
+/// when it did not solve.
+fn linked_spatial<P>(
+    def: &SpatialSketchDef,
+    output: &SpatialSketchOutput,
+    place: &Transform,
+) -> Option<SpatialSketchDef<P>> {
+    if output.failure.is_some() {
+        return None;
+    }
+    let (Some(frame), Some(solved)) = (output.frame.as_ref(), output.solved.as_ref()) else {
+        return None;
+    };
+    let mut at = def.clone();
+    at.store_solved(solved);
+    let frame = place.apply_frame(frame);
+    Some(SpatialSketchDef {
+        support: SketchPlane::Xy,
+        frame: Some(Box::new(FrameDef {
+            origin: frame.origin,
+            x_axis: frame.x_axis,
+            y_axis: frame.y_axis,
+        })),
+        points: at.points,
+        curves: at
+            .curves
+            .into_iter()
+            .filter(|c| !c.is_reference())
+            .collect(),
+        texts: at.texts,
+        ..SpatialSketchDef::default()
+    })
+}
+
+/// A Curve Through Points of the design as the design made it
+/// (mitcad#5436), in its component's coordinates: each point's place with
+/// its corner radius, in order, and each spline end's condition with the
+/// point of its support it was read against and the support's normal
+/// there.
+struct CurveRead {
+    form: ThroughForm,
+    points: Vec<(Vec3, Option<f64>)>,
+    ends: [Option<(ThroughEnd, Vec3, Vec3)>; 2],
+}
+
+impl CurveRead {
+    /// The curve as one of the linked component through fixed points
+    /// moved by `place`, its ends against the fixed planes touching its
+    /// supports there: the same curve, as the design made it.
+    fn linked(&self, place: &Transform) -> CurveThroughPointsDef<ValueInput> {
+        let end = |end: &Option<(ThroughEnd, Vec3, Vec3)>| {
+            end.map(|(condition, point, normal)| PointsEnd {
+                condition,
+                support: GeomRef::FixedPlane {
+                    origin: place.apply_point(point),
+                    normal: place.apply_vector(normal),
+                    x_axis: None,
+                },
+            })
+        };
+        CurveThroughPointsDef {
+            form: self.form,
+            points: self
+                .points
+                .iter()
+                .map(|(at, radius)| ThroughPoint {
+                    at: GeomRef::FixedPoint(place.apply_point(*at)),
+                    radius: radius.map(ValueInput::Number),
+                })
+                .collect(),
+            start: end(&self.ends[0]),
+            end: end(&self.ends[1]),
+        }
+    }
+}
+
+/// The result of the design's feature `uid` in its evaluation `result`.
+fn result_of<'a, S>(
+    source: &DocState,
+    result: &'a Recomputed<S>,
+    uid: FeatureUid,
+) -> Option<&'a FeatureResult<S>> {
+    source
+        .position(uid)
+        .and_then(|i| result.results.get(i))
+        .filter(|r| r.uid == uid)
+        .or_else(|| result.results.iter().find(|r| r.uid == uid))
+}
+
+/// What the design's 3D sketch `uid` gave in its evaluation `result`.
+fn spatial_output<'a, S>(
+    source: &DocState,
+    result: &'a Recomputed<S>,
+    uid: FeatureUid,
+) -> Option<&'a SpatialSketchOutput> {
+    result_of(source, result, uid)?
+        .output
+        .as_deref()?
+        .spatial
+        .as_deref()
+}
+
+/// Resolves the references of a linked design's features against its own
+/// evaluation (mitcad#5436: the points a Curve Through Points ran
+/// through), each in its component's coordinates as the feature read it:
+/// a Curve Through Points has no links to other components.
+struct ReadResolver<'a, K: Kernel> {
+    kernel: &'a K,
+    source: &'a DocState,
+    result: &'a Recomputed<K::Shape>,
+}
+
+impl<K: Kernel> Resolver for ReadResolver<'_, K> {
+    type Kernel = K;
+
+    fn kernel(&self) -> &K {
+        self.kernel
+    }
+
+    fn name(&self, uid: FeatureUid) -> String {
+        self.source
+            .entry(uid)
+            .map_or_else(|| uid.to_string(), |f| f.name.clone())
+    }
+
+    fn datum(&mut self, uid: FeatureUid) -> Result<Datum, String> {
+        self.result
+            .datums
+            .get(&uid)
+            .map(|d| d.value)
+            .ok_or_else(|| format!("{} has no result", self.name(uid)))
+    }
+
+    fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
+        self.result
+            .bodies
+            .get(&body)
+            .map(|b| b.value.clone())
+            .ok_or_else(|| format!("body {body} does not exist at the timeline marker"))
+    }
+
+    fn sketch(&mut self, uid: FeatureUid) -> Result<Arc<SketchOutput>, String> {
+        self.result
+            .sketches
+            .get(&uid)
+            .map(|s| s.value.clone())
+            .ok_or_else(|| format!("{} has no result", self.name(uid)))
+    }
+
+    fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
+        let label = self.name(feature);
+        crate::features::derived_part::mount_frame(&self.result.results, feature, name, &label)
+    }
+
+    fn feature_curve(
+        &mut self,
+        feature: FeatureUid,
+    ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
+        result_of(self.source, self.result, feature)
+            .filter(|r| r.status.is_ok())
+            .and_then(|r| r.output.as_ref()?.curve.clone())
+            .ok_or_else(|| format!("{} has no curve", self.name(feature)))
+    }
+
+    fn spatial_entity(
+        &mut self,
+        sketch: FeatureUid,
+        entity: crate::sketch::Ref,
+    ) -> Option<Result<crate::kernel::Curve3, String>> {
+        if !matches!(self.source.entry(sketch)?.def, FeatureDef::SpatialSketch(_)) {
+            return None;
+        }
+        let name = self.name(sketch);
+        Some(
+            spatial_output(self.source, self.result, sketch)
+                .and_then(|output| output.entity_curve(entity))
+                .ok_or_else(|| format!("{name} has no {entity}")),
+        )
+    }
+}
+
+/// The design's Curve Through Points `uid` as it made it (mitcad#5436):
+/// None when it failed or a point or support cannot be read again.
+fn curve_read<K: Kernel>(
+    r: &mut ReadResolver<'_, K>,
+    def: &CurveThroughPointsDef,
+    uid: FeatureUid,
+) -> Option<CurveRead> {
+    let made = result_of(r.source, r.result, uid).is_some_and(|result| {
+        result.status.is_ok() && result.output.as_ref().is_some_and(|o| o.curve.is_some())
+    });
+    if !made {
+        return None;
+    }
+    let mut points = Vec::with_capacity(def.points.len());
+    for point in &def.points {
+        let at = geom_ref::resolve_point(r, &point.at).ok()?;
+        let radius = match point.radius {
+            Some(id) => Some(r.source.parameters.value(id)?),
+            None => None,
+        };
+        points.push((at, radius));
+    }
+    let mut ends = [None, None];
+    for (i, end) in [&def.start, &def.end].into_iter().enumerate() {
+        let Some(end) = end else {
+            continue;
+        };
+        let at = if i == 0 {
+            points.first()?.0
+        } else {
+            points.last()?.0
+        };
+        let support = geom_ref::resolve_face_point(r, &end.support, at).ok()?;
+        ends[i] = Some((end.condition, support.point, support.normal));
+    }
+    Some(CurveRead {
+        form: def.form,
+        points,
+        ends,
+    })
 }
 
 impl<K: Kernel> Document<K> {
@@ -471,10 +723,25 @@ impl<K: Kernel> Document<K> {
         let mut items = Vec::new();
         let used = source.used_sketches();
         let active = &source.features[..source.marker.min(source.features.len())];
+        let mut resolver = ReadResolver {
+            kernel,
+            source,
+            result: &result,
+        };
         for f in active
             .iter()
             .filter(|f| !f.suppressed && is_reference(&f.def))
         {
+            // A Curve Through Points read once, placed at each occurrence.
+            let curve = match &f.def {
+                FeatureDef::CurveThroughPoints(def) => {
+                    match curve_read(&mut resolver, def, f.uid) {
+                        Some(read) => Some(read),
+                        None => continue,
+                    }
+                }
+                _ => None,
+            };
             let at = places.entry(f.component).or_insert_with(|| {
                 a.paths_to(f.component)
                     .into_iter()
@@ -503,6 +770,18 @@ impl<K: Kernel> Document<K> {
                         Some(output) => {
                             FeatureDef::Sketch(linked_sketch(sketch, &output.value, &place))
                         }
+                        None => continue,
+                    },
+                    FeatureDef::SpatialSketch(sketch) => {
+                        match spatial_output(source, &result, f.uid)
+                            .and_then(|output| linked_spatial(sketch, output, &place))
+                        {
+                            Some(def) => FeatureDef::SpatialSketch(def),
+                            None => continue,
+                        }
+                    }
+                    FeatureDef::CurveThroughPoints(_) => match &curve {
+                        Some(read) => FeatureDef::CurveThroughPoints(read.linked(&place)),
                         None => continue,
                     },
                     _ => match result.datums.get(&f.uid) {
@@ -609,12 +888,14 @@ impl DocState {
         item: ReadReference,
     ) -> Result<LinkedReference, ModelError> {
         let uid = self.new_uid();
+        // Its values (a curve's corner radii) become its own parameters.
+        let (def, _, _) = self.resolve(&item.def, uid, &item.name, None)?;
         let entry = FeatureEntry {
             uid,
             name: item.name,
             suppressed: false,
             component,
-            def: item.def,
+            def,
         };
         let at = at.min(self.features.len());
         self.check_feature(at, &entry)
@@ -691,11 +972,17 @@ impl DocState {
             let uses = used.contains(&reference.feature);
             match found {
                 Some(mut item) => {
-                    // A sketch keeps the curves and points it lost while a
-                    // feature of this design uses it.
+                    // A sketch or a 3D sketch (mitcad#5436) keeps the
+                    // curves and points it lost while a feature of this
+                    // design uses it.
                     let lost = match (&mut item.def, &entry.def) {
                         (FeatureDef::Sketch(new), FeatureDef::Sketch(old)) if uses => {
                             keep_lost_entities(old, new)
+                        }
+                        (FeatureDef::SpatialSketch(new), FeatureDef::SpatialSketch(old))
+                            if uses =>
+                        {
+                            keep_lost_spatial(old, new)
                         }
                         _ => false,
                     };
@@ -741,9 +1028,17 @@ impl DocState {
             if let Some(item) = item {
                 let position = self.require(reference.feature)?;
                 let mut entry = (*self.features[position]).clone();
+                // Its values set in the parameters it owns (a curve's
+                // corner radii, mitcad#5436); those it no longer has go.
+                let owned = owns_values(&entry.def);
+                let (def, _, _) =
+                    self.resolve(&item.def, reference.feature, &item.name, Some(&entry.def))?;
                 entry.name = item.name;
-                entry.def = item.def;
+                entry.def = def;
                 self.features[position] = Arc::new(entry);
+                if owned {
+                    self.release_params(reference.feature);
+                }
                 match item.visible {
                     Some(shown) => self.feature_visibility.insert(reference.feature, shown),
                     None => self.feature_visibility.remove(&reference.feature),
@@ -807,10 +1102,48 @@ fn gone_line(name: &str, feature: &str, path: &str) -> String {
     )
 }
 
+/// Whether a linked feature's definition holds parameters of its own (a
+/// linked Curve Through Points' corner radii, mitcad#5436).
+fn owns_values(def: &FeatureDef) -> bool {
+    matches!(def, FeatureDef::CurveThroughPoints(curve)
+        if curve.points.iter().any(|p| p.radius.is_some()))
+}
+
+/// Adds to the 3D sketch `new` the points and curves of `old` that it no
+/// longer has, each curve only with the points it runs through
+/// (mitcad#5436); true when any was lost.
+fn keep_lost_spatial<P, Q>(old: &SpatialSketchDef<P>, new: &mut SpatialSketchDef<Q>) -> bool {
+    let points: BTreeSet<EntityUid> = new.points.iter().map(|p| p.id).collect();
+    let curves: BTreeSet<EntityUid> = new.curves.iter().map(|c| c.id).collect();
+    let lost_points: Vec<_> = old
+        .points
+        .iter()
+        .filter(|p| !points.contains(&p.id))
+        .cloned()
+        .collect();
+    let lost_curves: Vec<_> = old
+        .curves
+        .iter()
+        .filter(|c| !curves.contains(&c.id))
+        .cloned()
+        .collect();
+    if lost_points.is_empty() && lost_curves.is_empty() {
+        return false;
+    }
+    new.points.extend(lost_points);
+    let have: BTreeSet<EntityUid> = new.points.iter().map(|p| p.id).collect();
+    for curve in lost_curves {
+        if curve.points().iter().all(|p| have.contains(p)) {
+            new.curves.push(curve);
+        }
+    }
+    true
+}
+
 /// Adds to the sketch `new` the curves and points of `old` that it no
 /// longer has, each curve only with the points it is on; true when any
 /// was lost.
-fn keep_lost_entities(old: &SketchDef, new: &mut SketchDef) -> bool {
+fn keep_lost_entities<P, Q>(old: &SketchDef<P>, new: &mut SketchDef<Q>) -> bool {
     let ids: BTreeSet<EntityUid> = new.entities.iter().map(|e| e.id).collect();
     let lost: Vec<_> = old
         .entities

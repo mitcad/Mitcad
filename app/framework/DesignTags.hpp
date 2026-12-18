@@ -70,4 +70,10 @@ QString designSettingsKey(const QString& path);
 QColor savedDesignTabColor(const QSettings& settings, const QString& path);
 void saveDesignTabColor(QSettings& settings, const QString& path, const QColor& color);
 
+// A window's title naming its design (mitcad#4330, mitcad#5185): its own
+// title, the separator " — " and the design's name ("Parameters — Bracket");
+// its own title alone when the name is empty. A frameless floated panel's
+// title row and the Parameters window use it.
+QString designCueTitle(const QString& title, const QString& design);
+
 } // namespace mitcad

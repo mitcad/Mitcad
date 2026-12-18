@@ -132,7 +132,7 @@ pub use mitcad_import_base::report_status;
 pub use report::{
     BodyReport, ComponentReport, DesignReport, ImportReport, InputProvenance, ItemReport,
     JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceItemReport, ReferenceReport,
-    ReplacedReport, ReplayResult, RetryQuestionReport, RetryReport, StopReport,
+    ReplacedReport, ReplayResult, RetryQuestionReport, RetryReport, StepSeconds, StopReport,
 };
 
 use params::ParamMap;
@@ -141,9 +141,19 @@ use params::ParamMap;
 #[derive(Debug, Clone)]
 pub struct Options {
     /// Check the replay against the ASM history and let it choose what the
-    /// dump leaves open.
+    /// dump leaves open: the profiles, edges and bodies of the items
+    /// (core/import/docs/f3d-history.md). Off (`--no-verify`), the history
+    /// is not used at all: the items take their definitions as decoded, an
+    /// item that fails has no state of its own to fall back to (with
+    /// `fallback`, the file's final bodies stand in from it on,
+    /// `Importer::failed`), the replay may differ from the file, and the
+    /// report says the history was not used (`HistoryReport::not_used`,
+    /// mitcad#5206). On by default.
     pub verify: bool,
-    /// Replace items that cannot be replayed with the file's bodies.
+    /// Replace items that cannot be replayed with the file's bodies (a base
+    /// feature at the item's place). Off (`--no-fallback`), such items are
+    /// left out (skipped, with the reason) and the timeline continues
+    /// without them. On by default.
     pub fallback: bool,
     /// The most definitions tried for one item, after one set of bodies.
     pub max_candidates: usize,
@@ -162,6 +172,15 @@ pub struct Options {
     /// falls back spends each of them in full, and scaled they made it
     /// several times as slow. 1 by default.
     pub own_start_scale: f64,
+    /// The time scale of a slower machine's tests (`MITCAD_TEST_TIME_SCALE`,
+    /// mitcad#2683; the bridges give
+    /// `mitcad_model::abandon::test_time_scale`): a factor on every time of
+    /// an item, its whole time ([`Options::item_time`]), its own start's
+    /// (half of it) and a thread's sizing offset's, so that an item that
+    /// takes 70 s on a machine three times slower is not cut short at the
+    /// 60 s it is given on the usual machines. 1 by default and in a user's
+    /// import.
+    pub time_scale: f64,
     /// How many history states a fallback may skip at once.
     pub fallback_states: usize,
     /// Compare the final bodies geometrically (surface deviation), not only
@@ -288,6 +307,7 @@ impl Default for Options {
             max_attempts: 40,
             item_seconds: 60.0,
             own_start_scale: 1.0,
+            time_scale: 1.0,
             fallback_states: 6,
             compare: true,
             undo_label: None,
@@ -319,13 +339,31 @@ impl Options {
     /// ([`Options::own_start_scale`]): half of `item_seconds`, scaled by a
     /// factor above 0 (else 1).
     pub fn own_start_seconds(&self) -> f64 {
-        self.item_seconds / 2.0 * self.first_route_scale()
+        self.item_time() / 2.0 * self.first_route_scale()
     }
 
     /// The time a thread on faces sized by offsets is given
-    /// ([`SIZING_OFFSET_SECONDS`], [`Options::own_start_scale`]).
+    /// ([`SIZING_OFFSET_SECONDS`], [`Options::own_start_scale`],
+    /// [`Options::time_scale`]).
     pub fn sizing_offset_seconds(&self) -> f64 {
-        SIZING_OFFSET_SECONDS * self.first_route_scale()
+        SIZING_OFFSET_SECONDS * self.first_route_scale() * self.scale_of_time()
+    }
+
+    /// The seconds after which no more definitions are tried for an item:
+    /// `item_seconds` times [`Options::time_scale`] (mitcad#2683).
+    pub fn item_time(&self) -> f64 {
+        self.item_seconds * self.scale_of_time()
+    }
+
+    /// [`Options::time_scale`] when a number of at least 1, else 1: a
+    /// slower machine's tests only lengthen the times.
+    pub(crate) fn scale_of_time(&self) -> f64 {
+        let scale = self.time_scale;
+        if scale.is_finite() && scale >= 1.0 {
+            scale
+        } else {
+            1.0
+        }
     }
 
     /// The [`Options::own_start_scale`] of a factor a caller gives
@@ -425,7 +463,7 @@ impl Candidate {
 
     /// How closely its result must match the history (relative): lofts
     /// with end conditions or rails follow Mitcad's own rules for them
-    /// (commands.md, `loft`), which do not give every stored surface
+    /// (reference/sweeps-surfaces.md, `loft`), which do not give every stored surface
     /// exactly (round sections stored as polynomial circles, rails with end
     /// conditions), so they get the looser [`history::CONVENTIONS`]; so do
     /// replace faces (P5: continued B-splines, which side of a target).
@@ -604,6 +642,10 @@ pub struct Importer<'a, K: Kernel> {
     /// ([`Turns::note`]); read after an item's try from its own start
     /// ([`own_operations_shown`], mitcad#5075).
     pub faces_refused: bool,
+    /// Set once the first item whose bodies depart from its history state
+    /// had its faces traced against the state's (`departure`,
+    /// `MITCAD_IMPORT_TRACE_DEVIATION`, mitcad#5353).
+    pub departure_traced: bool,
     /// The fonts the texts of the item's extrusion ask for that are not
     /// installed ([`Importer::fonts_not_installed`]), set by its translation:
     /// the cause its note names first when no definition gives the file's
@@ -822,6 +864,7 @@ impl<'a, K: Kernel> Importer<'a, K> {
             own_state: None,
             untranslated: None,
             faces_refused: false,
+            departure_traced: false,
             missing_fonts: Vec::new(),
             kernel_failed: false,
             start_bases: HashMap::new(),
@@ -944,7 +987,12 @@ pub fn replay_design<K: ImportKernel>(
     let mut importer = Importer::start(doc, dump, options, Oracle::new(geometry), report, families);
     importer.sources = sources;
     if !options.verify {
+        // Without the history the replay takes the decoded definitions as
+        // they are: no checks, and no choices of the profiles, edges and
+        // bodies they leave open (core/import/docs/f3d-history.md); the
+        // report says so (mitcad#5206).
         importer.oracle.enabled = false;
+        importer.report.history.not_used = true;
     }
     importer.trace_states();
     importer.run();
@@ -1254,11 +1302,89 @@ const GAVE_WAY: &str = "its definition was not evaluated in its share of the ite
 thread_local! {
     /// The time on the import's clock the item being replayed spent so far
     /// evaluating its definitions on this thread
-    /// ([`Importer::try_candidate_for`]), for its report's
+    /// ([`Importer::try_candidate_for`]) or waiting for a worker's result
+    /// for one evaluated ahead ([`ahead`]), for its report's
     /// `evaluated_seconds` (mitcad#5048): the rest of its `seconds` is its
     /// translation and its checks.
     static EVALUATING: std::cell::Cell<std::time::Duration> =
         const { std::cell::Cell::new(std::time::Duration::ZERO) };
+    /// The named steps of the item being replayed on this thread
+    /// ([`timed_step`]) and their times on the import's clock, in the order
+    /// they first ran, for its report's `step_seconds` (mitcad#2930).
+    static STEPS: std::cell::RefCell<Vec<(&'static str, std::time::Duration)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` as the step `name` of the translation of the item being
+/// replayed: its time on the import's clock is added to the step's in the
+/// item's report (`step_seconds`, mitcad#2930), so that a slow item shows
+/// which step took its time in every run, a check's too, without a trace.
+pub(crate) fn timed_step<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
+    let clock = now();
+    let out = f();
+    let spent = since(clock);
+    STEPS.with(|s| {
+        let mut s = s.borrow_mut();
+        match s.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, total)) => *total += spent,
+            None => s.push((name, spent)),
+        }
+    });
+    out
+}
+
+/// The steps timed so far ([`timed_step`]) of 0.01 s or more, to the
+/// hundredth, as the item's report keeps them.
+fn step_report(steps: &[(&'static str, std::time::Duration)]) -> Vec<StepSeconds> {
+    steps
+        .iter()
+        .map(|(name, spent)| StepSeconds {
+            step: (*name).to_owned(),
+            seconds: (spent.as_secs_f64() * 100.0).round() / 100.0,
+        })
+        .filter(|s| s.seconds > 0.0)
+        .collect()
+}
+
+#[cfg(test)]
+mod step_tests {
+    //! The steps of an item's translation timed for its report (mitcad#2930).
+    use super::*;
+
+    /// A step run twice is one step with both times, in the order the
+    /// steps first ran; one under 0.005 s is left out, the rest are to the
+    /// hundredth.
+    #[test]
+    fn steps_add_up_by_name_in_the_order_they_first_ran() {
+        STEPS.with(|s| s.borrow_mut().clear());
+        assert_eq!(timed_step("regions", || 7), 7);
+        timed_step("crossings", || ());
+        timed_step("regions", || ());
+        let steps = STEPS.with(|s| s.borrow().clone());
+        assert_eq!(
+            steps.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            ["regions", "crossings"]
+        );
+        let spent = [
+            ("regions", std::time::Duration::from_millis(1234)),
+            ("lines", std::time::Duration::from_millis(3)),
+            ("points", std::time::Duration::from_millis(20)),
+        ];
+        assert_eq!(
+            step_report(&spent),
+            vec![
+                StepSeconds {
+                    step: "regions".to_owned(),
+                    seconds: 1.23
+                },
+                StepSeconds {
+                    step: "points".to_owned(),
+                    seconds: 0.02
+                },
+            ]
+        );
+        STEPS.with(|s| s.borrow_mut().clear());
+    }
 }
 
 /// A time in seconds (negative as none, huge as a day).
@@ -1385,6 +1511,10 @@ mod file_splits;
 // Whether the copies inside a filled component place the occurrences in a
 // component below alike (mitcad#5174).
 mod inside_plans;
+// A rounding or bevel that failed in the file, not evaluated (mitcad#5288).
+pub mod failed_dressups;
+// The faces where an item first leaves its history state (mitcad#5353).
+mod departure;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -2139,6 +2269,16 @@ pub fn decoded_cause(
     }
 }
 
+/// Keeps `why` as the cause of the first decoded definition (`c` not a
+/// guess) that built a result off the file's, for [`decoded_cause`]: one
+/// whose change the check refused and one whose bodies are in no state of
+/// the history alike (mitcad#5112).
+pub fn decoded_deviation_seen(first: &mut Option<String>, c: &Candidate, why: &str) {
+    if !c.guess && first.is_none() {
+        *first = Some(why.to_owned());
+    }
+}
+
 /// The note of an item whose texts ask for fonts that are not installed
 /// (`fonts`, by their names): that is its cause, before the first result a
 /// substitute font's letters built off the file's (`deviation`, a guess's
@@ -2859,6 +2999,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             accepted_deviation: None,
             seconds: None,
             evaluated_seconds: None,
+            step_seconds: Vec::new(),
             cleaned_faces: None,
         };
         self.report.items.push(report);
@@ -2931,10 +3072,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let started = now();
         let wall = std::time::Instant::now();
         EVALUATING.with(|e| e.set(std::time::Duration::ZERO));
+        STEPS.with(|s| s.borrow_mut().clear());
         let lows = self.memory_lows();
         // The item's time; the parts of it that are given their own set
         // theirs (`Importer::within`).
-        self.deadline = Some(started + seconds(self.options.item_seconds));
+        self.deadline = Some(started + seconds(self.options.item_time()));
         let class = classify(object_type.as_deref());
         // A derive that brings nothing (mitcad#324).
         if class == Class::Geometry && derive::brings_nothing(item) {
@@ -3072,6 +3214,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // (And the part of it its definitions took to evaluate, mitcad#5048.)
         let evaluating = (EVALUATING.with(|e| e.get()).as_secs_f64() * 100.0).round() / 100.0;
         self.report.items[at].evaluated_seconds = (evaluating > 0.0).then_some(evaluating);
+        // (And its translation's steps, mitcad#2930.)
+        self.report.items[at].step_seconds = STEPS.with(|s| step_report(&s.borrow()));
         trace!(
             "{name}: {} in {}",
             self.report.items[at].outcome.as_str(),
@@ -3087,6 +3231,68 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             eprintln!(
                 "import: {name}: the stored bodies' material the replay lacks: {lack:.3} mm3"
             );
+        }
+        // How far the replay's bodies lie from the item's history state
+        // after it, both ways, with the farthest points: the first item
+        // whose result departs from its state where the final bodies
+        // differ, when no item's geometric check flags a face there
+        // (`MITCAD_IMPORT_TRACE_DEVIATION`, mitcad#4868).
+        if class == Class::Geometry && std::env::var_os("MITCAD_IMPORT_TRACE_DEVIATION").is_some() {
+            self.trace_state_deviation(&name, index);
+        }
+    }
+
+    /// Traces the replay's bodies now against the history state the item
+    /// `index` made ([`Self::replay_item`]): each side's largest distance
+    /// from the other and where.
+    fn trace_state_deviation(&mut self, name: &str, index: i64) {
+        let Some(state) = self.oracle.state_of_item(index) else {
+            eprintln!("import: {name}: against its history state: none");
+            return;
+        };
+        let kernel = self.doc.kernel();
+        let stored: Vec<K::Shape> = match self.oracle.state(kernel, state) {
+            Ok(bodies) => bodies.iter().map(|(b, _)| b.shape.clone()).collect(),
+            Err(e) => {
+                eprintln!("import: {name}: against its history state {state}: not built: {e}");
+                return;
+            }
+        };
+        let current: Vec<&K::Shape> = crate::body_scope::bodies(self.doc)
+            .iter()
+            .map(|b| b.shape)
+            .collect();
+        let stored: Vec<&K::Shape> = stored.iter().collect();
+        // The points only, no boolean differences, and some seconds at
+        // most: the trace runs in the designs test beside the item's own
+        // work (a row's `deviation trace: yes`).
+        let options = mitcad_model::analysis::CompareOptions {
+            samples: 1000,
+            seconds: Some(10.0),
+            booleans_above: f64::INFINITY,
+            ..Default::default()
+        };
+        match kernel.compare_shapes(&current, &stored, &options) {
+            Ok(c) => {
+                // The first item off its state also names the faces only
+                // one side has there, before its line (mitcad#5353).
+                let tolerance = refs::geometric_tolerance();
+                if !self.departure_traced && departure::departs(&c, tolerance) {
+                    self.departure_traced = true;
+                    departure::trace_departing_faces(
+                        kernel, name, state, &current, &stored, &c, tolerance,
+                    );
+                }
+                eprintln!(
+                    "import: {name}: against its history state {state}: the replay's samples \
+                     {:.4} mm off at most (at {:?}), the state's {:.4} mm (at {:?}); volumes \
+                     {:.3} / {:.3}",
+                    c.a_to_b.max, c.a_to_b.at, c.b_to_a.max, c.b_to_a.at, c.volume_a, c.volume_b
+                )
+            }
+            Err(e) => {
+                eprintln!("import: {name}: against its history state {state}: not compared: {e}")
+            }
         }
     }
 
@@ -3215,6 +3421,44 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             parents.extend(p.memory_monitor());
         }
         parents
+    }
+
+    /// What stops the trace's cuts of the final bodies besides their time
+    /// (`refs::TraceCuts`, mitcad#4793): those of [`Importer::try_parents`]
+    /// and the memory share at which the definitions evaluated ahead are
+    /// cut short, each with the words a cut it stops gives (mitcad#5394).
+    fn trace_cut_stops(&self) -> Vec<refs::CutStop> {
+        let mut stops = Vec::new();
+        if let Some(m) = self.options.stop.as_ref().filter(|m| !m.is_cancelled()) {
+            stops.push(refs::CutStop::new(Arc::clone(m), || {
+                "the import was stopped".to_owned()
+            }));
+        }
+        if let Some(p) = &self.options.progress {
+            stops.push(refs::CutStop::new(p.abandoned_monitor(), || {
+                "the watchdog gave the import up".to_owned()
+            }));
+            if let Some(m) = p.memory_monitor() {
+                let progress = Arc::clone(p);
+                stops.push(refs::CutStop::new(m, move || {
+                    format!(
+                        "the import ran low on memory ({} when last measured)",
+                        progress.memory()
+                    )
+                }));
+            }
+            if let Some(m) = p.ahead_monitor() {
+                let progress = Arc::clone(p);
+                stops.push(refs::CutStop::new(m, move || {
+                    format!(
+                        "the memory in use reached {:.0} % of the import's limit, where the work done ahead stops too ({} when last measured)",
+                        mitcad_import_base::progress::AHEAD_STOP * 100.0,
+                        progress.memory()
+                    )
+                }));
+            }
+        }
+        stops
     }
 
     /// The monitor the document evaluates under while a modelling item's
@@ -3450,9 +3694,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
     /// an accepted deviation measures as the file's body it stands for
     /// ([`deviations::Offset`], mitcad#379).
     fn current_bodies(&self) -> Vec<(BodyUid, Sig)> {
-        let mut bodies = bodies_of(self.doc);
-        self.corrected(&mut bodies);
-        bodies
+        // (Timed, mitcad#2930: a body's volume integral over many faces
+        // takes seconds, mitcad#4970.)
+        timed_step("the bodies measured", || {
+            let mut bodies = bodies_of(self.doc);
+            self.corrected(&mut bodies);
+            bodies
+        })
     }
 
     /// Traces the face counts of a result (`current`) that matched its
@@ -4311,7 +4559,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         own: Option<history::Change>,
         states: geometric::States,
     ) -> bool {
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         self.within(budget, |s| {
             s.with_other_profiles_in(at, index, item, candidates, target, own, states)
         })
@@ -4346,7 +4594,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             return false;
         }
         let started = self.clock();
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         let before = self.current_sigs();
         let mut edits = 0;
         for f in copied {
@@ -4576,7 +4824,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         item: &TimelineItem,
         limit: Option<usize>,
     ) {
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         self.within(budget, |s| {
             s.verified_without_state_in(at, index, item, limit);
         });
@@ -4662,7 +4910,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let mut slowest: Option<(f64, String)> = None;
         let mut attempts = 0;
         let started = self.clock();
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         let out_of_time = || started.elapsed().as_secs_f64() > budget;
         for before in befores {
             if let Some(reason) = self.halted(index) {
@@ -5173,46 +5421,18 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         };
         let all_file: Vec<Listed> = stored.iter().flat_map(|(b, _)| listed(&b.shape)).collect();
         let mut file = all_file.clone();
-        // Each face matched once by its surface and area (1e-3 of it).
-        replay.retain(|(kind, area, _, _)| {
-            let same =
-                |(k, a, _, _): &Listed| k == kind && (a - area).abs() <= 1e-4_f64.max(area * 1e-3);
-            match file.iter().position(same) {
-                Some(i) => {
-                    file.swap_remove(i);
-                    false
-                }
-                None => true,
-            }
-        });
-        // Then each face left with the file's face left that is the same
-        // face within the geometric tolerance, the nearest in area
-        // (mitcad#4912): a rounding whose boundary lies a micrometre off
-        // the file's is not a face only in the replay.
-        let tolerance = refs::geometric_tolerance();
-        let mut within: Vec<(String, f64, f64)> = Vec::new();
-        replay.retain(|(kind, area, _, bx)| {
-            let found = file
-                .iter()
-                .enumerate()
-                .filter(|(_, (k, a, _, b))| {
-                    one_face_within(
-                        (kind.as_str(), *area, bx.as_ref()),
-                        (k.as_str(), *a, b.as_ref()),
-                        tolerance,
-                    )
-                })
-                .min_by(|(_, x), (_, y)| (x.1 - area).abs().total_cmp(&(y.1 - area).abs()))
-                .map(|(i, _)| i);
-            match found {
-                Some(i) => {
-                    let (_, a, _, _) = file.swap_remove(i);
-                    within.push((kind.clone(), *area, a));
-                    false
-                }
-                None => true,
-            }
-        });
+        // Each face matched once by its surface and area (1e-3 of it), then
+        // each face left with the file's face left that is the same face
+        // within the geometric tolerance, the nearest in area (mitcad#4912):
+        // a rounding whose boundary lies a micrometre off the file's is not
+        // a face only in the replay (shared with the departure's faces,
+        // mitcad#5353).
+        let within = departure::match_faces(
+            &mut replay,
+            &mut file,
+            |(kind, area, _, bx): &Listed| (kind.as_str(), *area, bx.as_ref()),
+            refs::geometric_tolerance(),
+        );
         trace!(
             "{name}: faces only in the replay: {replay:?}; only in the file's state {s}: {:?}; \
              the same within the geometric tolerance (surface, the replay's area, the file's): \
@@ -5396,7 +5616,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             );
             return;
         }
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         let fresh = self.give_up(index).is_none();
         // The state before it, for the volume it changes itself (and its
         // faces, mitcad#138).
@@ -5446,7 +5666,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let kernel_failed = (matches!(&item.detail, Some(Detail::Fillet(_) | Detail::Chamfer(_)))
             && matches!(&tried, Err(e) if !e.starts_with(NOT_IN_HISTORY) && e != "nothing to try"))
             || (self.kernel_failed && tried.is_err());
-        let again = matches!(&tried, Err(e) if !halts(e))
+        // (Not a rounding or bevel that failed in the file, whose
+        // definitions were not evaluated: on the state exactly none gives
+        // its state either, mitcad#5288.)
+        let again = matches!(&tried, Err(e) if !halts(e) && e != failed_dressups::NOT_EVALUATED)
             && (carried > history::EXACT || kernel_failed)
             && self.give_up(index).is_none();
         if let (true, Some(s)) = (again, start) {
@@ -5941,6 +6164,17 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             Ok(c) if c.is_empty() => last_error = "nothing to try".to_owned(),
             Ok(mut candidates) => {
                 self.defined.insert(index);
+                // A rounding or bevel that failed in the file: none of its
+                // definitions can give its state, so none is evaluated
+                // (mitcad#5288, `failed_dressups`).
+                if self.dressup_failed_in_file(index, item) {
+                    trace!(
+                        "{name}: {} definitions translated; {}",
+                        candidates.len(),
+                        failed_dressups::NOT_EVALUATED
+                    );
+                    return Err(failed_dressups::NOT_EVALUATED.to_owned());
+                }
                 // Its extrusion definitions, should it fail in the file
                 // (mitcad#2711).
                 self.unchanged
@@ -6387,9 +6621,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                         // mitcad#379.)
                                         let left = edges_left_out(decoded_edges.as_ref(), c);
                                         self.record_deviation(c, inner, left);
-                                        if !c.guess && decoded_deviation.is_none() {
-                                            decoded_deviation = Some(last_error.clone());
-                                        }
+                                        decoded_deviation_seen(
+                                            &mut decoded_deviation,
+                                            c,
+                                            &last_error,
+                                        );
                                         if first_deviation.is_none() {
                                             first_deviation = Some(last_error.clone());
                                         }
@@ -6536,6 +6772,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             // (For the user's choice to keep it, mitcad#379.)
                             let left = edges_left_out(decoded_edges.as_ref(), c);
                             self.record_deviation(c, inner, left);
+                            // (The note's cause: a decoded definition that
+                            // built a result off the file's, not the failure
+                            // of a guess tried after it; mitcad#5112: a
+                            // revolve's note said only a guessed axis' "the
+                            // axis is perpendicular to the sketch plane".)
+                            decoded_deviation_seen(&mut decoded_deviation, c, NOT_IN_HISTORY);
                             // (Where it differs, in numbers: the traces of
                             // the first few misses.)
                             if tracing()
@@ -6709,7 +6951,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let before = self.current_sigs();
         let volume: f64 = before.iter().map(|s| s.volume.abs()).sum();
         let started = self.clock();
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         let usable = candidates.iter().filter(|c| guesses || !c.guess);
         for c in usable.take(self.options.max_candidates) {
             if started.elapsed().as_secs_f64() > budget {
@@ -6718,7 +6960,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             // A cut that clearly takes material from the bodies does not
             // leave them as they are: settled without evaluating it
             // (mitcad#4970, [`Importer::cut_takes_material`]).
-            if self.cut_takes_material(c, volume) {
+            if timed_step("cuts' material on the bodies", || {
+                self.cut_takes_material(c, volume)
+            }) {
                 trace!(
                     "{}: {} takes material from the bodies, not evaluated",
                     item_name(item),
@@ -7956,18 +8200,21 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             .map(|(b, _)| self.components.of_body(b.component))
             .collect();
         // The trace's cuts of bodies that differ stop as a tried definition
-        // does, and also when memory gets tight (mitcad#4793).
-        let mut stops = self.try_parents();
-        stops.extend(
-            self.options
-                .progress
-                .as_ref()
-                .and_then(|p| p.ahead_monitor()),
-        );
-        let mut cuts = refs::TraceCuts::new(stops);
+        // does, and also when memory gets tight (mitcad#4793): each stop
+        // with its words (mitcad#5394).
+        let mut cuts = refs::TraceCuts::new(self.trace_cut_stops());
         trace!("comparing the final bodies (solids differ: {solids_differ})");
-        self.report.bodies =
-            refs::compare_bodies(self.doc, &finals, &components, compare, &tick, &mut cuts);
+        // (The comparison's times take the time scale of a slower
+        // machine's tests as the item times do, mitcad#2683.)
+        self.report.bodies = refs::compare_bodies(
+            self.doc,
+            &finals,
+            &components,
+            compare,
+            &tick,
+            &mut cuts,
+            self.options.scale_of_time(),
+        );
         trace!("the final bodies' rows made");
         // The rows of the stored bodies the last fallback brought in say so:
         // they match the file's because they are its own (mitcad#3318).
@@ -8484,6 +8731,38 @@ mod own_start_scale_tests {
             assert_eq!(import(factor).own_start_seconds(), 30.0, "{factor:?}");
         }
     }
+
+    /// A slower machine's test time scale (mitcad#2683) lengthens every
+    /// time of an item: its whole 60 s, its own start (half of it, times
+    /// the own-start factor too) and a thread's sizing offset; 1, below 1
+    /// or not a number leaves them as they are.
+    #[test]
+    fn the_test_time_scale_lengthens_every_time_of_an_item() {
+        let import = |time_scale: f64, own_start: f64| Options {
+            time_scale,
+            own_start_scale: own_start,
+            ..Options::default()
+        };
+        let scaled = import(3.0, 1.0);
+        assert_eq!(scaled.item_time(), 180.0);
+        assert_eq!(scaled.item_seconds, 60.0);
+        assert_eq!(scaled.own_start_seconds(), 90.0);
+        assert_eq!(scaled.sizing_offset_seconds(), 6.0);
+        let both = import(3.0, 2.0);
+        assert_eq!(both.own_start_seconds(), 180.0);
+        assert_eq!(both.sizing_offset_seconds(), 12.0);
+        for time_scale in [1.0, 0.5, 0.0, -3.0, f64::NAN, f64::INFINITY] {
+            let plain = import(time_scale, 1.0);
+            assert_eq!(plain.item_time(), 60.0, "{time_scale}");
+            assert_eq!(plain.own_start_seconds(), 30.0, "{time_scale}");
+            assert_eq!(
+                plain.sizing_offset_seconds(),
+                crate::SIZING_OFFSET_SECONDS,
+                "{time_scale}"
+            );
+        }
+        assert_eq!(Options::default().time_scale, 1.0);
+    }
 }
 
 #[cfg(test)]
@@ -8620,6 +8899,45 @@ mod ranked_error_tests {
             note.starts_with("cut short after 20.5 s: definition 3 of 3"),
             "{note}"
         );
+    }
+}
+
+#[cfg(test)]
+mod decoded_deviation_tests {
+    use super::{Candidate, NOT_IN_HISTORY, decoded_cause, decoded_deviation_seen};
+
+    /// mitcad#5112: a revolve's decoded definition built a result in no
+    /// state of the history; the guessed axes tried after it failed, and
+    /// the note said only the last guess's "the axis is perpendicular to the
+    /// sketch plane". The decoded definition's miss is the cause; the
+    /// guesses' failure follows it.
+    #[test]
+    fn a_decoded_result_off_the_history_is_the_note_s_cause_not_a_later_guess() {
+        let perpendicular =
+            "the axis is perpendicular to the sketch plane and cannot be projected onto it";
+        let decoded = Candidate::new(serde_json::json!({"type": "revolve"}));
+        let mut guess = Candidate::new(serde_json::json!({"type": "revolve"}));
+        guess.guess = true;
+        // A guess that missed first is not the decoded definition's cause.
+        let mut first = None;
+        decoded_deviation_seen(&mut first, &guess, NOT_IN_HISTORY);
+        assert_eq!(first, None);
+        decoded_deviation_seen(&mut first, &decoded, NOT_IN_HISTORY);
+        // The first one stays.
+        decoded_deviation_seen(&mut first, &decoded, "its faces lie off the file's");
+        assert_eq!(first.as_deref(), Some(NOT_IN_HISTORY));
+        let note = decoded_cause(perpendicular.to_owned(), None, first);
+        assert_eq!(
+            note,
+            format!("{NOT_IN_HISTORY}; the other definitions: {perpendicular}")
+        );
+        // Where the last word was the miss already, it is not said twice.
+        let note = decoded_cause(
+            NOT_IN_HISTORY.to_owned(),
+            None,
+            Some(NOT_IN_HISTORY.to_owned()),
+        );
+        assert_eq!(note, NOT_IN_HISTORY);
     }
 }
 

@@ -14,7 +14,8 @@
 #      (the Linux test is a part of tools/ui-browser-test.sh). The eye
 #      swipe (mitcad#5167): a press on Body2's eye dragged to Body5's hides
 #      the four in one undo step, the selection unchanged; Esc during a
-#      swipe up takes every row back.
+#      swipe up takes every row back, and Redo then changes no row
+#      (mitcad#5186).
 #   5. Material > More... and Appearance > More... of Body60's row, Body1
 #      and Body60 selected, start the Material and the Appearance tool for
 #      both bodies (mitcad#703, mitcad#1059; the Linux test, which assigns,
@@ -176,6 +177,13 @@ Ui-ExpectNew 'Eye swipe Root/Bodies/Body5: taken back 4' 'Esc took the swipe bac
 Ui-Sync
 if (Ui-NewLines | Where-Object { $_ -match '^Eye swipe Root/Bodies/Body5: hidden' }) { Ui-Fail 'the cancelled swipe still ended' }
 Write-Host 'ok   the release after Esc changes nothing'
+# Redo right after the Esc (mitcad#5186): the swipe's steps were dropped,
+# not kept for Redo, so no row changes.
+Ui-Mark
+Ui-Step 'redo (Ctrl+Y)'                  { Ui-Key 'ctrl+y' }
+Ui-Sync
+if (Ui-NewLines | Where-Object { $_ -match '^Redo: .' }) { Ui-Fail 'Redo after Esc redid a step of the cancelled swipe' }
+Write-Host 'ok   Redo after Esc changes no row'
 
 # Body60's row wheeled into sight (Ui-BrowserReveal, which Ui-LoggedAt runs too).
 Ui-BrowserReveal 'Browser Root/Bodies/Body60'

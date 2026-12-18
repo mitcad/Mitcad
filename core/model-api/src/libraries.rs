@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of configuration tables and library parts
-//! (mitcad#64, mitcad#63; `commands.md`, "Libraries and configurations").
+//! (mitcad#64, mitcad#63; `reference/assemblies.md`, "Libraries and configurations").
 //! Inserting a library part is `insert_component` with `library`
 //! (`components.rs`).
 

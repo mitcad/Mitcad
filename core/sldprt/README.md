@@ -2,7 +2,7 @@
 
 `core/sldprt` reads `.sldprt` parts and `.sldasm` assemblies for the
 import (mitcad#2929; `core/ffi/src/sldprt_import.rs`, the
-[`import_sldprt` command](../model-api/src/commands.md)): the
+[`import_sldprt` command](../model-api/src/reference/README.md)): the
 containers, a part's configurations and the bodies each keeps (XT data,
 read and converted by [core/xt](../xt/README.md)), an assembly's
 components and their placements, and a part's feature history as the
@@ -131,7 +131,17 @@ with`).
   its two default planes and three of its base flange's four bends among
   them, and its history was never replayable (mitcad#4551, GitHub #1529;
   `tests/read/history_reported.rs` on the reporter's part, under
-  `MITCAD_MITCAD_REPORTED`). A node whose class stays unresolved
+  `MITCAD_MITCAD_REPORTED`; its import's "feature history:" line and
+  replay: `cli.sldprt_history_reported`, mitcad#4797). Hole wizard holes are known by their hole
+  type too (`CBORE for M8 …`, `CSK for M5 …`, `CBORE SLOT for …`, `Ø5.2
+  (5.2) Diameter Slot1`, Italian `Foro …`), Italian planes by `Piano …`,
+  and an extrusion's name allows every class the corpus declares at it
+  (older saves' `moBoss_c` and `moCut_c` beside `moExtrusion_c` and
+  `moICE_c`; `Extrude-Thin` also `moBossThin_c`): such holes, a plane an
+  Italian part shares a class with, and an older part's later extrusions
+  stayed of an unknown type (mitcad#2930; on the corpus, 34 nodes change,
+  13 holes, 7 planes and 2 extrusions from no class, 12 extrusions
+  between extrusion classes, none of another kind). A node whose class stays unresolved
   changes no body when its default name says so (a plane, a folder's end,
   an attribute, a parameter, a coordinate system, a reference dimension
   `RD2`, an equation's `Value`). A name of digits alone is a parameter's
@@ -190,7 +200,10 @@ with`).
 - **An extrusion's end condition**: the first object in its span laid
   out as its class tag, u16 0, u32 0 or 1, u32 0 (1 seen in a
   declaration, `moEndSpec_c`, which is read so too), u16 reversed, u32 0,
-  u16 type, 6 zero bytes: type 0 blind, 1 through all, 2 up to the next
+  u16 type, 6 zero bytes. The first u32 (at offset 2 after the tag) is 1
+  on most extrusions of every type (1,598 of the corpus's 1,623 blind
+  cuts with a depth, 0 on the other 25) and does not change the end
+  condition; its meaning is not known (mitcad#5234). Type 0 blind, 1 through all, 2 up to the next
   face (MitCad's To Next, `ToNextExtentDefinition`; 8 extrusions of the
   241 parts with patterns, none with a depth), 4 up to a face (a planar
   one by a point inside it and its plane; a cone, sphere or torus by a
@@ -208,7 +221,20 @@ with`).
   mid-plane need a depth: an extrusion without one whose end condition
   read blind took a look-alike of the class (an all-zero object), and the
   first object laid out as an end condition that is neither is taken (a
-  through-all cut of another tag);
+  through-all cut of another tag). A blind extrusion in a sheet metal part
+  (after a base flange, plate or contour, read with its thickness) that
+  keeps no depth dimension of its own (no `D1`) has its depth linked to
+  the sheet's thickness (`design::linked_depth`, mitcad#5234): each side
+  of an extrusion keeps a dimension value record after its end condition
+  (`ff ff ff ff`, the value as a double, the u32s 8, 16, 1 and 1, the
+  value again; `design::dimension_record`), and the first side's holds
+  the thickness; that value, within 0.01 mm of the thickness the sheet's
+  faces show, is its depth (the reporter's part of GitHub #1529: a cut of
+  a 40 mm square opening with 2 mm corner arcs through its 1.2 mm top
+  wall, from the wall's outer face; its
+  record keeps 1.2 mm, its sheet metal node's thickness record the same,
+  and no `D1`). A blind extrusion without `D1` whose record is not the
+  sheet's thickness stays "its depth was not read";
   reversed turns the direction round: adding material goes along the
   sketch's normal, cutting against it (into the material below a face)
   unless reversed (every reversed first extrusion of NIST's models goes
@@ -222,6 +248,22 @@ with`).
   by that sketch's instance (`Sketch2<3>`): the extrusion's own
   dimensions and end condition lie in the instance's span, its profile is
   the sketch.
+- **An extrusion's start** (`moFromEndSpec_c`, mitcad#5199) is its last
+  object: 28 zero bytes where it starts on its sketch's plane, then a u32
+  1 or -1 (1,180 of the corpus' about 1,220 declared ones begin so, -1
+  after them on 972, 1 on 186; the 1044-face sign's three cuts too: they
+  start on their sketch's plane, none offset).
+  The declared one is read in place; the others by the class tag the
+  last objects so laid out share in two or more extrusions of a stream
+  (`contours::start_tag`). Read so, the item's stream data says it
+  (`_f3d.extrude.start` 0); a declared one with other bytes (an offset, a
+  face: not decoded yet) leaves a note, and the extrusion starts on its
+  sketch's plane as before. The other forms the corpus shows (mitcad#5200)
+  stay undecoded, as no part shows what their values mean against its
+  stored bodies: a double 1e-5 at byte 20 with a u32 0 at byte 28 (30
+  parts), a u32 1 at byte 20 (6), `fe ff ff ff` at byte 4 with zeros at
+  20 (13), and 3 others; the first declared form is the zero one on
+  1,144 parts.
   Before those: the extrusions of a stream refer to the end condition's
   class by one tag (the commonest among the objects with that full layout;
   a class tag is `0x8000` with the class's index, which in a large stream
@@ -312,8 +354,17 @@ with`).
   1044 faces took 12 to 35 s, mitcad#4970. A face is crossed only where the
   line passes through its box: an oblique line's own box is the body's,
   and every face of a body of large spline faces was intersected with
-  it); the file's own chosen contours
-  (`moContourChooser_c`) are not decoded yet. 12 of 22 such sprocket
+  it. Where a line meets a plane face away from its boundary, the face's
+  boundary pieces kept with it tell inside or outside, and the face's
+  intersector is not asked: on the floor the earlier cut of the sketch
+  left in the replay (hundreds of holes, wires through a vertex twice)
+  the intersector classified every point against every edge, and one
+  body's crossings in the third cut's region check over the 1044-face
+  design took 133 to 143 s, so the item's time ran out before its
+  definitions were evaluated, mitcad#5048; the bodies are crossed one
+  by one only until the item's time is over); the file's own chosen contours
+  (`moContourChooser_c`) are read for a later use of a shared sketch only
+  (below). 12 of 22 such sprocket
   parts replay whole with it. So does an extrusion whose sketch another
   feature uses too (an instance node `Sketch2<3>` names it), each taking
   some of its regions: a through cut and a shallower pocket of one
@@ -345,7 +396,63 @@ with`).
   derivatives; a bar's spline outline crossed by an arc stayed in two
   faces where the file has one). Two curves of a sketch that meet stay two
   faces however smoothly they meet, as the file keeps them (a glyph's
-  outline curves). A later use of a shared sketch
+  outline curves). A later use of a shared sketch keeps the regions it
+  takes after its instance node (`history::contours`, mitcad#5199): a
+  count of regions, each (`moOneContour_c`) a count of edges and those
+  edges (`moEdgeRef_c`), each naming four segments of the sketch by their
+  ids (the u32 before each entity record's number): segment 0, the
+  segment before the edge along the region's boundary, the one after it,
+  and its own. The region lies on the edges' left. Not every edge is
+  listed (a sign's border band lists 50 of its 60, its logo pocket 45 of
+  its boundary's, the last hole cut short), so a region is read as a face
+  of the sketch's loops: the loop of its first edge is its outer boundary
+  where that edge runs counter-clockwise round it (else the loop directly
+  around it is), and the loops directly inside the outer boundary are its
+  holes; the replay gets one profile per region (`_f3d_profile_loops`,
+  whole curves) and takes it as the file's own choice, not by the stored
+  bodies. Read where every listed edge is a whole curve (the segments
+  before and after it meet its ends), every curve of those loops meets
+  one other at each end, and the loops do not cross: the 1044-face sign's
+  three cuts of its one sketch (a border band, a logo pocket leaving 31
+  islands, 23 letters), which were each given the whole sketch before, so
+  that the first cut emptied every region and the next two found nothing
+  to cut.
+
+  The list is a contour chooser (`moContourChooser_c`, mitcad#5200):
+  the count of regions and the regions, then a u32 0 or 1, an object
+  reference, a u32 count M of contours, M + 1, a u16 kind (1 where it
+  lists contours only) and, where M is not 0, an object array
+  (`suObArray`) of M contours (`moSketchChain_c`: a u16 count and that
+  many u32 segment ids, a loop of whole curves, then a tail; a chooser
+  can list both regions and contours, and a contour can be open). A
+  first use keeps its chooser in its sketch's span (from the sketch's
+  node to the extrusion's). Each region keeps, after its edges, one box
+  object: a u32 1, the region's box centre (3 doubles, metres, model
+  space) and its diagonal (a double), then a reference and 16 zero bytes
+  (the box matched the region's face box within 1 % on 929 regions of
+  the corpus; a band's centre lies in its hole; a box the sketch's later
+  edit left stale does not: a sprocket's first tooth extrusion keeps two
+  boxes that fit none of its sketch's regions). The reader reads them
+  all (`contours::chooser`, `contours::taken`): the regions as faces of
+  the sketch's loops where their edges read, else their boxes; contours
+  as the regions they bound even-odd. Only the regions a later use lists
+  whose edges read are taken (`_profile_listed` `regions`, above); the
+  others (a first use's regions, contours, boxes) are kept in the item's
+  detail as `_profile_listed_not_taken` and in the trace, and the
+  extrusion is chosen as below (mitcad#5200). Taken, they lost 16 of the
+  41 parts of `sldprt.history_files`: boxes left stale, contours whose
+  regions the stored bodies do not show emptied (a bar's round end's
+  circle, where the stored bodies show two of its pockets cut), first
+  uses' regions that the stored bodies show partly empty, and the stored
+  bodies' choices they turned off (a cut emptied alike on both sides of
+  its sketch, a cut up to an earlier rebate's floor). Taking them needs
+  each checked against the stored bodies first. On the corpus' about
+  5,000 parts the choosers were: after the instance node 397 contour
+  choosers and about 186 region choosers; in the sketch's span about 161
+  contour choosers, about 969 region choosers (many name segments the
+  sketch no longer has or pieces of curves), 13 empty ones and 46 the
+  reader does not parse; about 2,100 first uses have none. Otherwise a
+  later use of a shared sketch
   (the one its instance node names) is chosen among all the sketch's
   regions whatever its loop selects, exactly or not
   (`_profile_among_all`), and sends its loop even where the sketch's
@@ -488,7 +595,16 @@ with`).
   plane); the replay takes it as the extent's `isSymmetric`, its angle
   then half the file's (each side's, as the replay's symmetric revolve
   takes it). Other types
-  are left to the replay's candidates.
+  are left to the replay's candidates. A one-way turn short of a full one
+  that adds material takes its sense from its start face (mitcad#5444):
+  the stored planar face in the sketch's plane its own feature made (else,
+  where none keeps its name, every stored planar face there) faces away
+  from the material, so one facing along the sketch's normal is a turn
+  against the normal and its angle goes to the dump negated (the dump's
+  positive angle turns the profile towards the normal); faces of both ways
+  (a half turn) leave it to the replay *(the private corpus: a cylinder
+  revolved 359.5 degrees whose gap lay on the other side of the sketch's
+  plane in the replay)*.
 - **A revolution's regions**: which of its sketch's regions it turns is
   not read. A full turn that makes or adds material takes the regions the
   stored bodies fill: a quarter of each region's points, turned about the
@@ -1060,10 +1176,65 @@ with`).
   along part of that edge, its widths from the edge's middle towards its
   ends are `EdgeWidth_1` and `EdgeWidth_2`. It goes to the sheet family as a `flange`
   item of the `.f3d` form: the end's edge on the surface it turns
-  towards, `inside`, `outer`. Not read yet: a base flange of a profile
-  with arcs or of one line, an edge flange at another angle or position, a plate on both sides of its sketch, and the
-  insert-bend features (`moFlattenBends_c`, `moOneBend_c`,
-  `moProcessBends_c`).
+  towards, `inside`, `outer`.
+
+  An edge flange on a side edge of one of the contour's walls (the wall's
+  edge at an end of the sheet's width; mitcad#4797, a bracket's lip along
+  its top wall) is read likewise (`sheet::side_edge_flange`): its bend's
+  cylinders about one axis along a line of the chain, square to the width;
+  the wall is the line whose middle surface lies the inside radius and half
+  the thickness from that axis, the flange turning to the axis's side of
+  it; the end of the width is the one the axis is nearer. Its wall square
+  to the width lies either flush with the end (`inside`, the axis inside
+  radius and thickness within the end) or bent from the end itself
+  (`adjacent`, the axis at the end and its outer surface inside radius and
+  thickness beyond it, the sheet family's `edge` position); its length to
+  the outer virtual sharp from the wall's surface away from the turn; its
+  extent and widths as above. The edge is the wall's edge at the end on
+  the surface the flange turns towards. The profile sketch between an
+  edge flange and its bend is the flange's own, as its bend is: neither is
+  an item of its own once the flange is read.
+
+  Insert bends (`history::insert_bends`, mitcad#5444): a Flatten-Bends
+  (`moFlattenBends_c`), its bends (`moOneBend_c`, `RoundBend<n>`), the
+  sketch of its sharp state (`Sharp-Sketch<n>`), its Process-Bends
+  (`moProcessBends_c`) and the sketch of its flat state right after it
+  (`Flat-Sketch<n>`) make a body of other features sheet metal. Where the
+  body is one curved wall and every bend a round one (a curved face the
+  body has), the folded state is the body as it was. The wall is read from
+  the stored body: its curved faces share one axis, and two of their cones
+  (or cylinders) are of one slope a sheet's thickness apart, the outer one
+  holding the material inside it, the inner one outside it (other curved
+  faces are its ends: cones square to the wall where its ends are square to
+  it); the thickness is their distance square to the surfaces, a
+  value its own span (from the sheet metal node before it) or a sheet metal
+  node keeps; two flat faces along the axis facing each other, each the
+  same distance from it, are a rip, their distance its gap (a value the file
+  keeps). It goes to the sheet family as a `convert` sheet item: MitCad's
+  Convert to Sheet Metal of the wall's outer face (found by a point inside
+  it), the material behind it, the face developed exactly; the K-factor is
+  the sheet metal node's `D2` where read; the bend radius (the thickness)
+  and the reliefs are not read and listed so, as the wall has no sharp edge
+  to bend. The bends, the Process-Bends and the two sketches are the
+  Flatten-Bends' own, no items of their own. Their sketches and a flat
+  pattern's (`Bend-Lines<n>`, `Bounding-Box<n>`) are sketches by their
+  default names where their class stays unresolved, and a flat pattern of
+  an unresolved class is one by its name (`Flat-Pattern<n>`) *(the private
+  corpus: two revolved cones whose insert bends' sketches stayed of an
+  unknown type)*. Insert bends with a sharp bend (`SharpBend<n>`, an edge
+  the bend rounds, which changes the body), on a body of several stored
+  bodies or not one curved wall are not read.
+
+  Not read yet, each with no part of the private corpus that shows it
+  (17.12.2026; its seven base flanges' and four edge flanges' parts): an
+  edge flange at another angle or position (the four edge flanges are read),
+  a plate on both sides of its sketch (each plate read lies on one side), a
+  base flange of one line. A base flange of a profile with arcs is not read
+  either: MitCad's Contour Flange takes a chain of lines only
+  (`core/model/src/sheet/folded/contour.rs`); two parts' base flanges of the
+  corpus are not read for causes not seen yet (a chain of walls broken
+  apart, and a closed profile one of whose curves the sketch reader leaves
+  out).
 - **Move Face** (`moMoveFace_c`, `history::dressup::move_faces`): read
   where it moves planar faces of the imported body the history starts
   from, nothing modelled since: its records name the faces, found by
@@ -1099,8 +1270,10 @@ with`).
   sketch and then its path (a sketch, a helix or a composite curve) by the
   features' ids (`00×12 <u32 id> <u32 stamp>`); the path goes to the
   replay in MitCad's own form (`_fixed_path`).
-- **Thin extrusions** (`history::thin`, `moExtruThin_c` and
-  `moCutThin_c`, both with the adding code): an extrusion's depth and end
+- **Thin extrusions** (`history::thin`, `moExtruThin_c`, in some saves
+  `moBossThin_c`, and `moCutThin_c`, all with the adding code; a
+  `moBossThin_c` wall came in as a solid extrusion before, mitcad#2930):
+  an extrusion's depth and end
   condition, the wall's thickness `D5` (a second side's `D6`, 10 mm when
   unused). The side the wall lies on was not found in the stream; of the
   profile's first curve, the stored planes or cylinders at the offsets
@@ -1263,6 +1436,81 @@ flag found in the components' records: a byte that is 0 on the first
 component and 1 on the others in 45 of 67 two-part assemblies is not
 confirmed), and a slot mate's slot.
 
+## The feature tree of parts saved in 2006 or before (mitcad#5441)
+
+A part saved before the format kept a configuration's feature stream
+(the reported part of GitHub #1734 and #1657, `_MO_VERSION_3100`, a block
+with a hole saved in 2006 with Japanese default names; the corpus's one
+part of `_MO_VERSION_1950`) keeps no `Contents/Config-<id>-ResolvedFeatures`
+at all: its tree is inside its model stream `Contents/Config-<id>`, which
+newer parts keep without it. `history::tree_stream` reads it there when
+the part keeps no feature stream for any configuration (a newer part
+without one for the configuration taken keeps no tree for it, as before):
+
+- **Where it lies.** A model stream starts with the declaration of the
+  part's class `moPart_c` (`archive::model_stream`). The part's header
+  (its authors and its history's log, strings whose tags are not class
+  references) comes first; the tree's first node is the first string whose
+  tag is a reference right after a class declaration (a folder,
+  `moDetailCabinet_c`), its tag the name objects' tag of the whole tree.
+  The tree ends at the declaration of the part's relations (`moRelMgr_c`,
+  `archive::model_tree_end`), before the part's units, views and
+  materials; its last feature's span runs on over the part's visual
+  properties before it. The tree keeps the lights too
+  (`moAmbientLight_c`, `moDirectionLight_c`), which change no body.
+- **What differs** from a feature stream, each read where it lies when the
+  stream is a model stream: a sketch record's header is 13 bytes (no
+  float -1.0 at its end) and its point or segment starts 29 bytes on,
+  without the double 1.0 before it, a point after `04 00 00 00` and seven
+  zero bytes (also the projected origin's, after the reference's objects);
+  a record of colour 0 is no entity (the sketch's own head, and look-alikes
+  among the objects after the records); a dimension's value lies 22 bytes
+  after its name (a u32 0 more before the u16); an extrusion's start
+  (`moFromEndSpec_c`) on its sketch's plane is 12 zero bytes, then the
+  next object. The rest (the node codes `0x140` and `0x1ca` of extrusions
+  and cuts, the end conditions, the sketch's plane, the feature ids the
+  stored faces name) is as in feature streams.
+- **Japanese default names**: the planes `正面`, `平面`, `右側面` (also a
+  user's `平面1`), sketches `ｽｹｯﾁ`, extrusions `押し出し` and
+  `ｶｯﾄ - 押し出し` take their classes by them (the reported part's second
+  and third planes, later objects of the plane class, were of an unknown
+  type without them).
+- **Dimensions** (`history::dims`): the sketches of such a tree come in
+  with their driving dimensions and the relations they need, as the
+  dump's sketch dimensions and constraints. After each dimension node's
+  value: a byte, a running u32, 11 zero bytes, a u32 kind (1 a distance,
+  2 an angle, 15 a circle's or arc's size), the u16 2, a u16 flag, 6 bytes, then the
+  measured entities as handles (a class tag, the u16 entity number, `ff ff
+  ff ff`; a point by its number among the sketch's points, a line by its
+  record's place among the lines from 1, a circle or arc by its place among
+  the circles and arcs). Each dimension keeps two nodes alike; the one of
+  flag 0 keeps the value, the other another length of it (the reported
+  part: 54.3, 52.5 and 17.1 mm against its two 50 mm sides and its 20 mm
+  diameter). The line handles' tag is the one the sketches' horizontal
+  and vertical relations use; a distance's handle of another tag is a
+  point. Relations: a u32 type, the u32 2, a u32 0, `fe ff 00 00`, then
+  handles; type 4 horizontal and 5 vertical (one line), 9 coincident (two
+  points). A dimension or relation is given only where the sketch's
+  geometry keeps it (within 0.01 µm): two points' aligned distance (else
+  along the sketch's x or y axis), a point's distance from a line, two
+  parallel lines' distance, a circle's or arc's diameter or radius, two
+  lines' angle (mitcad#5458, below). Dimensions of entities the sketch
+  does not hold are left out. The
+  dimensions of newer parts' sketches are read from their own layout:
+  [Sketch dimensions of newer parts](#sketch-dimensions-of-newer-parts-mitcad5443).
+- **Not read**: a part that keeps no feature stream and whose model
+  stream holds no tree the reader finds is reported as `the feature tree
+  of parts of this version is not read yet`
+  (`history::tree_not_read_reason`), not as one that keeps no tree.
+
+Tests: `tests/read/history_older_reported.rs` on the reported part (its
+two sketches, extrusion and through-all cut translated, its sketches'
+dimensions and relations), the unit tests of `archive`, `sketch` and
+`dims` on streams laid out so, and the cli tests
+`cli.sldprt_history_older_reported` (its replay to the stored body) and
+`cli.sldprt_older_reported_dimension` (a side made 60 mm: the block
+rebuilds).
+
 ## How it was checked
 
 On the corpus of the ticket (2015 files: 1512 parts, 305 assemblies, 198
@@ -1299,11 +1547,39 @@ same clock as the replay's items, definitions and region checks
 (mitcad#5048), so that one trace tells the build, the replay and the
 report apart. Without a trace, the part's report gives the same split on
 the import's clock: `step_seconds` (`stored_bodies`, `history`, `rest`),
-and the replay's `items` (each with `index`, `type`, `outcome`,
-`seconds` and `evaluated_seconds`, its definitions' part of its time).
-The ctests `sldprt.corpus.*` print it for every part of 120 s or more
-(`sldprt corpus: slow part <content id>: …`), so each bundle check names
-a slow part's slow step without a run of its own.
+and the replay's `items` (each with `index`, `name`, `type`, `outcome`,
+`seconds`, `evaluated_seconds`, its definitions' part of its time, and
+`step_seconds`, the named steps of its translation with their times:
+the translation as a whole, the region sets, the regions by the stored
+bodies, the crossings of the bodies before and of the stored bodies, the
+lines crossed, the points classified, the bodies measured, a cut's
+material on the bodies; a step inside another counts in both,
+mitcad#2930). The ctests `sldprt.corpus.*` print it for every part of
+120 s or more (`sldprt corpus: slow part <content id>: …`, each item of
+1 s or more with its steps of 1 s or more), so each bundle check names a
+slow part's slow step without a run of its own. A part slow in the run
+before (120 s or more, or over its time limit) is imported with the trace
+in the next; the test keeps it as `<content id>.trace.log` in its work
+folder and prints its gaps of 2 s or more and its last line, the part's
+file name replaced by `<part>`. Each stored body's entry in the report
+also has `build_steps` (mitcad#4954): the builder's steps in words, as the
+trace prints them (each step that ran with its seconds: built, healed,
+checked, measured, boxed and the others; the build before healing split
+into its curves, its surfaces with the rolling-ball blends walked for
+them, and its faces' loops walked; the edges given their curves on faces
+by the walk, and those healing still projects by surface kind, closed and
+periodic ones apart). The corpus ctests print it for each body of 100
+stored faces or more of a slow part (`sldprt corpus: slow part <content
+id>, a body of <n> stored faces: …`).
+
+The history's report also counts its features by kind
+(`history.by_kind`, mitcad#2930): for each kind, how many came in
+parametric, partial, as a fallback, skipped, or with no item of the
+replay. The ctests `sldprt.corpus.*` sum them with the history's
+`counts` (read, translated) over their parts (`sldprt corpus: features of
+kind <kind>: …`, with the parametric ones in parts replayed whole), so
+every bundle check counts the share of parametric features per kind;
+the corpus's counts are the sum over its parts.
 
 ## Tests
 
@@ -1346,14 +1622,38 @@ own, `core.sldprt.reading_time_1` to `_3` (the rest of the crate's tests in
 `core.sldprt.rest`), so that every check's log shows each part's time on
 its own line, where the crate's single ctest showed only their sum with
 everything else (mitcad#4693).
-The limits, 225 s, 225 s and 25 s of processor time, leave room for a
+The first limits, 225 s, 225 s and 25 s of processor time, left room for a
 fully loaded check, where the read itself runs about 2.3 times slower
 than in a lighter one (two threads on every core, a lower clock;
 mitcad#4671): 1.7 to 2.8 times the worst wall times of twelve bundle checks
 after it, 112 s, 81 s and 14.2 s (most of them 55-65 s, 51-60 s and
 4-5 s; mitcad#4693). After round 4 of mitcad#4693 the checks recorded
 processor times of 56-69 s, 52-70 s and 3.1-7.4 s on cluster nodes (up to
-88 s, 92 s and 9 s on the main host): the limits stay.
+88 s, 92 s and 9 s on the main host). Round 7 (a B-surface's continuation
+past its ranges with exact derivatives, where the offset feet's Newton
+searches had stalled) took each test to 0.5-0.8 s of the test process's
+processor time in both bundle checks that ran it. The limits are now the
+10x targets themselves, 38 s, 42 s and 3.8 s, so a check that passes the
+tests shows each part read at least ten times faster than before
+mitcad#4516, with room for a fully loaded node. Each test also checks
+that its part reads into the bodies and faces it read into before the
+speed-ups (1 body of 665 faces, 4 of 1032, 1 of 901), with no issue, so a
+read cannot get faster by giving up on faces; a part not found is
+ctest's skip (the line `reading time: skipped`), so a check's record says
+skipped rather than passed.
+Each test also says where its read went, by the reader's own steps
+(`mitcad_xt::profile`, mitcad#4693): every call path of the reader's
+scopes (opening the file, parsing, each face, edge, surface and curve
+kind, feet by surface kind, Newton searches, meetings of two surfaces,
+intersections, contact lines, blend points, the body's box and check)
+with its calls, its time with the steps inside and its own time, then
+each step's own time summed over its paths, and what the scopes
+themselves cost (one scope timed on the same machine just after, times
+the scopes entered). The time line and the profile go to the process's
+standard error past the test harness's capture, so every check's log of
+the test (`testrun/ctest/logs/core.sldprt.reading_time_1.log` and the
+others) holds them: the hot steps of each part's read come from the
+checks that run the tests anyway, not from a probe run with a profiler.
 
 The feature history (`history::tests`, `history::edges`,
 `history::mirror`): fillets and chamfers on circular edges of a shaft's
@@ -1366,3 +1666,260 @@ and a mirror of features whose histories give the stored bodies.
 The mates (mitcad#2930): a written list read back (kinds declared, by
 default name and by tag; placements; planes and axes), and the corpus
 test `mates_corpus` (coincident mates' planes agree).
+
+## Angle dimensions and parts saved before 2006 (mitcad#5458)
+
+The sketches of a model stream's tree (the section of mitcad#5441 above)
+come in with their angle dimensions too, and the trees of parts saved
+before 2006 are read where they are laid out shorter.
+
+- **Angles** (`history::dims`): a dimension node of kind 2 keeps an
+  angle in radians between the two lines its two handles name. It is
+  given where the lines' directions meet at its value or at its
+  supplement (within 1e-8 rad, as the angles of newer parts), as the dump's
+  `SketchAngularDimension` between the two lines (`lineOne`, `lineTwo`),
+  driving, its parameter `D<n>@<sketch>` in radians. The file keeps no
+  side for it: the replay takes the sector of the lines whose angle is
+  the value (`angle_side`), so the angle drives the corner it was drawn
+  at. The reported part of 2006 keeps no angle; the corpus's part of
+  `_MO_VERSION_1950` keeps two, on a trapezoid (45 and 110 degrees
+  between its sides and its bottom).
+- **Parts saved before 2006** (the corpus's part of `_MO_VERSION_1950`,
+  the only one of the test files besides the reported one of 2006 that
+  keeps its tree in its model stream): before, none of its sketches'
+  points or lines were read, nor any of its values. What differs from the
+  part of 2006:
+  - A dimension node's value lies 18 bytes after its name, as in a feature
+    stream, not 22; after it three zero bytes and the running number, then
+    at once (without the 8 zero bytes of 2006) the kind, the u16 2, the
+    flag, 4 bytes and the handles. `archive::earlier_model_node` tells the
+    layouts apart by those zeros (both runs of the 2006 layout, else the
+    three zero bytes after a value 18 bytes on); a node with neither is
+    read as 2006's. Its extrusions' depths (3 and 2 mm), its plane's
+    offset (600 mm) and its draft's angle (10 degrees) are read so.
+  - Handles are 4 bytes (the tag and the number, no `ff ff ff ff`), in
+    dimensions and relations alike; a line's number is its place among
+    the sketch's line records from 0 (from 1 in the part of 2006). The
+    trapezoid: its sides 0 to 3, its 100 mm between lines 1 and 3, its
+    angles between lines 2 and 3 and lines 3 and 0, its horizontal
+    relations on lines 1 and 3.
+  - A sketch record's point or segment starts 28 bytes after its header,
+    after `04 00 00 00` and six zero bytes (29 and seven in 2006). Some
+    points keep `05 00 00 00` there (11 of the part's 33, among them a
+    point between the trapezoid's corners that no line ends at). They are
+    points all the same: the lines and dimensions number their points
+    among every point record, and a point left out shifts the numbers of
+    the trapezoid's corners after it (read so, only its 110 degree angle
+    was found).
+  The part still comes in as its stored bodies: its loft is not
+  translated (as in newer parts).
+
+Tests: `history::dims::tests` (the trapezoid's angles and lengths in the
+earlier layout, an angle in the 2006 layout, the short relations),
+`history::archive` (a node of the earlier layout, also of a value whose
+low bytes are zero), `history::sketch` (the earlier records),
+`tests/read/history_older_angles.rs` on the corpus's part (its two angles
+driving, with its 100 mm and 60 mm; skipped without
+`MITCAD_SLDPRT_CORPUS`), and the import's
+`sldprt_older_angle_5458_tests` (the angle as the reader gives it drives
+the sketch: set to 60 degrees, the corner follows and the extrusion
+rebuilds).
+
+## Sketch dimensions of newer parts (mitcad#5443)
+
+The sketches of a feature stream (`Contents/Config-<id>-ResolvedFeatures`,
+compound files of versions 5000 to 7000 and the record container) come in
+with their driving dimensions and the horizontal, vertical and coincident
+relations they keep, as those of parts saved in 2006 or before do
+(`history::dims::feature_sketch`, called from `design::design_with`):
+
+- **The value node.** A dimension (`D1`, `D2`) is often kept by several
+  nodes of one name; the one whose flag is 0 keeps its value, the others
+  values the sketch's geometry does not measure (a 500 mm wide sketch's
+  nodes of 1,675 and 2,756 mm beside its 800 mm one). After the value: a
+  u32 kind, a u16 schema (2 or 3) and the u16 flag, 29 bytes after the
+  value in a compound file's stream and 31 in the record container's;
+  the handles 43 bytes after the value in both (a class tag, the u16
+  entity number, `ff ff ff ff`, and in newer saves a u32 0 after each).
+  Kinds: 1 a distance, 2 an angle (radians), 3 a radius, 15 a diameter, 41
+  a diameter across a revolution's axis (twice the distance from the axis
+  line); 47 and 16 offsets (see [Offsets, distances to a circle's rim and
+  driven dimensions](#offsets-distances-to-a-circles-rim-and-driven-dimensions-mitcad5462)).
+  Nodes laid out otherwise (a tolerance's
+  `moDimTolerance_c` after the value) are left out.
+- **Handle classes** (`dims::tags`, once per stream): the line handles'
+  tag is the commonest of the horizontal and vertical relations; the
+  circle handles' the commonest of the radii and diameters; failing those,
+  and for the points, the handles of the first dimension of each class,
+  whose class (`sgLLDist`, `sgAnglDim`, `sgPntPntDist`, `sgPntPntHorDist`,
+  `sgPntPntVertDist`, `sgPntLineDist`, `sgCircleDim`) is declared right
+  before its node; the points' tag else from the coincident relations of
+  two handles of one tag. A handle of another tag (an ellipse, a spline,
+  an edge of the body) leaves its dimension out.
+- **Numbers.** A point's number is its place among the sketch's points. A
+  line's is its record's place among the sketch's line records from 0,
+  and a circle's or arc's among its circle records, counting the sketch's
+  helper segment and the records the reader does not take as curves: a
+  line projected from a model edge or another sketch (its segment after
+  the reference's objects and the reference's name)
+  (`Sketch::line_places`, `Sketch::round_places`; the reader's
+  `line_ids`, which features use, skip them). A dimension on such a
+  record is left out: the sketch does not hold its curve. Lines projected
+  from the tree's planes and axes are read
+  ([Projected plane lines and construction circles](#projected-plane-lines-and-construction-circles-mitcad5448)).
+- **Measured.** A dimension is given only where the sketch's geometry
+  measures its value within 0.01 µm (angles within 1e-8 rad): two points'
+  distance (aligned, else along the sketch's x or y axis), a point's
+  distance from a line, two parallel lines' distance, a circle or arc in a
+  distance by its centre, a radius or diameter, an angle as one of the two
+  angles the lines make (the replay takes it on the side where it is the
+  value), a diameter across an axis (the construction line of two lines,
+  else the second, as the axis). A dimension kept twice is given once.
+- **Relations** as in the older layout (type 4 horizontal, 5 vertical, 9
+  coincident on two points), their handles told and numbered as above,
+  and type 9 on a point and a line as the point coincident with the line
+  where it lies on it and is not one of its ends. In the record container
+  (parts saved since 2015) the zero before `fe ff 00 00` is a u16, not a
+  u32, so the handles start 14 bytes into the record, not 16: the GitHub
+  #1529 part's base flange sketch keeps its feet and top horizontal and
+  its walls vertical so, and without them its walls tilted when its tab
+  was made longer.
+
+How it was checked (a study script over the streams, not kept): on the
+first 250 compound parts of the private corpus the line handles' tag is
+told in 225, the points' in 218 and the circles' in all 143 that dimension
+one. Of their value nodes whose handles are told, 3,083 distances between
+two points, 479 between two lines, 347 between a point and a line, 462
+radii and diameters, 168 diameters across an axis and 26 angles measure
+their value so; numbered as `line_ids`, only 396 of the 479 did. All 1,088
+relations of type 4 on a line read are horizontal, all 1,674 of type 5
+vertical, all 1,270 of type 9 on two points read at one place. The rest
+are dimensions to lines the reader does not hold (the projected axes) or
+of handles not told. On NIST's public test model CTC 2 the lines to the
+projected axes take the places 0 and 3 of its first sketch's line
+records.
+
+Tests: the unit tests of `dims` (a feature stream's dimensions in both
+layouts, its handle classes, its relations) and of `sketch` (the records
+not read take their places), and the cli test
+`cli.sldprt_feature_dimension_reported` on the reporter's part of GitHub
+#1529: its base flange's sketch carries its two distances between lines
+and its tab's length, and the tab made longer, the bracket rebuilds.
+
+## Projected plane lines and construction circles (mitcad#5448)
+
+Two kinds of a feature stream's sketch records that the reader counted
+among the line and circle records but did not read as curves now come in
+as curves, and the dimensions and relations on them through
+`dims::feature_sketch` as on any other curve:
+
+- **A line projected from a plane or an axis** (the origin's axes as a
+  sketch shows them). The record keeps the reference's objects, then the
+  reference's name as the tree names it (`ff fe ff`, a u8 count, UTF-16),
+  `04 00 00 00` and seven zero bytes, the double 1.0, in newer files 8
+  zero bytes, and the segment between two points the sketch keeps as
+  points of their own (`sketch::projected`). Where the name is that of a
+  plane or an axis of the tree (`archive::plane_or_axis`: its class
+  `moRefPlane_c` or `moRefAxis_c`, or its default name where the class
+  stays unresolved, as in CTC 2, whose stream refers to the plane class
+  without declaring it; `sketch::read_with`, given the names by
+  `design::design_with`), the line
+  is a construction line marked `Sketch::projected`; the dump gives it
+  `isConstruction` and `isReference` (a reference curve, which the replay
+  keeps fixed where the plane is). It takes its place among the line
+  records (`Sketch::line_places`), not among the lines features name by
+  number (`Sketch::line_ids`). A revolution whose axis is found by the
+  stored faces (`axis_by_stored_faces`) takes the sketch's own line on
+  the axis first, the projected one only where none lies there, and the
+  projected line stays construction geometry. Lines projected from model
+  edges (`Edge<n>`), faces and other sketches' curves (`Line<n>@<sketch>`)
+  stay not read: they can bound profiles, and reading them is a change of
+  its own.
+- **A construction circle about its seam at the sketch's first point.**
+  Its record keeps the 1.0 31 bytes on as the others do (with `0c` 20
+  bytes on, bit 3 marking construction geometry), but its segment follows
+  the 1.0 right away; its points 0 and 0 and its u32 0 are 8 zero bytes,
+  which the reader took for the 8 zero bytes newer files keep before a
+  segment, so the segment was looked for 8 bytes too far. Where no
+  segment is there, the reader now takes it right after the 1.0
+  (`sketch::entity_in`): the two never both fit, as a segment 8 bytes on
+  would need a u32 0 or 1 where the -1.0 is.
+
+How it was checked (a study script over the streams, not kept): on the
+first 400 parts of the private corpus (compound and record container) and
+NIST's 11 models, the records the reader left not read whose segment it
+found: 58 lines projected from planes (the default names in English and
+users' names), 2 from reference axes, some 1,440 lines and arcs projected
+from model edges, faces and other sketches, and one construction circle
+about the first point (no record keeps its 1.0 32 bytes on). On NIST's
+public test model CTC 2 the first sketch's lines from its right and top
+planes run between (0, -55) and (0, 55) mm and between (55, 0) and
+(-55, 0) mm, and its side walls lie 250 and 175 mm from the vertical one.
+
+Tests: the unit tests of `sketch` (the construction circle read, a
+plane's projected line read with the plane among the references and not
+read without it, a projected record's reference name), and
+`tests/read/history_nist.rs` `ctc_2_sketch_keeps_its_distances_to_the_projected_axis`
+on NIST's CTC 2 (its two projected lines construction and reference
+curves, its distances of 250 and 175 mm to the vertical one, no entity
+not read; skipped without the NIST models).
+
+## Offsets, distances to a circle's rim and driven dimensions (mitcad#5462)
+
+The sketches of a feature stream (above) also come in with these, each
+only where the sketch's geometry measures the file's value:
+
+- **Distances to a circle's nearest or farthest point.** After a
+  dimension's handles (and the last one's u32 0 in newer saves) the node
+  keeps a u16 per handle: 1 a circle's or arc's centre (and on points and
+  lines), 2 its nearest point, 3 its farthest. A distance (kind 1) with a
+  circle or arc measured so comes in as a distance to its rim
+  (`SketchTangentDistanceDimension`) from a point, a line, another
+  circle's centre or its nearest or farthest point; the replay takes it on
+  the side where the sketch has the value. Kind 41 (across an axis) with
+  such an end is left out.
+- **Offsets of the sketch's own curves (kind 47, `sgSkOffsetDim`).** The
+  node keeps no handles. The offset's loop data keeps its signed distance
+  (`45 02` and the double) and then the chain of its sources
+  (`moSketchChain_c`, segment ids), in some files right after it the chain
+  of its results. Where both chains name the sketch's curves and each
+  result lies at the distance from one source of its kind (two parallel
+  lines, two arcs or two circles about one centre), one result per source,
+  it comes in as an offset (`OffsetConstraint`, its sources and results)
+  whose dimension (`SketchOffsetCurvesDimension`) drives the distance.
+- **Offsets of converted edges (kind 16, `sgOffsetDim`).** The relations of
+  type 16 after the node pair each source with its result; read as above.
+  An offset of 0 mm, or one with a relation on a curve the sketch does not
+  hold, is left out.
+- **Driven dimensions.** A driven (reference) dimension is marked by the
+  u16 1 two words after the flag in a compound file's stream (where the
+  kind is 29 bytes after the value) and by the u16 1 29 bytes after the
+  value, before the kind, in the record container's. It comes in with
+  `isDriving` false, so that it shows what the sketch measures and never
+  over-constrains it; a driven offset is left out.
+
+Left out, with their causes: offsets whose results are more or fewer than
+their sources (round corners added at outer corners, curves that vanished:
+the replay would make them a derived offset, which a sketch of lines and
+arcs is not checked for here), offsets of splines and ellipses, and the
+kind-47 offsets whose loop data keeps no chain of results (most of them:
+of the 1,191 stored distances of kind-47 offsets in the private corpus
+and NIST's models, 132 are followed by a chain within 500 bytes and 51
+by two; the others keep other data, not read).
+
+How it was checked (study scripts over the streams, not kept): on the
+private corpus and NIST's public models, the values of nodes with the
+driven mark are round numbers (0.01 mm, 0.001 in, 0.01°) in 72 % of 816
+(compound files) and 86 % of 135 (record container) against 97 % of the
+other 32,833 and 5,211: a driven dimension shows what the geometry
+measures, a driving one the value typed. The words after the handles are
+2 on both handles of 35 distances between two circles, 1 and 3 on five
+others and 2 or 3 on the circle of some 20 distances from a point or a
+line; 1 everywhere else.
+
+Tests: the unit tests of `dims` on excerpts of NIST's public models
+(`a_sketch_offset_s_curves`: CTC 2's offset of twelve curves by 8 mm;
+`an_offset_of_converted_edges`: CTC 4's by 55 mm;
+`a_driven_dimension`: FTC 6's 3 in distance from a point to a line;
+`distances_to_a_circle_s_nearest_and_farthest_points`: FTC 6's distances
+from a point to one circle's nearest and another's farthest point).

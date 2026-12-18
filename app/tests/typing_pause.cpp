@@ -38,6 +38,15 @@ void wait(int ms) {
   }
 }
 
+// The events until `done` or at most `ms`.
+template <typename Done> void waitFor(Done done, int ms) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done() && clock.elapsed() < ms) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+  }
+}
+
 } // namespace
 
 int typingPauseTests() {
@@ -51,7 +60,8 @@ int typingPauseTests() {
     wait(5);
   }
   CHECK(runs.isEmpty()); // not on every key
-  wait(800);
+  // Until the pause has run it (mitcad#5182: no longer than it needs).
+  waitFor([&runs] { return !runs.isEmpty(); }, 800);
   CHECK(runs == QStringList({QStringLiteral("M5x2")}));
   CHECK(!pause.waiting());
 
@@ -77,7 +87,7 @@ int typingPauseTests() {
   // Cleared: the empty search runs too.
   runs.clear();
   pause.typed(QString());
-  wait(800);
+  waitFor([&runs] { return !runs.isEmpty(); }, 800);
   CHECK(runs == QStringList({QString()}));
   return failures;
 }

@@ -50,10 +50,12 @@ struct CompareOptions {
   double booleans_above = 0.0;
   // B's faces narrower than this, mm (their area at most this times their
   // box's diagonal, as the .f3d import counts a stored body's slivers), and
-  // the vertices and edges on such faces only, give B no sample points (0:
-  // every face does). A sliver's points measure its length, not its
-  // width: a needle a stored body keeps sticks out of a body that has the
-  // same volume (mitcad#5063).
+  // the vertices and edges that bound such a face (also those that bound
+  // another face too), give B no sample points (0: every face does). A
+  // sliver's points measure its length, not its width: a needle a stored
+  // body keeps sticks out of a body that has the same volume (mitcad#5063),
+  // and the edge a sliver shares with its neighbour measures how far the
+  // sliver reaches (mitcad#5097). The neighbours' interior points stay.
   double b_sliver_width = 0.0;
 };
 

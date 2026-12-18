@@ -17,6 +17,15 @@
 #      and redone.
 #   3. MATERIAL selected; its right border (the table's right side) dragged
 #      on the sheet: its width, one step, undone and redone.
+#   4. The Title field (mitcad#5427) shows BILL OF MATERIALS, the title the
+#      sheet draws while it is left out; cleared, the sheet draws no title
+#      and the grid stays where it was; one step, undone and redone. The
+#      table's own title typed again: left out again, drawn, the grid in
+#      the same place.
+#   5. Header Row: Bottom (mitcad#5247): the grid's bottom and height where
+#      they were, one step, undone and redone; Header Style's Bold (undone
+#      and redone), Italic and Underline, each one step ("Drawing table 1
+#      header drawn: row <side>, <style>; grid from <bottom> to <top> mm").
 # Each step is checked by what the sheet draws ("Drawing table 1 columns:
 # <key> "<header>" <alignment> <width mm> | …; <height> mm high").
 # Run by tools/ui-drawing-table-columns-test.sh (Linux),
@@ -287,4 +296,122 @@ command edit.redo
 wait-log '^Drawing table 1 columns: .* [|] material "MATERIAL" left ${dragged:re}; ${tall_high:re} mm high$'
 wait-idle
 expect-undo-depth ${start} 7
+expect-no-log '^Drawing command refused'
+
+# 4. The Title field (mitcad#5427): the title the sheet draws, the
+# table's own while it is left out.
+wait-log '^Drawing table 1 title "BILL OF MATERIALS", its grid from [0-9.]+ mm$'
+capture title_grid_top '^Drawing table 1 title "BILL OF MATERIALS", its grid from ([0-9.]+) mm$'
+reveal-widget drawingTableTitle
+wait-idle
+expect-widget-property drawingTableTitle text 'BILL OF MATERIALS'
+expect-widget-property drawingTableTitle placeholderText ''
+# Cleared: no title on the sheet, the grid where it was.
+mark
+focus-widget drawingTableTitle
+key ctrl+a
+key Backspace
+key Return
+wait-log '^Drawing table 1 title none$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"title":""\})'
+wait-log '^Drawing table 1 title none, its grid from ${title_grid_top:re} mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 8
+expect-widget-property drawingTableTitle text ''
+mark
+command edit.undo
+wait-log '^Drawing table 1 title "BILL OF MATERIALS", its grid from ${title_grid_top:re} mm$'
+wait-idle
+expect-undo-depth ${start} 7
+mark
+command edit.redo
+wait-log '^Drawing table 1 title none, its grid from ${title_grid_top:re} mm$'
+wait-idle
+expect-undo-depth ${start} 8
+# The table's own title typed again: left out again (`null`), drawn over
+# the grid, which stays where it was.
+reveal-widget drawingTableTitle
+wait-idle
+mark
+focus-widget drawingTableTitle
+key ctrl+a
+type 'BILL OF MATERIALS'
+key Return
+wait-log '^Drawing table 1 title its own$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"title":null\})'
+wait-log '^Drawing table 1 title "BILL OF MATERIALS", its grid from ${title_grid_top:re} mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 9
+expect-widget-property drawingTableTitle text 'BILL OF MATERIALS'
+# 5. Header Row: Bottom (mitcad#5247): the header the lowest row, the
+# grid's lower left corner where it was (its bottom and its height kept);
+# then Header Style's Bold, Italic and Underline, each one step.
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from [0-9.-]+ to [0-9.-]+ mm$'
+capture grid_bottom '^Drawing table 1 header drawn: row top, plain; grid from ([0-9.-]+) to [0-9.-]+ mm$'
+capture grid_top '^Drawing table 1 header drawn: row top, plain; grid from [0-9.-]+ to ([0-9.-]+) mm$'
+reveal-widget drawingTableHeaderRow
+wait-idle
+expect-widget-property drawingTableHeaderRow currentText Top
+mark
+qt-choice drawingTableHeaderRow Bottom
+wait-log '^Drawing table 1 header row bottom$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"header_row":"bottom")'
+wait-log '^Drawing table 1 header drawn: row bottom, plain; grid from ${grid_bottom:re} to ${grid_top:re} mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 10
+expect-widget-property drawingTableHeaderRow currentText Bottom
+mark
+command edit.undo
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from ${grid_bottom:re} to ${grid_top:re} mm$'
+wait-idle
+expect-undo-depth ${start} 9
+mark
+command edit.redo
+wait-log '^Drawing table 1 header drawn: row bottom, plain; grid from ${grid_bottom:re} to ${grid_top:re} mm$'
+wait-idle
+expect-undo-depth ${start} 10
+# Bold: the headers in bold letters; the grid stands where it was.
+reveal-widget drawingTableHeader_bold
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableHeader_bold at '
+wait-log '^Drawing table 1 header bold on$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"header_style":\{"bold":true\})'
+wait-log '^Drawing table 1 header drawn: row bottom, bold; grid from ${grid_bottom:re} to [0-9.-]+ mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 11
+expect-widget-property drawingTableHeader_bold checked true
+mark
+command edit.undo
+wait-log '^Drawing table 1 header drawn: row bottom, plain; grid from ${grid_bottom:re} to '
+wait-idle
+expect-undo-depth ${start} 10
+mark
+command edit.redo
+wait-log '^Drawing table 1 header drawn: row bottom, bold; grid from ${grid_bottom:re} to '
+wait-idle
+expect-undo-depth ${start} 11
+# Italic and Underline with it.
+reveal-widget drawingTableHeader_italic
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableHeader_italic at '
+wait-log '^Drawing table 1 header italic on$'
+wait-log '^Drawing table 1 header drawn: row bottom, bold[+]italic; grid from ${grid_bottom:re} to '
+wait-idle
+expect-undo-depth ${start} 12
+reveal-widget drawingTableHeader_underline
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableHeader_underline at '
+wait-log '^Drawing table 1 header underline on$'
+wait-log '^Drawing table 1 header drawn: row bottom, bold[+]italic[+]underline; grid from ${grid_bottom:re} to '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 13
+expect-widget-property drawingTableHeader_underline checked true
 expect-no-log '^Drawing command refused'

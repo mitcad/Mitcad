@@ -2,7 +2,7 @@
 #pragma once
 
 // What the BUILD commands (mitcad#375) read of the model, through its
-// queries only (commands.md, "BUILD: profile assemblies"): occurrence
+// queries only (reference/build.md, "BUILD: profile assemblies"): occurrence
 // paths and placements, the BUILD parts and junctions, picks as `at`
 // fields, and the frames and lengths of `build_preview`'s answers.
 

@@ -17,13 +17,17 @@ namespace mitcad {
 // removed: the file is watched again as soon as it is back. Nothing is
 // read or updated here; the window asks the model what changed.
 //
+// The open design's own file and its owner file are watched the same way
+// (mitcad#5170, DesignFileWatch.hpp, DesignFileLock.hpp), each with a
+// watcher and a name of its own in the log.
+//
 // Logged: `Linked files watched: <n>` when the files change, `Linked file
-// changed on disk: <file>`.
+// changed on disk: <file>` (`Design file`, `Design lock file`: `what`).
 class LinkWatcher : public QObject {
   Q_OBJECT
 
 public:
-  explicit LinkWatcher(QObject* parent = nullptr);
+  explicit LinkWatcher(QObject* parent = nullptr, const QString& what = QStringLiteral("Linked file"));
 
   // The files to watch (absolute paths); the others are no longer watched.
   void setFiles(const QStringList& files);
@@ -31,11 +35,14 @@ public:
 
 signals:
   void changed(const QString& file);
+  // A watched file is gone (and did not come back within the moment).
+  void removed(const QString& file);
 
 private:
   void touched(const QString& file);
   void settle();
 
+  QString m_what; // in the log
   QFileSystemWatcher* m_watcher = nullptr;
   QStringList m_files;
   QSet<QString> m_pending;

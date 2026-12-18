@@ -120,6 +120,9 @@ mod heights;
 pub(crate) mod holes;
 // Post Process holds a program Simulate finds problems in (H8).
 mod post_gate;
+// A 3-axis operation's Boundary faces of any shape: the area they cover
+// seen down the tool axis (mitcad#5415).
+mod covered_faces;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -759,6 +762,7 @@ struct SetupRun<'a> {
 }
 
 const NO_MACHINE: &str = "Choose a machine for the setup: the tools are in its tool library.";
+const GONE_BODY: &str = "A body the operation reads is not in the design at the timeline marker.";
 const NO_OUTLINES: &str =
     "The contour has no outlines: pick faces, profiles, edges or sketch curves.";
 const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.";
@@ -1242,9 +1246,12 @@ impl<K: Kernel> Document<K> {
 
     /// An operation's inputs as outlines and points in the work plane.
     fn cam_outlines(&self, op: &CamOperation, sf: &SetupFrame) -> Result<Outlines, String> {
-        const GONE_BODY: &str =
-            "A body the operation reads is not in the design at the timeline marker.";
         let mut out = Outlines::default();
+        // A 3-axis operation's Boundary faces as the area they cover seen
+        // from above (mitcad#5415), when one is not planar and level.
+        let seen_from_above = self.cam_faces_seen_from_above(op, sf)?;
+        let mut covered: Vec<covered_faces::WorkTriangle> = Vec::new();
+        let mut face_meshes = covered_faces::FaceMeshCache::new();
         for input in &op.inputs {
             // Where the occurrence it was picked in places it, and on a
             // nest's sheet each copy of it there (mitcad#3362).
@@ -1259,25 +1266,17 @@ impl<K: Kernel> Document<K> {
                         );
                         out.add_loops(vec![c], sf.stock_max[2]);
                     }
+                    CamInput::Face { body, face, .. } if seen_from_above => {
+                        covered.extend(self.cam_face_triangles(
+                            *body,
+                            face,
+                            &placement,
+                            sf,
+                            &mut face_meshes,
+                        )?);
+                    }
                     CamInput::Face { body, face, .. } => {
-                        let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
-                        let curves: Vec<crate::Curve3> = self
-                            .kernel()
-                            .face_boundary(shape, face)
-                            .map_err(|_| "A face of the operation cannot be read.".to_owned())?
-                            .into_iter()
-                            .map(|(_, curve)| curve)
-                            .collect();
-                        if curves.is_empty() {
-                            return Err("A face of the operation is gone or not planar.".to_owned());
-                        }
-                        let chains = outline::chains(Self::cam_curve_segments(
-                            &curves, &placement, &sf.frame,
-                        ));
-                        let (loops, z) = level_loops(
-                            chains,
-                            "A face of the operation is not level with the work plane.",
-                        )?;
+                        let (loops, z) = self.cam_face_loops(*body, face, &placement, sf)?;
                         out.add_loops(loops, z);
                     }
                     CamInput::Region { sketch, region, .. } => {
@@ -1371,6 +1370,9 @@ impl<K: Kernel> Document<K> {
                     CamInput::Body { .. } => {}
                 }
             }
+        }
+        if seen_from_above {
+            Self::cam_add_covered(&mut out, &covered)?;
         }
         Ok(out)
     }
@@ -4097,7 +4099,9 @@ impl<K: Kernel> Document<K> {
     /// state (`up_to_date`, `failed`, `suppressed`), cut length (mm), time
     /// (minutes) and `error`; per setup the machine check's `findings` and
     /// the setup's own `error` (its work frame, or no machine). Milling
-    /// setups also report `spatial_checks_skipped`. An operation that
+    /// setups also report `spatial_checks_skipped`. The checks run on the
+    /// operations that computed; when one failed the setup says
+    /// `checks_partial` (mitcad#5405). An operation that
     /// fails for its own reason is kept as failed for the queries until
     /// its inputs change ([`CamFailures`], mitcad#2841).
     pub fn generate_cam(&mut self, setup: Option<&SetupRef>) -> Result<Value, ModelError> {
@@ -4222,15 +4226,18 @@ impl<K: Kernel> Document<K> {
                 operations.push(entry);
             }
             let setup_ref = &self.state.cam.setups[index];
-            let findings = match self.cam_program_placed(setup_ref, &run) {
-                Ok((program, places)) => {
+            // The checks run on the operations that computed: a failed one
+            // is left out and said by `checks_partial` (mitcad#5405).
+            let (checked, partial) = self.cam_checks_program(setup_ref, &run);
+            let findings = match checked {
+                Some((program, places)) => {
                     let mut findings = Self::cam_findings(setup_ref, &run, &program);
                     self.cam_alone_findings(setup_ref, &run, &program, &mut findings);
                     self.cam_fixture_findings(setup_ref, &run, &program, &mut findings);
                     Self::cam_findings_of_copies(&mut findings, &places, &run);
                     findings
                 }
-                Err(_) => json!([]),
+                None => json!([]),
             };
             let mut value = json!({
                 "id": setup_ref.id,
@@ -4239,7 +4246,7 @@ impl<K: Kernel> Document<K> {
                 "findings": findings,
                 "spatial_checks_skipped": run.machine.is_some() && setup_ref.placement.is_none(),
             });
-            if only.is_some() {
+            if only.is_some() || partial {
                 value["checks_partial"] = json!(true);
             }
             // No machine is the setup's error once an operation needs one.
@@ -4444,8 +4451,9 @@ impl<K: Kernel> Document<K> {
     /// operations, or `operations`), in work coordinates with the work
     /// frame to place them; per operation its `toolpath` (`moves`),
     /// `tool`, `cut_length`, `duration`, `bounds` or `error`; the machine
-    /// check's `findings` when every operation computed. Milling setups
-    /// also report `spatial_checks_skipped`.
+    /// check's `findings` of the operations that computed, with
+    /// `checks_partial` when an operation failed (mitcad#5405). Milling
+    /// setups also report `spatial_checks_skipped`.
     pub fn cam_toolpaths_json(
         &self,
         setup: &SetupRef,
@@ -4492,13 +4500,15 @@ impl<K: Kernel> Document<K> {
                 value
             })
             .collect();
-        let findings = match self.cam_program_placed(setup, &run) {
-            Ok((program, places)) => {
+        // On the operations that computed, as Generate's (mitcad#5405).
+        let (checked, partial) = self.cam_checks_program(setup, &run);
+        let findings = match checked {
+            Some((program, places)) => {
                 let mut findings = Self::cam_findings(setup, &run, &program);
                 Self::cam_findings_of_copies(&mut findings, &places, &run);
                 findings
             }
-            Err(_) => json!([]),
+            None => json!([]),
         };
         let mut value = json!({
             "setup": setup.id,
@@ -4507,6 +4517,9 @@ impl<K: Kernel> Document<K> {
             "findings": findings,
             "spatial_checks_skipped": run.machine.is_some() && setup.placement.is_none(),
         });
+        if partial {
+            value["checks_partial"] = json!(true);
+        }
         // The holder and the spindle body above the tool as the machine
         // has them, one cylinder up from the gauge line (Simulate's Holder
         // and spindle, mitcad#3629).

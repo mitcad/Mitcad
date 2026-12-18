@@ -91,6 +91,14 @@ private:
   QJsonArray m_projectPresets;
   // OK, disabled while the project's design policy would refuse the settings.
   QPushButton* m_ok = nullptr;
+  // How its components move (mitcad#5279): free, along joints only or posed
+  // only, what the value allows in words, and the Moves and Captured
+  // Positions it holds that the value would not allow now (counted, listed).
+  QComboBox* m_movement = nullptr;
+  QLabel* m_movementExplanation = nullptr;
+  QPushButton* m_movementCount = nullptr;
+  QJsonArray m_movementItems;
+  void showMovementItems();
 };
 
 } // namespace mitcad

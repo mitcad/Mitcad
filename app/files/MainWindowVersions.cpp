@@ -54,7 +54,7 @@ namespace {
 
 QString qstr(const rust::String& text) { return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())); }
 
-// A version history command (core/model-api/src/commands.md, "Version
+// A version history command (core/model-api/src/reference/documents.md, "Version
 // history"); throws rust::Error when it fails.
 QJsonObject vcs(const Project& project, const QJsonObject& command) {
   return parseObject(project.command(rustStr(compactJson(command))));

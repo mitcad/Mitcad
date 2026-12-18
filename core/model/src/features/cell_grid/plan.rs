@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The planning of Cell Grid (mitcad#2238; commands.md "Cell Grid"): a
+//! The planning of Cell Grid (mitcad#2238; reference/build.md "Cell Grid"): a
 //! pure 2D function from the field's loops and the grid's values to the
 //! cells' closed outlines, their count and the open area. No kernel: the
 //! feature (`super`) sweeps the planned outlines into one tool.

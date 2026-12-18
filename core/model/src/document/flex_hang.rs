@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A Flex item let hang (mitcad#1713; `commands.md`, "Hanging cables"):
+//! A Flex item let hang (mitcad#1713; `reference/assemblies.md`, "Hanging cables"):
 //! with a direction of gravity in the design, the item's centre line
 //! becomes a chain of short segments ([`crate::flex_drape`]) that falls
 //! toward gravity, lies limp on what is below, wraps round curved faces and

@@ -160,6 +160,13 @@ QJsonObject partCommand(const QString& service, const Publication& publication, 
   return cmd;
 }
 
+QJsonObject openPartCommand(const QString& service, const QString& ref, const QString& dir) {
+  QJsonObject cmd = command("publication_open", service);
+  cmd.insert(QStringLiteral("ref"), ref);
+  cmd.insert(QStringLiteral("dir"), dir);
+  return cmd;
+}
+
 Meta readMeta(const QJsonObject& answer) {
   Meta meta;
   if (failed(answer)) {
@@ -431,13 +438,22 @@ QString openErrorText(const QJsonObject& answer) {
   const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
   const QString cls = error.value(QStringLiteral("class")).toString();
   const QString code = error.value(QStringLiteral("detail")).toObject().value(QStringLiteral("code")).toString();
-  // Its files come once through the account (`publication_part`'s reused
-  // fork); later opens read the cache.
+  // MitCad Cloud gives the files without an account (mitcad-cloud#100); a
+  // service that does not asks for one. Later opens read the cache.
   if (cls == QLatin1String("signed_out")) {
     return tr("Opening it the first time needs a MitCad Cloud account: sign in first.");
   }
-  if (cls == QLatin1String("bad_request") && code == QLatin1String("licence_not_allowed")) {
-    return tr("Its license does not allow a copy, so MitCad Cloud cannot give its files to open.");
+  if (code == QLatin1String("project_not_public")) {
+    return tr("Its maker has made the project private, so it opens only as a copy in your own projects.");
+  }
+  if (code == QLatin1String("no_design")) {
+    return tr("It has no design to open.");
+  }
+  if (code == QLatin1String("bad_package")) {
+    return tr("Its files from MitCad Cloud were damaged, so it was not opened.");
+  }
+  if (cls == QLatin1String("too_large")) {
+    return tr("It is larger than MitCad takes.");
   }
   return errorText(answer);
 }

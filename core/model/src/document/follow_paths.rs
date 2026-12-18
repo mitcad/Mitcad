@@ -320,11 +320,12 @@ fn follow_sheet_paths(
         {
             take(&mut path.0, new);
         }
-        // A drawn line's or arc's references too (mitcad#3323).
+        // A drawn line's or arc's references too (mitcad#3323), and the
+        // reference edges (mitcad#5429).
         let picks = view
             .annotations
             .iter_mut()
-            .flat_map(|a| a.picks.iter_mut())
+            .flat_map(|a| a.all_picks_mut())
             .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
         for pick in picks {
             // The second edge of where two edges cross (mitcad#4626),
@@ -353,6 +354,16 @@ fn follow_sheet_paths(
             let path = line.occurrence.clone().unwrap_or_default();
             if let Some(new) = map(from, &path.0) {
                 kept_changed |= take_kept(&mut line.occurrence, new);
+            }
+        }
+        // A body's hidden and tangent edges (mitcad#5158) as a line style.
+        for choice in &mut view.body_edges {
+            if !choice.body.is_some_and(|b| bodies.contains(&b)) {
+                continue;
+            }
+            let path = choice.occurrence.clone().unwrap_or_default();
+            if let Some(new) = map(from, &path.0) {
+                kept_changed |= take_kept(&mut choice.occurrence, new);
             }
         }
     }
@@ -398,17 +409,22 @@ fn rename_sheet_bodies(sheet: &mut DrawingSheet, rename: &dyn Fn(&mut Value) -> 
                 changed |= renamed(body, rename);
             }
         }
-        // A drawn line's or arc's references too (mitcad#3323).
+        // A drawn line's or arc's references too (mitcad#3323), and the
+        // reference edges (mitcad#5429).
         let picks = view
             .annotations
             .iter_mut()
-            .flat_map(|a| a.picks.iter_mut())
+            .flat_map(|a| a.all_picks_mut())
             .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
         for pick in picks {
             changed |= renamed(pick, rename);
         }
         for line in &mut view.lines {
             changed |= renamed(line, rename);
+        }
+        // The bodies' hidden and tangent edges (mitcad#5158).
+        for choice in &mut view.body_edges {
+            changed |= renamed(choice, rename);
         }
     }
     changed

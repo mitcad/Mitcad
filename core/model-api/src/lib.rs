@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The application interface of the Mitcad model (mitcad#777: a crate of
 //! its own above `mitcad-model`): JSON commands, queries and previews (see
-//! `commands.md` next to this file). The application and `mitcad-cli` use
+//! `reference/README.md` next to this file). The application and `mitcad-cli` use
 //! only this and the shape handles, so a new command needs no change to the
 //! C++ bridge. The document's api methods are extension traits of
 //! [`Document`]; import [`DocumentApi`] (or the [`prelude`]) to call them.
@@ -409,6 +409,17 @@ mod hole_sketch;
 // A project's design policy in an open design: set_project_policy and the
 // project_policy query (mitcad#4973).
 mod project_policy;
+// Optimize Design: unused_resources and remove_unused_resources
+// (mitcad#5143).
+mod unused_resources;
+// Hidden and tangent edges per body in drawing views: the command
+// edit_drawing_body_edges (mitcad#5158).
+mod drawing_body_edges;
+// Movement levels of components: set_movement_level and the
+// movement_level query (mitcad#5279).
+mod movement_levels;
+// Move to origin of an import: import_file's to_origin (mitcad#5435).
+mod import_to_origin;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -542,6 +553,8 @@ pub mod prelude {
     pub(crate) use super::drawing_annotations::FlatFlipOps;
     // A hole's placement sketch (mitcad#4777).
     pub(crate) use super::hole_sketch::HoleSketchOps;
+    // Hidden and tangent edges per body in drawing views (mitcad#5158).
+    pub(crate) use super::drawing_body_edges::DrawingBodyEdgesOps;
 }
 
 use std::fmt;
@@ -981,7 +994,13 @@ named_enum! {
         "delete_parameter" => DeleteParameter {
             name: String,
         },
-        "undo" => Undo,
+        "undo" => Undo {
+            /// False: the step taken back is dropped, not kept for Redo
+            /// (an action taken back as if it had not been made: the
+            /// Browser's eye swipe cancelled with Esc, mitcad#5186).
+            #[serde(default)]
+            keep_redo: Option<bool>,
+        },
         "redo" => Redo,
         "recompute" => Recompute {
             /// Every feature evaluated again from the start, without the
@@ -2345,6 +2364,15 @@ named_enum! {
         // A project's design policy in an open design (mitcad#4973,
         // `project_policy.rs`).
         "project_policy" => ProjectPolicy,
+        // Whether a sheet's shaded views paint the nearest face at each
+        // point (mitcad#5141, `drawings.rs`).
+        "drawing_shading_check" => DrawingShadingCheck(drawings::ShadingCheckQuery),
+        // Optimize Design: the resources nothing uses, with their sizes
+        // (mitcad#5143, `unused_resources.rs`).
+        "unused_resources" => UnusedResources,
+        // The window's movement level of components (mitcad#5279,
+        // `movement_levels.rs`).
+        "movement_level" => MovementLevel,
     }
 }
 
@@ -2387,7 +2415,7 @@ fn unknown_fields_json<K: Kernel>(doc: &Document<K>, path: Option<&str>) -> Valu
 }
 
 /// The JSON api of a document: commands, previews and queries
-/// (`commands.md`). An extension trait (mitcad#777), so that the api can
+/// (`reference/README.md`). An extension trait (mitcad#777), so that the api can
 /// live in a crate above the model; import it (or the [`prelude`]) to call
 /// these methods on a [`Document`].
 pub trait DocumentApi<K: Kernel> {
@@ -3529,6 +3557,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::BuildMountShaftPreview(input) => build::mount_shaft_preview_json(self, &input)?,
             // A project's design policy (mitcad#4973).
             Query::ProjectPolicy => project_policy::query(self),
+            // A sheet's shaded views' paint order checked (mitcad#5141).
+            Query::DrawingShadingCheck(query) => drawings::shading_check_json(self, &query)?,
+            // Optimize Design (mitcad#5143).
+            Query::UnusedResources => unused_resources::query(self),
+            // The window's movement level (mitcad#5279).
+            Query::MovementLevel => movement_levels::query(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3726,7 +3760,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             result["link_messages"] = json!(link_messages);
         }
         // Its notices (mitcad#1040): a result's `warnings` are warnings;
-        // the key stays beside them for one release (`commands.md`).
+        // the key stays beside them for one release (`reference/README.md`).
         notice::add_notices(&mut result);
         Ok(result)
     }
@@ -4413,7 +4447,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 json!({})
             }
             // A cancelled computation (P7) rejects these too.
-            Command::Undo => json!({"label": self.try_undo()?}),
+            Command::Undo { keep_redo } => json!({"label": if keep_redo.unwrap_or(true) {
+                self.try_undo()?
+            } else {
+                self.try_undo_dropping()?
+            }}),
             Command::Redo => json!({"label": self.try_redo()?}),
             Command::Recompute { all } => {
                 // Recompute All: one undo step when what it measured
@@ -5203,6 +5241,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 });
                 if !notices.is_empty() {
                     value["notices"] = notice::to_json(&notices);
+                }
+                // A curve feature (mitcad#5358): the application lists it
+                // under Construction, picks its curve in the view and lets
+                // the inputs that take a curve feature's curve take it.
+                if item.entry.def.curve_feature() {
+                    value["curve_feature"] = json!(true);
                 }
                 // Its warning acknowledged (mitcad#1935): not yellow, not
                 // counted in the warnings badge; still its notices.

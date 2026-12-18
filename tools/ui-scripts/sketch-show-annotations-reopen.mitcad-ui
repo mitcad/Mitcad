@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show dimensions and Show constraints after a second
+# restart (mitcad#5365, GitHub mitcad/Mitcad#1718): the start before it
+# (sketch-show-annotations-restart.mitcad-ui) showed both again with A; this
+# start opens Sketch1 of sketch-show-annotations.json with both checked,
+# its value and its symbols drawn.
+# Run by tools/ui-sketch-show-annotations-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-setting sketch/showDimensions true
+expect-setting sketch/showConstraints true
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show dimensions on$'
+expect-log '^Sketch Sketch1 opens with Show constraints on$'
+command view.fit
+wait-idle
+wait-log '^Sketch dimension halos: 1 (dark|light)$' 10
+wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-reopen.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

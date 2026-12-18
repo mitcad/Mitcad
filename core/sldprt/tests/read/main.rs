@@ -4,7 +4,9 @@
 //! assemblies' mates (`mates_corpus`, mitcad#2930), the feature history
 //! of every part of the corpus (`history_corpus`) and of a reported part
 //! (`history_reported`, mitcad#4551), the stored body of a reported older
-//! part (`stored_body_reported`, mitcad#4887). The three
+//! part (`stored_body_reported`, mitcad#4887), the regions a shared
+//! sketch's cuts take on a corpus sign (`history_contours`, mitcad#5199).
+//! The three
 //! whole-corpus tests (`corpus`, `history_corpus`, `mates_corpus`) are
 //! ignored in `core.sldprt`: together they run far longer than its time
 //! limit; the ctests `sldprt.corpus_reads.1` to `.12` of the full check run
@@ -17,8 +19,11 @@
 //! own (core/cargo-tests.cmake), so a test sets up all it needs itself.
 
 mod corpus;
+mod history_contours;
 mod history_corpus;
 mod history_nist;
+mod history_older_angles;
+mod history_older_reported;
 mod history_reported;
 mod mates_corpus;
 mod reading_time;

@@ -3,7 +3,7 @@
 The material dataset Mitcad bundles (mitcad#1213, GitHub mitcad/Mitcad#120):
 Browse material dataset… in the Materials manager searches it offline, and
 a material picked from it is created as the user's own with its values
-(`create_material`'s `dataset`, [commands.md](../../core/model-api/src/commands.md),
+(`create_material`'s `dataset`, [reference/app-and-agents.md](../../core/model-api/src/reference/app-and-agents.md),
 "Material properties"). The model compiles `materials.json` in
 (`core/model/src/material_dataset.rs`) and reads it with the materials
 import (`core/model/src/material_exchange.rs`), converting its units.

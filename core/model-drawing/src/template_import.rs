@@ -1197,6 +1197,7 @@ mod tests {
                 height,
                 rotation: 0.0,
                 content: content.to_owned(),
+                ..Default::default()
             }),
         );
     }

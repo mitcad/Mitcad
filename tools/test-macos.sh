@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Ordinary macOS merge/release checks through the profiling test runner.
 # Usage: tools/test-macos.sh --build build/macos-release [-R REGEX ...]
+# The runner leaves out the ctests labelled extra-slow unless given
+# --extra-slow or --only-extra-slow (mitcad#5264).
 set -euo pipefail
 build=""
 mode=--schedule

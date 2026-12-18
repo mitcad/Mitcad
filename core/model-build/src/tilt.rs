@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A profile tilted on a side (mitcad#444; `commands.md`, "BUILD: profile
+//! A profile tilted on a side (mitcad#444; `reference/build.md`, "BUILD: profile
 //! assemblies", *Tilt*): a brace leaning along its host's length, in the
 //! plane of the host's axis and the side's normal, positive towards the
 //! host's end B. Its foot is cut by the tilt's angle about the axis across

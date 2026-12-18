@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: nl [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Volumes Oppervlakken Plaatwerk Assemblage Bouwen '3D-printen' Laser CNC Beheren
+expect-ribbon-labels Start Volumes Oppervlakken Mesh Plaatwerk Assemblage Bouwen '3D-printen' Laser CNC Beheren
 
 command tools.search
 focus-widget commandSearchInput

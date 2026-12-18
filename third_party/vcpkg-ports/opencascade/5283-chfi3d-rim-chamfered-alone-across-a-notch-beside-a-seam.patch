@@ -1,0 +1,504 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a rim chamfered alone across a notch, beside the side face's
+seam or across its closing point (mitcad#5283, follow-up of mitcad#3470).
+
+A cone's top rim (25 to 10 over 50) with a round notch of 1.2 on it,
+chamfered alone (1 down the cone, 1.3 to 3 across the top). The rim is one
+stripe whose two ends lie at the notch's walls; its pieces are analytic
+(cone over the plane), one carried across the cone's seam
+(AnalyticAcrossSeamAtEnd, mitcad#3616).
+
+- JoinOverNarrowFaces' walked join took the pair of the stripe's own ends
+  and walked the whole analytic end piece again on the spine as its guide:
+  the bevel round the rim became a B-spline, 0.21 short of the exact volume
+  at 2 with the notch away from the seam, and with the notch beside the
+  seam the walk failed. Now a chamfer's pair of ends both on analytic
+  pieces is left to ChFi3d_JoinAcrossNotches, which joins them exactly.
+- ChFi3d_JoinAcrossNotches then joined every piece on the one cone surface
+  (A's end piece and B's), so ChFi3d_FilDS made one face closed on itself
+  round the whole rim, and the solid was invalid. Where the pieces of both
+  ends are on one surface, the joined piece is a single one, and A's end is
+  not B's, A's end piece is split at its middle and the part at A's end
+  plus the half of the join at A's end go on a copy of the surface (a
+  surface of its own in the data structure, the fill's EVIMap told): the
+  rim's bevel is two faces of the same cone. The half at B's end keeps B's
+  surface, its curves on the surface moved by whole periods to continue
+  B's end piece's.
+
+A spline plate (1 thick, its outline one closed B-spline), its rim
+chamfered alone 0.4 across the top and 0.2 down, a round notch of 0.48 at
+the outline's closing point. The rim is one walked piece with both ends at
+the notch's walls; its free ends got corners that left the notch filled
+(16769 instead of 4.27 of material near it) and the solid open.
+
+- JoinOverNarrowFaces took a stripe's own two ends only where each is on a
+  piece of its own (mitcad#2970); a chamfer's one walked piece is now taken
+  too, the walk then never starting at the piece's near end (which is B's
+  end).
+- notchLinePoints found the line where the side and the top meet (a
+  closed B-spline, not periodic) but took only its arc inside its bounds,
+  which runs along the spine; the arc round the other way across the
+  line's closing point is now taken too.
+- JoinOverNarrowFaceFrom walked on the side's surface within its own
+  bounds, closed at the closing point but not periodic, and the walk
+  stopped there. Where a chamfer's two ends on that face lie on either side
+  of its closing point, the walk now runs on the surface's periodic copy
+  (ChFi3d_PeriodicAcrossSeam, mitcad#3739), and each new piece's contact on
+  the face is moved into the face's period (none crosses the point; one
+  that did is refused).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5283.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 91c4edc2..598b3d6f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -12146,7 +12146,7 @@ void ChFi3d_Builder::Compute()
+   if (done)
+   {
+     // Blends of two ends meeting over a notch of their face's rim.
+-    ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d);
++    ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d, &myEVIMap);
+     // The corners of contours split at a wall's corner tighter than their
+     // radius (SplitAtTightCorners).
+     bool aTight = false;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 930bd664..3ca5a2d1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -27,6 +27,7 @@
+ #include <ChFiDS_ElSpine.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_Regul.hxx>
++#include <NCollection_DataMap.hxx>
+ #include <NCollection_List.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+@@ -738,11 +739,15 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+ //! separated by a notch in its rim: one end's blend runs on over the notch,
+ //! cut by the notch's faces, up to the other end's section, and the two
+ //! ends meet there as free ends (one face where their surfaces are one).
+-void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&                         DStr,
+-                              const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
+-                              const ChFiDS_Map&                                   EFMap,
+-                              const double                                        tol3d,
+-                              const double                                        tol2d);
++//! (mitcad#5283) EVIMap, where given, gets the surfaces the join adds to
++//! the data structure under the spine edges whose blend they carry.
++void ChFi3d_JoinAcrossNotches(
++  TopOpeBRepDS_DataStructure&                                                         DStr,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>&                                 Stripes,
++  const ChFiDS_Map&                                                                   EFMap,
++  const double                                                                        tol3d,
++  const double                                                                        tol2d,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap = nullptr);
+ 
+ //! Moves the p-curve on its face of FI by whole periods of the face's
+ //! surface where it lies wholly outside the face's parametric bounds and so
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 99315ee4..140e8270 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -33736,11 +33736,13 @@ static bool ChFi3d_KPartSpineParamOf(const TopOpeBRepDS_DataStructure&   DStr,
+ //            the corners failed or the blends crossed.
+ //=======================================================================
+ 
+-void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&                         DStr,
+-                              const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
+-                              const ChFiDS_Map&                                   EFMap,
+-                              const double                                        tol3d,
+-                              const double                                        tol2d)
++void ChFi3d_JoinAcrossNotches(
++  TopOpeBRepDS_DataStructure&                                                         DStr,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>&                                 Stripes,
++  const ChFiDS_Map&                                                                   EFMap,
++  const double                                                                        tol3d,
++  const double                                                                        tol2d,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap)
+ {
+   // The faces across the arc of a common point from F, not tangent to F.
+   const auto faceBeyond = [&](const ChFiDS_CommonPoint& CP, const TopoDS_Face& F, TopoDS_Face& B) {
+@@ -34230,7 +34232,8 @@ void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&
+             // (The two ends of one stripe on one notched face, all its pieces
+             // on the two ends' surfaces: the piece over the notch split at its
+             // middle, below, mitcad#3470.)
+-            bool aOwnSplit = false;
++            bool aOwnSplit  = false;
++            int  aSurfOwnA = 0; // (mitcad#5283) the surface of A's end's face where both ends are on one
+             if (aMerge && SA == SB)
+             {
+               // (The two ends of one stripe: one surface all round would be a
+@@ -34244,6 +34247,52 @@ void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&
+               aMerge    = !aAllOne;
+               aOwnSplit = aAllOne && Na.IsSame(Nb) && aPieces.Length() == 1 && aFirst != bFirst
+                        && FdB->Surf() != aSurfA;
++              // (mitcad#5283) The two ends on one surface of the data
++              // structure, as where the rim's analytic piece was carried
++              // across the seam of its face onto the end and split back from
++              // it (ChFi3d_KPartAcrossSeamAtEnd, AnalyticAcrossSeamAtEnd):
++              // the joined ring would be one face closed on itself with the
++              // meeting section an edge used once, an invalid solid (a cone's
++              // rim chamfered alone 2 across a round notch of 1.2 beside the
++              // cone's seam). A's end piece is split at its middle, and the
++              // half over the notch at A's end and the part of A's end piece
++              // at A's end are put on a copy of that surface: one face, the
++              // rest of the stripe another, which meet at the split over the
++              // notch and at the split of A's end piece, a section away from
++              // the notch and the seam. (Not at an end's section: the notch's
++              // wall bulges past it. Not at B's end piece's split from the
++              // seam: that piece carries the crossing of its face's seam,
++              // made with its neighbour's surface.)
++              if (aAllOne && !aOwnSplit && Na.IsSame(Nb) && aPieces.Length() == 1 && aFirst != bFirst
++                  && FdB->Surf() == aSurfA && FdB != FdA)
++              {
++                const TopOpeBRepDS_Surface& aTos = DStr.Surface(aSurfA);
++                if (!aTos.Surface().IsNull())
++                {
++                  const int aCopy = DStr.AddSurface(
++                    TopOpeBRepDS_Surface(occ::down_cast<Geom_Surface>(aTos.Surface()->Copy()), aTos.Tolerance()));
++                  aSurfOwnA = aCopy;
++                  if (EVIMap != nullptr)
++                  {
++                    for (NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>::Iterator
++                           itM(*EVIMap);
++                         itM.More();
++                         itM.Next())
++                    {
++                      bool aHas = false;
++                      for (NCollection_List<int>::Iterator itL(itM.Value()); itL.More() && !aHas; itL.Next())
++                      {
++                        aHas = itL.Value() == aSurfA;
++                      }
++                      if (aHas)
++                      {
++                        itM.ChangeValue().Append(aCopy);
++                      }
++                    }
++                  }
++                  aOwnSplit = true;
++                }
++              }
+             }
+             const bool aMap = aMerge && !aSame;
+             for (int i = 1; i <= aPieces.Length(); i++)
+@@ -34332,6 +34381,48 @@ void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&
+                 aHalfB->FirstSpineParam(aHalfB->FirstSpineParam() + aMove);
+                 aHalfB->LastSpineParam(aHalfB->LastSpineParam() + aMove);
+                 aHalfB->ChangeSurf(FdB->Surf());
++                // (mitcad#5283) Where both ends are on one surface (aSurfOwnA),
++                // the half is one face with B's end piece: its parameters
++                // moved by whole periods to continue that piece's at B's end
++                // (an end piece carried across the seam runs on past the
++                // period).
++                const occ::handle<Geom_Surface>& aSH =
++                  aSurfOwnA > 0 ? DStr.Surface(FdB->Surf()).Surface() : occ::handle<Geom_Surface>();
++                const ChFiDS_FaceInterference& FBn = FdB->Interference(onsB);
++                const ChFiDS_FaceInterference& FHn = aHalfB->Interference(onsB);
++                if (!aSH.IsNull() && (aSH->IsUPeriodic() || aSH->IsVPeriodic()) && !FBn.PCurveOnSurf().IsNull()
++                    && !FHn.PCurveOnSurf().IsNull())
++                {
++                  const gp_Pnt2d b = FBn.PCurveOnSurf()->Value(FBn.Parameter(bFirst));
++                  const gp_Pnt2d h = FHn.PCurveOnSurf()->Value(FHn.Parameter(!bFirst));
++                  gp_Vec2d       aShift(0., 0.);
++                  if (aSH->IsUPeriodic())
++                  {
++                    aShift.SetX(aSH->UPeriod() * std::round((b.X() - h.X()) / aSH->UPeriod()));
++                  }
++                  if (aSH->IsVPeriodic())
++                  {
++                    aShift.SetY(aSH->VPeriod() * std::round((b.Y() - h.Y()) / aSH->VPeriod()));
++                  }
++                  if (aShift.Magnitude() > Precision::PConfusion())
++                  {
++                    for (int s = 1; s <= 2; s++)
++                    {
++                      occ::handle<Geom2d_Curve>& aPC = aHalfB->ChangeInterference(s).ChangePCurveOnSurf();
++                      if (!aPC.IsNull())
++                      {
++                        aPC = occ::down_cast<Geom2d_Curve>(aPC->Translated(aShift));
++                      }
++                    }
++                    gp_Pnt2d p[4];
++                    aHalfB->Get2dPoints(p[0], p[1], p[2], p[3]);
++                    for (gp_Pnt2d& q : p)
++                    {
++                      q.Translate(aShift);
++                    }
++                    aHalfB->Set2dPoints(p[0], p[1], p[2], p[3]);
++                  }
++                }
+                 if (!aSame)
+                 {
+                   for (int s = 1; s <= 2; s++)
+@@ -34355,6 +34446,27 @@ void ChFi3d_JoinAcrossNotches(TopOpeBRepDS_DataStructure&
+                   }
+                 }
+                 aToB = aHalfB;
++                // (mitcad#5283) Both ends on one surface: the face at A's end
++                // on its copy, the half at A's end and A's end piece up to its
++                // middle, where the two faces meet at a section.
++                if (aSurfOwnA > 0)
++                {
++                  NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SA->ChangeSetOfSurfData()->ChangeSequence();
++                  int iA = 0;
++                  for (int i = 1; i <= aSq.Length() && iA == 0; i++)
++                  {
++                    iA = aSq.Value(i) == FdA ? i : 0;
++                  }
++                  const double WmA = 0.5 * (FdA->FirstSpineParam() + FdA->LastSpineParam());
++                  const occ::handle<ChFiDS_SurfData> aNextA =
++                    iA > 0 ? ChFi3d_SplitPieceAtSection(DStr, spA, FdA, WmA, false) : occ::handle<ChFiDS_SurfData>();
++                  if (!aNextA.IsNull())
++                  {
++                    aSq.InsertAfter(iA, aNextA);
++                    (aFirst ? FdA : aNextA)->ChangeSurf(aSurfOwnA);
++                    aHalfA->ChangeSurf(aSurfOwnA);
++                  }
++                }
+               }
+             }
+             // (The walks past the ends into the notch taken out: the last
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index 9040c1e0..f1178956 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -1061,13 +1061,39 @@ bool notchLinePoints(const TopoDS_Face&               F1,
+       continue;
+     }
+     const double ta = aPa.LowerDistanceParameter(), tb = aPb.LowerDistanceParameter();
++    // (A closed line that is not periodic, the B-spline the intersection
++    // gives round a closed edge of a spline side, has its arc round the
++    // other way too, across its closing point: with the notch at that point
++    // the arc between the points is the one across it, mitcad#5283.)
++    const double f = L->FirstParameter(), l = L->LastParameter();
++    const bool   aClosed = L->IsPeriodic() || (l - f > Precision::PConfusion() && L->Value(f).Distance(L->Value(l)) <= Tol);
++    const double aPer    = L->IsPeriodic() ? L->Period() : l - f;
++    // (Its point at a parameter beyond its bounds, by one period.)
++    const auto at = [&](double t) {
++      if (!L->IsPeriodic() && aClosed)
++      {
++        t = t < f ? t + aPer : (t > l ? t - aPer : t);
++      }
++      return L->Value(t);
++    };
++    // (The length of an arc, in two parts across the closing point.)
++    const auto arcLen = [&](double t1, double t2) {
++      const double lo = std::min(t1, t2), hi = std::max(t1, t2);
++      const GeomAdaptor_Curve aC(L);
++      if (L->IsPeriodic() || (lo >= f && hi <= l))
++      {
++        return GCPnts_AbscissaPoint::Length(aC, lo, hi);
++      }
++      return lo < f ? GCPnts_AbscissaPoint::Length(aC, lo + aPer, l) + GCPnts_AbscissaPoint::Length(aC, f, hi)
++                    : GCPnts_AbscissaPoint::Length(aC, lo, l) + GCPnts_AbscissaPoint::Length(aC, f, hi - aPer);
++    };
+     // (The arc from ta to tb, and on a closed line the one round the other way.)
+-    for (int k = 0; k < (L->IsPeriodic() ? 2 : 1); k++)
++    for (int k = 0; k < (aClosed ? 2 : 1); k++)
+     {
+       double t1 = ta, t2 = tb;
+       if (k == 1)
+       {
+-        t2 = tb > ta ? tb - L->Period() : tb + L->Period();
++        t2 = tb > ta ? tb - aPer : tb + aPer;
+       }
+       if (std::abs(t2 - t1) <= Precision::PConfusion())
+       {
+@@ -1076,13 +1102,13 @@ bool notchLinePoints(const TopoDS_Face&               F1,
+       bool aAlong = false;
+       for (int j = 1; j <= 3 && !aAlong; j++)
+       {
+-        aAlong = onSpine(L->Value(t1 + (t2 - t1) * j / 4.));
++        aAlong = onSpine(at(t1 + (t2 - t1) * j / 4.));
+       }
+       if (aAlong)
+       {
+         continue;
+       }
+-      const double aLen = GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(L), std::min(t1, t2), std::max(t1, t2));
++      const double aLen = arcLen(t1, t2);
+       if (aLen < bestLen)
+       {
+         bestLen = aLen;
+@@ -1096,9 +1122,15 @@ bool notchLinePoints(const TopoDS_Face&               F1,
+   {
+     return false;
+   }
++  const double bf = bestL->FirstParameter(), bl = bestL->LastParameter();
+   for (int j = 1; j <= nb; j++)
+   {
+-    Pts.Append(bestL->Value(bestA + (bestB - bestA) * j / (nb + 1)));
++    double t = bestA + (bestB - bestA) * j / (nb + 1);
++    if (!bestL->IsPeriodic())
++    {
++      t = t < bf ? t + (bl - bf) : (t > bl ? t - (bl - bf) : t);
++    }
++    Pts.Append(bestL->Value(t));
+   }
+   return true;
+ }
+@@ -1272,8 +1304,15 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+           const bool bFirst = eb == 0;
+           // (Or the stripe's own other end: a chain round a loop that the
+           // narrow face breaks, its two ends at that face's vertices, each
+-          // on a piece of its own, mitcad#2970.)
+-          if ((SB == SA && (bFirst == aFirst || SA->SetOfSurfData()->Length() < 2)) || !usable(SB, bFirst)
++          // on a piece of its own, mitcad#2970; a chamfer's both on its one
++          // walked piece too, the spline plate's rim chamfered alone with
++          // the notch at its outline's closing point, mitcad#5283: its free
++          // ends' corners left the notch filled and the solid open.)
++          if ((SB == SA
++               && (bFirst == aFirst
++                   || (SA->SetOfSurfData()->Length() < 2
++                       && occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())))
++              || !usable(SB, bFirst)
+               || !sameBlend(SA->Spine(), SB->Spine(), tolesp))
+           {
+             continue;
+@@ -1557,6 +1596,32 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+             {
+               continue;
+             }
++            // (mitcad#5283) The two ends of one chamfer's stripe, both on
++            // analytic pieces: ChFi3d_JoinAcrossNotches joins them exactly,
++            // the piece over the notch on their surface. This walk's guide is
++            // the spine, which only a walked chamfer's sections follow: from
++            // an analytic end piece it walks the whole piece again (a cone's
++            // rim chamfered alone 2 across a round notch of 1.2, the rim's
++            // analytic piece carried across the cone's seam onto its last
++            // end, mitcad#3616: the bevel walked round the rim as a B-spline,
++            // 0.21 short of the exact volume, or with the notch beside the
++            // seam the walk failing).
++            if (SA == SB && !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())
++            {
++              const auto anAnalytic = [&DStr](const occ::handle<ChFiDS_SurfData>& Fd) {
++                if (Fd->Surf() <= 0 || DStr.Surface(Fd->Surf()).Surface().IsNull())
++                {
++                  return false;
++                }
++                const GeomAbs_SurfaceType aType = GeomAdaptor_Surface(DStr.Surface(Fd->Surf()).Surface()).GetType();
++                return aType == GeomAbs_Plane || aType == GeomAbs_Cylinder || aType == GeomAbs_Cone
++                       || aType == GeomAbs_Sphere || aType == GeomAbs_Torus;
++              };
++              if (anAnalytic(FdA) && anAnalytic(FdB))
++              {
++                continue;
++              }
++            }
+             // (SA and SB as they were where the join fails part of the way.)
+             ChFi3d_StripesState aBefore;
+             aBefore.Save(SA);
+@@ -1677,6 +1742,13 @@ bool ChFi3d_Builder::JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+       whole = !aAbs.IsDone() || (aAbs.Parameter() - pNear) * (pEnd - pNear) <= 0.;
+       tsN   = whole ? pNear : aAbs.Parameter();
+     }
++    // (A stripe of one piece, A's and B's end piece the same, mitcad#5283:
++    // the walk starts some widths before A's end, never at the piece's near
++    // end, which is B's end.)
++    if (whole && FdA == trimEndData(SB, bFirst))
++    {
++      break;
++    }
+     ChFiDS_CommonPoint csO, csN;
+     double             tsO = 0., W0 = 0.;
+     if (whole)
+@@ -2166,8 +2238,46 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   const bool   aCarA  = myCarriedToEndEdge.Contains(FdA) && FdA->SeamCrossingSide() == ons;
+   const bool   aCarB  = myCarriedToEndEdge.Contains(FdB) && FdB->SeamCrossingSide() == onsB;
+   const occ::handle<ChFiDS_SurfData> FdC = aCarA ? FdA : FdB;
+-  const occ::handle<Geom_Surface>    SNw = ChFi3d_CarriedSeamSurface(aCarA || aCarB, FdC, aCarA ? ons : onsB, N,
++  occ::handle<Geom_Surface>          SNw = ChFi3d_CarriedSeamSurface(aCarA || aCarB, FdC, aCarA ? ons : onsB, N,
+                                                                      aWrapU, aWrapT, aWrapN0, aSeamN);
++  // (Or a chamfer's two ends on N each side of N's closing point, N closed
++  // there but not periodic, the notch taking that point away: the spline
++  // plate's rim chamfered alone, the notch at its outline's closing point,
++  // mitcad#5283. The walk from A's end stopped at N's bound there; on the
++  // periodic copy it runs on over the notch to B's end, its contacts on N
++  // each side of the point, none across it, each taken into N's period.)
++  bool aAcrossClosure = false;
++  if (SNw.IsNull() && aChamfer)
++  {
++    const occ::handle<Geom_Surface> SNo = BRep_Tool::Surface(N);
++    const ChFiDS_FaceInterference&  FAe = FdA->Interference(ons);
++    const ChFiDS_FaceInterference&  FBe = FdB->Interference(onsB);
++    if (!SNo.IsNull() && !FAe.PCurveOnFace().IsNull() && !FBe.PCurveOnFace().IsNull())
++    {
++      const gp_Pnt2d uvA = FAe.PCurveOnFace()->Value(FAe.Parameter(aFirst));
++      const gp_Pnt2d uvB = FBe.PCurveOnFace()->Value(FBe.Parameter(bFirst));
++      double         u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++      SNo->Bounds(u1, u2, v1, v2);
++      for (const bool isU : {true, false})
++      {
++        const double c1 = isU ? u1 : v1, c2 = isU ? u2 : v2;
++        const double cA = isU ? uvA.X() : uvA.Y(), cB = isU ? uvB.X() : uvB.Y();
++        if (!SNw.IsNull() || Precision::IsInfinite(c1) || Precision::IsInfinite(c2)
++            || std::abs(cA - cB) <= 0.5 * (c2 - c1))
++        {
++          continue;
++        }
++        SNw = ChFi3d_PeriodicAcrossSeam(SNo, isU);
++        if (!SNw.IsNull())
++        {
++          aWrapU         = isU;
++          aWrapN0        = c1;
++          aWrapT         = c2 - c1;
++          aAcrossClosure = true;
++        }
++      }
++    }
++  }
+ 
+   // The guide: the path of the ball's centre, through the centres of FdA
+   // from the start and of B's end piece (past A's spine the straight
+@@ -3066,7 +3176,39 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   // side of the seam, the seam cut at that end's point, which takes the seam
+   // within its tolerance, one boundary with C's edge there. The other pieces'
+   // contacts on N are moved into N's period.)
+-  if (!SNw.IsNull() && !pierced)
++  if (aAcrossClosure)
++  {
++    // (Walked across N's closing point over the notch, mitcad#5283: each
++    // piece's contact on N into N's period as it lies; one running across
++    // the point would need N's edge there cut, which no piece here does.)
++    for (int i = 1; i <= aNew.Length(); i++)
++    {
++      const occ::handle<ChFiDS_SurfData>& Q = aNew.Value(i);
++      if (Q->Index(ons) != DStr.AddShape(N) || Q->Interference(ons).PCurveOnFace().IsNull())
++      {
++        continue;
++      }
++      const ChFiDS_FaceInterference&   FQ = Q->Interference(ons);
++      const occ::handle<Geom2d_Curve>& PQ = FQ.PCurveOnFace();
++      const auto into = [&](const double t) {
++        const gp_Pnt2d p = PQ->Value(t);
++        const double   c = aWrapU ? p.X() : p.Y();
++        return -aWrapT * std::floor((c - aWrapN0) / aWrapT);
++      };
++      const double t1 = FQ.FirstParameter(), t2 = FQ.LastParameter();
++      const double sh = into(0.5 * (t1 + t2));
++      if (std::abs(into(t1) - sh) > 0.5 * aWrapT || std::abs(into(t2) - sh) > 0.5 * aWrapT)
++      {
++        return false;
++      }
++      if (std::abs(sh) > Precision::PConfusion())
++      {
++        Q->ChangeInterference(ons).ChangePCurveOnFace() = occ::down_cast<Geom2d_Curve>(
++          PQ->Translated(aWrapU ? gp_Vec2d(sh, 0.) : gp_Vec2d(0., sh)));
++      }
++    }
++  }
++  else if (!SNw.IsNull() && !pierced)
+   {
+     const auto coord = [&](const gp_Pnt2d& p) { return aWrapU ? p.X() : p.Y(); };
+     // (The move by whole periods into N's own period.)
+@@ -3298,7 +3440,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   // invalid (mitcad#3816). (Not an end carried over a sliver past the seam
+   // onto the edge at the spine's end, whose face is closed but not periodic:
+   // its crossing is carried above, mitcad#3739.)
+-  if (SNw.IsNull())
++  if (SNw.IsNull() || aAcrossClosure)
+   {
+     const occ::handle<ChFiDS_SurfData> Fs  = FdA->SeamCrossingSide() == ons ? FdA
+                                              : FdB->SeamCrossingSide() == onsB ? FdB

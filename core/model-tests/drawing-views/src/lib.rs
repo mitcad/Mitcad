@@ -95,7 +95,7 @@ mod cross_section_tests;
 // its axis in a section and its detail (mitcad#4047).
 mod cross_hole_tests;
 // Where an edge extension's lines cross, as a dimension's point
-// (mitcad#4117).
+// (mitcad#4117; reference/drawing-annotations.md, "Picks of drawn lines").
 mod extension_crossing_tests;
 // Surface finish symbols on an edge's extension line, square to their
 // edge, turned and on the sheet (mitcad#4170).
@@ -128,7 +128,7 @@ mod thread_dimension_tests;
 // preview (mitcad#4558).
 mod shaded_reuse_4558_tests;
 // Where two edges a view draws cross, as a dimension's point
-// (mitcad#4626).
+// (mitcad#4626; reference/drawing-annotations.md, "Picks on drawing views").
 mod edge_crossing_tests;
 // Breaks in line with the parent: Inherit Break, a break's sides by
 // number and the Break's snaps (mitcad#4712).
@@ -170,3 +170,19 @@ mod view_line_axis_5003_tests;
 // A view's picks' build a cancel stopped, finished by the next
 // (mitcad#5041).
 mod pick_build_cancel_5041_tests;
+// Auxiliary views square to a straight edge of their parent: the true
+// shape of an inclined face, a secondary view of an oblique one
+// (mitcad#5184).
+mod auxiliary_view_5184_tests;
+// Re-attach with the type reset to Auto and to another view of the
+// sheet (mitcad#5246).
+mod reattach_5246_tests;
+// A bend's inner arc picked as its radius where a cut wrapped over the
+// bend meets it in curves that are no circles (mitcad#5409).
+mod bend_arc_5409_tests;
+// A centerline between circles seen edge on: halfway between their drawn
+// lines (mitcad#5416).
+mod centerline_edge_on_5416_tests;
+// A linear dimension parallel or perpendicular to a reference edge
+// (mitcad#5429).
+mod edge_direction_5429_tests;

@@ -30,6 +30,9 @@
 # The Windows counterpart is tools/ui-windows-view-nav-bar-test.ps1; the
 # pictures of the bar in both layouts and themes:
 # tools/ui-view-nav-bar-look.sh.
+# The bar's buttons are clicked through bar_click: the bar moves when the
+# start hint leaves the message band, and a click that missed the moved
+# button is sent again to its new place, as the app logged it (mitcad#5331).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-nav-bar-test.sh
@@ -40,6 +43,70 @@ source "$(dirname "$0")/ui-test-lib.sh"
 # the bar's buttons and the View menu's actions have them.
 states() {
   ui_expect_new "Navigation bar states: Layout Grid $1 (View menu $1), Snap to Grid $2 (View menu $2), Visual Style $3" "$4"
+}
+
+# bar_place NAME [from]: the place of the bar's button NAME ("x,y") that was
+# logged last, in the whole log or after its line `from`; empty when none.
+bar_place() {
+  tail -n +$((${2:-0} + 1)) "$UI_LOG" | grep "^Navigation bar $1 at [0-9]*,[0-9]*$" | tail -1 | sed "s/.* at //"
+}
+
+# bar_click NAME "step" "hit" "description": a mark, then a click on the
+# bar's button NAME where it was logged last, waited for until the app logs
+# `hit`, the line it writes as the click reaches the button (the button's
+# "Navigation bar: Fit"; the Visual Style drop-down's "Context menu: ",
+# logged as the menu is about to show), up to 6 s while the app is idle,
+# as ui_expect_new waits.
+# The bar moves while the test runs (mitcad#5331): the start hint leaves the
+# message band after its 6 s, the band frees its row above the Timeline and
+# the Floating layout lowers the bar's card by the row. A click sent to the
+# place logged before that move but handled after it lands on the view, and
+# no hit follows. The app logs the button's new place as it moves
+# ("Navigation bar NAME at x,y"), in the order it handles the move and the
+# click: a new place more than 10 px away (half a button) logged before any
+# hit is that miss, and the button is clicked again at its new place. A
+# move after the hit, or one within the button, does not click twice.
+bar_click() {
+  local name=$1 step=$2 hit=$3 description=$4 at new start i=0 busy=0 since
+  ui_mark
+  start=$UI_MARK
+  at=$(bar_place "$name")
+  ui_step "$step" ui_click_logged "Navigation bar $name"
+  while [ "$i" -lt 45 ]; do
+    since=$(tail -n +$((start + 1)) "$UI_LOG")
+    if grep -qF -- "$hit" <<< "$since"; then
+      echo "ok   $description"
+      return
+    fi
+    new=$(bar_place "$name" "$start")
+    if [ -n "$new" ] && [ -n "$at" ] && bar_moved_off "$at" "$new"; then
+      echo "note: the bar's $name moved from $at to $new before the click reached it"
+      at=$new
+      start=$(wc -l < "$UI_LOG")
+      ui_step "$step, at its new place" ui_click_logged "Navigation bar $name"
+      i=0
+      busy=0
+      continue
+    fi
+    if ui_wait_busy "$busy"; then
+      busy=$((busy + 1))
+      continue
+    fi
+    i=$((i + 1))
+    ui_poll_pause "$i"
+  done
+  ui_fail "$description: '$hit' not in the log since the click"
+}
+
+# bar_moved_off "x,y" "x,y": the second place is more than 10 px from the
+# first along x or y, outside a button centred on the first.
+bar_moved_off() {
+  local ax ay bx by dx dy
+  IFS=, read -r ax ay <<< "$1"
+  IFS=, read -r bx by <<< "$2"
+  dx=$((bx - ax))
+  dy=$((by - ay))
+  [ "${dx#-}" -gt 10 ] || [ "${dy#-}" -gt 10 ]
 }
 
 # bar_in_floating_cards with|without: the last "Floating cards" line, waited
@@ -92,17 +159,14 @@ round() {
   states on on "Shaded with Visible Edges Only" "$layout: the grid and the snap on, the default style"
 
   echo "--- Snap to Grid and Layout Grid in step with the View menu"
-  ui_mark
-  ui_step "Snap to Grid (bar)"             ui_click_logged "Navigation bar Snap to Grid"
-  ui_expect_new "Navigation bar: Snap to Grid" "$layout: the bar's Snap to Grid clicked"
+  bar_click "Snap to Grid" "Snap to Grid (bar)" "Navigation bar: Snap to Grid" "$layout: the bar's Snap to Grid clicked"
   ui_expect_new "Snap to grid off" "$layout: snap off"
   states on off "Shaded with Visible Edges Only" "$layout: the View menu's Snap to Grid off with the bar's"
   ui_mark
   ui_step "Snap to Grid (View menu command, search)" ui_command "Snap to Grid"
   ui_expect_new "Snap to grid on" "$layout: snap on from the View menu's command"
   states on on "Shaded with Visible Edges Only" "$layout: the bar's Snap to Grid on with the View menu's"
-  ui_mark
-  ui_step "Layout Grid (bar)"              ui_click_logged "Navigation bar Layout Grid"
+  bar_click "Layout Grid" "Layout Grid (bar)" "Navigation bar: Layout Grid" "$layout: the bar's Layout Grid clicked"
   ui_expect_new "Layout grid off" "$layout: the grid off"
   states off on "Shaded with Visible Edges Only" "$layout: the View menu's Layout Grid off with the bar's"
   ui_mark
@@ -111,31 +175,27 @@ round() {
   states on on "Shaded with Visible Edges Only" "$layout: the bar's Layout Grid on with the View menu's"
 
   echo "--- Visual Style"
-  ui_mark
-  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  bar_click "Visual Style" "Visual Style (bar)" "Context menu: " "$layout: the bar's drop-down shown"
   ui_expect_new "Context menu: Shaded | Shaded with Visible Edges Only | Shaded with Hidden Edges | Shaded with Hidden Edges on Hover | Translucent | Wireframe | Wireframe with Hidden Edges | Wireframe with Visible Edges Only" \
     "$layout: the bar's drop-down lists the styles"
   ui_step "Wireframe (drop-down)"          ui_menu_choose "Wireframe"
   ui_expect_new "Visual style Wireframe" "$layout: Wireframe from the bar"
   states on on "Wireframe" "$layout: the View menu's style is Wireframe"
   # Translucent (mitcad#3256), after the shaded styles.
-  ui_mark
-  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  bar_click "Visual Style" "Visual Style (bar)" "Context menu: " "$layout: the bar's drop-down shown again"
   ui_expect_new "Context menu: Shaded | " "$layout: the bar's drop-down for Translucent"
   ui_step "Translucent (drop-down)"        ui_menu_choose "Translucent"
   ui_expect_new "Visual style Translucent" "$layout: Translucent from the bar"
   states on on "Translucent" "$layout: the View menu's style is Translucent"
   # Shaded with Hidden Edges on Hover (mitcad#5160), after Shaded with
   # Hidden Edges.
-  ui_mark
-  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  bar_click "Visual Style" "Visual Style (bar)" "Context menu: " "$layout: the bar's drop-down shown again"
   ui_expect_new "Context menu: Shaded | " "$layout: the bar's drop-down for Shaded with Hidden Edges on Hover"
   ui_step "Hidden Edges on Hover (drop-down)" ui_menu_choose "Shaded with Hidden Edges on Hover"
   ui_expect_new "Visual style Shaded with Hidden Edges on Hover" "$layout: Shaded with Hidden Edges on Hover from the bar"
   states on on "Shaded with Hidden Edges on Hover" "$layout: the View menu's style is Shaded with Hidden Edges on Hover"
   # The sixth style (mitcad#2155), last in the list, kept after a restart.
-  ui_mark
-  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  bar_click "Visual Style" "Visual Style (bar)" "Context menu: " "$layout: the bar's drop-down shown again"
   ui_expect_new "Context menu: Shaded | " "$layout: the bar's drop-down again"
   ui_step "Wireframe with Visible Edges Only (drop-down)" ui_menu_choose "Wireframe with Visible Edges Only"
   ui_expect_new "Visual style Wireframe with Visible Edges Only" "$layout: Wireframe with Visible Edges Only from the bar"
@@ -151,9 +211,7 @@ round() {
   states on on "Shaded with Visible Edges Only" "$layout: the bar's drop-down follows the View menu"
 
   echo "--- Fit"
-  ui_mark
-  ui_step "Fit (bar)"                      ui_click_logged "Navigation bar Fit"
-  ui_expect_new "Navigation bar: Fit" "$layout: the bar's Fit clicked"
+  bar_click "Fit" "Fit (bar)" "Navigation bar: Fit" "$layout: the bar's Fit clicked"
   ui_expect_new "Fit: everything shown" "$layout: the view fitted"
 
   echo "--- In a sketch"
@@ -166,16 +224,14 @@ round() {
   ui_expect_new "Camera direction" "$layout: the view turned away from the sketch" 8
   [ "$(grep -o "^Navigation bar shown .*\|^Navigation bar hidden" "$UI_LOG" | tail -1)" != "Navigation bar hidden" ] ||
     ui_fail "$layout: the bar is hidden in the sketch"
-  ui_mark
-  ui_step "Look At (bar)"                  ui_click_logged "Navigation bar Look At"
+  bar_click "Look At" "Look At (bar)" "Navigation bar: Look At" "$layout: the bar's Look At clicked"
   ui_expect_new "Look at sketch" "$layout: the bar's Look At looks at the sketch"
   ui_expect_new "Sketch plane seen from FRONT (along 0 1 0)" "$layout: the sketch plane seen from FRONT again"
   ui_mark
   ui_step "Snap to grid (palette)"         ui_click_logged "Palette paletteGrid"
   ui_expect_new "Snap to grid off" "$layout: snap off from the palette"
   states on off "Shaded with Visible Edges Only" "$layout: the bar's Snap to Grid off with the palette's"
-  ui_mark
-  ui_step "Snap to Grid (bar, in the sketch)" ui_click_logged "Navigation bar Snap to Grid"
+  bar_click "Snap to Grid" "Snap to Grid (bar, in the sketch)" "Navigation bar: Snap to Grid" "$layout: the bar's Snap to Grid clicked in the sketch"
   ui_expect_new "Snap to grid on" "$layout: snap on from the bar in the sketch"
   states on on "Shaded with Visible Edges Only" "$layout: snap on again"
   ui_mark

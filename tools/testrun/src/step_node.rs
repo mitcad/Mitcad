@@ -621,7 +621,9 @@ pub fn command(o: &Options) -> u8 {
     let Some(dir) = cluster::folder(o.cluster.as_deref()).filter(|_| !o.no_cluster) else {
         return here("no cluster folder (--cluster, MITCAD_CLUSTER)");
     };
-    let Some(listed) = cluster::switched_on(&dir) else {
+    // Every listed node: those the cluster's watch keeps out are left out
+    // at each try below (`cluster::KEPT_OUT`, read again each time).
+    let Some(listed) = cluster::listed_when_on(&dir) else {
         return here("the cluster's switch is off");
     };
     let (listed, kept_out) = cluster::keep_out(listed, &o.no_nodes);
@@ -655,8 +657,12 @@ pub fn command(o: &Options) -> u8 {
     let since = Instant::now();
     let mut waiting = false;
     let (node, _lock) = loop {
+        // The nodes the cluster's watch keeps out now get nothing new
+        // (mitcad_private#374).
+        let (taking, watch_kept) =
+            cluster::without_kept_out(listed.clone(), &cluster::read_kept_out(&dir));
         let found = match &queued {
-            Some(q) => match by_queue(q, &listed, &locks) {
+            Some(q) => match by_queue(q, &taking, &locks) {
                 Ok(Some(taken)) => Ok(taken),
                 Ok(None) => Err(vec![(
                     "the test queue".to_owned(),
@@ -668,19 +674,20 @@ pub fn command(o: &Options) -> u8 {
                     continue;
                 }
             },
-            None => by_agents(&listed, floor.least, &locks),
+            None => by_agents(&taking, floor.least, &locks),
         };
         let mut reasons = match found {
             Ok(taken) => break taken,
             Err(reasons) => reasons,
         };
+        reasons.extend(watch_kept);
         let waited = since.elapsed();
         if waited >= wait {
             // The nodes' readings beside the queue's answer, so that the
             // line says why.
             if queued.is_some() {
-                let asked = readings(&listed);
-                let (_, skipped) = order(listed.iter().cloned().zip(asked).collect(), floor.least);
+                let asked = readings(&taking);
+                let (_, skipped) = order(taking.iter().cloned().zip(asked).collect(), floor.least);
                 reasons.extend(skipped);
             }
             let mut all = kept_out.clone();
@@ -755,6 +762,7 @@ pub fn command(o: &Options) -> u8 {
         seq: u64::from(std::process::id()),
         cgroup: o.cgroups,
         env: step_env(&node, limit),
+        cwd: None,
     };
     let job = Job::of(&spec, cwd);
     let mut reply = log.into_os_string();

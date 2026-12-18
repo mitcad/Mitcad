@@ -143,7 +143,7 @@ pub(crate) fn tools() -> Vec<Value> {
                  {EXPORT_FILES}\n\
                  Bodies and mesh: optionally select bodies; {EXPORT_MESH}\n\
                  {EXPORT_DXF}\n\
-                 Drawings: {EXPORT_DRAWING} (sheet, orientation, scale, projection, views, section, hidden_lines, ...; model_reference {{\"section\": \"Drawings\"}}).\n\
+                 Drawings: {EXPORT_DRAWING} (sheet, orientation, scale, projection, views, section, hidden_lines, ...; model_reference {{\"section\": \"Exporting drawings\"}}).\n\
                  {EXPORT_3MF}\n\
                  USDZ: animation writes a mechanism's motion as time-sampled placements (poses per occurrence or body, a motion study or an explode view; model_reference {{\"section\": \"Animated USDZ\"}}).\n\
                  URDF: a ROS 2 package folder beside path (links, joints, an STL per body; package, effort, velocity; model_reference {{\"section\": \"URDF\"}}).\n\
@@ -163,7 +163,7 @@ pub(crate) fn tools() -> Vec<Value> {
                 "labels": {"type": "boolean", "default": false, "description": "With cut_sheet: each part's name as text on the layer LABEL"},
                 "plates": {"type": "string", "enum": ["one_file", "file_per_plate"], "description": "3MF: the design's print plates instead of bodies, on the print bed: one_file every plate in path (Bambu Studio, OrcaSlicer, QIDI Studio, PrusaSlicer 2.9+), file_per_plate a file per plate beside path, '<name> - <plate name>.3mf' (Cura, older PrusaSlicer); no bodies, occurrence, occurrences, whole or bed_face with it (model_reference {\"section\": \"Print plates\"})"},
                 "plate": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "3MF: one print plate (its id like plate2, or its name) alone, in path, on the print bed"},
-                "dialect": {"type": "string", "enum": ["bambu_studio", "orcaslicer", "qidi_studio", "prusaslicer", "cura"], "description": "3MF: the slicer whose print settings go with the bodies (model_reference {\"section\": \"Print profiles\"})"},
+                "dialect": {"type": "string", "enum": ["bambu_studio", "orcaslicer", "qidi_studio", "prusaslicer", "cura"], "description": "3MF: the slicer whose print settings go with the bodies (model_reference {\"section\": \"Export to a slicer\"})"},
                 "on_bed": {"type": "boolean", "default": false, "description": "3MF, STL, OBJ: the bodies on the print bed by their print bed faces, centred on the plate (implied by plates and plate)"},
                 "center": {"type": "boolean", "default": true, "description": "On the print bed: each piece's middle over the plate's centre; a 3MF with a dialect without on_bed: the whole build's middle over it (false keeps the design's X and Y)"},
                 "drop": {"type": "boolean", "default": true, "description": "On the print bed: each piece's lowest point on the bed"},
@@ -226,7 +226,7 @@ pub(crate) fn tools() -> Vec<Value> {
 }
 
 // model_insert_board's description (mitcad#2648), both servers'.
-const INSERT_BOARD: &str = "Insert a printed circuit board from its .kicad_pcb file into the document, linked: the board's outline extruded by its thickness with the holes chosen, and each footprint of its parts list a read-only component where the file places it (on the bottom turned over), made of its 3D model's STEP file when that is in an allowed folder, else a 1 mm stand-in of its courtyard, fabrication or silkscreen outline or pads unless stand_ins is false (the answer's messages say which and why); with bom_excluded the footprints left out of the parts list come in too when their models can be read, not counted. Its reference, value and part number are the component's properties (sets Board and Identity). One undo step. update_link reads the file again keeping the placement and the options; set_board_options (model_command) changes the options. model_reference {\"section\": \"Circuit boards from .kicad_pcb files\"}. Answer: document, path and result (component, occurrence, name, bodies, components with name, component and occurrence, boxes, holes, options, messages).";
+const INSERT_BOARD: &str = "Insert a printed circuit board from its .kicad_pcb file into the document, linked: the board's outline extruded by its thickness with the holes chosen, and each footprint of its parts list a read-only component where the file places it (on the bottom turned over), made of its 3D model's STEP file when that is in an allowed folder, else a 1 mm stand-in of its courtyard, fabrication or silkscreen outline or pads unless stand_ins is false (the answer's messages say which and why); with bom_excluded the footprints left out of the parts list come in too when their models can be read, not counted. Its reference, value and part number are the component's properties (sets Board and Identity). One undo step. update_link reads the file again keeping the placement and the options; set_board_options (model_command) changes the options. model_reference {\"section\": \"Circuit boards\"}. Answer: document, path and result (component, occurrence, name, bodies, components with name, component and occurrence, boxes, holes, options, messages).";
 
 // model_import's description (mitcad#4405), both servers'; each adds where
 // a path may be.
@@ -259,7 +259,7 @@ const EXPORT_RESULT: &str = "Result: the export command's (plates with each plat
 
 /// model_render's overlay in its description (mitcad#1488).
 /// Each type's settings are in the overlay field's schema, a thickness
-/// analysis' in commands.md "Thickness analysis" (mitcad#2639): the
+/// analysis' in reference/construction-measure.md "Thickness analysis" (mitcad#2639): the
 /// description stays within `DESCRIPTION_CHARS`.
 const RENDER_OVERLAY: &str = "overlay draws what Print Analysis' functions find over the bodies, summarized per body in the result's overlay: overhang, thickness (thin walls), draft, failed (what failed features read) or thickness_analysis (walls on a color scale); a name or {type, ...}; fast quality only.";
 
@@ -411,7 +411,7 @@ fn command_schema() -> Value {
 }
 
 /// `model_export`'s `refinement` (mitcad#1569): the `export` command's,
-/// which checks its values (commands.md, "Mesh refinement").
+/// which checks its values (reference/import-export.md, "Mesh refinement").
 fn refinement_schema() -> Value {
     json!({
         "type": ["string", "object"],
@@ -429,7 +429,7 @@ fn refinement_schema() -> Value {
 }
 
 /// `model_export`'s `animation` (mitcad#1597): the `export` command's,
-/// which checks its values (commands.md, "Animated USDZ").
+/// which checks its values (reference/import-export.md, "Animated USDZ").
 fn animation_schema() -> Value {
     let pose = json!({
         "type": "array",
@@ -464,7 +464,7 @@ fn animation_schema() -> Value {
             },
             "study": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A saved motion study's name: its keyed joints solved at each frame's step, as play_study solves them"},
             // An explode view played (mitcad#2113, mitcad#2328; MCP: mitcad#4338).
-            "explode": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "An explode view's name, of the design or of any assembly component: its steps played as the export command plays them, each placement of the view's component moving (model_reference {\"section\": \"Exploded views (mitcad#2113)\"})"},
+            "explode": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "An explode view's name, of the design or of any assembly component: its steps played as the export command plays them, each placement of the view's component moving (model_reference {\"section\": \"Exploded views\"})"},
             "from": {"type": "number", "description": "study: the first frame's step (default 0); explode: the first frame's time in seconds (default 0, assembled)"},
             "to": {"type": "number", "description": "study: the last frame's step (default the study's steps); explode: the last frame's time in seconds (default the view's end, exploded)"},
             "frames": {"type": "integer", "minimum": 1, "maximum": 100000, "description": "study or explode: the number of frames from from to to, both ends included (default: study one per step, explode fps per second)"}
@@ -537,7 +537,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
                      {EXPORT_FILES}\n\
                      Bodies and mesh: bodies selects what is written; {EXPORT_MESH}\n\
                      {EXPORT_DXF}\n\
-                     Drawings: {EXPORT_DRAWING} (model_reference {{\"section\": \"Drawings\"}}).\n\
+                     Drawings: {EXPORT_DRAWING} (model_reference {{\"section\": \"Exporting drawings\"}}).\n\
                      {EXPORT_3MF}\n\
                      {EXPORT_RESULT}\n\
                      Live: refused while a command panel is open, while a sketch in the middle of the timeline is edited (its later features are rolled back until it is finished), or when the document has failed features."

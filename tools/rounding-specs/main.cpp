@@ -6,7 +6,7 @@
 // spec; core/import/docs/rounding-specs.md describes the whole.
 //
 //   mitcad-rounding-specs --input SHAPE [--after SHAPE] [--names-from SHAPE] [--locate]
-//       [--describe] [--chains] fillet|chamfer
+//       [--describe] [--chains] [--around R] fillet|chamfer
 //       [--corners rolling|setback|chamfer|miter|blend]
 //       (--set KIND A B [chain|no-chain] [--edge NAME]... [--face NAME]...
 //        [--reference FACE] [--flip])...
@@ -32,6 +32,11 @@
 // each end of the chain and each turn in it (its edges meeting at an
 // angle), the edges there: their angle to the chain's edge and the angle
 // between their faces at their start, middle and end (mitcad#1435).
+// --around R prints the faces within R of the selected edges (each
+// surface's kind, a plane's outward normal and offset, a cylinder's or
+// cone's axis, the face's box) and the edges within R (kind, length, ends,
+// faces), to rebuild a case's neighbourhood as a synthetic test
+// (mitcad#5077).
 // --names-from SHAPE takes the --edge names on SHAPE and selects on the
 // input the edge at the same place (mitcad#2722): its box's centre and
 // size and its length nearest to those of the named edge, printed with how
@@ -62,6 +67,9 @@
 #include <BRepBndLib.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
 #include <BRepLProp_SLProps.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -88,7 +96,7 @@ namespace g = mitcad::geometry;
 
 constexpr const char* kUsage =
     "usage: mitcad-rounding-specs --input SHAPE [--after SHAPE] [--names-from SHAPE] [--locate]\n"
-    "         [--describe] [--chains] fillet|chamfer\n"
+    "         [--describe] [--chains] [--around R] fillet|chamfer\n"
     "         [--corners rolling|setback|chamfer|miter|blend]\n"
     "         (--set KIND A B [chain|no-chain] [--edge NAME]... [--face NAME]...\n"
     "          [--reference FACE] [--flip])...\n"
@@ -148,6 +156,8 @@ struct Spec {
   bool describe = false;
   bool chains = false;
   bool locate = false;
+  // (--around R: the faces and edges within R of the selected edges.)
+  double around = 0.0;
 };
 
 Spec parse(const std::vector<std::string>& args) {
@@ -201,6 +211,8 @@ Spec parse(const std::vector<std::string>& args) {
       spec.chains = true;
     } else if (arg == "--describe") {
       spec.describe = true;
+    } else if (arg == "--around") {
+      spec.around = number(value(i));
     } else if (arg == "fillet" || arg == "chamfer") {
       spec.type = arg;
     } else {
@@ -308,6 +320,90 @@ void describe(const Spec& spec, const g::Shape& body) {
                     face_text(body, f).c_str());
       }
     }
+  }
+}
+
+// A face's surface with where it lies (--around): a plane's normal and
+// offset along it, a cylinder's or cone's axis.
+std::string placed_surface(const TopoDS_Face& face) {
+  const BRepAdaptor_Surface s(face, false);
+  char text[200];
+  const bool reversed = face.Orientation() == TopAbs_REVERSED;
+  if (s.GetType() == GeomAbs_Plane) {
+    gp_Dir n = s.Plane().Axis().Direction();
+    if (reversed) {
+      n.Reverse();
+    }
+    const gp_Pnt o = s.Plane().Location();
+    const double offset = n.X() * o.X() + n.Y() * o.Y() + n.Z() * o.Z();
+    std::snprintf(text, sizeof text, "plane out (%.6f, %.6f, %.6f) offset %.6f", n.X(), n.Y(), n.Z(), offset);
+    return text;
+  }
+  if (s.GetType() == GeomAbs_Cylinder || s.GetType() == GeomAbs_Cone) {
+    const gp_Ax1 axis = s.GetType() == GeomAbs_Cylinder ? s.Cylinder().Axis() : s.Cone().Axis();
+    const gp_Pnt o = axis.Location();
+    const gp_Dir d = axis.Direction();
+    std::snprintf(text, sizeof text, "%s axis (%.6f, %.6f, %.6f) along (%.6f, %.6f, %.6f)",
+                  surface_of(face).c_str(), o.X(), o.Y(), o.Z(), d.X(), d.Y(), d.Z());
+    return text;
+  }
+  return surface_of(face);
+}
+
+std::string crease(const g::Shape& body, int edge);
+
+// The faces and edges within `reach` of the selected edges (--around,
+// mitcad#5077): each face's surface, where it lies and its box; each edge's
+// kind, length, ends and faces, to rebuild a case's neighbourhood.
+void around(const Spec& spec, const g::Shape& body, double reach) {
+  BRep_Builder builder;
+  TopoDS_Compound picked;
+  builder.MakeCompound(picked);
+  for (const Set& s : spec.sets) {
+    for (const std::string& name : s.edges) {
+      for (const int e : body.find_edges(name)) {
+        builder.Add(picked, body.edge(e));
+        std::printf("selected e%d %s\n", e, body.edge_name(e).c_str());
+      }
+    }
+  }
+  const auto near = [&](const TopoDS_Shape& shape) {
+    BRepExtrema_DistShapeShape distance(shape, picked);
+    return distance.IsDone() && distance.Value() <= reach;
+  };
+  for (int f = 0; f < body.face_count(); ++f) {
+    const TopoDS_Face& face = body.face(f);
+    if (!near(face)) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(face, box, false, false);
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double z0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    const g::NameList& names = body.face_names(f);
+    std::printf("around f%d %s box (%.4f, %.4f, %.4f) - (%.4f, %.4f, %.4f) (%s)\n", f, placed_surface(face).c_str(), x0,
+                y0, z0, x1, y1, z1, names.empty() ? "unnamed" : names.front().c_str());
+  }
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const TopoDS_Edge& edge = body.edge(e);
+    if (BRep_Tool::Degenerated(edge) || !near(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
+    const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+    const gp_Pnt m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    const std::array<int, 2> at = body.edge_faces(e);
+    std::printf("around e%d %s length %.6f (%.6f, %.6f, %.6f) - mid (%.6f, %.6f, %.6f) - (%.6f, %.6f, %.6f) faces f%d f%d "
+                "crease %s\n",
+                e, curve.GetType() == GeomAbs_Line ? "line" : (curve.GetType() == GeomAbs_Circle ? "circle" : "curve"),
+                GCPnts_AbscissaPoint::Length(curve), a.X(), a.Y(), a.Z(), m.X(), m.Y(), m.Z(), b.X(), b.Y(), b.Z(),
+                at[0], at[1], crease(body, e).c_str());
   }
 }
 
@@ -655,6 +751,9 @@ int main(int argc, char** argv) {
     }
     if (spec.chains) {
       chains(spec, *input);
+    }
+    if (spec.around > 0.0) {
+      around(spec, *input, spec.around);
     }
     g::ShapePtr result;
     try {

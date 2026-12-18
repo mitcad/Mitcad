@@ -933,6 +933,101 @@ impl NurbsSurface {
         out
     }
 
+    /// The point and first and second derivatives at (u, v) of the surface
+    /// as [`NurbsSurface::eval_continued`] continues it: within the ranges
+    /// [`NurbsSurface::derivatives`]; past one range (a strip along an
+    /// end) those of `S(c, v) + (u - c) D(v)`, D the one-sided difference
+    /// across the end that the continuation takes, from the derivatives at
+    /// that difference's three points (D's derivatives along the end are
+    /// the same difference of theirs); past both (a corner) the tangent
+    /// plane's, its second derivatives zero. The point is
+    /// `eval_continued`'s within rounding. None where `derivatives` gives
+    /// none at those points (a degenerate range or span). In place of the
+    /// differences of nine continued points, each up to five evaluations,
+    /// whose second derivatives were the rounding's noise at their step: a
+    /// foot's search there stalled, an offset's foot then searched on the
+    /// offset itself, and the feet on the spines of blends whose supports
+    /// end before the blend took most of three parts' reading
+    /// (mitcad#4693).
+    pub(crate) fn derivatives_continued(&self, u: f64, v: f64) -> Option<SurfaceDerivatives> {
+        if let Some(d) = self.derivatives(u, v) {
+            return Some(d);
+        }
+        // The parameter within its range and the step into it, as
+        // `eval_continued` takes them.
+        let inside = |t: f64, (a, b): (f64, f64), periodic: bool| {
+            if periodic || b <= a || (a..=b).contains(&t) {
+                (t, 0.0)
+            } else if t < a {
+                (a, 1e-6 * (b - a))
+            } else {
+                (b, -1e-6 * (b - a))
+            }
+        };
+        let (cu, hu) = inside(u, self.u_range(), self.u_periodic);
+        let (cv, hv) = inside(v, self.v_range(), self.v_periodic);
+        // `eval_continued`'s one-sided difference of second order.
+        let across = |s0: [f64; 3], s1: [f64; 3], s2: [f64; 3], h: f64| {
+            [0, 1, 2].map(|k| (-3.0 * s0[k] + 4.0 * s1[k] - s2[k]) / (2.0 * h))
+        };
+        let zero = [0.0; 3];
+        let out = match (hu != 0.0, hv != 0.0) {
+            (true, false) => {
+                let d0 = self.derivatives(cu, v)?;
+                let d1 = self.derivatives(cu + hu, v)?;
+                let d2 = self.derivatives(cu + 2.0 * hu, v)?;
+                let by = u - cu;
+                let d = across(d0.s, d1.s, d2.s, hu);
+                let dv = across(d0.sv, d1.sv, d2.sv, hu);
+                let dvv = across(d0.svv, d1.svv, d2.svv, hu);
+                SurfaceDerivatives {
+                    s: add(d0.s, scale(d, by)),
+                    su: d,
+                    sv: add(d0.sv, scale(dv, by)),
+                    suu: zero,
+                    suv: dv,
+                    svv: add(d0.svv, scale(dvv, by)),
+                }
+            }
+            (false, true) => {
+                let d0 = self.derivatives(u, cv)?;
+                let d1 = self.derivatives(u, cv + hv)?;
+                let d2 = self.derivatives(u, cv + 2.0 * hv)?;
+                let by = v - cv;
+                let d = across(d0.s, d1.s, d2.s, hv);
+                let du = across(d0.su, d1.su, d2.su, hv);
+                let duu = across(d0.suu, d1.suu, d2.suu, hv);
+                SurfaceDerivatives {
+                    s: add(d0.s, scale(d, by)),
+                    su: add(d0.su, scale(du, by)),
+                    sv: d,
+                    suu: add(d0.suu, scale(duu, by)),
+                    suv: du,
+                    svv: zero,
+                }
+            }
+            (true, true) => {
+                let at = |a: f64, b: f64| self.derivatives(a, b).map(|d| d.s);
+                let s = at(cu, cv)?;
+                let du = across(s, at(cu + hu, cv)?, at(cu + 2.0 * hu, cv)?, hu);
+                let dv = across(s, at(cu, cv + hv)?, at(cu, cv + 2.0 * hv)?, hv);
+                SurfaceDerivatives {
+                    s: add(add(s, scale(du, u - cu)), scale(dv, v - cv)),
+                    su: du,
+                    sv: dv,
+                    suu: zero,
+                    suv: zero,
+                    svv: zero,
+                }
+            }
+            (false, false) => return None,
+        };
+        [out.s, out.su, out.sv, out.suu, out.suv, out.svv]
+            .iter()
+            .all(|x| x.iter().all(|c| c.is_finite()))
+            .then_some(out)
+    }
+
     /// The surface clamped and continued by `by_u` and `by_v` (in its
     /// parameters) past both ends of its ranges, exactly as
     /// [`NurbsSurface::eval_continued`] evaluates it: one more span at each
@@ -1224,13 +1319,15 @@ pub(crate) enum SurfaceData {
 
 impl SurfaceData {
     /// The point and first and second derivatives at (u, v) of a B-surface
-    /// within its ranges ([`NurbsSurface::derivatives`]) and of a plane,
-    /// cylinder, cone, sphere or torus in closed form; None for other kinds
+    /// as it is continued past its ranges
+    /// ([`NurbsSurface::derivatives_continued`], within them
+    /// [`NurbsSurface::derivatives`]) and of a plane, cylinder, cone, sphere
+    /// or torus in closed form; None for other kinds
     /// ([`Eval::surface_derivatives`] on the data looked up once: a foot's
     /// search takes them at each of its steps, mitcad#4693).
     pub(crate) fn derivatives(&self, u: f64, v: f64) -> Option<SurfaceDerivatives> {
         match self {
-            SurfaceData::BSurface(n) => n.derivatives(u, v),
+            SurfaceData::BSurface(n) => n.derivatives_continued(u, v),
             data => data.analytic_derivatives(u, v),
         }
     }
@@ -1656,10 +1753,10 @@ impl<'a> Eval<'a> {
     }
 
     /// The point and first and second derivatives of a B-surface node at
-    /// (u, v) within its ranges ([`NurbsSurface::derivatives`]), of a
-    /// plane, cylinder, cone, sphere or torus in closed form (mitcad#4693);
-    /// None for other kinds and past a B-surface's ranges (the differences
-    /// of the points then).
+    /// (u, v), within its ranges and past them as it is continued
+    /// ([`NurbsSurface::derivatives_continued`]), of a plane, cylinder,
+    /// cone, sphere or torus in closed form (mitcad#4693); None for other
+    /// kinds (the differences of the points then).
     pub(crate) fn surface_derivatives(
         &self,
         surface: u32,
@@ -2122,6 +2219,75 @@ mod tests {
         }
         assert!(s.derivatives(-0.01, 0.5).is_none());
         assert!(s.derivatives(0.5, 2.01).is_none());
+        // Past the ranges, the continuation's own (mitcad#4693): within
+        // them `derivatives` to the last bit; in the strips along each end
+        // and in the corners the first derivatives the central differences
+        // of `eval_continued` (its points within rounding), the second ones
+        // those of the first. The continuation's points carry the noise of
+        // its one-sided difference across the end (a step of a millionth of
+        // the range: a few nanometres per unit past the end), so the
+        // differences here take a step of 1e-4 and a tolerance of 1e-4 (at
+        // 1e-5 that noise alone was 5e-6 of a first derivative); a wrong
+        // derivative is off by its own size.
+        for (u, v) in [(0.37, 1.1), (0.0, 0.0)] {
+            let (a, b) = (
+                s.derivatives(u, v).unwrap(),
+                s.derivatives_continued(u, v).unwrap(),
+            );
+            assert_eq!(
+                (a.s, a.su, a.sv, a.suu, a.suv, a.svv),
+                (b.s, b.su, b.sv, b.suu, b.suv, b.svv)
+            );
+        }
+        for (u, v) in [
+            (-0.2, 0.9),
+            (1.3, 1.1),
+            (0.5, -0.4),
+            (0.6, 2.5),
+            (-0.1, 2.3),
+            (1.2, -0.2),
+        ] {
+            let d = s.derivatives_continued(u, v).unwrap();
+            assert!(near(d.s, s.eval_continued(u, v), 1e-8), "point at {u} {v}");
+            let hc = 1e-4;
+            let e = |du: f64, dv: f64| s.eval_continued(u + du, v + dv);
+            let su = scale(sub(e(hc, 0.0), e(-hc, 0.0)), 0.5 / hc);
+            let sv = scale(sub(e(0.0, hc), e(0.0, -hc)), 0.5 / hc);
+            let f = |du: f64, dv: f64| s.derivatives_continued(u + du, v + dv).unwrap();
+            let suu = scale(sub(f(hc, 0.0).su, f(-hc, 0.0).su), 0.5 / hc);
+            let suv = scale(sub(f(0.0, hc).su, f(0.0, -hc).su), 0.5 / hc);
+            let svu = scale(sub(f(hc, 0.0).sv, f(-hc, 0.0).sv), 0.5 / hc);
+            let svv = scale(sub(f(0.0, hc).sv, f(0.0, -hc).sv), 0.5 / hc);
+            assert!(near(d.su, su, 1e-4), "su at {u} {v}: {:?} {su:?}", d.su);
+            assert!(near(d.sv, sv, 1e-4), "sv at {u} {v}: {:?} {sv:?}", d.sv);
+            assert!(
+                near(d.suv, svu, 1e-3),
+                "suv (along u) at {u} {v}: {:?} {svu:?}",
+                d.suv
+            );
+            assert!(
+                near(d.suu, suu, 1e-3),
+                "suu at {u} {v}: {:?} {suu:?}",
+                d.suu
+            );
+            assert!(
+                near(d.suv, suv, 1e-3),
+                "suv at {u} {v}: {:?} {suv:?}",
+                d.suv
+            );
+            assert!(
+                near(d.svv, svv, 1e-3),
+                "svv at {u} {v}: {:?} {svv:?}",
+                d.svv
+            );
+            // Linear across the end it lies past.
+            if !(0.0..=1.0).contains(&u) {
+                assert_eq!(d.suu, [0.0; 3]);
+            }
+            if !(0.0..=2.0).contains(&v) {
+                assert_eq!(d.svv, [0.0; 3]);
+            }
+        }
     }
 
     /// The evaluation on the stack gives the allocating evaluation's values

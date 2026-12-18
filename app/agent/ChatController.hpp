@@ -395,6 +395,13 @@ private:
   // was not sent, the agent ended with an error), a warning, or information
   // ("Stopped."); kept in the history with its level.
   void notice(const QString& text, NoticeLevel level = NoticeLevel::Information, bool keep = true);
+  // MitCad's tools did not start in the agent (an `init` or `bridge`
+  // event): the notice, which names MitCad's full listener when that was
+  // the cause (mitcad#5208).
+  void bridgeFailed(const QJsonObject& event, const QString& bridge);
+  // Another MCP server the agent started beside MitCad's bridge
+  // (mitcad#5208): collected, then said once per conversation.
+  void otherServerStarted(const QString& name);
   int toolIndex(const QString& id) const;
   // A history line of an entry, appended to the design's file (or kept
   // until an untitled design has a path).
@@ -517,6 +524,11 @@ private:
   bool m_resuming = false;  // the process was started to resume it
   Handoff m_handoff;        // made when it started to resume, until init or the retry
   bool m_sawInit = false;
+  // The MCP servers of the user's own that the agent started beside
+  // MitCad's bridge (mitcad#5208): said once per conversation.
+  QStringList m_otherServers;
+  bool m_otherServersSaid = false;
+  bool m_otherServersPending = false;
   QString m_marker; // of the running process's bridge connection
   bool m_inTool = false; // a call of the agent runs
   QList<WaitingMessage> m_queue;

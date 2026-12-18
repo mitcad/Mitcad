@@ -30,11 +30,11 @@ mark
 click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 
 # 2. BUILD.
 mark
@@ -45,11 +45,11 @@ mark
 click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 
 # 2. MAKE.
 mark
@@ -63,11 +63,11 @@ mark
 click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 
 # 3. In a sketch: the sketch's entry, the sketch kept.
 mark
@@ -85,7 +85,7 @@ mark
 click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
@@ -108,11 +108,11 @@ mark
 click-logged '^Drawing Edit Parameters at '
 wait-log '^Drawing bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 wait-idle
 expect-no-log '^Drawing closed'
 mark

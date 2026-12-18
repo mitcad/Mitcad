@@ -33,4 +33,8 @@ std::unique_ptr<FeatureChanges> feature_changes(const geometry::Shape& before, c
 std::unique_ptr<ShapeList> supported_copies(const geometry::Shape& body, const ShapeList& solids,
                                             const ShapeList& seams);
 
+// The body with the pieces of one face of the copies `tools` joined
+// (mitcad#5153); null when there is nothing to join.
+std::shared_ptr<geometry::Shape> join_copied_pieces(const geometry::Shape& body, const ShapeList& tools);
+
 } // namespace mitcad::bridge

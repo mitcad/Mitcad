@@ -135,7 +135,7 @@ PickerPart pickerPart(const build::Part& part);
 // one `library_search`.
 QList<PickerPart> pickerParts(const QVector<build::Part>& parts);
 // `library_build_candidates` with these fields (`role` with `system`, or
-// `junction`; commands.md, "Library commands"), as the picker's parts.
+// `junction`; reference/linked-designs.md, "Library commands"), as the picker's parts.
 QList<PickerPart> buildCandidates(const QJsonObject& fields);
 
 // The grid's tiles: the parts the group and filters leave, in order.

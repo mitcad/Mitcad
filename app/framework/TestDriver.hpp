@@ -18,6 +18,10 @@
 //                          event of a gesture, per tick
 //   MITCAD_TEST_SETTLE_MS  the pause after an input before the next step
 //                          (default 250)
+//   MITCAD_TEST_STEP_TIMES=1  before each step's echo and before "done", a
+//                          line "TestDriver: time <s> s" with the seconds
+//                          since the driver started (mitcad#5330: where a
+//                          long test's time goes); the echo itself unchanged
 //   MITCAD_TEST_DRAG_WAIT_PREVIEW=1  after a drag's final move, keep its
 //                          button held until a new exact preview is installed
 //                          while dragging (requires MITCAD_LOG_TIMING=1);
@@ -103,6 +107,11 @@
 //   expect-clear-of-cube <object-name>  wait until that visible widget
 //                           lies clear of the orientation cube's corner
 //                           (mitcad#2071)
+//   expect-cube-shown true|false  wait until the main window's orientation
+//                           cube is shown with its Home button and Pan and
+//                           Zoom in its corner, or hidden with no part of
+//                           the corner shown and its place taking no click
+//                           (mitcad#5428)
 //   drag-cube <anchor> <dx> <dy> [handle|space [cancel]]  move the
 //                           orientation cube's corner (mitcad#3347) toward
 //                           that place
@@ -342,6 +351,15 @@
 //                           pixels differ from a capture-view-image picture
 //                           ("TestDriver: view image difference ...", a
 //                           record, not a check; mitcad#3761)
+//   capture-view-luminance <var> <x0,y0,x1,y1>  the mean relative luminance
+//                           (linear light, 0 to 1) of the OCCT framebuffer's
+//                           pixels inside a rectangle given in fractions of
+//                           it from its top left, into ${var}; logs
+//                           "TestDriver: view luminance ..." (mitcad#5172)
+//   expect-view-luminance <luminance> <x0,y0,x1,y1> <percent>  wait until
+//                           that mean is within the percentage of a
+//                           captured one (Anaglyph 3D as bright as the mono
+//                           picture, mitcad#5172)
 //   expect-view-smooth <most %>  wait until, in the middle of a command's
 //                           see-through preview on the screen, at most that
 //                           share of the framebuffer's pixels have a step in
@@ -626,6 +644,13 @@
 //                           point (mm) until the sheet logs "Drawing pick
 //                           list at" (at most 3 s), then let go there
 //                           (mitcad#3175)
+//   drawing-sheet-click-now <x> <y> [button] [mods]  drawing-sheet-click
+//                           without waiting for the model: a click right
+//                           after an annotation tool starts, while the job
+//                           preparing its picks runs (mitcad#5262)
+//   expect-sketch-tool-glyph <constraint>|none  the constraint symbol the
+//                           active drawing tool's preview shows (horizontal,
+//                           vertical, ...), or none (mitcad#5470)
 //   expect-profiles <count> inspect the actual displayed profile objects
 //   type-in <regex> <text>  reveal/focus the identified panel field, select
 //                           all and type through its actual frontend editor
@@ -738,6 +763,19 @@
 //                           mitcad#4544); logs
 //                           "TestDriver: floating <dock> <n> in sight:
 //                           '<title>', ..."
+//   dock-float-button <dock>  the pointer enters the dock's title row, then
+//                           a click on its Float button (mitcad#4368)
+//   expect-dock-owned <dock>  wait until the floated dock's native window is
+//                           owned by the main window's as the window system
+//                           holds it (FloatingPanelWindow::systemOwnership,
+//                           mitcad#4368): X11 WM_TRANSIENT_FOR the main
+//                           window, _NET_WM_STATE_SKIP_TASKBAR, the type
+//                           _NET_WM_WINDOW_TYPE_NORMAL; Windows GW_OWNER the
+//                           main window, no WS_EX_APPWINDOW, a title bar,
+//                           sizing borders, a maximize box, no
+//                           WS_EX_TOOLWINDOW; fails on other platforms; logs
+//                           "TestDriver: dock <dock> owned by the main
+//                           window: window 0x<id>, main window 0x<id>; ..."
 // The interface walked (mitcad#1473, TestDriverWalk.cpp; the command walk,
 // tools/ui-command-walk.sh, which records every translation lookup in
 // English, mitcad#2755, and the menus of a language's start test,
@@ -894,6 +932,10 @@
 //                           (the view's frame, about ±1 at full deflection)
 //                           for ms (300), then release them (mitcad#951)
 //   space-mouse-button <n>  press and release a 3D mouse's button n (1..32)
+//   space-mouse-test-driver driver-stopped|device-closed|device-gone|back
+//                           the 3DxWare runtime's stand-in on Windows
+//                           (MITCAD_TEST_3DXWARE=1): its driver stops, its
+//                           device closes or goes, or it is back (mitcad#5138)
 //   native-move <x> <y>     frame origin relative to the main screen's visible
 //                           origin; native.window.origin and native.window.size
 //                           expose the frame origin and content size as text
@@ -926,6 +968,8 @@
 //   expect-selection <total> <profiles> inspect the actual shared selection
 //   expect-view-projection orthographic|perspective|stereo check the actual view
 //   capture-view-height <var> record the actual OCCT camera height in mm
+//   view-scale <mm>         zoom at once so that a device pixel covers <mm>
+//                           at the camera's target (mitcad#5232)
 //   expect-view-zoom <before> in|out|unchanged compare actual camera height
 //                           [control-before control-after] also compares
 //                           its ratio with a control gesture, detecting
@@ -1209,6 +1253,11 @@
 //   mark
 //   wait-log <regex> [seconds]     a line since the mark matches (30 s)
 //   expect-log <regex> [seconds]   the same, 6 s by default
+//                           (on a failure of these two, or of expect-ever,
+//                           the message quotes the last line searched that
+//                           begins as the regex does, up to its first ": "
+//                           or its first special character: the state the
+//                           app logged instead)
 //   expect-no-log <regex>          no line since the mark matches (now)
 //   expect-ever <regex> [seconds]  a line anywhere in the log matches (also
 //                           what was logged before the script started)
@@ -1254,6 +1303,11 @@
 //   expect-file <path> [seconds]   the file or folder exists
 //   expect-files <dir> <glob> <count> [seconds]   <count> files in <dir>
 //                           match the glob (hidden ones included)
+//   replace-file <path> <from>   the bytes of <from> written over <path> as
+//                           another program's save does: a temporary file
+//                           renamed over it (mitcad#5170)
+//   expect-same-bytes <path> <other> yes|no [seconds]   the two files hold
+//                           the same bytes, or not
 //   expect-clipboard <regex> [seconds]   the clipboard's whole text matches
 //                           (6 s); its line ends as put there (\r\n),
 //                           (?m) for a line's ^ and $ (mitcad#1641)
@@ -1602,6 +1656,7 @@ private:
   qint64 m_notBefore = 0;
   int m_stepMs = 50;
   int m_settleMs = 250;
+  bool m_stepTimes = false; // MITCAD_TEST_STEP_TIMES=1 (mitcad#5330)
 
   std::vector<Step> m_steps;
   std::size_t m_next = 0;

@@ -860,11 +860,13 @@ if(BUILD_TESTING)
   # The crates split from the replay (mitcad#785): the .solidcraft import
   # on the reader's test designs with the mock kernel; the replay's core
   # (its unit tests; the replay's own tests are core.import's) and its
-  # families: sheet metal (its unit tests); joints and primitives have none
-  # and no test binary (`test = false`, mitcad#831).
+  # families: sheet metal (its unit tests), joints (the rules that need no
+  # replay, mitcad#4985); primitives has none and no test binary
+  # (`test = false`, mitcad#831).
   mitcad_cargo_test(core.import-solidcraft mitcad-import-solidcraft)
   mitcad_cargo_test(core.import-replay mitcad-import-replay)
   mitcad_cargo_test(core.import-sheet mitcad-import-sheet)
+  mitcad_cargo_test(core.import-joints mitcad-import-joints)
   # The appearances family (mitcad#791).
   mitcad_cargo_test(core.import-appearances mitcad-import-appearances)
   # The imports' crates split from mitcad-import (mitcad#775): what they
@@ -1049,6 +1051,10 @@ if(BUILD_TESTING)
     reading_time_1 reading_time::a_part_of_many_exact_intersections_reads_in_time
     reading_time_2 reading_time::a_second_part_of_many_exact_intersections_reads_in_time
     reading_time_3 reading_time::a_third_part_of_many_exact_intersections_reads_in_time)
+  # A part not found is ctest's skip, so that a check's record says skipped
+  # rather than passed in a second (mitcad#4693).
+  set_tests_properties(core.sldprt.reading_time_1 core.sldprt.reading_time_2
+    core.sldprt.reading_time_3 PROPERTIES SKIP_REGULAR_EXPRESSION "reading time: skipped")
   # The whole corpus under MITCAD_SLDPRT_CORPUS (mitcad#2929, mitcad#2930;
   # core/sldprt/tests/read/: corpus.rs, every container and XT body;
   # history_corpus.rs, every part's feature history; mates_corpus.rs,

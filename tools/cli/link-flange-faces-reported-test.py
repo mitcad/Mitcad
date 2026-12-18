@@ -48,9 +48,11 @@ import subprocess
 import sys
 import threading
 
+import test_time_scale
+
 DESIGN = "433c0f95"  # the reported sheet metal bracket
 SKIP = "link flange faces reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 SAME = 1e-6  # mm, mm2 (relative above 1): the same face, read twice

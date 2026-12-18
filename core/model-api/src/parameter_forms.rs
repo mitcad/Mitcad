@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Typed and published parameters and the design's form in commands and
 //! queries (mitcad#2691, `mitcad_model::parameter_forms`; see
-//! `commands.md`, "Typed parameters and parameter forms"): the form fields
+//! `reference/parameters.md`, "Typed parameters and parameter forms"): the form fields
 //! of `add_parameter` and `set_parameter`, their answers in the
 //! `parameters` query, and the `form` query.
 

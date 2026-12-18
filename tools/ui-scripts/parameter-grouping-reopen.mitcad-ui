@@ -16,12 +16,12 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters grouping of the design: ${MITCAD_TEST_GROUPING:re}$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters grouped by ${MITCAD_TEST_GROUPED:re}: [^;]*\bwidth\b'
 wait-idle
 expect-widget-property parametersGroupScope enabled true
 expect-widget-property parametersNewGroup enabled false
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

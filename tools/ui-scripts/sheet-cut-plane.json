@@ -16,5 +16,5 @@
   {"cmd":"add_feature","def":{"type":"sheet_cut","body":"F3.b0","mode":"straight","extent":{"type":"through_all"},"profiles":[{"sketch":"F9","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
   {"expect":{"feature":"F10","status":"ok","bodies":1,"body":"F3.b0"}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bounds":{"min":[-53.20379519912027,-53.20379519912027],"max":[153.2037951991203,133.2037951991203]}},"tolerance":1e-05}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bounds":{"min":[-153.2037951991203,-53.20379519912027],"max":[53.20379519912027,133.2037951991203]}},"tolerance":1e-05}}
 ]

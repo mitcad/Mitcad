@@ -189,7 +189,7 @@ corpus setup: [docs/development.md](docs/development.md#the-check-script).
 
 | Directory | Contents |
 |---|---|
-| `core/model` | Rust model: document, timeline, features, sketches, naming, recompute, design file, JSON API ([commands.md](core/model-api/src/commands.md)) |
+| `core/model` | Rust model: document, timeline, features, sketches, naming, recompute, design file, JSON API ([reference/README.md](core/model-api/src/reference/README.md)) |
 | `core/solver` | 2D sketch constraint solver |
 | `core/vec3` | The `[f64; 3]` helpers shared by the model, the solver and the readers |
 | `core/f3d`, `core/f3d-design`, `core/f3d-decode`, `core/f3d-file`, `core/f3d-names`, `core/asm`, `core/dump`, `core/freecad`, `core/import`, `core/zip` | `.f3d` and FreeCAD readers (the ASM B-rep reader in `core/asm`, the dump IR in `core/dump`) and the history import |

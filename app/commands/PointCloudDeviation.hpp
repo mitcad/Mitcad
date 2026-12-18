@@ -3,7 +3,7 @@
 
 // Point Cloud Deviation (mitcad#2240, app/COMMANDS.md "Point Cloud
 // Deviation"): the analysis' definition, the model's
-// `point_cloud_deviation` query (commands.md, "Point clouds") and its answer
+// `point_cloud_deviation` query (reference/import-export.md, "Point clouds") and its answer
 // in words, in the log's line and as what the view draws: the cloud's
 // measured points coloured on a diverging scale (the Print Analysis
 // overlay's `deviation` part, PrintAnalysis.hpp). Plain Qt: the command
@@ -30,7 +30,7 @@ constexpr int kDefaultDeviationSamples = 100000;
 // The worst points the panel lists.
 constexpr int kDeviationWorstListed = 5;
 
-// The definition (commands.md, "Analyses"): {"type":
+// The definition (reference/construction-measure.md, "Analyses"): {"type":
 // "point_cloud_deviation", "cloud", "body", "tolerance", "max_samples",
 // "signed", "limit" (the colour scale's, mm) when it is greater than zero,
 // and "faces" (the body's face names measured from, mitcad#2265) when some

@@ -2,6 +2,8 @@
 //! Pipe: a circular, square or triangular section swept along a path,
 //! solid or hollow, with the operations of an extrusion.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
@@ -11,8 +13,9 @@ use super::path::{self, CurvePath, SketchCurves};
 use super::spatial_path::SpatialPath;
 use super::sweep::{PathExtent, ProfileAt, SweepPlace};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse};
-use crate::ids::BodyUid;
+use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
+use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::sweeps::{FOLDS_RESOLVED, PathCurve, PipeCorners, PipeSection, PipeSpec};
 
@@ -41,6 +44,13 @@ pub struct PipeDef<P = ParamId> {
     /// (left out) or `rounded`.
     #[serde(default, skip_serializing_if = "is_mitered")]
     pub corners: PipeCorners,
+    /// The sketch, 3D sketch or curve feature of another component the
+    /// path runs along (mitcad#5438), with the occurrence it was picked at
+    /// (as a Curve on Face's `datum_links`): read in its component and
+    /// moved into the pipe's coordinates by the placements at its point of
+    /// the timeline. Left out for a path of the pipe's own component.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
 }
 
 fn is_circular(section: &PipeSection) -> bool {
@@ -65,6 +75,7 @@ impl<P> PipeDef<P> {
             operation: copy,
             participants: clone,
             corners: copy,
+            datum_links: clone,
         }
     }
 }
@@ -731,7 +742,8 @@ impl FeatureInfo for PipeDef {
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_participants(ctx, self.operation, &self.participants)?;
-        self.path.check(ctx).map_err(|e| format!("path: {e}"))
+        self.path.check(ctx).map_err(|e| format!("path: {e}"))?;
+        path::check_path_links(&self.datum_links, [&self.path])
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
@@ -761,7 +773,12 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
         let size = ctx.param(self.size)?;
         let thickness = self.thickness.map(|id| ctx.param(id)).transpose()?;
         check_sizes(self.section, size, thickness)?;
-        let path = self.path.resolve(ctx).map_err(|e| format!("path: {e}"))?;
+        // A path of another component (mitcad#5438), by its link.
+        path::take_path_links(ctx, &self.datum_links);
+        let path = self
+            .path
+            .resolve_linked(ctx)
+            .map_err(|e| format!("path: {e}"))?;
         // A 3D Equation Curve that crosses itself (mitcad#3513).
         path::refuse_crossing(ctx, &self.path, &path, path::CrossingUse::PipePath)?;
         let closed = path::is_closed(&path);

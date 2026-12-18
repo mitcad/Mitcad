@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Commands and queries of joints (mitcad#55, see `commands.md`, "Joints").
+//! Commands and queries of joints (mitcad#55, see `reference/assemblies.md`, "Joints").
 
 use std::collections::BTreeMap;
 

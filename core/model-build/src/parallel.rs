@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Profiles in parallel (mitcad#2201; `commands.md`, "BUILD: profile
+//! Profiles in parallel (mitcad#2201; `reference/build.md`, "BUILD: profile
 //! assemblies", *Parallel placements*): `build_place` with `at.place`
 //! `parallel` lays a profile along a target profile, their length axes
 //! parallel and a long face of the new profile against the outer plane of

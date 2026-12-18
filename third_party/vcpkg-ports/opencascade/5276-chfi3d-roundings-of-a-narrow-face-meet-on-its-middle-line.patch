@@ -1,0 +1,691 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings of a face narrower than both, where one of them
+was dropped, meet on the face's middle line where the face is a strip
+between parallel faces whose two edges make one angle with it
+(mitcad#5276).
+
+Where the roundings of two edges of a face together reach across it and
+no ball touches the faces beyond (they are parallel: the rims of a plate,
+of a slot's floor), 0016's ChFi3d_Builder::RideOnOverlap computes the
+earlier stripe on the faces of its edge and lets the later one roll on the
+earlier one's contact line on the face. Once the earlier one's contact
+reached the other edge, or came within a fiftieth of the later one's
+radius of it (a rounding as wide as the face or wider: it rolls on that
+edge, 0011; a ride of no width), the other stripe was dropped (1650), its
+edge left sharp, and the fillet reported done. A plate 20 x 20 x 2, both
+rims of a side face rounded with 2 or 3: the top rim left sharp.
+
+Now, where 0016's ride would drop a stripe so and the face F is a strip
+of four edges, the two stripes' edges (one edge each) and an edge of F
+joining each end of one to an end of the other, neither joining edge on
+a stripe of the fillet, the faces beyond the two edges parallel and the
+two edges making one angle with F (sampled along the edges, within
+1e-6), the two ride on F's middle line instead. A ride with width keeps
+0016's section (the bodies stored in the files the `.f3d` import reads
+are built so), and where a joining edge is rounded too the corners stay
+those of 1640 to 1642.
+
+- RideOnOverlap with OnMiddle: the earlier stripe rolls on F's middle
+  line (middleLineOf: halfway between the two edges on F, from the middle
+  of one joining edge
+  to the middle of the other; a segment between two lines, an arc between
+  two arcs, else interpolated), as a stripe rolling on an edge whose line
+  lies on F itself (RideOf gives F as its support, MiddleRideOf; the
+  analytic blends are not used for it, as for a rider). Its common points
+  at the line's ends, the vertices of an edge of no solid, are put on the
+  joining edges, their transition the one OCCT gives a contact entering F
+  there (FORWARD where the part kept runs with the arc's parameter), and
+  the stripe's points there are those. The later stripe then rides on the
+  earlier one's contact line on F, which is the middle line, as in 0016:
+  both balls touch their own faces beyond and pass through that line, the
+  two meet there and F vanishes, symmetric and alike in either order. The
+  ride on a middle line holds while the earlier stripe is computed for it
+  or ridden on over F.
+- Compute: where 0016's ride failed and has no width on such a face
+  (1650's drop after a failed ride), and where a stripe rolls on the
+  other one's edge all along over F (the rounding of an edge another
+  rolls on all along, dropped before), the two ride on F's middle line
+  instead (RideOnOverlap with OnMiddle). Where that ride fails, the
+  fillet fails (both stripes bad; after a roll on the edge, the failure
+  an overlap): no edge is dropped for it.
+
+Other faces keep 0016's ride and 1650's drop as before (an eave whose two
+edges meet it at 60 and 120 degrees, between parallel faces).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5276.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 91c4edc2..46209875 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -110,6 +110,7 @@
+ #include <math_Gauss.hxx>
+ #include <math_Vector.hxx>
+ #include <GeomAPI_Interpolate.hxx>
++#include <GC_MakeArcOfCircle.hxx>
+ #include <NCollection_HArray1.hxx>
+ #include <IntRes2d_IntersectionPoint.hxx>
+ #include <IntRes2d_Transition.hxx>
+@@ -2556,6 +2557,13 @@ bool ChFi3d_Builder::RideOf(const occ::handle<ChFiDS_Stripe>& S,
+       return true;
+     }
+   }
++  // (A stripe rolling on a face's middle line, RideOnOverlap: the line lies
++  // on the face itself, which holds it.)
++  if (MiddleRideOf(S, F, E))
++  {
++    Support = F;
++    return true;
++  }
+   return false;
+ }
+ 
+@@ -2660,9 +2668,311 @@ static bool rideOfNoWidth(const TopOpeBRepDS_DataStructure& DStr,
+   return false;
+ }
+ 
++// The edge of face F other than EA and EB from vertex VA to vertex VB, where
++// one joins them.
++static TopoDS_Edge joiningEdgeOf(const TopoDS_Face&   F,
++                                 const TopoDS_Edge&   EA,
++                                 const TopoDS_Edge&   EB,
++                                 const TopoDS_Vertex& VA,
++                                 const TopoDS_Vertex& VB)
++{
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (E.IsSame(EA) || E.IsSame(EB) || BRep_Tool::Degenerated(E))
++    {
++      continue;
++    }
++    TopoDS_Vertex V1, V2;
++    TopExp::Vertices(E, V1, V2);
++    if ((V1.IsSame(VA) && V2.IsSame(VB)) || (V1.IsSame(VB) && V2.IsSame(VA)))
++    {
++      return E;
++    }
++  }
++  return TopoDS_Edge();
++}
++
++// The middle line of face F between the edges EA and EB of the stripes A
++// and B (mitcad#5276): F a strip of four edges, EA, EB and an edge J[i]
++// joining each end of EA to an end of EB, and A and B of one edge each. The
++// line runs on F halfway between EA and EB (the middle of each point of EA
++// and the point of EB nearest it, on F), from the middle of J[0] at EA's
++// first vertex to the middle of J[1] at its last, as an edge with its
++// p-curve on F: a segment between two lines, an arc between two arcs, else
++// interpolated. Null where F is no such strip, where a stripe of Stripes
++// rounds a joining edge, where the faces beyond EA and EB are not parallel
++// or where EA and EB make different angles with F.
++static TopoDS_Edge middleLineOf(const TopoDS_Face&                F,
++                                const occ::handle<ChFiDS_Stripe>& A,
++                                const occ::handle<ChFiDS_Stripe>& B,
++                                const ChFiDS_Map&                 EFMap,
++                                const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
++                                TopoDS_Edge                       J[2])
++{
++  if (A->Spine()->NbEdges() != 1 || B->Spine()->NbEdges() != 1)
++  {
++    return TopoDS_Edge();
++  }
++  const TopoDS_Edge EA = spineEdgeOf(A->Spine(), F);
++  const TopoDS_Edge EB = spineEdgeOf(B->Spine(), F);
++  if (EA.IsNull() || EB.IsNull() || EA.IsSame(EB) || BRep_Tool::Degenerated(EA)
++      || BRep_Tool::Degenerated(EB))
++  {
++    return TopoDS_Edge();
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anEdges;
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    anEdges.Add(ex.Current());
++  }
++  if (anEdges.Extent() != 4)
++  {
++    return TopoDS_Edge();
++  }
++  TopoDS_Edge aFA = EA, aFB = EB;
++  aFA.Orientation(TopAbs_FORWARD);
++  aFB.Orientation(TopAbs_FORWARD);
++  TopoDS_Vertex a0, a1, b0, b1;
++  TopExp::Vertices(aFA, a0, a1);
++  TopExp::Vertices(aFB, b0, b1);
++  if (a0.IsNull() || a1.IsNull() || b0.IsNull() || b1.IsNull() || a0.IsSame(a1) || b0.IsSame(b1))
++  {
++    return TopoDS_Edge();
++  }
++  TopoDS_Vertex aB0 = b0, aB1 = b1;
++  J[0] = joiningEdgeOf(F, EA, EB, a0, b0);
++  J[1] = joiningEdgeOf(F, EA, EB, a1, b1);
++  if (J[0].IsNull() || J[1].IsNull())
++  {
++    J[0] = joiningEdgeOf(F, EA, EB, a0, b1);
++    J[1] = joiningEdgeOf(F, EA, EB, a1, b0);
++    aB0  = b1;
++    aB1  = b0;
++  }
++  if (J[0].IsNull() || J[1].IsNull() || J[0].IsSame(J[1]))
++  {
++    return TopoDS_Edge();
++  }
++  // (Only where neither joining edge is rounded too: where one is, the
++  // corners at F's ends are those of 0016's ride, 1640 to 1642.)
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More(); itS.Next())
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = itS.Value()->Spine();
++    for (int i = 1; !aSp.IsNull() && i <= aSp->NbEdges(); i++)
++    {
++      if (aSp->Edges(i).IsSame(J[0]) || aSp->Edges(i).IsSame(J[1]))
++      {
++        return TopoDS_Edge();
++      }
++    }
++  }
++  double                        fa = 0., la = 0., fb = 0., lb = 0.;
++  const occ::handle<Geom_Curve> CA = BRep_Tool::Curve(aFA, fa, la);
++  const occ::handle<Geom_Curve> CB = BRep_Tool::Curve(aFB, fb, lb);
++  const occ::handle<Geom_Surface> SF = BRep_Tool::Surface(F);
++  if (CA.IsNull() || CB.IsNull() || SF.IsNull())
++  {
++    return TopoDS_Edge();
++  }
++  // The middle of each joining edge: its point nearest the middle of the
++  // vertices it joins.
++  gp_Pnt aEnd[2];
++  for (int i = 0; i < 2; i++)
++  {
++    const gp_Pnt aV1 = BRep_Tool::Pnt(i == 0 ? a0 : a1);
++    const gp_Pnt aV2 = BRep_Tool::Pnt(i == 0 ? aB0 : aB1);
++    double       f = 0., l = 0.;
++    const occ::handle<Geom_Curve> CJ = BRep_Tool::Curve(J[i], f, l);
++    if (CJ.IsNull())
++    {
++      return TopoDS_Edge();
++    }
++    GeomAPI_ProjectPointOnCurve aProj(gp_Pnt(0.5 * (aV1.XYZ() + aV2.XYZ())), CJ, f, l);
++    if (aProj.NbPoints() == 0)
++    {
++      return TopoDS_Edge();
++    }
++    aEnd[i] = aProj.NearestPoint();
++  }
++  // The points between, halfway from EA to EB on F.
++  const int                                aNb  = 16;
++  occ::handle<NCollection_HArray1<gp_Pnt>> aPts = new NCollection_HArray1<gp_Pnt>(1, aNb + 1);
++  aPts->SetValue(1, aEnd[0]);
++  aPts->SetValue(aNb + 1, aEnd[1]);
++  for (int i = 1; i < aNb; i++)
++  {
++    const gp_Pnt                aPA = CA->Value(fa + (la - fa) * i / aNb);
++    GeomAPI_ProjectPointOnCurve aOnB(aPA, CB, fb, lb);
++    if (aOnB.NbPoints() == 0)
++    {
++      return TopoDS_Edge();
++    }
++    GeomAPI_ProjectPointOnSurf aOnF(gp_Pnt(0.5 * (aPA.XYZ() + aOnB.NearestPoint().XYZ())), SF);
++    if (aOnF.NbPoints() == 0)
++    {
++      return TopoDS_Edge();
++    }
++    aPts->SetValue(i + 1, aOnF.NearestPoint());
++  }
++  // (Only where the faces beyond A's and B's edges are parallel, which no
++  // ball touches both of, and the two edges make one angle with F, so that
++  // the two meet symmetrically: the rims of a plate, of a slot's floor.)
++  {
++    TopoDS_Face aBeyond[2];
++    for (int k = 0; k < 2; k++)
++    {
++      const TopoDS_Edge& E = k == 0 ? EA : EB;
++      if (!EFMap.Contains(E) || EFMap(E).Extent() != 2)
++      {
++        return TopoDS_Edge();
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++      {
++        if (!it.Value().IsSame(F))
++        {
++          aBeyond[k] = TopoDS::Face(it.Value());
++        }
++      }
++      if (aBeyond[k].IsNull())
++      {
++        return TopoDS_Edge();
++      }
++    }
++    // The unit normal of face G's surface at its point nearest P.
++    const auto normalAt = [](const TopoDS_Face& G, const gp_Pnt& P, gp_Dir& N) {
++      GeomAPI_ProjectPointOnSurf aProj(P, BRep_Tool::Surface(G));
++      if (aProj.NbPoints() == 0)
++      {
++        return false;
++      }
++      double u = 0., v = 0.;
++      aProj.LowerDistanceParameters(u, v);
++      BRepLProp_SLProps aProps(BRepAdaptor_Surface(G), u, v, 1, Precision::Confusion());
++      if (!aProps.IsNormalDefined())
++      {
++        return false;
++      }
++      N = aProps.Normal();
++      if (G.Orientation() == TopAbs_REVERSED)
++      {
++        N.Reverse();
++      }
++      return true;
++    };
++    for (int i = 1; i < aNb; i += 3)
++    {
++      const gp_Pnt                aPA = CA->Value(fa + (la - fa) * i / aNb);
++      GeomAPI_ProjectPointOnCurve aOnB(aPA, CB, fb, lb);
++      if (aOnB.NbPoints() == 0)
++      {
++        return TopoDS_Edge();
++      }
++      gp_Dir aN[2], aNF[2];
++      for (int k = 0; k < 2; k++)
++      {
++        const gp_Pnt aP = k == 0 ? aPA : aOnB.NearestPoint();
++        if (!normalAt(aBeyond[k], aP, aN[k]) || !normalAt(F, aP, aNF[k]))
++        {
++          return TopoDS_Edge();
++        }
++      }
++      if (!aN[0].IsParallel(aN[1], 1.e-6)
++          || std::abs(aNF[0].Dot(aN[0]) - aNF[1].Dot(aN[1])) > 1.e-6)
++      {
++        return TopoDS_Edge();
++      }
++    }
++  }
++  const GeomAdaptor_Curve aGA(CA, fa, la), aGB(CB, fb, lb);
++  occ::handle<Geom_Curve> C;
++  double                  c1 = 0., c2 = 0.;
++  if (aGA.GetType() == GeomAbs_Line && aGB.GetType() == GeomAbs_Line
++      && aGA.Line().Direction().IsParallel(aGB.Line().Direction(), Precision::Angular())
++      && aEnd[0].Distance(aEnd[1]) > Precision::Confusion())
++  {
++    C  = new Geom_Line(aEnd[0], gp_Dir(gp_Vec(aEnd[0], aEnd[1])));
++    c2 = aEnd[0].Distance(aEnd[1]);
++  }
++  else if (aGA.GetType() == GeomAbs_Circle && aGB.GetType() == GeomAbs_Circle)
++  {
++    GC_MakeArcOfCircle anArc(aEnd[0], aPts->Value(aNb / 2 + 1), aEnd[1]);
++    if (!anArc.IsDone())
++    {
++      return TopoDS_Edge();
++    }
++    C  = anArc.Value();
++    c1 = C->FirstParameter();
++    c2 = C->LastParameter();
++  }
++  else
++  {
++    GeomAPI_Interpolate anInterp(aPts, false, Precision::Confusion());
++    anInterp.Perform();
++    if (!anInterp.IsDone())
++    {
++      return TopoDS_Edge();
++    }
++    C  = anInterp.Curve();
++    c1 = C->FirstParameter();
++    c2 = C->LastParameter();
++  }
++  // (Every point between on the line.)
++  for (int i = 2; i <= aNb; i++)
++  {
++    GeomAPI_ProjectPointOnCurve aOnC(aPts->Value(i), C, c1, c2);
++    if (aOnC.NbPoints() == 0 || aOnC.LowerDistance() > 10. * Precision::Confusion())
++    {
++      return TopoDS_Edge();
++    }
++  }
++  const occ::handle<Geom2d_Curve> PC =
++    GeomProjLib::Curve2d(new Geom_TrimmedCurve(C, c1, c2), c1, c2, SF);
++  BRepLib_MakeEdge aMakeEdge(C, c1, c2);
++  if (PC.IsNull() || !aMakeEdge.IsDone())
++  {
++    return TopoDS_Edge();
++  }
++  TopoDS_Edge  E = aMakeEdge.Edge();
++  BRep_Builder aBuilder;
++  aBuilder.UpdateEdge(E, PC, F, Precision::Confusion());
++  return E;
++}
++
++bool ChFi3d_Builder::MiddleRideOf(const occ::handle<ChFiDS_Stripe>& S,
++                                  TopoDS_Face&                      F,
++                                  TopoDS_Edge&                      E) const
++{
++  NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myMiddleStripes);
++  NCollection_List<TopoDS_Shape>::Iterator               itF(myMiddleFaces), itE(myMiddleEdges);
++  for (; itS.More(); itS.Next(), itF.Next(), itE.Next())
++  {
++    if (itS.Value() != S)
++    {
++      continue;
++    }
++    // (Only while S is computed for its ride, or ridden on over that face.)
++    bool aRidden = S == myMiddlePending;
++    NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itO(myRideOn);
++    NCollection_List<TopoDS_Shape>::Iterator               itRF(myRideFaces);
++    for (; itO.More() && !aRidden; itO.Next(), itRF.Next())
++    {
++      aRidden = itO.Value() == S && itRF.Value().IsSame(itF.Value());
++    }
++    if (aRidden)
++    {
++      F = TopoDS::Face(itF.Value());
++      E = TopoDS::Edge(itE.Value());
++      return true;
++    }
++  }
++  return false;
++}
++
+ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+                                    const occ::handle<ChFiDS_Stripe>& B,
+-                                   const TopoDS_Face&                F)
++                                   const TopoDS_Face&                F,
++                                   const bool                        OnMiddle)
+ {
+   TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
+   // (Only roundings of the same kind, both convex or both concave: the
+@@ -2687,7 +2997,24 @@ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+   }
+   removeEntriesOf(A, myOverlapStripes, myOverlapFaces, myOverlapEdges);
+   removeEntriesOf(B, myOverlapStripes, myOverlapFaces, myOverlapEdges);
+-  // A on the faces of its edge.
++  // With OnMiddle, A rolls on F's middle line where F is a strip between
++  // A's and B's edges (mitcad#5276): its ball touches A's other face and
++  // passes through that line, as B's then does, so that the two meet there,
++  // alike whichever is the earlier. Else A on the faces of its edge.
++  TopoDS_Edge       aJoin[2];
++  const TopoDS_Edge aMiddle =
++    OnMiddle ? middleLineOf(F, A, B, myEFMap, myListStripe, aJoin) : TopoDS_Edge();
++  if (OnMiddle && aMiddle.IsNull())
++  {
++    return false;
++  }
++  if (!aMiddle.IsNull())
++  {
++    myMiddleStripes.Append(A);
++    myMiddleFaces.Append(F);
++    myMiddleEdges.Append(aMiddle);
++    myMiddlePending = A;
++  }
+   A->Reset();
+   A->Spine()->SetErrorStatus(ChFiDS_Ok);
+   try
+@@ -2698,6 +3025,7 @@ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+   }
+   catch (Standard_Failure const& anException)
+   {
++    myMiddlePending.Nullify();
+     // (A's computation failed: the ride fails, A and B stay bad stripes.)
+     if (!ChFi3d_IsComputationFailure(anException))
+     {
+@@ -2705,6 +3033,7 @@ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+     }
+     return false;
+   }
++  myMiddlePending.Nullify();
+   // A's contact line on F (one surface data).
+   const int                    iF = DStr.AddShape(F);
+   occ::handle<ChFiDS_SurfData> SA;
+@@ -2714,7 +3043,7 @@ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+     const occ::handle<ChFiDS_SurfData>& SD = A->SetOfSurfData()->Value(i);
+     for (int k = 1; k <= 2; k++)
+     {
+-      if (SD->Index(k) == iF && !SD->IsOnCurve(k))
++      if (SD->Index(k) == iF && (!SD->IsOnCurve(k) || !aMiddle.IsNull()))
+       {
+         if (!SA.IsNull())
+         {
+@@ -2729,6 +3058,74 @@ bool ChFi3d_Builder::RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+   {
+     return false;
+   }
++  // A's points at the ends of the middle line lie on the edges of F that
++  // join A's and B's edges there (its walk ended at the line's ends, the
++  // vertices of an edge of no solid), as A's points on F's arcs when it is
++  // computed on the faces of its edge: such an arc keeps its part from the
++  // point towards B's edge (the transition FORWARD where that part runs
++  // with the arc's parameter), and the stripe's points there are those.
++  if (!aMiddle.IsNull())
++  {
++    const TopoDS_Edge EA = spineEdgeOf(A->Spine(), F);
++    for (int f = 0; f < 2; f++)
++    {
++      ChFiDS_CommonPoint& CP = SA->ChangeVertex(f == 0, onA);
++      if (CP.IsOnArc() && myEFMap.Contains(CP.Arc()))
++      {
++        continue;
++      }
++      const gp_Pnt aP    = CP.Point();
++      const double aPar  = CP.Parameter();
++      bool         aDone = false;
++      for (int j = 0; j < 2 && !aDone; j++)
++      {
++        double                        f1 = 0., l1 = 0.;
++        const occ::handle<Geom_Curve> CJ = BRep_Tool::Curve(aJoin[j], f1, l1);
++        GeomAPI_ProjectPointOnCurve   aProj(aP, CJ, f1, l1);
++        if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 10. * tolapp3d)
++        {
++          continue;
++        }
++        // (The arc's vertex on A's edge: at its start, the part after the
++        // point is kept.)
++        TopoDS_Edge aFJ = aJoin[j];
++        aFJ.Orientation(TopAbs_FORWARD);
++        TopoDS_Vertex aJ1, aJ2;
++        TopExp::Vertices(aFJ, aJ1, aJ2);
++        bool aStartOnA = false;
++        for (TopExp_Explorer exv(EA, TopAbs_VERTEX); exv.More(); exv.Next())
++        {
++          aStartOnA = aStartOnA || exv.Current().IsSame(aJ1);
++        }
++        // (The orientation of the arc in F, as F's domain gives it.)
++        TopAbs_Orientation anOr = TopAbs_FORWARD;
++        TopoDS_Face        aFF  = F;
++        aFF.Orientation(TopAbs_FORWARD);
++        for (TopExp_Explorer ex(aFF, TopAbs_EDGE); ex.More(); ex.Next())
++        {
++          if (ex.Current().IsSame(aJoin[j]))
++          {
++            anOr = ex.Current().Orientation();
++          }
++        }
++        TopoDS_Edge anArc = aJoin[j];
++        anArc.Orientation(anOr);
++        CP.Reset();
++        CP.SetPoint(aP);
++        CP.SetParameter(aPar);
++        CP.SetArc(std::max(aProj.LowerDistance(), tolapp3d),
++                  anArc,
++                  aProj.LowerDistanceParameter(),
++                  aStartOnA ? TopAbs_FORWARD : TopAbs_REVERSED);
++        A->SetIndexPoint(ChFi3d_IndexPointInDS(CP, DStr), f == 0, onA);
++        aDone = true;
++      }
++      if (!aDone)
++      {
++        return false;
++      }
++    }
++  }
+   const ChFiDS_FaceInterference& FI = SA->Interference(onA);
+   if (FI.LineIndex() <= 0 || FI.PCurveOnFace().IsNull() || FI.PCurveOnSurf().IsNull())
+   {
+@@ -11424,10 +11821,34 @@ void ChFi3d_Builder::Compute()
+           // B takes (almost) nothing away and is dropped with its corners,
+           // as where A rolls on B's edge (1650), not ridden on the other way
+           // round, a shape of its own.)
++          // (Where F is a strip between parallel faces, both roll on its
++          // middle line instead and meet there, B not dropped (mitcad#5276);
++          // where that ride fails, so does the fillet.)
++          TopoDS_Edge                        aJoin[2];
+           const occ::handle<ChFiDS_FilSpine> aFsB = occ::down_cast<ChFiDS_FilSpine>(itB.Value()->Spine());
+-          if (!aFsB.IsNull() && aFsB->IsConstant() && itA.Value()->Spine()->ErrorStatus() == ChFiDS_Ok
+-              && rideOfNoWidth(
+-                DStr, itA.Value(), itB.Value(), TopoDS::Face(itPF.Value()), 0.02 * aFsB->Radius()))
++          const bool aNoWidth = !aFsB.IsNull() && aFsB->IsConstant()
++                                && itA.Value()->Spine()->ErrorStatus() == ChFiDS_Ok
++                                && rideOfNoWidth(DStr,
++                                                 itA.Value(),
++                                                 itB.Value(),
++                                                 TopoDS::Face(itPF.Value()),
++                                                 0.02 * aFsB->Radius());
++          if (aNoWidth
++              && !middleLineOf(TopoDS::Face(itPF.Value()),
++                               itA.Value(),
++                               itB.Value(),
++                               myEFMap,
++                               myListStripe,
++                               aJoin)
++                    .IsNull())
++          {
++            if (!RideOnOverlap(itA.Value(), itB.Value(), TopoDS::Face(itPF.Value()), true))
++            {
++              removeRideOf(itB.Value(), myRideStripes, myRideOn, myRideFaces, myRideEdges, myRideSupports);
++              continue;
++            }
++          }
++          else if (aNoWidth)
+           {
+             myDroppedStripes.Append(itB.Value());
+             aRideDropped = true;
+@@ -11660,10 +12081,12 @@ void ChFi3d_Builder::Compute()
+           }
+           // (The face of EB between the two edges, and both edges of a kind.)
+           TopoDS_Edge EA;
++          TopoDS_Face aBetween;
+           for (NCollection_List<TopoDS_Shape>::Iterator itF(myEFMap(EB)); itF.More() && EA.IsNull();
+                itF.Next())
+           {
+-            EA = spineEdgeOf(A->Spine(), TopoDS::Face(itF.Value()));
++            EA       = spineEdgeOf(A->Spine(), TopoDS::Face(itF.Value()));
++            aBetween = TopoDS::Face(itF.Value());
+           }
+           if (EA.IsNull() || !myEFMap.Contains(EA) || myEFMap(EA).Extent() != 2
+               || ChFi3d::DefineConnectType(EA,
+@@ -11676,6 +12099,24 @@ void ChFi3d_Builder::Compute()
+           {
+             continue;
+           }
++          // (Where that face is a strip between parallel faces, both roll
++          // on its middle line instead and meet there, neither edge left
++          // sharp (mitcad#5276); where that ride fails, so does the
++          // fillet: no edge is dropped for it.)
++          TopoDS_Edge aJoin[2];
++          if (!middleLineOf(aBetween, A, B, myEFMap, myListStripe, aJoin).IsNull())
++          {
++            if (!RideOnOverlap(A, B, aBetween, true))
++            {
++              removeRideOf(B, myRideStripes, myRideOn, myRideFaces, myRideEdges, myRideSupports);
++              B->Spine()->SetErrorStatus(ChFiDS_Error);
++              noteFailure(B, Failure_Overlap);
++              myFailedStripe = B;
++              myFailure      = Failure_Overlap;
++              done           = false;
++            }
++            break;
++          }
+           myDroppedStripes.Append(B);
+           aDropped = true;
+           break;
+@@ -14724,6 +15165,10 @@ void ChFi3d_Builder::Reset()
+   myRideFaces.Clear();
+   myRideEdges.Clear();
+   myRideSupports.Clear();
++  myMiddleStripes.Clear();
++  myMiddleFaces.Clear();
++  myMiddleEdges.Clear();
++  myMiddlePending.Nullify();
+   myTangentRides.Clear();
+   myCornerRiders.Clear();
+   myCornerRides.Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 4b2b3dd1..9aaab98b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1014,6 +1014,15 @@ protected:
+   NCollection_List<TopoDS_Shape>                                                    myRideFaces;
+   NCollection_List<TopoDS_Shape>                                                    myRideEdges;
+   NCollection_List<TopoDS_Shape>                                                    myRideSupports;
++  //! Stripes that roll on the middle line of a face between their edge and
++  //! another's (RideOnOverlap, mitcad#5276), the other riding on their
++  //! contact line there: the stripe, the face and the line as an edge with
++  //! its p-curve on that face, in parallel lists; and the stripe computed so
++  //! now, before the other rides on it.
++  NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myMiddleStripes;
++  NCollection_List<TopoDS_Shape>                                                    myMiddleFaces;
++  NCollection_List<TopoDS_Shape>                                                    myMiddleEdges;
++  occ::handle<ChFiDS_Stripe>                                                        myMiddlePending;
+   //! Of those, the stripes whose ball rolls tangent on the earlier blend's
+   //! surface, not through its contact line (RideOnBlend).
+   NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myTangentRides;
+@@ -1224,10 +1233,13 @@ private:
+   //! cannot be made one (their recomputation overflowing F failed): A is
+   //! computed again on the faces of its edge, and B rolls on A's contact
+   //! line on F (its ball touches B's other face and passes through that
+-  //! line; F vanishes between them). Returns false when either fails.
++  //! line; F vanishes between them). With OnMiddle (mitcad#5276), where F
++  //! is a strip between A's and B's edges, A rolls on F's middle line
++  //! instead, so that the two meet there. Returns false when either fails.
+   Standard_EXPORT bool RideOnOverlap(const occ::handle<ChFiDS_Stripe>& A,
+                                      const occ::handle<ChFiDS_Stripe>& B,
+-                                     const TopoDS_Face&                F);
++                                     const TopoDS_Face&                F,
++                                     const bool                        OnMiddle = false);
+ 
+   //! Two stripes A and B whose blends overlap on face F, narrower than both
+   //! roundings, where B's ball can roll tangent on A's blend (B the smaller
+@@ -1316,6 +1328,21 @@ private:
+                               TopoDS_Edge&                      E,
+                               TopoDS_Face&                      Support) const;
+ 
++  //! Whether stripe S rolls on the middle line of face F (RideOnOverlap,
++  //! mitcad#5276), while it is computed for that ride or ridden on there:
++  //! the face and the line as an edge on it.
++  Standard_EXPORT bool MiddleRideOf(const occ::handle<ChFiDS_Stripe>& S,
++                                    TopoDS_Face&                      F,
++                                    TopoDS_Edge&                      E) const;
++
++  //! Whether stripe S rolls on a face's middle line (MiddleRideOf).
++  bool IsMiddleRide(const occ::handle<ChFiDS_Stripe>& S) const
++  {
++    TopoDS_Face F;
++    TopoDS_Edge E;
++    return MiddleRideOf(S, F, E);
++  }
++
+   //! Whether the common point of SurfData SD at its start or end on side
+   //! ons lies on an edge of a face at the vertex Bout ending the spine.
+   Standard_EXPORT bool ObstacleAtSpineEnd(const occ::handle<ChFiDS_SurfData>& SD,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 99315ee4..4100000f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -7730,7 +7730,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+     // onto a face, also one continuing its face nearly tangentially,
+     // rolls before it: the start is found as for an overflow.)
+     const bool anOverflowOnly = myOverlapStripes.Contains(Stripe) || myRideStripes.Contains(Stripe)
+-                                || myRollStripes.Contains(Stripe);
++                                || myRollStripes.Contains(Stripe) || IsMiddleRide(Stripe);
+     try
+     {
+       OCC_CATCH_SIGNALS
+@@ -29685,7 +29685,7 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     ConexFaces(Spine, iedge, HS1, HS2);
+ 
+     if (ChFi3d_KParticular(Spine, iedge, *HS1, *HS2) && !myOverlapStripes.Contains(Stripe)
+-        && !myRideStripes.Contains(Stripe))
++        && !myRideStripes.Contains(Stripe) && !IsMiddleRide(Stripe))
+     {
+       intf = ((iedge == 1) && !Spine->IsPeriodic());
+       intl = ((iedge == Spine->NbEdges()) && !Spine->IsPeriodic());

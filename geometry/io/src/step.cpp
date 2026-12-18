@@ -109,7 +109,7 @@ std::optional<std::string> recoded_step_text(const std::string& path) {
   }
   std::string text{std::istreambuf_iterator<char>(*stream), std::istreambuf_iterator<char>()};
   stream.reset();
-  const detail::StepNameRecoding recoding = detail::recode_step_names(text);
+  const detail::StepNameRecoding recoding = detail::recode_step_names(text, step_name_language());
   if (recoding.not_ascii > 0) {
     std::fprintf(stderr, "%s\n", detail::describe(recoding).c_str());
   }

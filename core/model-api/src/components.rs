@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of components and occurrences (F6, see
-//! `commands.md`).
+//! `reference/assemblies.md`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -288,8 +288,10 @@ named_enum! {
             transform: Option<TransformInput>,
             #[serde(default = "yes")]
             activate: bool,
-            /// Its design policy (mitcad#220): a preset name or settings over
-            /// the general defaults; the general defaults when left out.
+            /// Its design policy (mitcad#220): a preset name (a built-in
+            /// preset, one the project's design policy stores, or the user's
+            /// own, mitcad#5176) or settings over the general defaults; the
+            /// general defaults when left out.
             #[serde(default)]
             policy: Option<Value>,
         },
@@ -1031,13 +1033,19 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             } => {
                 let transform = optional(transform.as_ref())?.unwrap_or(Transform::IDENTITY);
                 let base = mitcad_model::policy::Policy::GENERAL;
+                // A preset is a built-in one, one the project's design
+                // policy stores by value, or the user's own (mitcad#5176).
+                let project = self.project_policy();
                 let policy = match &policy {
                     None => base,
-                    Some(Value::String(preset)) => {
-                        super::policy::changed_policy(base, Some(preset.as_str()), None)?
-                    }
+                    Some(Value::String(preset)) => super::policy::changed_policy_in(
+                        project,
+                        base,
+                        Some(preset.as_str()),
+                        None,
+                    )?,
                     Some(Value::Object(settings)) => {
-                        super::policy::changed_policy(base, None, Some(settings))?
+                        super::policy::changed_policy_in(project, base, None, Some(settings))?
                     }
                     Some(_) => {
                         return Err(ApiError(

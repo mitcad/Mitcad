@@ -15,6 +15,7 @@
             {"command": "solid.revolve", "button": true},
             "solid.sweep",
             "solid.loft",
+            "solid.helix",
             "solid.rib",
             "solid.web",
             "solid.emboss",
@@ -42,7 +43,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points"]
+              "entries": ["solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}]
             },
             "-",
             "solid.plastic",
@@ -79,10 +80,22 @@
             "solid.panelize",
             "solid.scale",
             "solid.wrap_body",
-            "solid.convert_mesh",
             {
               "submenu": "Mesh",
-              "entries": ["solid.mesh_section", "solid.mesh_repair", "solid.mesh_decimate", "solid.mesh_remove", "solid.mesh_segment", "solid.mesh_fit_surface", "solid.mesh_smooth", "solid.mesh_combine", "solid.mesh_offset", "solid.mesh_align", "solid.mesh_plane_cut"]
+              "entries": [
+                {"command": "solid.convert_mesh", "repeat": true},
+                {"command": "solid.mesh_section", "repeat": true},
+                {"command": "solid.mesh_repair", "repeat": true},
+                {"command": "solid.mesh_decimate", "repeat": true},
+                {"command": "solid.mesh_remove", "repeat": true},
+                {"command": "solid.mesh_segment", "repeat": true},
+                {"command": "solid.mesh_fit_surface", "repeat": true},
+                {"command": "solid.mesh_smooth", "repeat": true},
+                {"command": "solid.mesh_combine", "repeat": true},
+                {"command": "solid.mesh_offset", "repeat": true},
+                {"command": "solid.mesh_align", "repeat": true},
+                {"command": "solid.mesh_plane_cut", "repeat": true}
+              ]
             },
             "-",
             "solid.move",
@@ -124,7 +137,9 @@
             "-",
             {"command": "assemble.animate_joint", "repeat": true},
             {"command": "assemble.motion_study", "repeat": true},
-            {"command": "assemble.explode", "repeat": true}
+            {"command": "assemble.explode", "repeat": true},
+            "-",
+            {"command": "assemble.mode", "button": true, "repeat": true}
           ]
         },
         {
@@ -272,7 +287,12 @@
             {"command": "solid.intersection_curve", "button": true, "repeat": true},
             {"command": "solid.projected_curve", "repeat": true},
             "-",
-            {"command": "surface.offset_curve", "button": true}
+            {"command": "surface.offset_curve", "button": true},
+            "-",
+            {"command": "solid.helix_curve", "repeat": true},
+            {"command": "solid.equation_curve", "repeat": true},
+            {"command": "solid.composite_curve", "repeat": true},
+            {"command": "solid.curve_through_points", "repeat": true}
           ]
         },
         {
@@ -311,6 +331,85 @@
             "-",
             "surface.construction_set",
             "surface.deactivate_construction_set"
+          ]
+        },
+        {
+          "group": "SELECT",
+          "entries": [
+            {"extra": "solid.selection"}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "MESH",
+      "groups": [
+        {
+          "group": "INSERT",
+          "entries": [
+            {"command": "insert.mesh", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "REPAIR",
+          "entries": [
+            {"command": "solid.mesh_repair", "button": true},
+            {"command": "solid.mesh_decimate", "button": true},
+            {"command": "solid.mesh_smooth", "button": true},
+            {"command": "solid.mesh_remove", "button": true}
+          ]
+        },
+        {
+          "group": "MODIFY",
+          "entries": [
+            {"command": "solid.mesh_combine", "button": true},
+            {"command": "solid.mesh_offset", "button": true},
+            {"command": "solid.mesh_align", "button": true},
+            {"command": "solid.mesh_plane_cut", "button": true},
+            {"command": "solid.mesh_segment", "button": true}
+          ]
+        },
+        {
+          "group": "CONVERT",
+          "entries": [
+            {"command": "solid.convert_mesh", "button": true},
+            {"command": "solid.mesh_fit_surface", "button": true},
+            {"command": "solid.mesh_section", "button": true}
+          ]
+        },
+        {
+          "group": "CONSTRUCT",
+          "entries": [
+            {"command": "construct.offset_plane", "button": true},
+            {"command": "construct.plane_angle", "button": true},
+            "construct.tangent_plane",
+            {"command": "construct.midplane", "button": true},
+            "construct.plane_two_edges",
+            "construct.plane_three_points",
+            "construct.plane_tangent_point",
+            "construct.plane_perpendicular_point",
+            "construct.plane_along_path",
+            "construct.plane_edge_point",
+            "construct.plane_normal_point",
+            "construct.plane_offset_point",
+            "construct.coordinate_system",
+            "-",
+            "construct.axis_cylinder",
+            "construct.axis_perpendicular",
+            "construct.axis_two_planes",
+            "construct.axis_two_points",
+            "construct.axis_edge",
+            "construct.axis_normal_face",
+            "-",
+            "construct.point_vertex",
+            "construct.point_two_edges",
+            "construct.point_three_planes",
+            "construct.point_center",
+            "construct.point_edge_plane",
+            "construct.point_along_path",
+            "construct.point_offset_face",
+            "construct.points_coordinates",
+            "construct.point_body_center"
           ]
         },
         {
@@ -458,7 +557,9 @@
             "-",
             {"command": "assemble.animate_joint", "button": true},
             "assemble.motion_study",
-            {"command": "assemble.explode", "button": true}
+            {"command": "assemble.explode", "button": true},
+            "-",
+            {"command": "assemble.mode", "button": true}
           ]
         },
         {
@@ -796,7 +897,8 @@
             {"command": "manage.recompute_all", "button": true},
             {"command": "manage.units", "button": true},
             "-",
-            {"command": "file.design_properties", "button": true}
+            {"command": "file.design_properties", "button": true},
+            {"command": "file.optimize_design", "button": true}
           ]
         }
       ]
@@ -991,6 +1093,7 @@
             {"command": "drawing.base_view", "button": true},
             {"command": "drawing.flat_pattern_view", "button": true},
             {"command": "drawing.projected_view", "button": true},
+            {"command": "drawing.auxiliary_view", "button": true},
             {"command": "drawing.section_view", "button": true},
             "drawing.detail_view",
             "drawing.break",
@@ -1139,6 +1242,7 @@
         "file.save_version",
         "file.version_history",
         "file.design_properties",
+        "file.optimize_design",
         "-",
         {
           "submenu": "PROJECT",
@@ -1190,6 +1294,7 @@
       "menu": "VIEW",
       "entries": [
         "view.fit",
+        "view.zoom_to_scale",
         {
           "submenu": "STANDARD VIEWS",
           "icon": "orientation-cube",
@@ -1262,6 +1367,7 @@
         },
         "view.annotations",
         "view.comment_pins",
+        "view.quick_snapshot",
         "-",
         "view.toolbar_panel",
         "view.full_screen",
@@ -1466,7 +1572,15 @@
     "sketch.edit_mirror_3d",
     "sketch.edit_rectangular_pattern_3d",
     "sketch.edit_circular_pattern_3d",
-    "build.purchased_item"
+    "build.purchased_item",
+    "sketch.edit_convert_to_curve",
+    "view.select_parent",
+    "view.select_child",
+    "assemble.mode_play",
+    "assemble.mode_joints",
+    "assemble.mode_full",
+    "assemble.mode_cycle",
+    "view.edit_named_view"
   ],
   "optional": [
     "file.render_image",

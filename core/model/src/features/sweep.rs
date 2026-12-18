@@ -20,7 +20,7 @@ use super::surface_sweeps;
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
 };
-use crate::ids::BodyUid;
+use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::sweeps::{
@@ -381,6 +381,14 @@ pub struct SweepDef<P = ParamId> {
     /// scale, guide rails or guide surfaces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile_points: Vec<GeomRef>,
+    /// The sketches, 3D sketches and curve features of other components
+    /// the path, the guide rails and the auxiliary curve run along
+    /// (mitcad#5438), each with the occurrence it was picked at (as a Curve
+    /// on Face's `datum_links`): read in its component and moved into the
+    /// sweep's coordinates by the placements at its point of the timeline.
+    /// Left out for curves of the sweep's own component.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
 }
 
 /// A sweep's frame along its path (mitcad#539; [`PathFrame`] in the
@@ -450,11 +458,25 @@ impl<P> SweepDef<P> {
             fixed_curves: clone,
             profile_curves: clone,
             profile_points: clone,
+            datum_links: clone,
         }
     }
 }
 
 impl SweepDef {
+    /// The paths it runs along that may be another component's curves
+    /// (mitcad#5438): the path, the guide rails and the auxiliary curve.
+    fn curve_paths(&self) -> impl Iterator<Item = &CurvePath> {
+        let auxiliary = match &self.frame {
+            Some(SweepFrame::Auxiliary { curve, .. }) => Some(curve),
+            _ => None,
+        };
+        std::iter::once(&self.path)
+            .chain(&self.guide_rail)
+            .chain(&self.guide_rail2)
+            .chain(auxiliary)
+    }
+
     /// The bodies a link may name: the path's and the guide surfaces'.
     fn linkable(&self, body: BodyUid) -> bool {
         matches!(&self.path, CurvePath::Path(PathRef::Edges { body: b, .. }) if *b == body)
@@ -769,7 +791,7 @@ impl FeatureInfo for SweepDef {
                 "body {body} is linked but neither the path's nor a guide surface's"
             ));
         }
-        Ok(())
+        path::check_path_links(&self.datum_links, self.curve_paths())
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
@@ -1136,6 +1158,8 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             chains = Some(path::wall_chains(pieces.concat(), &frame)?);
         }
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
+        // Curves of other components (mitcad#5438), by their links.
+        path::take_path_links(ctx, &self.datum_links);
         let mut path = match &self.path {
             CurvePath::Path(PathRef::Edges {
                 body,
@@ -1145,7 +1169,7 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 let shape = self.input_body(ctx, *body)?;
                 path::resolve_edges_on(ctx, *body, &shape, edges, openings)
             }
-            path => path.resolve(ctx),
+            path => path.resolve_linked(ctx),
         }
         .map_err(|e| format!("path: {e}"))?;
         // A 3D Equation Curve that crosses itself (mitcad#3513).
@@ -1204,12 +1228,15 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             extent1 = 1.0;
         }
         let rail: Option<Vec<PathCurve>> = match &self.guide_rail {
-            Some(rail) => Some(rail.resolve(ctx).map_err(|e| format!("guide rail: {e}"))?),
+            Some(rail) => Some(
+                rail.resolve_linked(ctx)
+                    .map_err(|e| format!("guide rail: {e}"))?,
+            ),
             None => None,
         };
         let rail2: Option<Vec<PathCurve>> = match &self.guide_rail2 {
             Some(rail) => Some(
-                rail.resolve(ctx)
+                rail.resolve_linked(ctx)
                     .map_err(|e| format!("second guide rail: {e}"))?,
             ),
             None => None,
@@ -1218,7 +1245,7 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
         let auxiliary: Option<Vec<PathCurve>> = match &self.frame {
             Some(SweepFrame::Auxiliary { curve, .. }) => {
                 let curve = curve
-                    .resolve(ctx)
+                    .resolve_linked(ctx)
                     .map_err(|e| format!("auxiliary curve: {e}"))?;
                 Some(if self.flip {
                     path::reversed_path(curve)

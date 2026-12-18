@@ -247,6 +247,12 @@ impl Writer {
         self.int(70, i64::from(drawing.units.code()));
         self.pair(9, "$MEASUREMENT");
         self.int(70, i64::from(drawing.units.is_metric()));
+        if self.r2000() {
+            // Line weights shown, so the layers' weights show when the
+            // file is opened (mitcad#5403).
+            self.pair(9, "$LWDISPLAY");
+            self.int(290, 1);
+        }
         self.pair(0, "ENDSEC");
         if self.r2000() {
             self.section("CLASSES");
@@ -604,7 +610,7 @@ impl Writer {
                 self.real(50, t.rotation.to_degrees());
                 // Group 7 only for a style other than the default one, so
                 // a Latin text is written as before.
-                let style = TextStyle::of(&t.content);
+                let style = TextStyle::of_text(t);
                 if style != TextStyle::STANDARD {
                     self.pair(7, style.name);
                 }
@@ -925,6 +931,33 @@ fn refine_bezier(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_r2000_file_shows_its_layers_line_weights() {
+        // mitcad#5403: the layers carry their weights (group 370) and
+        // the header turns line weight display on, so the weights show
+        // when the file is opened; R12 has neither.
+        let mut drawing = Drawing::default();
+        let mut layer = Layer::new("VISIBLE");
+        layer.lineweight = Some(35);
+        drawing.layers.push(layer);
+        let r2000 = write_string(&drawing, &WriteOptions::default()).unwrap();
+        let lines: Vec<&str> = r2000.lines().map(str::trim).collect();
+        let at = lines.iter().position(|l| *l == "$LWDISPLAY").unwrap();
+        assert_eq!(&lines[at + 1..at + 3], ["290", "1"]);
+        let at = lines.iter().position(|l| *l == "VISIBLE").unwrap();
+        let weight = lines[at..].iter().position(|l| *l == "370").unwrap();
+        assert_eq!(lines[at + weight + 1], "35");
+        let r12 = write_string(
+            &drawing,
+            &WriteOptions {
+                version: DxfVersion::R12,
+                ..WriteOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(!r12.contains("$LWDISPLAY"));
+    }
 
     #[test]
     fn reals_keep_a_decimal_point() {

@@ -228,6 +228,10 @@ struct NativeMacWindowCallbacks {
   std::function<void(const QStringList&)> treeDelete;
   std::function<void(const QStringList&)> historyDelete;
   std::function<void(const QString&)> historyRename;
+  // The timeline's slow second click (mitcad#4576), asked through the
+  // controller, which says why when the model cannot change (mitcad#5426);
+  // historyRename when unset.
+  std::function<void(const QString&)> historySlowRename;
   std::function<bool()> requestClose;
   std::function<void()> closed;
   std::function<void()> requestQuit;

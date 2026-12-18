@@ -10,7 +10,7 @@
 //! composite curve)*.
 //!
 //! - A helix becomes MitCad's fixed helix path (`{"helix": …}`,
-//!   `commands.md` "Paths"): its axis is found from the stored curve (the
+//!   `reference/core.md` "Paths"): its axis is found from the stored curve (the
 //!   tips of its unit tangents lie on a circle square to the axis, its
 //!   points seen along the axis on a circle about it; the sketch before it
 //!   need not lie square to the axis), its turns and their sense the angle

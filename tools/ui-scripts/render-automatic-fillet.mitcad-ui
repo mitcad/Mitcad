@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# The Rendered view on the reported scene (mitcad#2686), on
+# render-automatic-fillet.json: a rectangle extruded and one edge filleted.
+# View › Visual Style › Rendered with the render device on Automatic must
+# render all its samples on the device Automatic chose, with no worker
+# stop, no renderer-thread failure and no fallback to the CPU; then the
+# same with the CPU chosen explicitly as the baseline. Afterwards the
+# design is unchanged and its faces can be picked in the ordinary view.
+# On a machine without a supported GPU Automatic chooses the CPU; on one
+# with an NVIDIA GPU and a worker with CUDA it chooses the GPU, the path of
+# the report. The log names both choices' render and denoising devices
+# (Render device, Render diagnostics, Render denoising diagnostics), which
+# the wrappers print. A genuine worker failure fails the test with its
+# Render worker thread failure line (device, stage, memory) in the log.
+# Run by tools/ui-render-automatic-fillet-test.sh and
+# tools/ui-windows-render-automatic-fillet-test.ps1.
+expect-ever '^View area' 60
+window-resize 900 650
+wait-idle 600
+command view.fit
+wait-idle
+expect-model-bodies 1 47892.699
+
+# 1. Automatic, the reported setting.
+set-setting render/device auto
+mark
+command view.rendered
+wait-log '^Rendered view on' 30
+wait-log '^Render device: .+ [(]asked for auto[)]; devices: ' 120
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render view \d+: first frame [(]' 300
+wait-log '^Render view \d+: ${MITCAD_RENDER_SAMPLES} samples in ' 600
+expect-no-log '^Render worker stopped'
+expect-no-log '^Render worker thread failure'
+expect-no-log '^Render device fallback'
+expect-no-log '^View message: The renderer stopped'
+expect-no-log '^Rendered view off'
+mark
+command view.rendered
+wait-log '^Rendered view off' 15
+wait-log '^Render worker ended' 60
+expect-model-bodies 1 47892.699
+
+# 2. The CPU chosen explicitly, the baseline.
+set-setting render/device cpu
+mark
+command view.rendered
+wait-log '^Rendered view on' 30
+wait-log '^Render device: .+ [(]asked for cpu[)]; devices: ' 120
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render view \d+: first frame [(]' 300
+wait-log '^Render view \d+: ${MITCAD_RENDER_SAMPLES} samples in ' 600
+expect-no-log '^Render worker stopped'
+expect-no-log '^Render worker thread failure'
+expect-no-log '^Render device fallback'
+mark
+command view.rendered
+wait-log '^Rendered view off' 15
+wait-log '^Render worker ended' 60
+
+# The design is usable in the ordinary view.
+expect-model-bodies 1 47892.699
+expect-viewport
+click-visible-face
+expect-selection 1 0
+expect-never '^Render worker stopped'
+expect-never '^Render worker thread failure'

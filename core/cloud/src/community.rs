@@ -12,10 +12,11 @@
 //! user's personal space, so it is refused here before anything is sent
 //! when the session is not an account's.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "MitCad Cloud: the
+//! The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud: the
 //! community"): `community`, `publications`, `publication`,
 //! `publication_file` and `publication_fork`; Insert from Community's
-//! `publication_part` is [`crate::community_parts`]'s (mitcad#2360).
+//! `publication_part` and Open's `publication_open` are
+//! [`crate::community_parts`]'s (mitcad#2360, mitcad#2983).
 //!
 //! Every project of a personal space is in the community from its first
 //! save, a draft or published (mitcad-cloud#54): Explore over projects
@@ -28,6 +29,7 @@
 
 use std::path::Path;
 
+use reqwest::Method;
 use reqwest::blocking::Response;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use serde::de::DeserializeOwned;
@@ -513,8 +515,25 @@ pub(crate) fn public<T>(
     path: &str,
     read: impl Fn(Response) -> Result<T>,
 ) -> Result<T> {
+    public_request(service, Method::GET, path, None, read)
+}
+
+/// [`public`] by any method, with a JSON `body` when there is one
+/// (mitcad#2983: opening a publication asks for its files with a POST).
+pub(crate) fn public_request<T>(
+    service: &Service,
+    method: Method,
+    path: &str,
+    body: Option<&Value>,
+    read: impl Fn(Response) -> Result<T>,
+) -> Result<T> {
     let send = |token: Option<&str>| -> Result<T> {
-        let mut request = client().get(service.url(path)?);
+        let mut request = client().request(method.clone(), service.url(path)?);
+        if let Some(body) = body {
+            request = request
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.to_string());
+        }
         if let Some(token) = token {
             request = request.header(AUTHORIZATION, format!("Bearer {token}"));
         }
@@ -699,7 +718,7 @@ fn post_fork(service: &Service, path: &str, request: &ForkRequest) -> Result<For
     })
 }
 
-/// The JSON commands of the community (commands.md "MitCad Cloud: the
+/// The JSON commands of the community (reference/documents.md "MitCad Cloud: the
 /// community").
 pub(crate) fn command(name: &str, command: &Value) -> Result<Value> {
     let text = |field: &str| -> Option<String> {

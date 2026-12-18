@@ -41,7 +41,7 @@ The new sketch opens upright (mitcad#692): `MainWindow::createSketch`
 sends `sketch.create` with `upright`, and the model stores the own frame
 whose y axis is the design's +Z projected onto the plane (+Y on a
 horizontal plane), keeping the plane's normal, except on the XZ origin
-plane, whose upright frame has the normal -Y (commands.md, "An upright
+plane, whose upright frame has the normal -Y (reference/sketch-geometry.md, "An upright
 sketch frame"; mitcad#1060). Entering the sketch looks against its
 frame's normal with its y axis up (`OcctViewer::lookAtSketchPlane`; the
 entry turn depends on Preferences › Sketch › Look at the sketch plane
@@ -70,7 +70,7 @@ sketch on a face** (Preferences › Sketch, `projectFaceOnCreate`, settings
 unsaved, off while `MITCAD_SKETCH_PROJECT_FACE=0`, which the UI test
 libraries set so that their sketches on faces start empty). The model
 projects the face's outline, linked, in the undo step that adds the
-sketch, and gives planes and curved faces nothing (commands.md, "The
+sketch, and gives planes and curved faces nothing (reference/sketch-projections.md, "The
 face's outline in a sketch on a face"). Logs: `Sketch Sketch2 starts with
 the face's outline: c1, c2, c3, c4, p1, …` after `Sketch started on`,
 `Create Sketch: <warning>` when the projection failed (the sketch stays,
@@ -221,7 +221,7 @@ Finish Sketch
 (Ctrl+Enter) leaves it. Editing a
 sketch moves the timeline marker to just after it and back when it is
 finished; everything in between, marker moves included, becomes one undo
-step `Edit Sketch1` (`merge_undo`, commands.md, "Undo, revisions and the saved state").
+step `Edit Sketch1` (`merge_undo`, reference/documents.md, "Undo, revisions and the saved state").
 Every sketch edit is one undo step at Finish Sketch (mitcad#2225,
 GitHub mitcad/Mitcad#554; `MainWindow::mergeSketchSteps`), also when the
 sketch is the last feature and the marker did not move: the steps made in
@@ -638,7 +638,7 @@ there as a drawing tool holds a new point (`SketchOp::constrain`: a
 `coincident` with the point, a point on the curve, a `midpoint`, the
 quadrant's holds, the origin), in an undo step that is merged with the
 drag's steps: one Undo takes back both. A coincident of two curve ends
-merges them into one point (commands.md, "Points that become one"), so
+merges them into one point (reference/sketch-geometry.md, "Points that become one"), so
 dragging an open chain's last end onto its first closes the profile. A
 hold the model refuses (it would conflict with the sketch's constraints)
 adds nothing: the drag stays, and the status bar says why (`Coincident
@@ -660,12 +660,18 @@ modifiers on that event only.
 
 ### The sketch's work steps in the timeline's place
 
+With Preferences › Display › **Sketch steps** at **Above the timeline**
+the timeline stays in sight while a sketch is edited and the steps show
+above it, and a sketch's steps show above its cell outside sketch mode
+too (mitcad#5214; app/COMMANDS.md "Sketch steps above the timeline").
+The default, **In place of the timeline**, is what follows.
+
 While a sketch is edited, the timeline's place at the bottom (its dock,
 or its card in the Floating layout) shows the sketch's work steps instead
 of the features (mitcad#1750, after mitcad#1492's list of items;
 `sketch::SketchItemList`, put there by `MainWindow::createTimelinePlace`
 in either layout): one cell per use of a tool, in the order they were made
-(the `sketch` query's `steps`, commands.md "The work steps of a sketch"),
+(the `sketch` query's `steps`, reference/sketch-geometry.md "The work steps of a sketch"),
 left to right and on to the next line, at the timeline's cell and icon
 size. A step is what one tool made in one go: a Project of an edge chain
 or a face, a line with the constraints its snaps added, a rectangle with
@@ -986,7 +992,7 @@ curvature with `at` beside that point. `tools/ui-sketch-spline-test.sh` and
 `tools/ui-windows-sketch-spline-test.ps1` (ctest
 `app.ui-windows-sketch-spline`) draw both.
 
-Tangent handles of fit point splines (mitcad#2627; commands.md, "Tangent
+Tangent handles of fit point splines (mitcad#2627; reference/sketch-geometry.md, "Tangent
 handles of fit point splines"): Fit Point Spline keeps each press that
 places a point; moved more than 4 pixels before the release, it drags
 that point's tangent (logged `Fit Point Spline: dragging the tangent of
@@ -1016,7 +1022,7 @@ double-click anywhere on it opens Edit Equation Curve (its tips, a sixth
 of a stretch from the stretch's middle, were within the 8 pixels of the
 double-click in a small view).
 
-Insert Point on a spline (mitcad#836; commands.md, "Insert Point on a
+Insert Point on a spline (mitcad#836; reference/sketch-geometry.md, "Insert Point on a
 spline"): the sketch's context menu offers **Insert Point** when the one
 item selected is a spline (fitted or by control points, not projected,
 not an offset's) and the right click was on it
@@ -1033,7 +1039,7 @@ c3 at 20.000,5.000` and, for the double-click, `Double-click on c3:
 Insert Point`. No UI test script of its own; the model tests are
 `core/model-tests/sketch-curves/src/sketch_spline_point_836_tests.rs`.
 
-Remove Point on a spline (mitcad#2326; commands.md, "Remove Point on a
+Remove Point on a spline (mitcad#2326; reference/sketch-geometry.md, "Remove Point on a
 spline"), the pair of Insert Point: the sketch's context menu offers
 **Remove Point** (beside Insert Point) when the one item selected is a
 point that a spline lists (`SketchController::splineOfPoint`; not an
@@ -1066,7 +1072,7 @@ double-click) selects
 
 - the smallest closed loop of the sketch's curves that the curve bounds,
   as a profile's boundary: the model's `sketch_loop` query
-  ([commands.md](../core/model-api/src/commands-2.md#the-closed-loop-of-a-sketch-curve))
+  ([reference/sketch-geometry.md](../core/model-api/src/reference/sketch-geometry.md#the-closed-loop-of-a-sketch-curve))
   arranges the curves of the picked one's kind as profiles are found, so
   the loop passes points where more than two curves meet and crossings,
   and of two loops on one curve the one with the smaller outline wins. On
@@ -1224,7 +1230,8 @@ show the Lines split button and Midpoint Line without code of their own.
   view; the right button keeps its menu. Section 6 of
   `tools/ui-sketch-tools-test.sh` clicks where the fields are.
   A field grows with its text (mitcad#1724): from its own width (104 px
-  with the fx button, 140 px for Text) up to a third of the view's width,
+  with the fx button, 140 px for Text, the step buttons' room added) up to
+  a third of the view's width,
   so an expression stays visible whole while it is typed, and back when a
   live value replaces it (`fitField`); it is then placed again as above,
   inside the view and off the pointer. The sketch dimension editor grows
@@ -1232,8 +1239,24 @@ show the Lines split button and Midpoint Line without code of their own.
   only as far as the view's right edge needs (`fitEditor`); it opens as
   wide as a longer value or expression it starts with. The native inline
   editor follows the Qt field's size.
+  **Value field width** in Preferences › Sketch (mitcad#5161, GitHub
+  mitcad/Mitcad#1694; settings `sketch/valueFieldCharacters`) sets the
+  numeric fields' own width in characters: 6 up to what 104 px holds
+  beside the frame and the fx button (digits measured with the field's
+  font, `valueFieldDefaultCharacters`), which is also the default and
+  keeps the 104 px. Fewer characters start the field narrower: the frame
+  and fx button (`kValueFieldFrame`, `kValueFieldIconButton`, as
+  `fieldFit` counts them) plus that many digits (`valueFieldWidth`), and
+  the step buttons' room; the field still grows with a longer value or
+  expression and shrinks back to it. `setFields` reads it as a tool
+  starts, so a change applies to the next tool. The Text tool's field,
+  the dimension editor (`fitEditor`) and the 3D views' value boxes keep
+  their widths. A field narrower than the default logs `Sketch field
+  diameter starts 112 px wide, not 130 px: 6 characters`.
   `tools/ui-sketch-field-width-test.sh` types a 30-character expression
-  into the circle's Diameter field and into the dimension editor.
+  into the circle's Diameter field and into the dimension editor, then,
+  with the preference at 6, sees the Diameter field start narrower, grow
+  with the expression and shrink back when the text is cleared.
 - `confirm()` (Enter) and `cancel()` (Esc: one step back; false at the
   start ends the tool). Esc in the value editor of the Dimension tool also
   steps the tool back; in an editor opened from the context menu (Edit
@@ -1250,7 +1273,7 @@ show the Lines split button and Midpoint Line without code of their own.
   a label before the value (`d1 =`). Deleting the `name = ` (the field then
   holds only the value) and Enter give the parameter its automatic name
   back: `sketch.set_dimension` with the value and `remove_parameter_name`
-  (commands.md, *Values*) in one undo step, `Remove Name width`, so the
+  (reference/core.md, *Values*) in one undo step, `Remove Name width`, so the
   expressions, configurations and comments that use the name follow, as
   a rename's do (another dimension's `width / 2` is `d1 / 2`). A value
   that uses the own name (`width * 2`) gives the dimension a new
@@ -1346,7 +1369,7 @@ show the Lines split button and Midpoint Line without code of their own.
   line tool infers horizontal, vertical, perpendicular, parallel (to the
   line last passed over) and tangent within a few pixels.
 - **Constraints the drawn geometry already satisfies** (mitcad#1024;
-  commands.md, "Constraints a drawing tool adds automatically"): a point
+  reference/sketch-constraints.md, "Constraints a drawing tool adds automatically"): a point
   placed at a quadrant (`Snap::Kind::Quadrant`) is held by
   `quadrantHold` (`SketchSnap.cpp`): coincident with the circle, arc or
   ellipse, and `horizontal_points` (left and right) or `vertical_points`
@@ -1483,7 +1506,7 @@ show the Lines split button and Midpoint Line without code of their own.
   extension, held there and following the line when its dimension moves
   it; a rectangle's corner where two acquired lines' extensions meet;
   nothing acquired with the option off.
-- The first dimension scales the sketch (mitcad#860; commands.md,
+- The first dimension scales the sketch (mitcad#860; reference/sketch-geometry.md,
   "Scaling a sketch"): while **Preferences › Sketch › Scale the sketch to
   its first dimension** is on (the default; `sketch/SketchPreferences.hpp`,
   setting `sketch/scaleToFirstDimension`), `SketchOp::run` sends every
@@ -1526,7 +1549,7 @@ show the Lines split button and Midpoint Line without code of their own.
 
 Body edges and vertices in the sketch plane (mitcad#256,
 `sketch/BodyGeometry.hpp`): `controller.bodyGeometry()` reads the model's
-`plane_geometry` query (commands.md, "Body geometry in a sketch's plane")
+`plane_geometry` query (reference/sketch-projections.md, "Body geometry in a sketch's plane")
 once per tool session and again after the bodies it reads changed,
 logging `Sketch plane geometry: 4 edge(s), 4 vertex(es)`. Whether they
 changed is the model's `plane_geometry_key` (mitcad#1646), asked once per
@@ -1701,7 +1724,7 @@ one undo step, named after what the action makes.
   value starts at the pointer and stores where it is dropped. Test:
   `tools/ui-sketch-dimension-reach-test.sh`, unit test
   `sketch_dimension_reach`.
-- Signed horizontal and vertical distances (mitcad#409; commands.md,
+- Signed horizontal and vertical distances (mitcad#409; reference/sketch-constraints.md,
   "Signed point dimensions"): with the palette's **Signed distances**
   (`paletteSignedDistances`, `SketchController::signedDistances()`, not
   saved) checked, `decide()` adds `"signed": true` to a
@@ -1721,7 +1744,7 @@ one undo step, named after what the action makes.
   sketch with dimensions opens; `tools/ui-sketch-signed-test.sh` steps `a`
   through the four quadrants.
 - **Center or Tangent, Driving or Driven** (mitcad#1540, GitHub #203;
-  commands.md, "Tangent dimensions between circles"): a right-click while
+  reference/sketch-constraints.md, "Tangent dimensions between circles"): a right-click while
   Sketch Dimension picks opens its own menu instead of the tool's Esc
   (`SketchTool::menu`, asked by `SketchController::toolMenu`, shown by
   `MainWindow::showContextMenu`). For the circle or arc under the pointer
@@ -1792,7 +1815,7 @@ one undo step, named after what the action makes.
   (the menu open as it began), it waits for the job and then makes the
   dimension as the sketch has it then driven or driving (mitcad#2500,
   "Background computation").
-- **Inactive constraints and dimensions** (mitcad#721; commands.md,
+- **Inactive constraints and dimensions** (mitcad#721; reference/sketch-constraints.md,
   "Inactive constraints and dimensions"): the overlay draws an inactive
   constraint's symbol pink with a dashed frame (a symbol of its own beside
   an active one of the same type on the same entity) and an inactive
@@ -1876,7 +1899,7 @@ one undo step, named after what the action makes.
   `vertical_points` by `alignsHorizontally`). Before it sends that, it
   asks the model whether the sketch would take it
   (`sketch.add_constraint` with `check`, which changes nothing;
-  commands.md, "A constraint only checked"). When the nearer direction is
+  reference/sketch-constraints.md, "A constraint only checked"). When the nearer direction is
   already implied (the points level already, the line horizontal by its
   constraints) or conflicts (the points' heights held apart), and the
   other direction would be taken, it adds the other one, logged
@@ -1908,7 +1931,7 @@ one undo step, named after what the action makes.
   Above Sketch, which cuts what the view draws, leaves the edges in the
   plane pickable.
 - **The sketch's axes and origin as picks** (mitcad#500;
-  `sketch/SketchAxes.cpp`; commands.md, "The sketch's axes and origin as
+  `sketch/SketchAxes.cpp`; reference/sketch-geometry.md, "The sketch's axes and origin as
   entities"): Sketch Dimension and the constraint tools (Fix/Unfix
   excepted) pick with `PickAxes` too. `entityAt` then offers the origin
   within a point's tolerance and the x and y axes within a curve's, as
@@ -2191,7 +2214,7 @@ shared by Qt and AppKit (its word, icon, color role and lifetime).
   the preview computes. The log keeps `Computing preview started` and
   `… done in` / `… cancelled after`. A frontend without it (the paused
   AppKit forms) shows nothing.
-- **Remarks** (mitcad#1914, commands.md *Notices*): what a feature's panel
+- **Remarks** (mitcad#1914, reference/core.md *Notices*): what a feature's panel
   points out while it is open but the user accepts with the result (a
   Fillet's or Chamfer's tangent chain that stops where other sharp edges
   meet, the edges that continue it left sharp). The preview's `remarks`
@@ -2567,7 +2590,7 @@ Sketch › Modify's **Break** (`sketch.break`, icon `sketch-break`) and
 **Split at Point** (`sketch.split`, icon `sketch-split`), after Trim and
 Extend (mitcad#2108), are modes of Trim's click tool (`TrimTool` in
 `app/sketch/EditTools.cpp`, `ClickMode::Break` and `ClickMode::Split`):
-a click on a curve sends the model's `sketch.break` (commands.md) with the
+a click on a curve sends the model's `sketch.break` (reference/sketch-geometry.md) with the
 curve, the click's place on it as `at` and `mode` `crossings` or `point`,
 one undo step (`Break`, `Split at Point`). Break's hover shows the piece
 between the bounding crossings as Trim finds it (`trimPiece`), highlighted
@@ -2598,7 +2621,7 @@ Sketch › Modify's **Extend to Meet** (`sketch.extend_to_meet`, icon
 `extend-to-meet`, right after Extend; mitcad#2178) is a click tool of its
 own (`ExtendToMeetTool` in `app/sketch/ExtendToMeet.cpp`): a click on a
 line or an arc picks the first curve, highlighted, and a click on a
-second sends the model's `sketch.extend_to_meet` (commands.md) with both
+second sends the model's `sketch.extend_to_meet` (reference/sketch-geometry.md) with both
 curves, each click's place on its curve as `at_a` and `at_b` (the part
 that stays) and the result the preview shows as `result`, one undo step
 `Extend to Meet`. While the pointer is over the second curve the preview
@@ -2645,7 +2668,7 @@ click the preview draws the conic, the rational quadratic Bezier of the
 three points with the middle weight Rho / (1 - Rho), and dashed lines
 from its ends to the shoulder; a shoulder on the line through the ends
 draws no conic. The third click sends the model's `sketch.conic`
-(commands.md) with the clicks as point inputs (an existing point a click
+(reference/sketch-geometry.md) with the clicks as point inputs (an existing point a click
 snapped to is that point; one snapped onto a curve is held on it) and
 `rho` (a number, or the typed text when it is no plain number, which the
 conic then follows as its own parameter), one undo step `Add Conic to
@@ -2731,7 +2754,7 @@ the same curve listed twice once and says which it took, refuses a
 selection that is no chain with the reason (a branch, two ends at one
 place that are two points), and warns where an open chain stops at
 another curve's end that is a point of its own (`sketch.offset`,
-[commands.md](../core/model-api/src/commands.md#projected-outlines-and-their-offsets)).
+[reference/sketch-projections.md](../core/model-api/src/reference/sketch-projections.md#projected-outlines-and-their-offsets)).
 Curves that vanish at the distance (a corner arc smaller than it) are
 left out by the model and their neighbors trimmed to meet (mitcad#1234),
 so the preview shows the trimmed outline as the distance is typed, with
@@ -2747,7 +2770,7 @@ mitcad/Mitcad#314): Trim, Extend, Sketch Fillet and Chamfer on one of
 them, Convert to Unlinked Sketch Geometry with one of them selected, and Delete of
 the offset turn all of that offset's curves into plain sketch geometry in
 the same undo step (the model, see `offsets` in
-[commands.md](../core/model-api/src/commands.md), "Freed from the
+[reference/README.md](../core/model-api/src/reference/README.md), "Freed from the
 source"), so that Trim cuts them as it cuts other lines and arcs and they
 stay cut when the source changes. Trim and Extend show the model's notes
 in the status line as information after the cut (`Sketch notice: Trim:
@@ -2843,7 +2866,7 @@ mitcad/Mitcad#212):
   turns the horizontal and vertical constraints and distances that hold
   the moved geometry: kept, a horizontal line turned by 90 degrees
   collapsed to a point, which made the selection disappear (see
-  [Rotating sketch geometry](../core/model-api/src/commands.md#rotating-sketch-geometry)).
+  [Rotating sketch geometry](../core/model-api/src/reference/sketch-geometry.md#rotating-sketch-geometry)).
 
 `tools/ui-sketch-move-p2p-test.sh` and `app.ui-windows-sketch-move-p2p`
 (the shared script `tools/ui-scripts/sketch-move-p2p.mitcad-ui`) move a
@@ -2854,7 +2877,7 @@ rotate a horizontal line 90 degrees without a pivot about its middle.
 Move/Copy holds what it moved where it was dropped on a point or a curve
 (mitcad#1645, GitHub mitcad/Mitcad#245), with Create Copy on or off, in
 the move's undo step: `build` adds the model's `hold` to `sketch.move`
-(commands.md), constraints the model adds after the move, naming the
+(reference/sketch-geometry.md), constraints the model adds after the move, naming the
 copy's point with `copy` on.
 
 - **Point to Point:** when the Origin Point is a point of the objects (a
@@ -3017,7 +3040,7 @@ turns it back, and off again with Quantity 2 it is kept.
 
 The sketch **Circular Pattern**'s direction and radial rows (mitcad#2693,
 GitHub mitcad/Mitcad#766; the model: `patterns` in
-[commands.md](../core/model-api/src/commands.md), "Circular patterns:
+[reference/README.md](../core/model-api/src/reference/README.md), "Circular patterns:
 Symmetric and radial rows"). After Quantity come the rows
 `circularPatternInputs` gives, which Edit Pattern shows for a circular
 pattern too: Total Angle, **Symmetric** (`symmetric`, a check box as the
@@ -3053,7 +3076,7 @@ back to one row and one direction.
 
 A pattern's copies can be deleted, trimmed and freed (mitcad#2007, GitHub
 mitcad/Mitcad#432; the model: `patterns` in
-[commands.md](../core/model-api/src/commands.md), "Copies deleted,
+[reference/README.md](../core/model-api/src/reference/README.md), "Copies deleted,
 patterns freed"). Delete of a copy (a curve or a point of it) leaves that
 instance out of the pattern, which makes it no more, and Edit Pattern
 still edits the pattern, keeping the instance out. Trim, Extend, Sketch
@@ -3186,7 +3209,7 @@ COMMANDS.md): Geometry (bodies, faces and edges, one or more) and Projection Lin
 sends one `sketch.project` with `"section": true` per pick, its `body`,
 `occurrence` and `linked` as Project's; a face or an edge has its
 `source`, a body none (the model cuts every face of it, a linked section
-per face, commands.md "Section curves in sketches"). An edge gives the
+per face, reference/sketch-projections.md "Section curves in sketches"). An edge gives the
 points where the plane crosses it. Geometry also takes (mitcad#1031)
 curves and points of other sketches and a whole sketch picked in the
 browser, as Project does, the edited sketch's own and the sketch itself
@@ -3415,7 +3438,7 @@ The constraint tools and the selection (mitcad#865; `ConstraintTool` in
   leaves it there instead of its next prompt.
 - Symmetry of two circles or arcs whose radii are fixed already (both
   dimensioned, or Equal) mirrors their positions only (the model's
-  `radii: false`, commands.md "Symmetry of circles with fixed radii"),
+  `radii: false`, reference/sketch-constraints.md "Symmetry of circles with fixed radii"),
   and an older constraint on the mirrored geometry that it makes
   redundant goes in its favour (the hint `Coincident removed: implied by
   the new Symmetry.`). Tests: the `sketch_symmetry_865_tests` model tests
@@ -3520,7 +3543,7 @@ Texts, patterns and offsets stay editable:
   sends `font_file` instead of `font`. A text in a font file starts with
   the file where it was read, or one of the same name in the font
   folders. Right-to-left and joined scripts need nothing of the app: the
-  model shapes them and orders the line (commands.md, the sketch's
+  model shapes them and orders the line (reference/sketch-geometry.md, the sketch's
   `texts`), and the text shows the outlines it gives
   (`tools/ui-text-fonts-test.sh` checks a Hebrew word's order).
 - **QR Code** (`sketch.add_code`, CREATE › Text, mitcad#473) and **Edit
@@ -3571,7 +3594,7 @@ Texts, patterns and offsets stay editable:
   with `sketch-click-text … right`, Explode Text, then Trim on a piece
   clicked with `sketch-click-curve c4`).
 - A text moves after it is made (mitcad#1911, GitHub mitcad/Mitcad#369;
-  commands.md, "Moving and copying texts"), whether placed by a click or
+  reference/sketch-geometry.md, "Moving and copying texts"), whether placed by a click or
   drawn in a frame:
   - **Move/Copy** takes texts and QR codes as Objects beside curves and
     points, with every Move Type and Create Copy (see Move/Copy below).
@@ -3615,7 +3638,7 @@ Texts, patterns and offsets stay editable:
   `tools/ui-scripts/sketch-offset-points.mitcad-ui`).
 
 Equal spacing (mitcad#221, `commands/EqualSpacingCommands.cpp`;
-commands.md, "Equal spacing in sketches") is a constraint with a panel:
+reference/sketch-constraints.md, "Equal spacing in sketches") is a constraint with a panel:
 
 - **Equal Spacing** (`sketch.equal_spacing`, in CONSTRAINTS and the
   palette's constraint grid) and **Equal Spacing Dimension**
@@ -3655,7 +3678,7 @@ commands.md, "Equal spacing in sketches") is a constraint with a panel:
   the common spacing, one undo step.
 
 Auto Constrain (mitcad#2019, `commands/AutoConstrainCommands.cpp`;
-commands.md, "Auto Constrain of a sketch") makes a sketch that exists
+reference/sketch-constraints.md, "Auto Constrain of a sketch") makes a sketch that exists
 fully constrained:
 
 - **Auto Constrain** (`sketch.auto_constrain`, icon `auto-constrain`, a
@@ -3690,7 +3713,7 @@ fully constrained:
 ### Copy, Cut and Paste
 
 Sketch geometry goes from one sketch to another (mitcad#788,
-`sketch/SketchClipboard.cpp`; commands.md, "Copy and paste of sketch
+`sketch/SketchClipboard.cpp`; reference/sketch-geometry.md, "Copy and paste of sketch
 geometry"):
 
 - **Copy** (`sketch.copy`, Ctrl+C), **Cut** (`sketch.cut`, Ctrl+X) and
@@ -3767,7 +3790,7 @@ geometry"):
 
 Sketch geometry saved as a named block of the design, and instances of
 it that follow the block (mitcad#2110, `sketch/SketchBlocks.cpp`,
-`MainWindowSketchBlocks.cpp`; commands.md, "Sketch blocks"):
+`MainWindowSketchBlocks.cpp`; reference/sketch-geometry.md, "Sketch blocks"):
 
 - **Create Block** (`sketch.create_block`, icon `create-block`; in
   Sketch › Create › Blocks, Sketch › Modify and the context menu of
@@ -3862,7 +3885,7 @@ centers follow); in Sketch2 a framed text from one point to another, a
 
 A sketch edit the model refuses because constraints and dimensions
 contradict each other (mitcad#1566) says what cannot hold in the words
-the user sees, never by ids (core/model-api/src/commands.md "Conflicting
+the user sees, never by ids (core/model-api/src/reference/sketch-constraints.md "Conflicting
 constraints"): one whole message for the change and the case
 (mitcad#3159), `the fillet can't hold with other constraints of the
 sketch (in conflict: 1)`, `the new dimension can't hold with fixed
@@ -3989,7 +4012,7 @@ twin.
 ### Redefine Sketch Plane
 
 **Redefine Sketch Plane** (`sketch.redefine_plane`, mitcad#787,
-`commands/SketchPlaneCommands.cpp`; commands.md "Redefine Sketch Plane")
+`commands/SketchPlaneCommands.cpp`; reference/sketch-geometry.md "Redefine Sketch Plane")
 moves a sketch to another plane or planar face and places it there. It
 is a sketch command (`sketchCommand`: the preview runs the model command
 and takes it back, so the view shows the sketch and the features built
@@ -4049,7 +4072,7 @@ view's generic submenus and the selection card never offer it
 
 **Copy** and **Paste** of a planar sketch (mitcad#2904, GitHub
 mitcad/Mitcad#798; `BrowserController::copySketch`, `pasteSketch`;
-commands.md "Paste a sketch as a new sketch") make a sketch of its own
+reference/sketch-geometry.md "Paste a sketch as a new sketch") make a sketch of its own
 from another, which Redefine Sketch Plane can then move.
 
 - **Where.** Copy on a planar sketch's Browser row and on its Timeline
@@ -4082,7 +4105,7 @@ from another, which Redefine Sketch Plane can then move.
 ### Sketches on curved faces
 
 A 2D sketch can lie on a cylindrical or conical face (mitcad#1768;
-commands.md "Sketches on cylindrical and conical faces";
+reference/sketch-geometry.md "Sketches on cylindrical and conical faces";
 `sketch/SketchSurface.{hpp,cpp}`). It is a normal 2D sketch in the face's
 *developed* coordinates: on a cylinder x is the length around the face at
 its radius and y the distance along its axis, on a cone its development.
@@ -4243,7 +4266,7 @@ the face.
 ### 3D sketches
 
 A 3D sketch (`spatial_sketch`, mitcad#1524; the model's `sketch3d.*`
-commands and `sketch3d` query, commands.md "3D sketches") is created and
+commands and `sketch3d` query, reference/sketch-3d.md "3D sketches") is created and
 edited through the shared Qt UI only (`MainWindowSketch3d.cpp`,
 `sketch/Sketch3dController.cpp`, `sketch/Sketch3dPalette.cpp`,
 `sketch/Sketch3dModel.cpp`); no platform has a branch of its own. The
@@ -4592,7 +4615,7 @@ orbit, pan and zoom are the view's and keep what is pending.
   (`PlacedPoint::offsetFrame`). Keep Plane takes any of the sketch's axes.
   The plane-bound tools draw on the rotated plane too (`ShapePlane`,
   `planeValue`: the shape commands' `plane` is the rotated frame
-  `{"x", "normal"}`, core/model-api/src/commands.md "Shapes and lines on a
+  `{"x", "normal"}`, core/model-api/src/reference/sketch-3d.md "Shapes and lines on a
   rotated plane of 3D sketches"); their hint says "on the rotated XY
   plane". The rotation is never stored as the sketch's frame: what is
   drawn keeps the directions it needs; reopening the sketch starts
@@ -4817,7 +4840,7 @@ orbit, pan and zoom are the view's and keep what is pending.
   2- or 3-Point Circle passes through, `sketch3d.add_ellipse`,
   `sketch3d.add_rectangle`, `sketch3d.add_polygon` with a circumscribed
   polygon's vertex as a place, `sketch3d.add_text` with `frame` for a
-  dragged frame; commands.md "Plane-bound shapes of 3D sketches"), the
+  dragged frame; reference/sketch-3d.md "Plane-bound shapes of 3D sketches"), the
   snaps' attachments and Point on Curve relations of the points it made
   (`corners`, `center`) follow and `merge_undo` makes them one step
   (`Add Rectangle in 3DSketch1`). A Text's click places its anchor (a
@@ -4994,7 +5017,7 @@ and reopening work as for the drawing tools.
 ### Turning a 2D sketch into a 3D sketch
 
 An open 2D sketch becomes a 3D sketch in place (mitcad#1544; the model's
-`sketch3d.convert`, commands.md "Turning a planar sketch into a 3D
+`sketch3d.convert`, reference/sketch-3d.md "Turning a planar sketch into a 3D
 sketch"), so that its lines can go on to geometry on other planes and in
 other components. Undo takes it back, and a 3D sketch in its plane turns
 back into 2D ([below](#turning-a-3d-sketch-back-into-2d)).
@@ -5069,7 +5092,7 @@ back into 2D ([below](#turning-a-3d-sketch-back-into-2d)).
 
 A 3D sketch whose geometry all lies in its sketch plane becomes a 2D
 sketch in place (mitcad#1550; the model's `sketch3d.convert_to_2d`,
-commands.md "Turning a 3D sketch back into 2D").
+reference/sketch-3d.md "Turning a 3D sketch back into 2D").
 
 - **The 3D Sketch Palette's `3D Sketch` box** (`sketch3dKind`,
   `Sketch3dPalette::convertTo2dRequested`): checked; enabled when the
@@ -5115,7 +5138,7 @@ radius are the plain `sketch/Sketch3dFillet.cpp`). Each corner is one
 `sketch3d.fillet` and one undo step (`Fillet in 3DSketch1`), which trims
 both lines with their ids, keeps the corner point where they meet, adds
 the arc with its two tangencies and a radius dimension (core
-commands.md, "Fillet of 3D sketches").
+reference/sketch-3d.md, "Fillet of 3D sketches").
 
 - **Picking a corner.** A press on a point where exactly two ordinary
   lines end, not in line, picks that corner (10 px on the screen; the
@@ -5180,7 +5203,7 @@ commands.md, "Fillet of 3D sketches").
 ### Pipe and Sweep along 3D sketches
 
 A 3D sketch's route is a path of Pipe and Sweep in the shared Qt UI
-(mitcad#1527; the model's typed path, commands.md "Pipe and Sweep along 3D
+(mitcad#1527; the model's typed path, reference/sketch-3d.md "Pipe and Sweep along 3D
 sketch curves"). The panels keep their inputs and options (Pipe's Section,
 Hollow, Distance 1 and Corners; Sweep's profiles from a 2D sketch, guide
 rail and surface, orientation, Flip); `SweepCommands.cpp` and
@@ -5670,7 +5693,7 @@ The folders' own eyes (mitcad#1771, GitHub mitcad/Mitcad#292): each
 component's **Bodies**, **Sketches** and **Construction** folder, and the
 root's **Annotations** folder (mitcad#2041, below), has an eye of its own, display state the design keeps (the model's
 `set_folder_visible`, saved in the design file, per user in a project, as
-View › Show's; [commands.md](../core/model-api/src/commands.md) "The eyes
+View › Show's; [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md) "The eyes
 of a component's folders"). Before, the folder's eye set every item's
 light bulb in it to the same value, so the items hidden on purpose were
 lost.
@@ -5742,7 +5765,7 @@ lost.
 
 Folders of a Bodies folder (mitcad#1802): a body can be in a folder of
 its component's Bodies folder, by name (the model's `set_body_folder`,
-[commands.md](../core/model-api/src/commands.md) "Folders of the Bodies
+[reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md) "Folders of the Bodies
 folder"); the `.f3d` import keeps the folders the file keeps its bodies
 in. The Browser lists the folders under the Bodies folder, in the order
 their first bodies come and before the bodies in no folder, each with
@@ -5758,7 +5781,7 @@ Folders in the Browser (mitcad#2103, GitHub mitcad/Mitcad#491): bodies and
 components are put into folders from their rows, organization only (no
 geometry, timeline, bill of materials, joint, drawing or export changes).
 A component's occurrences can be in folders of their parent component
-(the model's `set_occurrence_folder`, [commands.md](../core/model-api/src/commands.md)
+(the model's `set_occurrence_folder`, [reference/assemblies.md](../core/model-api/src/reference/assemblies.md)
 "Folders of a component's occurrences"), listed among the parent's
 occurrences before those in no folder, in the order of their first
 occurrences, each with its occurrences under it in the model's order,
@@ -5839,7 +5862,7 @@ with `app.ui-windows-browser-folders` and `app.ui-macos-browser-folders`
 Selection Sets (mitcad#2192, GitHub mitcad/Mitcad#493): named sets of
 links to bodies, components, sketches, construction geometry, joints and
 features, kept with the design (the model's `selection_sets`,
-[commands.md](../core/model-api/src/commands.md) "Selection sets"). A set
+[reference/construction-measure.md](../core/model-api/src/reference/construction-measure.md) "Selection sets"). A set
 changes no geometry, timeline, bill of materials or export.
 
 - **Create Selection Set** on the row of a body, a component (not the
@@ -5948,7 +5971,7 @@ Construction Sets (mitcad#2514, GitHub mitcad/Mitcad#656): named groups of
 a component's Browser rows that collect the sketches, 3D sketches,
 construction geometry and surface bodies of a surfacing session as they
 are made, kept with the design (the model's `construction_sets`,
-[commands.md](../core/model-api/src/commands.md) "Construction sets").
+[reference/construction-measure.md](../core/model-api/src/reference/construction-measure.md) "Construction sets").
 Organisation only: the items keep their component, timeline place and
 references.
 
@@ -6075,8 +6098,8 @@ New content under hidden parents (mitcad#1995): a command that adds a
 body or a component to a component that only hidden occurrences place
 (Insert Component, Insert from Library, Component from Web, New
 Component, a feature's new body) shows those occurrences in its own undo
-step (the model does it, [commands.md](../core/model-api/src/commands.md),
-"New content under hidden parents is shown"). `MainWindow::noteShownParents`
+step (the model does it, [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md),
+"New content under hidden parents and in an isolation"). `MainWindow::noteShownParents`
 says so from the reply's `shown_parents`, for the synchronous and the
 asynchronous commands alike: "Fairlead:1 was hidden; shown so the new
 component can be seen." (a new body for a feature), as a hint again when
@@ -6181,7 +6204,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
 - **Rows:** a row's `SelectionItem` (`BrowserNode::item`) carries the
   occurrence path. Light bulbs: `set_body_visible`,
   `set_occurrence_visible`, `set_feature_visible`, `set_origin_visible`
-  (commands.md, "Visibility and display"); a folder sets all of its own as
+  (reference/app-and-agents.md, "Visibility and display"); a folder sets all of its own as
   one undo step. The model decides what is shown (the `timeline` query's
   `visible`, `DocumentSnapshot::featureShown`): a sketch whose bulb was
   not set is hidden while a feature uses it. The view shows only what is
@@ -6299,7 +6322,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   2 features?`) with `These features use it:` (`use them:`) and the list,
   buttons **Suppress All** (default), **Suppress Only This** (**Suppress
   Only These** for several) and Cancel. Suppress All sends
-  `suppress_feature` with `dependents: true` (commands.md, Suppressing with
+  `suppress_feature` with `dependents: true` (reference/core.md, Suppressing with
   the dependents), so nothing is left failing for want of what it used;
   Suppress Only This suppresses only them, as before, and the dependents
   fail; Cancel changes nothing. Unsuppress never asks: nothing records which
@@ -6331,7 +6354,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
 - **Find Repeated Parts** (mitcad#1277): a body row whose feature is a
   base feature (an imported file's bodies) offers it after Create
   Components from Bodies (`BrowserController::findRepeatedParts`). It runs
-  `find_repeated_parts` on that feature (core/model-api/src/commands.md,
+  `find_repeated_parts` on that feature (core/model-api/src/reference/assemblies.md,
   *Find Repeated Parts*): the copies among its bodies become occurrences
   of one component each, one undo step, without the hybrid-assembly
   question (the user asked for components). The status says how many
@@ -6536,7 +6559,8 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   Browser's (title Timeline, chevron, the Browser card's width, sharing
   the column with its kept split) and back to the bottom bar. While a
   sketch is edited the sketch's work steps take its place there as at the
-  bottom. Logs: `Preferences: timeline list` (`strip`), `Timeline panel:
+  bottom, or, with Sketch steps Above the timeline (mitcad#5214), a room
+  at the top of its place, the panel or card keeping its size. Logs: `Preferences: timeline list` (`strip`), `Timeline panel:
   history list under the Browser` (`strip at the bottom`), `Timeline
   presentation: history list` (`strip`), `History list: Sketch1, Base,
   [Posts: Post, Cap], (2 hidden); marker after Base` (a folded group
@@ -6741,7 +6765,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   design itself: Save As) and not on a linked or library component's row
   (`BrowserController::browserMenu`, `DocumentHost::saveComponentAsDesign`).
   Its dialog lists what the
-  [`save_component_as_design`](../core/model-api/src/commands.md#saving-a-component-as-a-design)
+  [`save_component_as_design`](../core/model-api/src/reference/linked-designs.md#saving-a-component-as-a-design)
   query says the new design freezes or leaves out (logged `Save Component
   as Design dialog opened: Box; references: Sketch3: its projection of
   A:1, frozen at its current geometry | …`, or `references: none`), and
@@ -6804,7 +6828,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `envelope`). Show as Envelope… asks for the detail size in a text dialog
   (`Show as Envelope`; empty: the component's, else automatic, the shown
   size proposed) and runs
-  [`set_link_envelope`](../core/model-api/src/commands-2.md#linked-components-shown-by-their-envelopes)
+  [`set_link_envelope`](../core/model-api/src/reference/solid-features.md#linked-components-shown-by-their-envelopes)
   for the row's occurrence (one shown otherwise than its component then
   is in a component of its own, its row `Machine Envelope:2`), Show All
   as Envelope… with `all` for every occurrence of the component, Show in
@@ -6839,7 +6863,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   each item is marked (`TimelineWidget::setMarkedFeatures`): a face's own
   feature (`F3` of `F3:side(c1)`) where the timeline has it, else, and for
   an edge, a vertex or a whole body, the body's last feature (the
-  [`bodies`](../core/model-api/src/commands-2.md#the-last-feature-of-each-body)
+  [`bodies`](../core/model-api/src/reference/solid-features.md#the-last-feature-of-each-body)
   query's `last_feature`, read with the snapshot), a sketch's item its
   sketch, a sketch or construction feature itself. The mark is
   secondary, not a selection: in the browser an outline of the accent
@@ -7097,7 +7121,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   XZ, YZ at least 45 degrees from the axis, never from the view), or a
   straight edge (the plane through its middle, normal to it). The plane
   is kept as that reference with its occurrence (`core/model-api`
-  `commands.md`, "A section through a pick"). A face or circle with an
+  `reference/construction-measure.md`, "A section through a pick"). A face or circle with an
   axis of its own (`ownsSectionAxis`) turns by Angle about that axis
   without an Axis: the ring is drawn about the axis the model's
   `section_plane` answer gives, OK keeps the `angle` without `axis`, and
@@ -7267,7 +7291,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `parameters-sort.mitcad-ui`: the Unit column of a number without a
   unit, a parameter added with Number).
 - **Edit Parameters, groups** (mitcad#2180; the model's commands:
-  `core/model-api/src/commands.md`, "Parameter groups"): under User
+  `core/model-api/src/reference/parameters.md`, "Parameter groups"): under User
   Parameters each group of user parameters is a collapsible row (a folder
   icon, its own name; its path in the tooltip) with its subgroups first
   and then its parameters; ungrouped parameters stay directly under User
@@ -7617,7 +7641,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `keep`) with `Material <name>: <cmd>`, and
   refusals `Materials: <cmd> refused: <reason>`
   - **Material properties** (mitcad#1213, `print/MaterialProperties.*`,
-    [commands.md](../core/model-api/src/commands-2.md#material-properties)).
+    [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md#material-properties)).
     General's Density is in the design's density unit (g/cm³, lb/in³ in
     an inch design); under Appearances `MaterialPropertiesBox`:
     **Mechanical** (Young's modulus, Poisson's ratio, Yield strength,
@@ -7702,7 +7726,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
     (the `properties` query's `material_properties`).
   - **Variants** (mitcad#1054, `print/MaterialVariantsPage.*`; one
     filament is one material, its values per printer and nozzle its
-    variants, [commands.md](../core/model-api/src/commands-2.md#a-filaments-variants-per-printer-and-nozzle)):
+    variants, [reference/printing.md](../core/model-api/src/reference/printing.md#a-filaments-variants-per-printer-and-nozzle)):
     the last tab of a plastic, after its print settings
     (`SettingsForm::setEndPage`; not while searching). The variants'
     list, one row each: `Bench X, 0.4 mm nozzle` (`Bench Y, any nozzle`)
@@ -7732,7 +7756,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
     nozzle`.
   - **Appearances of a material** (mitcad#1055, mitcad#1083,
     `print/AppearancePicker.*`; a filament's color is its appearance,
-    [commands.md](../core/model-api/src/commands-2.md#a-filaments-colour-is-its-appearance)).
+    [reference/printing.md](../core/model-api/src/reference/printing.md#a-filaments-colour-is-its-appearance)).
     **Appearances** on General is one list (`materialAppearances`) of
     every appearance the material offers (the `materials` query's
     `appearances`, its default first): each row its swatch (a small lit
@@ -8088,7 +8112,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   at x,y` (`clear <key>`, `tab <category>`, `search`, `advanced`) and `Own
   settings close at x,y` (`tools/ui-print-settings-test.sh`).
 - **Edit Parameters, limits** (mitcad#665; the model's side:
-  [Parameter limits](../core/model-api/src/commands-2.md#parameter-limits)):
+  [Parameter limits](../core/model-api/src/reference/parameters.md#parameter-limits)):
   the columns Min, Max, Step, Strict and Slider come after the star (the
   first six keep their numbers, which UI scripts use). Min, Max and Step
   are expressions edited in place (`set_parameter` `min`/`max`/`step`; an
@@ -8115,7 +8139,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `tools/ui-parameter-limits-test.sh`.
 - **Configurations** (mitcad#807; the design note
   [docs/configurations.md](../docs/configurations.md), the model's side:
-  [Configurations](../core/model-api/src/commands-2.md#configurations-options-rows-and-rules)):
+  [Configurations](../core/model-api/src/reference/parameters.md#configurations-options-rows-and-rules)):
   `solid.configurations` (Configurations…, MANAGE › CONFIGURATIONS since
   mitcad#1975, and in the Edit menu) opens `ConfigurationsDialog`, a
   window of its own (not modal, as Edit Parameters; the same in the
@@ -8633,7 +8657,7 @@ go back unchanged) and the page's `rules`; Undo and Redo are the model's
   is the same in the Floating and Docked layouts.
 
 Tests: `app.unit` (`app/tests/rule_blocks.cpp`: the round trip of every
-rule of the design note and of commands.md, and of rules with formula
+rule of the design note and of reference/parameters.md, and of rules with formula
 blocks; canonical text; every such rule through the text reader and back,
 a non-canonical text read canonically, a wrong line's place and reason;
 the edits; Add's templates, each a complete rule, the range template
@@ -8661,7 +8685,7 @@ sheet rules):
 - **Recompute All** (`manage.recompute_all`): every feature of the design
   evaluated again from the start, without the memory cache's or the
   result store's results (the model's `recompute` with `all`,
-  commands.md *Recompute All*). It runs as every model command does
+  reference/core.md *Recompute All*). It runs as every model command does
   (`runCommand`: a job, the busy cursor and then the progress dialog with
   Cancel; a cancel leaves the design as it was). What it measured anew
   is one undo step, `Recompute All`, when it changed; a failed feature is
@@ -8702,7 +8726,7 @@ that menu once signed in.
 
 The ASSEMBLE group of the ASSEMBLY tab (mitcad#55, on the SOLID tab until
 mitcad#2690, [The Assembly tab](COMMANDS-3.md#the-assembly-tab); `commands/JointCommands.cpp`;
-the model's side in commands.md, "Joints"). A joint goes into the active
+the model's side in reference/assemblies.md, "Joints"). A joint goes into the active
 component, or into the one that holds its picks when the question or the
 preference says so ([The component that holds the
 picks](#the-component-that-holds-the-picks), mitcad#1856); an edit keeps
@@ -8810,7 +8834,7 @@ build with a message.
   and the Motion Origin's `frame_override` while it stays (mitcad#1885).
 - **Joint Origin** (`assemble.joint_origin`): geometry of the active
   component itself, Offset, Angle, Flip; a `frame_override` is kept.
-  **Mount Frame** (mitcad#525; commands.md, "Mount frames") makes it a
+  **Mount Frame** (mitcad#525; reference/linked-designs.md, "Mount frames") makes it a
   mount frame of the part, for placing it from a library: Name, Mounts
   (On a face, Into a hole (its shaft), Onto a shaft (its hole), Grid of
   cells, Foot on a grid), Moves (the joint a placement makes: Fixed, Free
@@ -8843,7 +8867,7 @@ build with a message.
   keeps its own path (mitcad#4012): picks at different levels (a
   component of the root and a part of a Flexible placement, or parts of
   two placements) give a group across levels, which holds them together
-  (commands.md, "Rigid groups on the parts of Flexible placements" and
+  (reference/assemblies.md, "Rigid groups inside flexible placements" and
   "Rigid groups across levels").
 - **Drive Joint** (`assemble.drive_joint`): a joint (a feature: the
   timeline, the Joints folder, or the newest drivable one), its Motion and
@@ -8889,7 +8913,7 @@ build with a message.
 - **Constraint Set** (`assemble.constraint`, mitcad#148, named Assembly
   Constraint before mitcad#2293; a menu entry beside Constraint; the
   model's side in
-  commands.md, "Assembly constraints"): a `constraint_set` in the active
+  reference/assemblies.md, "Assembly constraints"): a `constraint_set` in the active
   component, its rows a `listInput` (`rows`, Add Constraint): Geometry 1
   and Geometry 2 (as Joint's origins: `givesFrame`; a mount frame and a
   `frame_override` loaded and kept as Joint's, mitcad#1885), Type, and per type
@@ -8983,7 +9007,7 @@ build with a message.
   `tools/ui-joint-test.sh` (also the reported design of GitHub #256 under
   `MITCAD_MITCAD_REPORTED`), `tools/ui-contact-test.sh`.
 - **Contact Set** (`assemble.contact_set`, `JointCommands.cpp`, mitcad#454;
-  the model's side in commands.md, "Motion studies and contact sets"): a
+  the model's side in reference/assemblies.md, "Motion studies and contact sets"): a
   model command (`modelCommand`): Components (two or more; a body picks
   the occurrence that places it, as paths from the root) and Suppressed;
   OK runs `add_contact_set`, or `edit_contact_set` of the set the browser
@@ -8991,7 +9015,7 @@ build with a message.
   to `load`, which keeps its name in the hidden input `set`). Logs `Added
   contact set Contact1: Pin:1, Wall:1` and `Edited contact set Contact1`.
 - **Motion Link** (`assemble.motion_link`, `JointCommands.cpp`, mitcad#466;
-  the model's side in commands.md, "Motion links"): a `motion_link`
+  the model's side in reference/assemblies.md, "Motion links"): a `motion_link`
   feature. Type (Gears, Rack and Pinion, Screw, Ratio, Cam), Driver and
   Follower (joints with free motions, `SelectKind::Feature`, from the
   browser or the timeline) with Driver Motion and Follower Motion (the
@@ -9040,7 +9064,7 @@ build with a message.
   `Key not added to Open: Joint1 tx at step 4: …`, `Kept Open at step 20:
   …`, `Motion study Open closed`. Tests: `tools/ui-motion-study-test.sh`,
   `tools/ui-contact-test.sh`.
-- **Exploded views** (mitcad#2113; the model's side in commands.md,
+- **Exploded views** (mitcad#2113; the model's side in reference/assemblies.md,
   "Exploded views"):
   - **Explode…** (`assemble.explode`, `MainWindowExplode.cpp`,
     `motion/ExplodeViewDialog`): a panel beside the window, not a command
@@ -9232,13 +9256,21 @@ build with a message.
     `Clip:1 is in a rigid group with Base:1, which is grounded`; held
     fixed by its joints (`dof` 0 and not `mobile`): `Fixed:1 cannot move:
     Joint2 is rigid` (several: `Joint2 and Joint3 are rigid`, other kinds
-    `Joint2 (revolute) and Joint3 (slider) hold it`); no joints of its own
-    in its parent component (components do not drag freely): `Plate:1 has
-    no joints in its parent component`, for a body of a component with
-    several bodies `Body3 is a body of Plate: bodies move only with their
-    component, and Plate:1 has no joints in its parent component; Create
-    Components from Bodies makes one component per body`; a body of the
-    root: `Bodies of the root component do not move`. A body that would
+    `Joint2 (revolute) and Joint3 (slider) hold it`); a body of a
+    component with several bodies whose occurrence has no joints of its
+    own in its parent component: `Body3 is a body of Plate: bodies move
+    only with their component, and Plate:1 has no joints in its parent
+    component; Create Components from Bodies makes one component per
+    body`; a component a pattern places: `Plate:1 is placed by a pattern:
+    it moves only with its pattern`; a part of a linked design: `Plate:1 is
+    part of a linked design: it moves only with that design`; a body of the
+    root: `Bodies of the root component do not move`. A component no joint
+    holds is not refused since mitcad#5166: its drag poses it for the
+    session (COMMANDS.md, "Assembly Pose and Pose Component"); only one
+    the drag does not pose unasked (inside a flexible occurrence, for
+    example) still says `Plate:1 has no joints in its
+    parent component: turn on its Assembly Pose in the Browser to pose
+    it`. Esc during a drag puts the components back. A body that would
     drag but not now: the read-only window's reason, `Finish the sketch to
     drag components`, `Close the command to drag components`, `Wait for
     the computation to finish to drag components`. In a command or a
@@ -9251,7 +9283,7 @@ build with a message.
   where the answer's `design` places their occurrence paths (as a
   preview's `placements`), so that the bodies inside a flexible
   occurrence move for it alone.
-- **Flexible** (mitcad#1793; the model's side in commands.md, "Flexible
+- **Flexible** (mitcad#1793; the model's side in reference/assemblies.md, "Flexible
   subassemblies"): a checkable entry on an occurrence's Browser row (not
   the root) whose component has components in it (mitcad#2016) or joints
   or constraint sets of its own (the `joints` query's `joints` and
@@ -9326,7 +9358,7 @@ build with a message.
   Motion Link. The browser's joints log line lists them too
   (`MotionLink1 rack_pinion satisfied`).
 - **Joint highlight** (mitcad#523, `MainWindowJointHighlight.cpp`,
-  `framework/JointHighlight`; the model's side in commands.md, "What each
+  `framework/JointHighlight`; the model's side in reference/assemblies.md, "What each
   side is on"): a joint, as-built joint or constraint set selected outside
   commands (its Joints row, which stands for its feature placed by the
   folder's occurrence, or its timeline cell, placed by its component's
@@ -9369,7 +9401,7 @@ build with a message.
   (ctest `app.ui-windows-joint-highlight`), `app/tests/joint_highlight.cpp`
   (`app.unit`).
 - **Joints drawn by their eyes** (mitcad#4351, GitHub mitcad/Mitcad#1497;
-  the model's side in commands.md, "Joints drawn in the view by their
+  the model's side in reference/assemblies.md, "Joints drawn in the view by their
   eyes"): a Joint row of a joint or an as-built joint has an eye in the
   Show eye's place (both Browser eye settings), and so has a Joints
   folder that holds one; a constraint set's, a rigid group's and a motion
@@ -9414,7 +9446,7 @@ build with a message.
 The SHEET PARTS tab (mitcad#210; a group of the SOLID tab until
 mitcad#1975, [The toolbar's menus](COMMANDS-3.md#the-toolbars-menus);
 `commands/SheetCommands.cpp`, `MainWindowSheet.cpp`; the model's side in
-commands.md, "Sheet rules and base Face" to "Sheet-metal command UI and Flat
+reference/sheet-metal.md, "Sheet rules and base Face" to "Sheet-metal command UI and Flat
 Pattern DXF"). Picks on a sheet metal body are faces and edges; `build` asks the
 model's `sheet_reference` (and for two panels `sheet_seam`) what they stand
 for, and the definitions keep the semantic references (panels, bends,
@@ -9473,7 +9505,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   draws the wall, "The wall is a rectangle of the length and width." or
   "The wall is the outline of its profile sketch.", with **Edit Profile**
   (and **Remove Profile** once there is one). Edit Profile builds the
-  flange as the panel defines it and runs `sheet_flange_profile` (commands.md,
+  flange as the panel defines it and runs `sheet_flange_profile` (reference/sheet-metal.md,
   "A flange's profile sketch"): a new profile is a hidden flange-wall plane
   and a sketch on the wall, at the marker before the flange, holding the
   rectangle of the current Length and Width with its side on the bend line
@@ -9528,7 +9560,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   deg is rarely changed), not to the first value row: Length carries the
   input's keyboard marker (`InputDef::keyboardFirst`, read by the panel's
   hand-over to the values, mitcad#338); the rows keep their order. The model
-  miters the walls where the edges meet (commands.md, "A flange on several
+  miters the walls where the edges meet (reference/sheet-metal.md, "A flange on several
   edges"); a corner it refuses (walls that still meet, a gap that leaves
   no room) says so in words, and the pointer over the message paints the
   walls that meet there and the corner (the refusal's places). Tests:
@@ -9552,7 +9584,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   profile or corner) opens in **Hem** (below) by double-click and Edit
   Feature; Flange edits it too.
 - **Hem** (`sheet.hem`, mitcad#2112; the model's `sheet_flange` with `hem`,
-  commands.md "Hem forms of a flange"; icon `sheet-hem`): an edge folded
+  reference/sheet-metal.md "Hem forms of a flange"; icon `sheet-hem`): an edge folded
   back on itself in one step. **Edge** (a straight edge or side face of the
   sheet), **Form** (Flat, Open, Teardrop, Rolled, Rope, Double; Flat by
   default), **Length** (not for Rolled; from the plane touching the bend's
@@ -9576,7 +9608,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   `tools/ui-sheet-flange-hem-test.sh` makes a teardrop in Flange and edits
   it in Hem.
 - **Convert to Sheet Metal** (`sheet.convert`, mitcad#1949, GitHub
-  mitcad/Mitcad#377; the model's `sheet_convert`, commands.md "Convert to
+  mitcad/Mitcad#377; the model's `sheet_convert`, reference/sheet-metal.md "Convert to
   Sheet Metal"): a solid made a sheet. **Face** (a flat face of a body,
   the panel that stays where it is, the material behind it), **Bend
   Edges** (edges of that body where the sheet bends; none: a plate, or
@@ -9636,7 +9668,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   Approximate, OK, the body's volume kept, its Flat Pattern approximate;
   edited with 24 triangles, its stated deviation larger).
 - **Lofted Flange** (`sheet.lofted_flange`, mitcad#2512; the model's
-  `sheet_lofted_flange`, commands.md "Lofted Flange"; icon
+  `sheet_lofted_flange`, reference/sheet-metal.md "Lofted Flange"; icon
   `sheet-lofted-flange`, in the Create group after Convert to Sheet
   Metal): a transition made as sheet between two profiles, for ducts,
   hoods and hoppers. **First Profile** and **Second Profile** (each a
@@ -9736,7 +9768,7 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   sheet. The preview shows the cut holes and their count. Edit the timeline
   feature to change its picks or values.
 - **Bead** (`sheet.bead`, mitcad#2645; the model's `sheet_bead`,
-  commands.md "Bead"; icon `sheet-bead`, after Perforate in Sheet Parts ›
+  reference/sheet-metal.md "Bead"; icon `sheet-bead`, after Perforate in Sheet Parts ›
   Modify): stiffening ribs pressed into a flat face along sketch lines and
   arcs on it. **Body** (a sheet-metal body or one of its flat faces),
   **Center Lines** (lines, arcs and circles of one sketch on a flat face of
@@ -9849,7 +9881,7 @@ preview, analytic volumes or flat areas, an edit from the timeline and Undo).
 
 The SURFACE tab (mitcad#455; a group of the SOLID tab until mitcad#1975,
 [The toolbar's menus](COMMANDS-3.md#the-toolbars-menus);
-`commands/SurfaceCommands.cpp`; the model's side in commands.md,
+`commands/SurfaceCommands.cpp`; the model's side in reference/sweeps-surfaces.md,
 "Surface modelling" and "Patch, Stitch and Thicken"), after SOLID in the
 layout file's tabs and the native macOS ribbon's list.
 
@@ -9955,7 +9987,7 @@ layout file's tabs and the native macOS ribbon's list.
   single free edge per point; a whole opening entry from a script as the
   opening); paths without free edges go through `pathOf`/`pathItems`
   unchanged. Edited, a sweep or a loft whose path or rails hold free edges
-  opens in its panel (`canEdit`). The model's form: `commands.md`,
+  opens in its panel (`canEdit`). The model's form: `reference/sweeps-surfaces.md`,
   "Free edges as paths". Surface Revolve's and Surface Helix's Axis take
   them since mitcad#2889 (next).
 - **Free edges as axes and along paths** (mitcad#2889): Surface
@@ -9972,7 +10004,7 @@ layout file's tabs and the native macOS ribbon's list.
   Path (`ConstructCommands.cpp`, `Field::Path`) take single free edges
   as Surface Sweep's Path does (`edgePathOf`/`edgePathItems`, the public
   names of `sheetPathOf`/`sheetPathItems`). The model's form:
-  `commands.md`, "Free edges as axes and along paths". UI test:
+  `reference/sweeps-surfaces.md`, "Free edges as axes and along paths". UI test:
   `tools/ui-surface-revolve-free-edge-test.sh` (the rim's edge taken as
   both features' axis, saved, opened again, both edited and saved).
 - **Offset Surface** takes faces of one body, Distance and Tangent Chain
@@ -10097,7 +10129,7 @@ layout file's tabs and the native macOS ribbon's list.
 ## BUILD
 
 The BUILD tab (mitcad#375, `commands/BuildCommands.cpp`, `build/`; the
-model's side in commands.md, "BUILD: profile assemblies"; the parts'
+model's side in reference/build.md, "BUILD: profile assemblies"; the parts'
 `build` blocks in [docs/libraries.md](../docs/libraries.md#build-components))
 builds frames of slot profiles with their connectors, panels and linear
 parts, and timber construction ([Timber](#timber), mitcad#478). It is a tab of its own beside SOLID (`Ribbon::groups("BUILD")`:
@@ -10120,12 +10152,12 @@ places one and closes it.
 
 | Command | Panel | Model |
 |---|---|---|
-| `build.profile` Profile | grows as the placement needs it (mitcad#394). At first: Part, a tile with the chosen part's picture, name, supplier and part number (`withChoiceTile`, mitcad#427); a click on it, or Enter or Space, opens the component picker with the role's parts, filtered to the system chosen last (mitcad#418); Search and System are hidden inputs (for live MCP); Place On (none needed for the first part); Length (the part's stock length, else 500 mm; also a box at the cursor, `withCursorBox`, and a handle at the free end while the length is a number); for a ground placement Direction, icon buttons Face normal, X, Y, Z, -X, -Y, -Z (`withChoiceIcons`, default Z: standing; `at.direction`; Face normal, offered while a face is picked and chosen by that pick, sends none: the face's outward normal, mitcad#2000). Length's mode as five icon buttons (mitcad#427, `withChoiceIcons`: Auto: to the face it meets, Auto: to its center, Auto: through it, Typed length, Auto: to a face you pick, plus an offset (mitcad#1630); their labels the tooltips; in a ground placement only the last two are offered, `withChoiceOffered`); to a face adds To Face (a face, a plane or a profile's end, picked anywhere, beside the part too; shown empty, it takes the next click, and it stays for the next part placed) and Face Offset (default 0, signed along the part) and, by the pick: an **end pick** adds Direction (mitcad#417: Auto, the click's zone of the end face, `Auto: by the click (+X)`; Straight; the four turns square to the part it meets, `end.turns`, named by the host axis they run along, `+X`, else `Side 1`..`Side 4`), on a corner Offset (the new part's end from the outer side, positive towards the turn, default 0) and Miter (Auto, `Auto (none)`: the panel's turns are square, and a square corner lies on the end face, mitcad#427; `Auto (<cut>)` when the click's preview says another; None; Shared, not offered at a corner offset other than 0; Cut the new part; Cut the existing part) with Miter Angle; the end pick's view hint says that Miter Shared miters both components (mitcad#1940, *Mitering two profiles*); a **side pick** adds Offset and From (End A, End B, Middle, Middle of Gap, mitcad#1401), which the click fills; either adds Rotate (0, 90, 180, 270 deg) and Flip, and a side pick of a profile Tilt below Rotate (mitcad#444: 0 deg, the lean along the part it stands on, positive towards its end B, up to 80 deg; an arc handle at the foot, a ring about the slot's cross axis, drags it, the angle in the box at the cursor while it is dragged; the foot is cut to lie on the side, an auto length ends flush on the face it meets; Offset and From then refer to the foot's long point; sent as `tilt` when not 0). Placement, last, once the design has a part to go on: four icon buttons (mitcad#427, no More; Automatic: where the click is, the default; On a profile's side; On a profile's end; On a plane (as the first part): a ground placement again; their labels the tooltips). **Method** (mitcad#1965, after the part): By clicks (the default: the placements above) or Along sketch lines. Along sketch lines hides the placement inputs by clicks (Rotate and Flip stay) and shows Lines (sketch lines picked in the view, or whole sketches selected in the Browser; any number), Chain (off: adds the lines joined end to end to the picked ones), Align (Centered on the line, the default; On top of or Under the sketch plane; the four corners, left or right looking along the line, on top or under) and Corners (mitcad#2200: three icon buttons, their labels the tooltips: Miter, the default, the L's shared miters; Butt, at each L the line picked first running through to the outer corner, the other stopping at its side; Square, every end as drawn; a line ending on another's side stops at that side but with Square; three or more ends at a point: the line picked first runs through); the panel says how many profiles and what Corners does, the preview shows each one along its line with square corners and its length, and a `Runs through` marker on the profile that runs through at each L and point of three or more (`build_preview`'s `lines.joints`), and Place sends `build_place` with `lines` (`curves`, `chain`, `align`, `corners` as `mitre`, `butt` or `none`, and `rotate` and `flip`; commands.md, *Along sketch lines*): one profile per straight line, each following its line, the joints' conditions kept with them, one undo step; an arc, a circle or a spline among the lines is refused in the model's words; afterwards each joint changes with Ends' Joint, and an end to a face with Length's Auto: to a face you pick. The result names where the part goes (`Adds to: Root`, the `build_host` query). **Place** (Enter) places it, also without a pick in a ground placement (at the origin), and the panel stays for the next one; **Shift + click** (mitcad#451, [Selection inputs](#selection-inputs)) on a place Place On takes picks it and places the part at once with the panel's values, then the next one follows as after Place (a plain click still only previews; one that cannot be placed makes nothing and the panel says why); the view's hint says `Shift+click places at once`; **Close** (Esc) keeps what was placed | `build_host`, `build_preview` while the inputs change, `build_place` on Place |
+| `build.profile` Profile | grows as the placement needs it (mitcad#394). At first: Part, a tile with the chosen part's picture, name, supplier and part number (`withChoiceTile`, mitcad#427); a click on it, or Enter or Space, opens the component picker with the role's parts, filtered to the system chosen last (mitcad#418); Search and System are hidden inputs (for live MCP); Place On (none needed for the first part); Length (the part's stock length, else 500 mm; also a box at the cursor, `withCursorBox`, and a handle at the free end while the length is a number); for a ground placement Direction, icon buttons Face normal, X, Y, Z, -X, -Y, -Z (`withChoiceIcons`, default Z: standing; `at.direction`; Face normal, offered while a face is picked and chosen by that pick, sends none: the face's outward normal, mitcad#2000). Length's mode as five icon buttons (mitcad#427, `withChoiceIcons`: Auto: to the face it meets, Auto: to its center, Auto: through it, Typed length, Auto: to a face you pick, plus an offset (mitcad#1630); their labels the tooltips; in a ground placement only the last two are offered, `withChoiceOffered`); to a face adds To Face (a face, a plane or a profile's end, picked anywhere, beside the part too; shown empty, it takes the next click, and it stays for the next part placed) and Face Offset (default 0, signed along the part) and, by the pick: an **end pick** adds Direction (mitcad#417: Auto, the click's zone of the end face, `Auto: by the click (+X)`; Straight; the four turns square to the part it meets, `end.turns`, named by the host axis they run along, `+X`, else `Side 1`..`Side 4`), on a corner Offset (the new part's end from the outer side, positive towards the turn, default 0) and Miter (Auto, `Auto (none)`: the panel's turns are square, and a square corner lies on the end face, mitcad#427; `Auto (<cut>)` when the click's preview says another; None; Shared, not offered at a corner offset other than 0; Cut the new part; Cut the existing part) with Miter Angle; the end pick's view hint says that Miter Shared miters both components (mitcad#1940, *Mitering two profiles*); a **side pick** adds Offset and From (End A, End B, Middle, Middle of Gap, mitcad#1401), which the click fills; either adds Rotate (0, 90, 180, 270 deg) and Flip, and a side pick of a profile Tilt below Rotate (mitcad#444: 0 deg, the lean along the part it stands on, positive towards its end B, up to 80 deg; an arc handle at the foot, a ring about the slot's cross axis, drags it, the angle in the box at the cursor while it is dragged; the foot is cut to lie on the side, an auto length ends flush on the face it meets; Offset and From then refer to the foot's long point; sent as `tilt` when not 0). Placement, last, once the design has a part to go on: four icon buttons (mitcad#427, no More; Automatic: where the click is, the default; On a profile's side; On a profile's end; On a plane (as the first part): a ground placement again; their labels the tooltips). **Method** (mitcad#1965, after the part): By clicks (the default: the placements above) or Along sketch lines. Along sketch lines hides the placement inputs by clicks (Rotate and Flip stay) and shows Lines (sketch lines picked in the view, or whole sketches selected in the Browser; any number), Chain (off: adds the lines joined end to end to the picked ones), Align (Centered on the line, the default; On top of or Under the sketch plane; the four corners, left or right looking along the line, on top or under) and Corners (mitcad#2200: three icon buttons, their labels the tooltips: Miter, the default, the L's shared miters; Butt, at each L the line picked first running through to the outer corner, the other stopping at its side; Square, every end as drawn; a line ending on another's side stops at that side but with Square; three or more ends at a point: the line picked first runs through); the panel says how many profiles and what Corners does, the preview shows each one along its line with square corners and its length, and a `Runs through` marker on the profile that runs through at each L and point of three or more (`build_preview`'s `lines.joints`), and Place sends `build_place` with `lines` (`curves`, `chain`, `align`, `corners` as `mitre`, `butt` or `none`, and `rotate` and `flip`; reference/build.md, *Along sketch lines*): one profile per straight line, each following its line, the joints' conditions kept with them, one undo step; an arc, a circle or a spline among the lines is refused in the model's words; afterwards each joint changes with Ends' Joint, and an end to a face with Length's Auto: to a face you pick. The result names where the part goes (`Adds to: Root`, the `build_host` query). **Place** (Enter) places it, also without a pick in a ground placement (at the origin), and the panel stays for the next one; **Shift + click** (mitcad#451, [Selection inputs](#selection-inputs)) on a place Place On takes picks it and places the part at once with the panel's values, then the next one follows as after Place (a plain click still only previews; one that cannot be placed makes nothing and the panel says why); the view's hint says `Shift+click places at once`; **Close** (Esc) keeps what was placed | `build_host`, `build_preview` while the inputs change, `build_place` on Place |
 | `build.timber` Timber | [Timber](#timber), TIMBER group (mitcad#478, mitcad#520): Part (the picker of timber only, `timber`), Mode (four icon buttons: On a member, Spacing, Two points, Along an edge, mitcad#1814), then Mode's inputs; On a member with Profile's Length (Auto: face, center, through, Tab; typed, the box at the cursor, the handle); Place (Enter) repeats, Close keeps what was placed | `build_preview`, `build_place` with `to`, `lie`, `length`, `spacing`, `along` |
 | `build.wall` Wall | [Timber](#timber), TIMBER group (mitcad#479, mitcad#520): Part, Start, End, Length (Auto or Typed, on another wall) and Length, Direction, From and Offset (on another wall), Height, Spacing, Top Plates, Corner, Openings (a tile that opens the Openings window, mitcad#519), Fasteners with Fastener, Size and Count; the members previewed as boxes; Place (Enter) repeats | `build_preview` with `frame`, `build_frame` (`kind: wall`) |
 | `build.floor_roof` Floor / Roof | [Timber](#timber), TIMBER group (mitcad#479, mitcad#520): Part, Kind (two icon buttons: Floor or ceiling, Roof), then only that kind's inputs: a floor's Start, End, Length, Width, Direction, Spacing, Openings (the Openings window), Blocking; a roof's Walls, Roof, Pitch from Walls, Pitch, Overhang; Fasteners with Fastener, Size and Count; Place (Enter) repeats | `build_preview` with `frame`, `build_frame` (`kind: floor`, `roof`) |
 | `build.panel` Panel | Part, the tile that opens the component picker (panels; mitcad#427; on a timber member's face sheets, mitcad#478); Frame Face (an inner face of a frame puts it in the slots, an outer face on the surface with clamps, a timber member's face a sheet on it); Thickness when the panel's thickness is a parameter. Place repeats; Shift + click on a face places at once (mitcad#451) | `build_preview`, `build_panel`; `fits` false is shown with its reason, not refused |
-| `build.casework` Casework | after Panel (mitcad#2604, `commands/CaseworkCommand.cpp`), a model command: Type (Cabinet, Box, Drawer), Width, Depth, Height (outside), Thickness (Auto: the type's, 18, 10 or 12 mm), Joint Depth (Auto: a third of the thickness), Material (None, Birch Plywood, Birch, Oak, Pine, MDF); a cabinet's Shelves, Shelf Joint (Dado, Shelf Pins), Back (In a Rabbet, None), Back Thickness, Drawers (0: none; drawers in the opening, which hides Shelves, Shelf Joint and Doors and shows Slide Clearance, mitcad#2604 step 3), Doors (None, One, Two), Door Gap (round the doors or the drawer fronts); a box's or drawer's Corner Joint (Box Joint, Through Dovetail, Half-Blind Dovetail, Rabbet, Butt), Bottom (In a Groove, In a Rabbet), Bottom Thickness; a box's Lid (None, Lift-Off, Hinged, Sliding) and Lid Thickness (Auto); a drawer's Front Overlay and Slide Clearance; As a Component (on). Only the fields of the chosen type are sent; a refusal is said in the model's words and the panel stays open. Logged for UI tests: `Casework <type>, <width> x <depth> x <height>`; test `tools/ui-casework-test.sh` | `add_casework` (commands.md, *Casework*): the panels as Box features, their Wood Joints and grooves, the casework's parameters in a group of their own; one undo step |
+| `build.casework` Casework | after Panel (mitcad#2604, `commands/CaseworkCommand.cpp`), a model command: Type (Cabinet, Box, Drawer), Width, Depth, Height (outside), Thickness (Auto: the type's, 18, 10 or 12 mm), Joint Depth (Auto: a third of the thickness), Material (None, Birch Plywood, Birch, Oak, Pine, MDF); a cabinet's Shelves, Shelf Joint (Dado, Shelf Pins), Back (In a Rabbet, None), Back Thickness, Drawers (0: none; drawers in the opening, which hides Shelves, Shelf Joint and Doors and shows Slide Clearance, mitcad#2604 step 3), Doors (None, One, Two), Door Gap (round the doors or the drawer fronts); a box's or drawer's Corner Joint (Box Joint, Through Dovetail, Half-Blind Dovetail, Rabbet, Butt), Bottom (In a Groove, In a Rabbet), Bottom Thickness; a box's Lid (None, Lift-Off, Hinged, Sliding) and Lid Thickness (Auto); a drawer's Front Overlay and Slide Clearance; As a Component (on). Only the fields of the chosen type are sent; a refusal is said in the model's words and the panel stays open. Logged for UI tests: `Casework <type>, <width> x <depth> x <height>`; test `tools/ui-casework-test.sh` | `add_casework` (reference/build.md, *Casework*): the panels as Box features, their Wood Joints and grooves, the casework's parameters in a group of their own; one undo step |
 | `build.linear` Linear Component | as Profile (its component picker too) without the miter (rails are cut to length; a carriage on its rail gets the joint its `mate` says); for a part that slides on another (its `mate`: a carriage) Min and Max after Flip (mitcad#2088: its travel limits along the rail from its end A, length fields (units, expressions); empty, the default, shown as Flush with end A and Flush with end B, the latter following the rail's length) | `build_preview`, `build_place` (with `limits` when Min or Max is typed, an empty one null) |
 | `build.gear_drive` Gear Drive | after Linear Component ([Gear Drive](#gear-drive-mitcad2608), mitcad#2608): Place On (a plane or face at a point, a shaft or an axis), Type (Planetary, Gear Train, Rack and Pinion, Bevel Pair, Worm Drive, Crown Drive, icon buttons; the worm drive mitcad#2827, the crown drive mitcad#2932) with its teeth, Module, Face Width, Pressure Angle, Helical Teeth and Helix Angle, Backlash, Bores, Contact Set, Housing with Wall Thickness and Clearance (mitcad#2827); the note shows the ratios, a set the model refuses is said in its words; opened on a drive whose member is selected and changed in place | `gear_drive_values` (the note, refusals), `add_gear_drive` (previewed and taken back, then on OK), `gear_drive` and `edit_gear_drive` for a drive opened again |
 | `build.connector` Connector | Near (a click on a profile chooses the nearest junction), Junction (every junction, `L junction of Part1 and Part2`, `, connected`), Connector (the parts that fit, best first, each with the library's picture of it (`library_preview`, `withChoiceImages`), its supplier and part number; shown as a tile, `withChoiceTile`, mitcad#427, that opens the component picker with the fitting connectors first and, grayed with the reason, those that nearly fit; a new junction gives it new ones), With Nuts and Screws, With End Machining, Show All Junctions. The junctions of the profile under the mouse are marked in the view at their `at_frame` (`L`, `T (connected)`; `CommandDef::hover`, `previewMarkersIn`), the chosen one always (`> L`), every one with Show All Junctions; the panel lists the fitting connectors and, grayed, those that nearly fit with the reason; the two profiles are highlighted. The chosen connector is previewed where it goes (`build_preview` with `build_connect`'s fields; its shape `analysis_shape` `{"shape": "build_preview", "junction", "part", ...}`), its fasteners as markers, the machining it needs in the panel; choosing another in the list previews that one. **Connect** repeats and moves on to the nearest junction not connected; Shift + click near a junction connects it at once (mitcad#451; the view's hint says so while Near is empty) | `build_junctions`, `library_build_candidates` with the junction, `build_preview`, `build_connect` |
@@ -10277,7 +10309,7 @@ places one and closes it.
   face (`geometry` `plane`) snaps the part to the face's center of area:
   `at` has no `point`, so the model starts it at the face's middle and
   lines its sides up with the face's longest straight edge (the frame's
-  x, *Ground placements* in commands.md); the click's place on the face
+  x, *Ground placements* in reference/build.md); the click's place on the face
   does not move it. Rotate is offered there and turns it further
   (`rotate`); the preview shows it before Place.
   Length's modes work from there as on the ground (typed, or to a face
@@ -10324,7 +10356,7 @@ places one and closes it.
 - **Side snaps:** a click on a side goes flush with an end within one
   section width of it, or to the middle, the middle of a gap, a line-up
   with another profile (mitcad#1886, below) or a grid point (the model's
-  rules, commands.md, *Side placements*); the result says where (`0.0
+  rules, reference/build.md, *Side placements*); the result says where (`0.0
   mm from end B (flush B)`), and the markers show the ends and the middle
   (`flush A`, `flush B`, `middle`, `middle of gap`) and the snap taken
   (`> flush B`).
@@ -10342,7 +10374,7 @@ places one and closes it.
   or more slots, the click's place across the side decides how a profile
   stands there, apart from the snaps along it: near the side's center
   line it stands centered on the side (`side_x+`, the side's middle
-  between its slots; commands.md, *Across a side with several slots*),
+  between its slots; reference/build.md, *Across a side with several slots*),
   near a slot on that slot. The preview's `side.across` (`middle`,
   `slot`; null on a side with one slot) is said in the panel (`Across:
   centered on the side (click near a slot to place on it)`, `Across: on
@@ -10362,7 +10394,7 @@ places one and closes it.
   profiles standing on the slot (`middle of gap`, the preview's `snaps`
   of kind `gap`); a click there fills From Middle of Gap and Offset 0
   (`BUILD side click: From Middle of Gap, Offset 0 mm (gap)`), and the
-  placed part stays centered between those profiles (commands.md, *Middle
+  placed part stays centered between those profiles (reference/build.md, *Middle
   of Gap*). Its offset is the part's center from the stretch's middle;
   changing From to or from it keeps the part in place with the stretch
   the preview's `side.gap` gives (`start`, `end` from end A), and does
@@ -10372,7 +10404,7 @@ places one and closes it.
   does not stand on that slot (beside the part it goes on, above or below
   it, crossing it, on another member): its center plane on that
   profile's (`inline`) or a side face flush with that profile's face
-  (`flush_face`; commands.md, *In line with other profiles*). The
+  (`flush_face`; reference/build.md, *In line with other profiles*). The
   markers name the profile (`in line with Profile 3`, `flush with Profile
   3`; the snap taken `> in line with Profile 3`), only those within three
   of the part's widths of where it stands, and the result says it
@@ -10380,7 +10412,7 @@ places one and closes it.
   filled as between snaps, from the nearer end
   (`BUILD side click: From End B, Offset 175 mm (inline with Profile 3)`),
   so a typed offset still overrides it.
-- **Parallel** (mitcad#2201; commands.md, *BUILD: profiles in
+- **Parallel** (mitcad#2201; reference/build.md, *BUILD: profiles in
   parallel*): Profile's Placement has a fifth button, Parallel
   (`build-place-parallel`, `kPlaces`; Linear Component and Timber do not
   offer it). One click on a long side of a profile places the new
@@ -10435,7 +10467,7 @@ places one and closes it.
   the main window has the keyboard (`InputDef::tabCycle`); typing a length
   or dragging its handle switches to Typed length (`onChange`), and
   switching to it starts from the auto length shown.
-- **Length to a face** (mitcad#1630; commands.md, *Length to a face*):
+- **Length to a face** (mitcad#1630; reference/build.md, *Length to a face*):
   no ray; the length ends where the part's axis meets the plane of the
   face in To Face, wherever it is (another upright's top beside this
   one), plus Face Offset: `{"mode": "to_face", "face": {occurrence,
@@ -10557,7 +10589,7 @@ the long point):
 ### End Cap (mitcad#2243)
 
 End Cap, in MODIFY after Ends, closes the open ends of profiles and
-tubes with plates made of their sections (commands.md, *End caps*):
+tubes with plates made of their sections (reference/build.md, *End caps*):
 
 - **Ends**: a click near an end of a profile chooses that end (the ends
   show `A` and `B` while the panel is open, the chosen ones `> A`); any
@@ -10606,7 +10638,7 @@ Gear Drive, in PLACE after Linear Component
 train, a rack and pinion or a bevel pair as one drive: a component of its
 own whose moving members are components on joints, with motion links that
 keep the teeth in mesh, so that Drive Joint, Animate Joint and a motion
-study turn the whole drive from one joint (commands.md, *Gear Drive*).
+study turn the whole drive from one joint (reference/holes-machine-elements.md, *Gear Drive*).
 
 - **Place On** (the shared placement inputs, `PlaceInputs.hpp`): a plane
   or a planar face at a point (its distances from two edges), or a
@@ -10683,7 +10715,7 @@ changed in place to 24 sun teeth; the worm drive made in a housing.
 - **Opened again on a drive**, the note's first line is `<drive>: OK
   changes it in place`; OK runs `edit_gear_drive`, which keeps the ids of
   the members, joints and links the changed drive still has, so that
-  features built on a gear follow the change (commands.md, *Gear Drive:
+  features built on a gear follow the change (reference/holes-machine-elements.md, *Gear Drive:
   housing, lists, edit in place and the worm drive*). As such a change
   makes no new bodies, its preview is the drive changed where it is
   (`Preview Gear Drive: no new bodies, shown applied`), and OK keeps it
@@ -10710,7 +10742,7 @@ changed in place to 24 sun teeth; the worm drive made in a housing.
   each joint the change keeps stays at its driven value (an expression
   too), the others follow by the new ratios; when the driven member is
   held still now or gone, the drive's output stays where it was and its
-  input moves by the new ratio (commands.md, *Gear Drive: the crown
+  input moves by the new ratio (reference/holes-machine-elements.md, *Gear Drive: the crown
   drive and driven values kept by an edit*).
 - Test: `tools/ui-build-gear-drive-test.sh` (and the Windows and macOS
   ones) also runs `tools/ui-scripts/build-gear-drive-crown.mitcad-ui`:
@@ -10720,7 +10752,7 @@ changed in place to 24 sun teeth; the worm drive made in a housing.
 
 ### Timber
 
-Timber construction (mitcad#478; the model's side in commands.md, "BUILD:
+Timber construction (mitcad#478; the model's side in reference/build.md, "BUILD:
 timber construction"; the parts in [docs/libraries.md](../docs/libraries.md#timber-components))
 has a group of its own on the BUILD tab, **TIMBER** (mitcad#520, between
 PLACE and CONNECT), with three tools split by what they build:
@@ -10773,12 +10805,12 @@ timber`). The component picker's choice goes into the tool that asked for it
     choice and binds as Profile's (`bindAutoLength`). A ground placement
     also has **Lie** (Flat or On edge, Tab steps it; `build_place`'s `lie`
     with `at.direction`). A member on another member's end lies as that
-    one does (the model's rule, commands.md, *Frames of members*):
+    one does (the model's rule, reference/build.md, *Frames of members*):
     two boards of one size meet with ends of the same width and flush
     faces; Rotate and Flip still turn it. The last member of a frame, its
     length bound to the first one it meets end to end, closes that corner
     as its start was made: a shared miter cutting both after a mitered
-    start, a square butt after a square one (commands.md, *Frames of
+    start, a square butt after a square one (reference/build.md, *Frames of
     members*); the panel says so (`Closes the corner at end A of <part>: a
     shared miter`). A typed length that ends on that member's outer side
     (or its face) closes the corner the same way (mitcad#492). A member
@@ -10831,7 +10863,7 @@ timber`). The component picker's choice goes into the tool that asked for it
     Start's plane: a click on another member's side gave a member a few
     millimeters long beside the start. Where a point is in another member
     (a center line snapped to) or, free, on its far side, the model cuts
-    that end back to the member's face (commands.md, *Members by two
+    that end back to the member's face (reference/build.md, *Members by two
     points*): a member clicked between two studs fits between them. The
     panel says what each point is on and whether its end was cut (`Start:
     on <member>, its side; cut back to its face`), and the plane (`Lies on
@@ -10864,7 +10896,7 @@ timber`). The component picker's choice goes into the tool that asked for it
     `face`, `occurrence` from the BUILD host, `inset`, `start`, `end`,
     `lift` as typed) and `lie`: the model keeps the edge, the face and the
     offsets in an `edge_frame`, so the member follows the part when its
-    length, width or thickness changes (commands.md, *Members along an
+    length, width or thickness changes (reference/build.md, *Members along an
     edge*). A placed member opens Derived Component (its feature's edit),
     which changes its edge, face, offsets and lie ([Derived
     Component](#derived-component-mitcad1812)).
@@ -10883,7 +10915,7 @@ timber`). The component picker's choice goes into the tool that asked for it
 - **Spacing Set** (`build.spacing`, MODIFY) edits a set as one afterwards:
   its distance, mode, count and members' size.
 - **Wall** and **Floor / Roof** (mitcad#479, tools of their own since
-  mitcad#520; the model's side in commands.md, "BUILD: timber frames"): a
+  mitcad#520; the model's side in reference/build.md, "BUILD: timber frames"): a
   whole frame of the chosen timber in one `build_frame`, one undo step.
   Wall shows only a wall's inputs (no Mode or Frame choice); Floor / Roof
   has **Kind** at the top, two icon buttons (`frame_kind`: **Floor or
@@ -10979,7 +11011,7 @@ timber`). The component picker's choice goes into the tool that asked for it
     mm: 0 member(s)`). The run meets the body it starts on too beyond its
     own face (a room modeled as one body: its far wall), along lines a
     quarter, half and three quarters up and just under the wall's top, at
-    its center line and its sides (commands.md, *The auto end*).
+    its center line and its sides (reference/build.md, *The auto end*).
     **Spliced plates** (mitcad#536): a plate longer than the timber's
     longest is made of pieces butted end to end, each joint over a stud,
     a second top plate's joints a stud spacing from the first's; the panel
@@ -11052,7 +11084,7 @@ timber`). The component picker's choice goes into the tool that asked for it
     plate, the sill below the bottom plate (a floor's: outside the floor,
     a negative offset), against the sizes the preview laid the frame out
     with. A wall's **Load-bearing** choice at the top (`frame_bearing`,
-    `load_bearing` of `build_frame` and `build_edit`; commands.md, *BUILD:
+    `load_bearing` of `build_frame` and `build_edit`; reference/build.md, *BUILD:
     timber frames*): **Non-load-bearing (partition)**, the default for a
     new wall, frames each opening with its king studs as its sides and one
     flat header between them, no trimmers; **Load-bearing** with trimmer
@@ -11078,7 +11110,7 @@ timber`). The component picker's choice goes into the tool that asked for it
     item(s) selected before`); a selection it cannot take as walls goes to
     the floor's Start.
 - **Fasteners of frames and sets** (mitcad#497; the model's side in
-  commands.md, "BUILD: choosing and swapping fasteners"): Wall's and Floor
+  reference/build.md, "BUILD: choosing and swapping fasteners"): Wall's and Floor
   / Roof's Fasteners (on the first time) and Timber Spacing's
   **Fasteners** (off the first time: each member of the set fastened to
   the members it stands on, reaches or crosses) show, while on, three
@@ -11264,7 +11296,7 @@ by the head-top rule).
 
 ### Convert to Features
 
-**Convert to Features** (mitcad#1815; the model's side in commands.md,
+**Convert to Features** (mitcad#1815; the model's side in reference/linked-designs.md,
 "Convert to Features") turns a placed library part (a BUILD member or
 profile, a library part with options: a component with a `derived_part`)
 into its library design's own features, so that its section can be
@@ -13703,7 +13735,7 @@ settings in the user's settings (`ViewSettings`, group `view`);
   moved occurrence, a body the preview makes) is clipped at the same plane
   by the same clip, with its caps in its component's color and hatch: the
   model's `prepare_clips` with the bodies' `preview` and the view's
-  placement (`transform`, commands.md), prepared while the model holds the
+  placement (`transform`, reference/app-and-agents.md), prepared while the model holds the
   preview and run off the UI thread as a `preview` round of the section
   worker (`MainWindow::sectionPreview`, `CommandHost::sectionPreview`).
   A newer preview's round supersedes a running one (`Section round preview
@@ -13810,7 +13842,7 @@ settings in the user's settings (`ViewSettings`, group `view`);
   Style after Rendered and in View > Environment; with the render worker
   only; mitcad#47): a non-modal dialog (`render/RenderEnvironmentDialog`)
   beside the main window, with the document's render settings (the
-  model's `render_settings`, [commands.md](../core/model-api/src/commands.md#render-settings)):
+  model's `render_settings`, [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md#render-settings)):
   light (Studio, White Studio, Dark Studio, Outdoor, HDR Image with its
   path and Browse...), strength, rotation, the sun's elevation and
   direction (degrees), background (View Background, Color, Environment)
@@ -13957,11 +13989,25 @@ next, and OK waits for it. Rules:
   after <ms> ms`. (A Pipe along a helix whose turns pass through each
   other computed minutes with its default 8 mm before a size typed right
   after the path was previewed; the model now refuses that pipe at once,
-  `core/model-api/src/commands.md`, *pipe*.) `tools/ui-pipe-preview-drop-test.sh`
+  `core/model-api/src/reference/sweeps-surfaces.md`, *pipe*.) `tools/ui-pipe-preview-drop-test.sh`
   and `app.ui-windows-pipe-preview-drop` pick Pipe's path first, hold its
   8 mm preview past the two seconds with the test's worker gate
   (`hold-model-preview`), type 2 (`qt-type-now`), and see the held
-  preview dropped and the 2 mm pipe previewed and made.
+  preview dropped and the 2 mm pipe previewed and made. A value typed
+  (or stepped) before the two seconds waits, and the preview is dropped
+  once it has computed them (mitcad#5452: `CommandSession::startDropTimer`,
+  logged `Preview <command>: a typed value waits, the preview is dropped
+  at <ms> ms` when the wait starts, then the same drop line; the drop is skipped once the preview ended, a drag's
+  value replaced the typed one, or OK waits for the preview): Fillet on a
+  gear's end face computed its remembered 10 mm for the kernel's whole
+  300 s while the radius typed 1.75 s after it started waited for it.
+  `tools/ui-pipe-preview-early-drop-test.sh` and
+  `app.ui-windows-pipe-preview-early-drop` type 2 at once into the held
+  preview and see it dropped two seconds after it started, with the gate
+  still holding it (steps that read the absence of a line wait for the idle
+  model, up to 60 s, so the test reads the wait line instead). A test whose held preview stands for a quick one
+  that steps outrun (`tools/ui-fillet-wheel-busy-test.sh`) sets a longer
+  threshold with `MITCAD_TEST_DROP_PREVIEW_MS`.
 - A fillet whose kernel call fails, or crashes inside OCCT, is the
   preview's error in the panel (`Panel Fillet error: …`, OK off) or the
   feature's error in the timeline, and the application goes on
@@ -14194,21 +14240,21 @@ component of the open design (mitcad#1894, after the table).
 | Kind | How |
 |---|---|
 | `.f3d`, `.f3z` | a new document with the design's history (worker process, below) |
-| `.FCStd` | a new document with the bodies and PartDesign/Part history (`import_fcstd`, same worker; commands.md, "FreeCAD import (.FCStd)"); no Stop |
-| `.ipt` | a new document with the part's stored bodies, one base feature each (`import_ipt`, same worker, `hang_limit` 90 s; commands.md, ".ipt import"); no Stop; the report lists the bodies, part number, material and units |
-| `.iam` | a new document with the assembly's components and occurrences, each part imported once (`import_ipt`, which imports an assembly with `import_iam`; same worker; commands.md, ".iam import"); no Stop; the report lists the occurrences, how each file was found, missing files and the checks against the file; files not found are asked for in the **Missing Files** dialog after Import Assembly, and an empty component of one is filled later by **Locate Missing File…** ("Missing files of an assembly", mitcad#2658). **Import Assembly** (`askIamImport`, object name `importAssembly`, mitcad#507), asked by File › Open and Import (not `--open` or MCP, which take the choice made last): **Parts with their design history** (`iamPartsHistory`, on by default, remembered as `import/iamPartsHistory`; `files/IamImport`) sends `history` true, so each part's design is replayed into its component (parameters, sketches, features), else its stored bodies come in as one base feature; **Import** (default) or Cancel (the import does not start). The worker's trace `import: [t] part <n> of <m>: <file>` (and `…: <file>: replayed in <s> s`, `bodies`) shows in the progress dialog as `Component 3 of 7: <file>`, with `, item <k> of its timeline: <name>` while the part's items are replayed, the bar counting parts. The report says how the parts came in (`Parts with their design history: 6 replayed, 1 as their stored bodies.`) and, per part, `imported, replayed, 12 items (10 parametric, …), 9 verified, 3 parameters` or `imported, stored bodies: <reason>` (a replay that failed or hung, a part without a design history) |
-| `.rvt`, `.rte`, `.rfa`, `.rft` | a new document with a project's building elements, one component per level (`import_rvt`, same worker, mitcad#274; commands.md, ".rvt import"); a family file: its metadata only; no Stop; the report lists the bodies per level, what was left out and why, and the components are logged (`Imported <file>: components <name> (<n> bodies), …`) |
-| `.sc`, `.solidcraft` | a new document with the design's history (`import_solidcraft`, same worker, mitcad#450; a `.sc` file of another program, by its format key, is refused before the worker starts with "Not a SolidCraft design: …", mitcad#1622; commands.md, ".solidcraft import"); no Stop; the report lists every feature and joint with how it came in (parametric, partial, unmapped, failed) and the kinds without a MitCad counterpart, and is logged (`Import report: <file>: <counts>`) |
-| STEP, IGES, BRep | a base feature (`import_file`, one undo step `Import part.step`). A STEP file with an assembly (the `file_structure` query, mitcad#1274) first asks **Import STEP Assembly** (`askStepStructure`, object name `importStepStructure`; `MainWindow::askImportStructure`), from File › Import, a drop and File › Open (not `--open` or MCP, which take the default): **Components (keep the assembly)** (default; `structure` `components`: a component per distinct part, an occurrence per instance; commands.md, "STEP assemblies as components") or **One base feature** (`structure` `base`); Cancel imports nothing. The log line then ends `, <n> component(s), <m> occurrence(s)`. Its check box **Find repeated parts** (object name `importRepeatedParts`, Alt+R, off by default and not remembered; mitcad#1277) sends `repeated_parts` true: in the import's undo step the copies among the one base feature's bodies, or among each part's with Components, become occurrences of one component each (commands.md, *Find Repeated Parts*); the log line then adds `, repeated parts: <n> component(s), <m> copies`. A STEP file without an assembly asks nothing; its bodies' copies are found afterwards with the browser's Find Repeated Parts. **Into a component of its own** (mitcad#1629): File › Import and a drop into a design with content (the `file_structure` query's `wrap`) then ask **Where to Import** (`askImportPlace`, object name `importPlace`): **New Component** (default; `wrap` true: a component named after the file without its extension, `bracket` for `bracket.step`, a suffix when the name is taken, placed once in the active component at the identity, holding the base feature or the assembly's top occurrences) or **Into the Active Component** (Alt+A; `wrap` false, the file's bodies or components straight into the active component, as before); Cancel imports nothing. The log line then ends `, into component <name>`, and the Browser shows the component's row (`Root/bracket:1`). File › Open, `--open` and a new design take the file as the design itself (`wrap` false); so does a New Design whose only component is its empty Component1 (the file into Component1, the active component) |
+| `.FCStd` | a new document with the bodies and PartDesign/Part history (`import_fcstd`, same worker; reference/import-export.md, "FreeCAD import (.FCStd)"); no Stop |
+| `.ipt` | a new document with the part's stored bodies, one base feature each (`import_ipt`, same worker, `hang_limit` 90 s; reference/import-export.md, ".ipt import"); no Stop; the report lists the bodies, part number, material and units |
+| `.iam` | a new document with the assembly's components and occurrences, each part imported once (`import_ipt`, which imports an assembly with `import_iam`; same worker; reference/import-export.md, ".iam import"); no Stop; the report lists the occurrences, how each file was found, missing files and the checks against the file; files not found are asked for in the **Missing Files** dialog after Import Assembly, and an empty component of one is filled later by **Locate Missing File…** ("Missing files of an assembly", mitcad#2658). **Import Assembly** (`askIamImport`, object name `importAssembly`, mitcad#507), asked by File › Open and Import (not `--open` or MCP, which take the choice made last): **Parts with their design history** (`iamPartsHistory`, on by default, remembered as `import/iamPartsHistory`; `files/IamImport`) sends `history` true, so each part's design is replayed into its component (parameters, sketches, features), else its stored bodies come in as one base feature; **Import** (default) or Cancel (the import does not start). The worker's trace `import: [t] part <n> of <m>: <file>` (and `…: <file>: replayed in <s> s`, `bodies`) shows in the progress dialog as `Component 3 of 7: <file>`, with `, item <k> of its timeline: <name>` while the part's items are replayed, the bar counting parts. The report says how the parts came in (`Parts with their design history: 6 replayed, 1 as their stored bodies.`) and, per part, `imported, replayed, 12 items (10 parametric, …), 9 verified, 3 parameters` or `imported, stored bodies: <reason>` (a replay that failed or hung, a part without a design history) |
+| `.rvt`, `.rte`, `.rfa`, `.rft` | a new document with a project's building elements, one component per level (`import_rvt`, same worker, mitcad#274; reference/import-export.md, ".rvt import"); a family file: its metadata only; no Stop; the report lists the bodies per level, what was left out and why, and the components are logged (`Imported <file>: components <name> (<n> bodies), …`) |
+| `.sc`, `.solidcraft` | a new document with the design's history (`import_solidcraft`, same worker, mitcad#450; a `.sc` file of another program, by its format key, is refused before the worker starts with "Not a SolidCraft design: …", mitcad#1622; reference/import-export.md, ".solidcraft import"); no Stop; the report lists every feature and joint with how it came in (parametric, partial, unmapped, failed) and the kinds without a MitCad counterpart, and is logged (`Import report: <file>: <counts>`) |
+| STEP, IGES, BRep | a base feature (`import_file`, one undo step `Import part.step`). A STEP file with an assembly (the `file_structure` query, mitcad#1274) first asks **Import STEP Assembly** (`askStepStructure`, object name `importStepStructure`; `MainWindow::askImportStructure`), from File › Import, a drop and File › Open (not `--open` or MCP, which take the default): **Components (keep the assembly)** (default; `structure` `components`: a component per distinct part, an occurrence per instance; reference/import-export.md, "STEP assemblies as components") or **One base feature** (`structure` `base`); Cancel imports nothing. The log line then ends `, <n> component(s), <m> occurrence(s)`. Its check box **Find repeated parts** (object name `importRepeatedParts`, Alt+R, off by default and not remembered; mitcad#1277) sends `repeated_parts` true: in the import's undo step the copies among the one base feature's bodies, or among each part's with Components, become occurrences of one component each (reference/assemblies.md, *Find Repeated Parts*); the log line then adds `, repeated parts: <n> component(s), <m> copies`. A STEP file without an assembly asks nothing; its bodies' copies are found afterwards with the browser's Find Repeated Parts. **Into a component of its own** (mitcad#1629): File › Import and a drop into a design with content (the `file_structure` query's `wrap`) then ask **Where to Import** (`askImportPlace`, object name `importPlace`): **New Component** (default; `wrap` true: a component named after the file without its extension, `bracket` for `bracket.step`, a suffix when the name is taken, placed once in the active component at the identity, holding the base feature or the assembly's top occurrences) or **Into the Active Component** (Alt+A; `wrap` false, the file's bodies or components straight into the active component, as before); Cancel imports nothing. The log line then ends `, into component <name>`, and the Browser shows the component's row (`Root/bracket:1`). File › Open, `--open` and a new design take the file as the design itself (`wrap` false); so does a New Design whose only component is its empty Component1 (the file into Component1, the active component) |
 | STL, OBJ | mesh bodies, after asking the unit (Insert Mesh; its file dialog also lists `.glb` and `.gltf`, which come in as File › Import takes them, below, and `.3mf`) |
-| `.3mf` | mesh bodies, a part placed more than once as a component with an occurrence per placement, base material colors as appearances (`import_file`, read by the model, mitcad#2156; commands.md, "3MF import"), a slicer's project too (its meshes in other model parts; its print settings are left to Import from Slicer). A `FileKind::Mesh` as STL: File › Import, a drop and Insert Mesh ask **Insert Mesh** without the unit row (`meshFileHasUnit`: the file says its unit; logged `Insert Mesh dialog opened: unit of the file`, `Insert Mesh: unit of the file, convert to solid off`), File › Open and `--open` ask nothing; no **Where to Import** (it goes into the active component, as STL). The log line `Imported plate.3mf as <feature>: <n> body(ies)`, with `, <c> component(s), <o> occurrence(s)` when a part is placed more than once; its warnings (open meshes, copies moved into place) in the status bar. Component from Web imports a downloaded `.3mf` as an STL (refused when it is no zip package). `tools/ui-3mf-import-test.sh`, `app.ui-windows-3mf-import` |
-| `.glb`, `.gltf` | mesh bodies, the node tree as components (`import_file`, read by the model, mitcad#1826; commands.md, "glTF import"): nothing asked about the unit (glTF's is the meter); into a design with content **Where to Import** as for STEP (`file_structure`'s `wrap` is true for glTF), the log line `Imported <file> as <feature>: <n> body(ies), <c> component(s), <o> occurrence(s)[, into component <name>]`, and the import's warnings (what the file has that is not taken: animations, skins, texture coordinates that are missing, …) in the status bar as every import's ([glTF files](#gltf-files)) |
-| `.serp` | bodies by layer, blocks as components (`import_file`, read by the model, mitcad#1870; commands.md, ".serp import"), as STEP's: File › Open, `--open` and a new design take it as the design itself; File › Import and a drop into a design with content ask **Where to Import**; nothing else asked (its unit is the file's). The log line `Imported vase.serp as <feature>: <n> body(ies)`, with `, <n> component(s), <m> occurrence(s)` when it has placed blocks; its warnings (what is left out) in the status bar. `tools/ui-serp-test.sh` |
+| `.3mf` | mesh bodies, a part placed more than once as a component with an occurrence per placement, base material colors as appearances (`import_file`, read by the model, mitcad#2156; reference/import-export.md, "3MF import"), a slicer's project too (its meshes in other model parts; its print settings are left to Import from Slicer). A `FileKind::Mesh` as STL: File › Import, a drop and Insert Mesh ask **Insert Mesh** without the unit row (`meshFileHasUnit`: the file says its unit; logged `Insert Mesh dialog opened: unit of the file`, `Insert Mesh: unit of the file, convert to solid off`), File › Open and `--open` ask nothing; no **Where to Import** (it goes into the active component, as STL). The log line `Imported plate.3mf as <feature>: <n> body(ies)`, with `, <c> component(s), <o> occurrence(s)` when a part is placed more than once; its warnings (open meshes, copies moved into place) in the status bar. Component from Web imports a downloaded `.3mf` as an STL (refused when it is no zip package). `tools/ui-3mf-import-test.sh`, `app.ui-windows-3mf-import` |
+| `.glb`, `.gltf` | mesh bodies, the node tree as components (`import_file`, read by the model, mitcad#1826; reference/import-export.md, "glTF import"): nothing asked about the unit (glTF's is the meter); into a design with content **Where to Import** as for STEP (`file_structure`'s `wrap` is true for glTF), the log line `Imported <file> as <feature>: <n> body(ies), <c> component(s), <o> occurrence(s)[, into component <name>]`, and the import's warnings (what the file has that is not taken: animations, skins, texture coordinates that are missing, …) in the status bar as every import's ([glTF files](#gltf-files)) |
+| `.serp` | bodies by layer, blocks as components (`import_file`, read by the model, mitcad#1870; reference/import-export.md, ".serp import"), as STEP's: File › Open, `--open` and a new design take it as the design itself; File › Import and a drop into a design with content ask **Where to Import**; nothing else asked (its unit is the file's). The log line `Imported vase.serp as <feature>: <n> body(ies)`, with `, <n> component(s), <m> occurrence(s)` when it has placed blocks; its warnings (what is left out) in the status bar. `tools/ui-serp-test.sh` |
 | DXF | a new sketch on a plane (`sketch.create` + `sketch.import_dxf`, one undo step `Insert drawing.dxf`), or into the edited sketch; the dialog uses the `dxf_info` query (origin placement, layers) |
 | SVG | as DXF (`importDrawing`; Insert SVG, `insert.svg` and in sketch mode `sketch.insert_svg`, mitcad#473): a new sketch on a plane (`sketch.create` + `sketch.import_svg`, one undo step `Insert logo.svg`) or into the edited sketch; the dialog (`askSvgInsert`) shows the `svg_info` query's size and contents and asks the scale, where the lower left corner goes and whether strokes become bands; in a new sketch the `filled` regions the result lists are selected as profiles, so Extrude takes them (`tools/ui-svg-test.sh`) |
-| Point files (`.csv`, `.txt`, `.dat`) | Insert Points (`insert.points` in the SOLID tab's INSERT group after Insert SVG, and `sketch.insert_points` in the sketch's INSERT group, mitcad#2232; `insertPoints`, `importPointFile`), not File › Import: the file dialog `Point files (*.csv *.txt *.dat)`, then **Insert Points** (`askPointsInsert`) with the `points_info` query's points and an airfoil's name: Plane (a new sketch on a plane, as Insert DXF; none in sketch mode: into the edited sketch), Insert as Spline or Points, an Airfoil checkbox (checked and enabled when the file was detected as one, switchable off), Scale (the file's numbers in the design's unit, times it) or, with Airfoil, Chord length (default 100 mm, in the design's unit), Angle of attack (degrees, turned about the leading edge, positive raises it) and Close trailing edge, and where the origin (Origin at X/Y) or the airfoil's leading edge (Leading edge at X/Y) goes, in the design's unit. `sketch.import_points` (commands.md, "Point files into sketches"): up to 30 points one Fit Point Spline through each, more one spline fitted within the tolerance (at most 60 control points); an airfoil an open spline with a line across a blunt trailing edge and a point at the leading edge. One undo step `Insert naca2412.dat`; in a new sketch its profile comes selected, so Extrude takes it; a warning of the result (the fit's cap) in the status bar (`tools/ui-points-test.sh`, `app.ui-windows-points`) |
+| Point files (`.csv`, `.txt`, `.dat`) | Insert Points (`insert.points` in the SOLID tab's INSERT group after Insert SVG, and `sketch.insert_points` in the sketch's INSERT group, mitcad#2232; `insertPoints`, `importPointFile`), not File › Import: the file dialog `Point files (*.csv *.txt *.dat)`, then **Insert Points** (`askPointsInsert`) with the `points_info` query's points and an airfoil's name: Plane (a new sketch on a plane, as Insert DXF; none in sketch mode: into the edited sketch), Insert as Spline or Points, an Airfoil checkbox (checked and enabled when the file was detected as one, switchable off), Scale (the file's numbers in the design's unit, times it) or, with Airfoil, Chord length (default 100 mm, in the design's unit), Angle of attack (degrees, turned about the leading edge, positive raises it) and Close trailing edge, and where the origin (Origin at X/Y) or the airfoil's leading edge (Leading edge at X/Y) goes, in the design's unit. `sketch.import_points` (reference/import-export.md, "Point files into sketches"): up to 30 points one Fit Point Spline through each, more one spline fitted within the tolerance (at most 60 control points); an airfoil an open spline with a line across a blunt trailing edge and a point at the leading edge. One undo step `Insert naca2412.dat`; in a new sketch its profile comes selected, so Extrude takes it; a warning of the result (the fit's cap) in the status bar (`tools/ui-points-test.sh`, `app.ui-windows-points`) |
 | `.mitcad` | Insert Component, linked or as a copy (`insert_component`); in a project with versions the design is chosen in the [project picker](#project-picker) (Another File... the file dialog; mitcad#176); a file outside the design's project is offered to be copied into it and linked (mitcad#1719, [Linked designs](COMMANDS-3.md#linked-designs-mitcad1416)) |
-| `.kicad_pcb` | a circuit board linked with its components (`insert_board`, mitcad#2648; commands.md, "Circuit boards from .kicad_pcb files"): File › Import, a drop and Insert Board… ask **Insert Board** (holes, copper, silkscreen); File › Open makes a new design holding it; see [Circuit boards](COMMANDS-3.md#circuit-boards-mitcad2648). `tools/ui-board-import-test.sh`, `app.ui-windows-board-import`, `app.ui-macos-board-import` |
+| `.kicad_pcb` | a circuit board linked with its components (`insert_board`, mitcad#2648; reference/manufacturing.md, "Circuit boards"): File › Import, a drop and Insert Board… ask **Insert Board** (holes, copper, silkscreen); File › Open makes a new design holding it; see [Circuit boards](COMMANDS-3.md#circuit-boards-mitcad2648). `tools/ui-board-import-test.sh`, `app.ui-windows-board-import`, `app.ui-macos-board-import` |
 
 **Design files of other formats into the open design** (mitcad#1894):
 File › Import of an `.ipt`, `.iam`, `.f3d`/`.f3z` or `.FCStd` file
@@ -14226,7 +14272,7 @@ as components, or each as a new design?`):
   <file> (file 2 of 3)`; `F3dImport::setBatch`, `setKeepProgress`,
   `takeProgress`, `adoptProgress`), an `.iam` asking Import Assembly as
   before. Each design then becomes a component of the active component
-  (`insert_component`, commands.md, "Design files of other formats as
+  (`insert_component`, reference/import-export.md, "Design files of other formats as
   components"): a copy with its history, parameters and materials, named
   after the file (`part` for `part.ipt`, a suffix when taken), an `.iam`
   file's structure a subassembly; at the origin, each file after the first
@@ -14355,7 +14401,7 @@ mitcad#2703).
 `showImportReport`) The import report of every format (`.f3d`, FreeCAD,
 `.ipt`, `.iam`, IFC, `.rvt`, SolidCraft, `.dwg`, `.3dm`) draws what the
 model decided (`core/import-base/src/report_status.rs`,
-core/model-api/src/commands.md "Import reports: row statuses and the
+core/model-api/src/reference/import-export.md "Row statuses and the
 verdict"); the application only draws it:
 
 - **The verdict** at the top, one line with its symbol
@@ -14404,7 +14450,7 @@ design's and those of each document it refers to that it imports (an
 `.f3z` package's designs, documents found in folders), each once however
 often it is referred to. The import process counts them before the import
 with the import's own options (`import_f3d_timeline`'s `count_items`,
-core/model-api/src/commands.md) and prints `import-items <n>`; before, it
+core/model-api/src/reference/import-export.md) and prints `import-items <n>`; before, it
 printed the largest design's count, so the number stuck there with the bar
 full while the other designs were still replayed. A later, larger
 `import-items` line is taken, a smaller one never (the number does not go
@@ -14444,7 +14490,7 @@ reports whether the count equals the items its import replayed.
 of an `.f3d` design whose decoded definition builds a result that deviates
 from the bodies stored in the file comes in as the file's stored geometry,
 and the import report lists it with its numbers (`deviation`,
-core/model-api/src/commands.md). Once the import report is closed, with
+core/model-api/src/reference/import-export.md). Once the import report is closed, with
 the design in view, the window asks about those items in one dialog
 (`importDeviations`), a row each (table `importDeviationsTable`): **Keep
 Parametric** (a check box, Space toggles the selected row; unchecked, *Use
@@ -14506,7 +14552,7 @@ models of <file>`), and asked as `Find the Linked Model <name>`. Logged:
 links of …`) at each listing. The worker gets the chosen
 files and the skipped documents as `reference_files` and
 `skipped_references` (`--import-options <json>`); the import report lists
-the documents referred to, where each came from (core/model-api/src/commands.md,
+the documents referred to, where each came from (core/model-api/src/reference/import-export.md,
 *Components of other documents*). Tests: `tools/ui-windows-references-test.ps1`
 (`app.ui-windows-references`), `tools/ui-import-listing-test.sh` (the
 listings in the import process, and a listing's panic on a corrupt design
@@ -14715,13 +14761,15 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
     `--single-instance` and the file, and hand it to the running window
     (their windows started with the box on take the switch too, when no
     other window of the program runs, so that they listen); Bambu Studio,
-    OrcaSlicer and QIDI Studio refuse the switch on their command line and
-    hand a file over themselves only with their own preference to keep
-    one instance (`app` › `single_instance` in their settings file,
-    `slicerKeepsOneInstance`): then they are started again with the file
-    alone. Logged `Send to Slicer: reused PrusaSlicer window of plate (pid
-    4242): the file handed over`; the last line *Sent 1 body to the
-    PrusaSlicer window of plate.*
+    OrcaSlicer, QIDI Studio and Creality Print refuse the switch on their
+    command line and hand a file over themselves only with their own
+    preference to keep one instance (`app` › `single_instance` in their
+    settings file, `slicerKeepsOneInstance`; Creality Print has a file per
+    version, `Creality/Creality Print/<version>/Creality.conf`, the one
+    written last counts, and no row for it in its Preferences): then they
+    are started again with the file alone. Logged `Send to Slicer: reused
+    PrusaSlicer window of plate (pid 4242): the file handed over`; the last
+    line *Sent 1 body to the PrusaSlicer window of plate.*
   - otherwise (another program, an application bundle, a window that
     cannot take the file, other windows of the program open) the window
     comes to the front (`raiseSlicerWindow`: Windows, and X11 with a
@@ -14935,7 +14983,7 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   **The print job's list** (mitcad#2008; it changes the material rows
   below): the rows are one per body of the job, labelled with the body's
   name, each showing what the body is sent with as the model's
-  `print_job` query answers it (commands.md, *Print jobs: geometry only
+  `print_job` query answers it (reference/printing.md, *Print jobs: geometry only
   or a print project*): its own or its component's material, the first
   body's where some bodies have one and others none, or **None (slicer's
   own)** (`bodyRowText`, `bodyRowTooltip`). Each picker lists **None
@@ -15052,7 +15100,7 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   **Filament changes** (mitcad#1643, `files/MainWindowFilamentChanges.cpp`,
   `print/FilamentChangeDialog.*`, `view/FilamentChangeOverlay.cpp`), under
   Purge volumes, with 3MF: the design's schedule of filament changes and
-  pauses ([commands.md](../core/model-api/src/commands-2.md#filament-changes-at-print-heights),
+  pauses ([reference/printing.md](../core/model-api/src/reference/printing.md#filament-changes-at-print-heights),
   the `filament_changes` query). Its first row, **Filament changes**,
   counts the events (`None`, `1 event`, `3 events`) with the buttons
   **Add change** and **Add pause** (`Panel Send to Slicer action
@@ -15162,7 +15210,7 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   dialect is known (`slicerDialect`: Bambu Studio, OrcaSlicer, QIDI
   Studio, PrusaSlicer, UltiMaker Cura by the slicer's name or program)
   goes with `export`'s `dialect`: each body's effective settings in the
-  slicer's own files ([commands.md](../core/model-api/src/commands-2.md#print-profiles));
+  slicer's own files ([reference/printing.md](../core/model-api/src/reference/printing.md#print-profiles));
   with Slicer None (open the folder) a 3MF still carries the printer, the
   process and the materials, in the dialect of the design's printer (the
   slicer named in its `printer_settings_id`, else the first of its
@@ -15206,7 +15254,12 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   (`tools/ui-print-settings-test.sh`,
   `tools/ui-windows-print-settings-test.ps1`). QIDI Studio is found as the
   others (`kKnownSlicers`: `QIDIStudio\qidi-studio.exe`, `qidi-studio`
-  on PATH, `QIDIStudio.app`; no Flatpak).
+  on PATH, `QIDIStudio.app`; no Flatpak), and so is Creality Print
+  (mitcad#4347: the newest `Creality\Creality Print *\CrealityPrint.exe`,
+  *Creality Print* in the registry, `CrealityPrint` on PATH and in desktop
+  files, `CrealityPrint.app`, the Flatpak
+  `io.github.crealityofficial.CrealityPrint`; last in the list). It has no
+  dialect: a 3MF to it is written as for any other program.
 
 - Files go to `<QDir::tempPath()>/mitcad-print/<design>`
   (`preparePrintFolder`: emptied before each send; `mitcad-print` is made
@@ -15395,7 +15448,7 @@ beside it, referred to by percent-encoded URIs.
   textures with the rendered view's projection, images over 2048 pixels
   as PNG.
 - **Import:** File › Open, Import and Insert Mesh read `.glb` and `.gltf` (the model's
-  `import_file`, commands.md "glTF import"); a file MitCad wrote comes
+  `import_file`, reference/import-export.md "glTF import"); a file MitCad wrote comes
   back as the same components (one per component, an occurrence per
   placement), bodies (mesh bodies), placements and appearances.
 - Tests: `app.unit` (`tests/web_page.cpp`, `gltfTests`: nested nodes,
@@ -15411,7 +15464,7 @@ beside it, referred to by percent-encoded URIs.
 **File › Export Drawing** (`file.export_drawing`, mitcad#471;
 `files/MainWindowDrawing.cpp`, `files/DrawingDialog`,
 `files/DrawingSettings`) writes the bodies as a drawing through the
-model's `export_drawing` (core/model-api/src/commands.md, *Drawings*):
+model's `export_drawing` (core/model-api/src/reference/drawing-views.md, *Exporting drawings*):
 views with hidden lines removed, their sizes, hole diameters, a hole
 table and a title block, as PDF, SVG, DXF or DWG (R2000, mitcad#728). An action of the File menu
 after Export (keywords drawing, pdf, svg, dxf, dwg, print, blueprint), any
@@ -15853,7 +15906,7 @@ designs** (mitcad#1036; `GeneralSettings::newDesignUnits`, the setting
 Units, mm by default (metric defaults); a value not among them reads as
 mm. The unit is the new design's initial state, not a change: no undo
 step and no modified mark (`Document::new_design_in`, model
-[New designs in other units](../core/model-api/src/commands-2.md#new-designs-in-other-units)).
+[New designs in other units](../core/model-api/src/reference/core.md#new-designs-in-other-units)).
 It is read when a design is made:
 
 - the untitled design at the start (`DocumentSession`,
@@ -15964,7 +16017,7 @@ Typed lengths (mitcad#1452, GitHub mitcad/Mitcad#187): the sketch tools'
 fields and the value editors send what is typed as text, a bare number
 with the design's unit (`0.875 in`), other expressions as typed; the
 model reads their bare numbers in the design's unit also for a slot's own
-parameter made in another length unit (core/model-api `commands.md`,
+parameter made in another length unit (core/model-api `reference/core.md`,
 Values). The Parameters window's empty row (mitcad#2202), Add User Parameter, and Configurations' Add Option and Add
 Column, start their unit box at the design's unit (`selectUnit`).
 `tools/ui-sketch-inch-entry-test.sh` and
@@ -16039,7 +16092,7 @@ undo history), with the file's path or its untitled name. Autosave writes
 it into this session at once, and only then removes the earlier
 session's files (`AutosaveManager::recovered`). Later keeps the sessions,
 unlocked. Save of a recovered document compares its file with
-`base_digest` first (`askOverwriteChanged`) and asks before overwriting a
+`base_digest` first (`settleOwnFile`) and asks before overwriting a
 changed file. The autosaved text has neither the fields of a newer MitCad
 nor a CAM section that could not be read: the worker that reads it has the
 document keep what its file has (the model command `keep_fields_not_read`,
@@ -16056,14 +16109,14 @@ program (one in a versioned project does at Save); there is no
 ### Result store
 
 `framework/ResultCache`, `framework/CachePreferences`; the model's side in
-commands.md, "Result store". Every document the window gets
+reference/core.md, "Result store". Every document the window gets
 (`installDocument`: open, recovery, import, New, Close, start-up) uses
 `resultStoreDirectory()` (`QStandardPaths::CacheLocation` + `/results`;
 `MITCAD_RESULT_STORE` for tests, `off` for none; empty when Preferences
 turns it off), with the build id `geometry::kernel_build_id()` and the
 document's name. The open job writes the results that took at least
 100 ms (`MITCAD_RESULT_STORE_MIN_MS`), and the quicker ones whose shapes
-are small for their time (mitcad#882, commands.md "Result store"), in
+are small for their time (mitcad#882, reference/core.md "Result store"), in
 the same job; Save writes them as
 a job after the file (`MainWindow::afterSaved` → `persistResults`), under
 the saved name; autosave and recovery do not. At start-up and after
@@ -16086,7 +16139,7 @@ text's `Graphics:` line carry it. Logged `Diagnostics graphics: OpenGL:
 ### Versions
 
 `files/MainWindowVersions.cpp`, `files/VersionDialogs`; the model's side
-in commands.md, "Version history".
+in reference/documents.md, "Version history".
 
 - `writeFile` asks `open_project` whether the file is in a project with
   version history (`versionedProject`; open a `Project` per use, it is
@@ -16122,7 +16175,7 @@ in commands.md, "Version history".
 - Tests: `tools/ui-version-test.sh`; the Windows workflow test's part 8.
 
 **Version History** (`file.version_history`; `files/VersionHistory`;
-commands.md, "Version history"): reads the history on its own
+reference/documents.md, "Version history"): reads the history on its own
 thread (`QThread::create` with its own `open_project`; the window waits
 for it when it closes): `history`, then `history` with `summaries`.
 Compare with the previous version uses `diff` on the UI thread; with the
@@ -16245,7 +16298,7 @@ keys reach them (`file.open_from_project`, `file.open_read_only`,
 `files/RemoteController.cpp`: File › Project › Sync (a Git project's;
 [The File menu](#the-file-menu)), Check for Newer Versions, Open in Browser, the automatic push and the remote's state in
 the project indicator, for the window's current project
-(`Host::projectRoot`). The model's side: commands.md, "Remote
+(`Host::projectRoot`). The model's side: reference/documents.md, "Remote
 repositories".
 
 | Model command / bridge function | Used by |
@@ -16374,7 +16427,7 @@ a project with versions waits for the server on the UI thread:
 
 Local and Git projects (mitcad#89; `files/MainWindowProjects.cpp`,
 `files/ProjectDialogs`, `files/ProjectSettings`, `files/CloudSection`,
-`files/ProjectIndicator`; commands.md, "Projects"). The git-shared kind is
+`files/ProjectIndicator`; reference/documents.md, "Projects"). The git-shared kind is
 **Git** in every text a person reads (mitcad#2628; "Cloud" before, the word
 is MitCad Cloud's now); in code it stays `ProjectState::Kind::Cloud`, in the
 core's JSON `cloud`, and in the logs `cloud`, so old settings, layouts,
@@ -16595,7 +16648,7 @@ a missing or unreadable one), in the toolbar's Projects menu for the
 selected project, and in Project Settings (a button, run after the dialog
 closed: `ProjectSettingsHost::removeProject`). `MainWindow::removeProject`
 asks the core first (`remove_project` with `dry_run`,
-[commands.md](../core/model-api/src/commands.md), "Remove Project") and
+[reference/documents.md](../core/model-api/src/reference/documents.md), "Remove Project") and
 confirms what happens: the folder stays with its designs and other
 files; the version history (its count) is deleted when MitCad made the
 repository, or kept when the folder was a git repository before (a
@@ -16653,7 +16706,7 @@ project keeps any file that belongs to the work (a photo, a PDF
 datasheet, a spreadsheet, an archive) with its designs, versioned and
 synced; MitCad never reads their contents. `project_tree`'s `files` (no
 design, no dot-name, nothing under `.mitcad/`, not ignored by the
-project's `.gitignore`; commands.md, "Other files of a project") are rows
+project's `.gitignore`; reference/documents.md, "Other files of a project") are rows
 of their own (`RowType::File`, `ProjectFileRow`) after the designs of
 their folder, with the system's icon for their type (`QFileIconProvider`),
 the marks `new` (no version holds it) and `*` (changed since its latest
@@ -16752,7 +16805,7 @@ GitHub mitcad/Mitcad#561. A design row of the Projects panel dragged out
 of the panel and let go over the 3D view of the open design is inserted
 there as a component of the active component, through Insert Component
 (`MainWindow::insertComponent` with the drop's `transform`;
-`files/MainWindowFiles.cpp`, `dropProjectDesign`):
+`files/MainWindowFiles.cpp`, `dropProjectDesigns`):
 
 - **The drag** stays the panel's own (the tree keeps the mouse while its
   button is down, `ProjectsTreeWidget`): over the rows it moves designs
@@ -16767,7 +16820,7 @@ there as a component of the active component, through Insert Component
 - **Refused at once** (`MainWindow::insertRefusal`, also Insert
   Component's own check before it asks anything): the open design itself
   and a design that links it, directly or through other designs (the
-  `link_check` query's `back` with `design`, [commands.md](../core/model-api/src/commands.md),
+  `link_check` query's `back` with `design`, [reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md),
   "Linked designs from outside the project"), which would make the design
   a component of itself. A warning in words in the message band (and the
   Docked status line): `assembly.mitcad is this design: a design cannot be
@@ -16944,7 +16997,7 @@ listing and the search over a fixture project tree).
 
 `files/LockController.cpp`, `files/MainWindowLocks.cpp` (mitcad#89; the
 user's side in [docs/user-guide.md](../docs/user-guide.md#edit-locks),
-the core's in commands.md, "Edit locks"): the open design's edit lock in a
+the core's in reference/documents.md, "Edit locks"): the open design's edit lock in a
 Cloud project with edit locks on, and the window's read-only mode. The
 lock commands run as `RemoteTask`s, one at a time, with a project of
 their own; `MITCAD_LOCK_TIME_SCALE` speeds up their timers as it does the
@@ -16996,7 +17049,7 @@ workflow test (Take Over after a killed session),
 
 Live updates through an MQTT broker (mitcad#89; `files/LiveController`,
 `files/LiveDialogs`, `files/LiveBrokers`, `files/Keychain`,
-`files/MainWindowLive.cpp`; commands.md, "Live updates"). One `LiveHub`
+`files/MainWindowLive.cpp`; reference/documents.md, "Live updates"). One `LiveHub`
 for the application: its commands on the UI thread, its events read on a
 thread of the controller's own and handled on the UI thread. The window's
 current Cloud project subscribes when it opens with live updates set
@@ -17212,7 +17265,7 @@ the design in [docs/architecture.md](../docs/architecture.md)).
   into `reports`, named by the report's masked title and the time
   (`report::designZipName`: `Bug-Fillet-fails-20261113-142501.zip`),
   through the model's `design_package` query
-  ([commands.md](../core/model-api/src/commands.md), "The design packed
+  ([reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md), "The design packed
   for a report"): the open design as it is now, the designs it links
   (and theirs) and its textures' images at their paths in the project,
   the B-rep files they refer to, `.mitcad/project.json`, and
@@ -17257,7 +17310,7 @@ lowers the limit past which a design's zip is to be e-mailed (mitcad#1795).
 `tools/ui-report-test.sh`, `tools/ui-feedback-design-test.sh`.
 
 **Through MitCad Cloud** (mitcad#1961; `report/ReportCloud.cpp`,
-`report/MyReportsDialog.cpp`; the core's commands in commands.md, "MitCad
+`report/MyReportsDialog.cpp`; the core's commands in reference/documents.md, "MitCad
 Cloud: feedback"). Signed in (`ReportCenter::setCloud`, the window's
 `CloudController::runTask`), every report goes to MitCad Cloud; not signed
 in, the tracker's path above is unchanged.
@@ -17312,7 +17365,7 @@ in, the tracker's path above is unchanged.
   A report the team replied to or asked about has an answer box
   (`myReportsAnswer`) with **Send Answer** (`feedback_answer`): the list is
   read again, the report then New with the answer among its replies.
-- **Without an account** (mitcad-cloud#36, commands.md "MitCad Cloud: the
+- **Without an account** (mitcad-cloud#36, reference/documents.md "MitCad Cloud: the
   app as an identity"): not signed in, the form's strip has **Send Without
   an Account** (`feedbackWithoutAccount`) beside Sign In…; it takes the form
   to MitCad Cloud (`FeedbackDialog::setUpCloud`, "without an account") with
@@ -17331,7 +17384,7 @@ in, the tracker's path above is unchanged.
   then `notices_read`). Report Sent and My Reports have **Open in MitCad
   Cloud** (`web_link`, opened with `openCloudSignInPage`, never logged).
 - **Report kinds, the question and the vote limits** (mitcad#2725, the
-  service's mitcad-cloud#84–#86; commands.md "MitCad Cloud: report kinds,
+  service's mitcad-cloud#84–#86; reference/documents.md "MitCad Cloud: report kinds,
   the question and the vote limits"): the form's fourth kind **Question**
   (`feedbackKindQuestion`, kind `question`, the title starting
   `Question: `; its line "Ask how something works; the answer comes as a
@@ -17392,7 +17445,7 @@ mitcad-cloud` (`tests/feedback.rs`, `tests/identity.rs`).
 `files/MainWindowLibraries.cpp`, `files/LibraryDialogs.cpp`,
 `files/Libraries.cpp` (mitcad#64, mitcad#63; the formats in
 [docs/libraries.md](../docs/libraries.md), the model's side in
-commands.md, "Component libraries"). The commands are in Tools ›
+reference/linked-designs.md, "Component libraries"). The commands are in Tools ›
 Libraries and the command search; Insert from Library is also in the
 SOLID tab's INSERT group (its ASSEMBLE group's until mitcad#1975).
 
@@ -18143,7 +18196,7 @@ The suppliers' part numbers become links to their products in the shops
 of the user's region (mitcad#950; the format and MitCad's list of shops
 in [docs/libraries.md](../docs/libraries.md#shops-and-product-links), the
 library commands `supplier_shops` and `supplier_links` in
-[commands.md](../core/model-api/src/commands-2.md#suppliers-shops-and-product-links)).
+[reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#suppliers-shops-and-product-links)).
 `library/SupplierShops.*` asks the model and keeps the choice,
 `library/SupplierPreferences.*` is its page of Preferences.
 
@@ -18198,7 +18251,7 @@ the filters starting with Würth, a part number opening its product).
 ### Design policy
 
 `browser/PolicyDialog.cpp`, `BrowserController::openPolicy`,
-`MainWindow::startSketch` (mitcad#220; the model's side in commands.md,
+`MainWindow::startSketch` (mitcad#220; the model's side in reference/core.md,
 "Design policy").
 
 | Command | What it does | Model command / query |
@@ -18453,7 +18506,7 @@ made before the command, mitcad#1864).
 A joint, an as-built joint, a rigid group and an assembly constraint go
 into one component and move, join or hold only that component's own
 occurrences (a unit is a top-level occurrence of the feature's component,
-commands.md "What recompute does"). Made in a sub-assembly that is active,
+reference/assemblies.md "What recompute does"). Made in a sub-assembly that is active,
 a joint cannot mount the sub-assembly in its parent; made in the parent,
 the same joint moves the sub-assembly's occurrence whole, with its own
 joints and rigid groups. So these five commands (`assemble.joint`,
@@ -18596,7 +18649,7 @@ A Construct command makes its plane, axis or point in the active
 component (an edit in the datum's own). Each face, edge or vertex picked
 in an occurrence of another component (the root's own bodies included
 when a component is active) goes into the definition as it is and its
-body into the model's `links` (commands.md, "construction_plane,
+body into the model's `links` (reference/construction-measure.md, "construction_plane,
 construction_axis, construction_point"): `{"source": <the picked
 occurrence>, "target": <the occurrence the view shows the datum's
 component at>}`, an empty path (the root) left out, as Extrude's
@@ -18666,7 +18719,7 @@ text field **Pieces** and a choice dot in each piece in the view
 ([ui-conventions](../docs/ui-conventions.md), "Choice dots in the view").
 A click on a dot adds the piece's number to Pieces or takes it out
 (`1, 3`); the numbers can be typed too. The dots come from the preview's
-`piece_choices` (commands.md, "Keeping only some pieces"): every piece
+`piece_choices` (reference/face-features.md, "Split Body: keeping only some pieces"): every piece
 before keeping, with a point inside it and the `keep` entry that keeps
 it. The panel remembers the last ones (`previewReported`), so the dots
 show as soon as Keep is Selected, while no piece is picked and nothing is
@@ -18723,7 +18776,7 @@ Split Body goes into the component of its Bodies to Split (that input
 activates it, [Activating the picked component](#activating-the-picked-component)).
 Its Splitting Tool may be a face or a body of another component: one
 picked in an occurrence of another component than the first body to
-split goes into the model's `tool_links` (commands.md, "split_body"),
+split goes into the model's `tool_links` (reference/face-features.md, "split_body"),
 keyed by its body, `{"source": <the picked occurrence>, "target": <the
 occurrence of the bodies to split>}`, an empty path (the root) left out,
 as Extrude's `object_links`. The model reads the tool there and moves it
@@ -18765,7 +18818,7 @@ A:1, and the cut following A:1 moved 5 mm up.
 ### Reorient Design
 
 `browser/ReorientDialog.cpp`, `BrowserController::openReorient`
-(mitcad#502; the model's side in commands.md, "Reorient Design").
+(mitcad#502; the model's side in reference/solid-features.md, "reorient_design").
 
 | Command | What it does | Model command / query |
 |---|---|---|
@@ -18799,7 +18852,7 @@ so the command comes from a shortcut there).
 
 `web/MainWindowWeb.cpp`, `web/ProjectWeb` (mitcad#423); the pages
 themselves are `web/WebPage` (`writePage`, `writePageOfFile`), the model's
-side is commands.md, "The web viewer". A project's `web/` folder:
+side is reference/documents.md, "The web viewer". A project's `web/` folder:
 
 | File | What |
 |---|---|
@@ -18973,7 +19026,13 @@ selections (`setHighlights`) cover a face half see-through (the hover;
 selections 35 %, whole bodies 55 %) in a color that light does not
 change (`flatMaterial`: emission only, no specular), so the face's own
 shading shows through and the highlight does not wash out to white
-where the light falls on the face head-on. The face's boundary, edges and
+where the light falls on the face head-on. Since mitcad#5422 only the
+hover keeps that flat color: the selections' fills are lit without shine
+(`litFillMaterial`: ambient and diffuse in the fill color, no specular and
+no emission, at most as bright as the fill color itself), so a selected
+curved face keeps its light and shadow and still never washes out to
+white ([The selection's fill lit without shine](COMMANDS.md#the-selections-fill-lit-without-shine-mitcad5422)).
+The face's boundary, edges and
 vertices are drawn opaque in the color, edges 3 px wide. The highlights
 are in the top layer, which keeps the scene's depth: nearer geometry
 hides them (OCCT's own default put the hover of a face, edge or vertex in
@@ -19076,8 +19135,8 @@ model's `profile` query names the region a key means now
 - A click toggles: a click on a selected region takes out every entry for
   it (`toggleEntry`), whatever key or occurrence it was put there with;
   clicking a region twice gives back the selection before, in any order.
-  The model composes the selected regions odd/even ([commands.md, Profile
-  selections](../core/model-api/src/commands.md#profile-selections)):
+  The model composes the selected regions odd/even ([reference/sketch-projections.md, Profile
+  selections](../core/model-api/src/reference/sketch-projections.md#profile-selections)):
   clicks on nested squares' rings and center leave exactly the regions
   clicked an odd number of times.
 - Selections filled from elsewhere than clicks (the newest profile of
@@ -19526,7 +19585,7 @@ SVG at several sizes (`themeIcon`).
   by `tools/ui-hole-preview-look.sh`).
 - **Thread: a face that does not fit the thread** (mitcad#1632,
   `HoleCommands.cpp`, *Fitting the face to the thread* in
-  `core/model-api/src/commands.md`): when the preview's `thread_fits`
+  `core/model-api/src/reference/holes-machine-elements.md`): when the preview's `thread_fits`
   names a picked face (a hole smaller than the thread's minor diameter, a
   shaft larger than its major diameter), the panel's message says so in
   words: the model's warning, "M76x2 (Ø76 mm, minor Ø73.835 mm) on a face
@@ -19696,7 +19755,7 @@ SVG at several sizes (`themeIcon`).
   `"kind": {"type": "simple"}`, `"flat": true` and `"press_fit":
   {"shape", "interference", "ribs", "rib_height", "angle"}` (ribs and
   rib height for crush ribs only, the angle only when not zero; the
-  model's [hole](../core/model-api/src/commands.md#hole)). `load` sets
+  model's [hole](../core/model-api/src/reference/holes-machine-elements.md#hole)). `load` sets
   Press Fit and the fields from `press_fit`. The description adds
   `(press fit hex, interference 0.1)` to the diameter, and the hover
   text's key line reads `Hex press-fit hole, Ø5 mm`. Tests:
@@ -19719,7 +19778,7 @@ SVG at several sizes (`themeIcon`).
   is set, and names Set as Print Bed Face. The
   definition gets `"print_shape"` (left out for Round) and for a flat
   roof `"roof_sag"` (the model's
-  [hole](../core/model-api/src/commands.md#hole): the roof points away
+  [hole](../core/model-api/src/reference/holes-machine-elements.md#hole): the roof points away
   from the print bed face, holes not lying parallel to it stay round, the
   hole keeps its diameter). `load` sets them from the hole. The
   description adds `(print teardrop)` or `(print flat_roof, roof sag
@@ -19730,8 +19789,8 @@ SVG at several sizes (`themeIcon`).
   its roof toward −Z, read from the saved design's faces).
 - **Press Pull** on one face of a fillet opens the fillet for the radius
   of the set that rounds its edge (`Built::editing`).
-- **Press Pull on a face continued** (mitcad#1850, commands.md "Press
-  Pull continued"). For faces the panel shows **Continue**: Offset (the
+- **Press Pull on a face continued** (mitcad#1850, reference/face-features.md "press_pull
+  and face_run"). For faces the panel shows **Continue**: Offset (the
   default: `offset_face`, as before), Straight and Along the Walls (Face
   Turns), the last two a `press_pull`; the input's tooltip says which way
   the face turns. Straight and Along the Walls show **Taper Type** (None,
@@ -19797,7 +19856,7 @@ SVG at several sizes (`themeIcon`).
   Offset Face's `load` reads it with false as the default, so an offset
   stored before opens with the check off and keeps its faces. Picks stay
   the face clicked; the model grows the chain
-  ([commands.md](../core/model-api/src/commands.md#face-features-shell-draft-offset_face-delete_face-replace_face-split_body-split_face)).
+  ([reference/face-features.md](../core/model-api/src/reference/face-features.md#offset_face)).
   Test: `tools/ui-offset-face-tangent-chain-test.sh` (a block with one
   rounded corner: one click on its front with Offset Face, the hover
   showing 3 faces, moves the front, the rounding and the side 2 mm out;
@@ -19862,7 +19921,8 @@ SVG at several sizes (`themeIcon`).
   sizes).
 - **Move/Copy's points and axes in occurrences** (`solid.move` and
   `solid.move_face`, `MoveCommands.cpp`, mitcad#699; the model's side in
-  commands.md, "move, align, scale"): Origin Point, Target Point, Point
+  reference/solid-features.md, "Points and axes picked in other components"): Origin Point,
+  Target Point, Point
   to Position's Point and Rotate's (Translate Along's) Axis picked in an
   occurrence of another component than the move's (a vertex of another
   part, or of either copy of a part placed twice) go into the
@@ -19912,7 +19972,7 @@ SVG at several sizes (`themeIcon`).
   grounded occurrence (a BUILD part placed with Enter and no
   plane, or on the root's plane while a new design's Component1 is the
   host) moves too and stays grounded at the new place (the model's
-  `move_occurrence` of an occurrence it lists, commands.md "Components
+  `move_occurrence` of an occurrence it lists, reference/assemblies.md "Components
   and occurrences"): the panel's note (`CommandDef::note`) says
   `Grounded: it stays grounded at the new place.` instead of a refusal.
   The definition names each occurrence by its uid, the last step of its
@@ -19980,7 +20040,7 @@ SVG at several sizes (`themeIcon`).
   for any move in a component other than the root (an active component
   that is turned, an edit of a move in one). The model takes Point to
   Point's and Point to Position's picked points through the parent's
-  occurrence their paths pass through (commands.md, "move, align,
+  occurrence their paths pass through (reference/solid-features.md, "move, align,
   scale", mitcad#2305), so a part picked through the second occurrence
   of a parent used twice lands on its picked target there. The
   definition records that occurrence (`parent_occurrence`,
@@ -20040,7 +20100,8 @@ SVG at several sizes (`themeIcon`).
   (core/model-tests/assembly, `component_tests.rs`, mitcad#2307).
 - **Point to Point's Along** (`solid.move` and `solid.move_face`,
   `MoveCommands.cpp`, mitcad#2339; GitHub mitcad/Mitcad#580; the model's
-  side in commands.md, "move, align, scale"): under Target Point, Along,
+  side in reference/solid-features.md, "Point to Point along one axis"): under Target
+  Point, Along,
   four icon buttons (`withChoiceIcons`: All, X, Y, Z, icons
   `move-along-all`, `move-along-x`, `move-along-y`, `move-along-z`; their
   labels the tooltips: `All: the whole way to the Target Point`, `X:
@@ -20063,7 +20124,7 @@ SVG at several sizes (`themeIcon`).
   Along Z chosen and OK; the saved design has `along: z` and the cylinder
   went up 20 mm only (`move-along-check.json`).
 - **Move Face** (`solid.move_face`, MODIFY, `MoveCommands.cpp`,
-  mitcad#531; the model's side in commands.md, "Move face"): Faces (of one
+  mitcad#531; the model's side in reference/face-features.md, "move_face"): Faces (of one
   body, no meshes: `oneBody`) and the motion with Move/Copy's own inputs
   (`motionInputs`: Move Type Free Move with its arrows and rings about the
   faces' middle, Translate, Rotate, Point to Point (with Along,
@@ -20182,7 +20243,7 @@ SVG at several sizes (`themeIcon`).
   in another occurrence than the target (a body of another component, in
   an assembly context) goes in as a body in that occurrence,
   `{"body": "F2.b0", "occurrence": "O1"}` (`context` the target's
-  occurrence path when it has one; commands.md, *combine*, mitcad#104,
+  occurrence path when it has one; reference/solid-features.md, *combine*, mitcad#104,
   mitcad#105, mitcad#544): the tool is read where it was picked and
   follows when either occurrence moves. Tool Bodies keeps a pick per
   occurrence, so the same body picked where two occurrences show it (two
@@ -20211,7 +20272,7 @@ SVG at several sizes (`themeIcon`).
   while Operation is Cut, mitcad#2928): the gap the cut leaves around
   each tool on every side; the model cuts with copies of the tools grown
   by it, each where it was picked, and the tools stay as they are
-  (commands.md, *combine*). Written only for a cut and only when not 0
+  (reference/solid-features.md, *combine*). Written only for a cut and only when not 0
   (`nonZero`, as a taper's), so a 0 clearance, a Join and an Intersect
   write the definition as before; `load` fills it from the definition's
   slot (a parameter or an expression stays one), and the preview, OK
@@ -20222,10 +20283,10 @@ SVG at several sizes (`themeIcon`).
   (the mock kernel).
 - **Patterns and Mirror** of features take fillets and chamfers among the
   features (the timeline or a face they made picks them, as other
-  features); the model repeats them on the copies' edges (commands.md,
+  features); the model repeats them on the copies' edges (reference/solid-features.md,
   *Fillets and chamfers among the features*, mitcad#105).
 - **Pattern options** (mitcad#545, `PatternCommands.cpp`,
-  `commands/PatternOptions`; commands.md, *Patterns*): Rectangular
+  `commands/PatternOptions`; reference/solid-features.md, *Patterns*): Rectangular
   Pattern has a Distance Type (Spacing or Extent: `distance_type`, one
   for both directions as the model keeps it) above the directions, and
   each direction a Direction Type (One Direction or Symmetric: its
@@ -20259,7 +20320,7 @@ SVG at several sizes (`themeIcon`).
   (ctest `app.ui-windows-pattern-options`), `app/tests/pattern_options.cpp`
   (`app.unit`).
 - **Rectangular Pattern's Direction 3** (mitcad#1446, `PatternCommands.cpp`;
-  commands.md, *Patterns*, `direction3`): below Direction 2 the panel
+  reference/solid-features.md, *Patterns*, `direction3`): below Direction 2 the panel
   offers Direction 3 (an axis, a straight edge or a sketch line; none: one
   layer), for a 3D grid of copies in one feature. Its rows are Direction
   2's: Direction Type 3, Quantity 3 (default 2), Spacing 3 or Extent 3
@@ -20279,7 +20340,7 @@ SVG at several sizes (`themeIcon`).
   copies' places), `app/tests/pattern_options.cpp` (the options text of
   three directions).
 - **Circular Pattern's Axis 2** (mitcad#1588, `PatternCommands.cpp`;
-  commands.md, *Patterns*, `axis2`): below Symmetric the panel offers
+  reference/solid-features.md, *Patterns*, `axis2`): below Symmetric the panel offers
   Axis 2 (any axis Axis takes; none: one axis), the copies turned again
   about a second axis in one feature. Its rows are Axis's: Quantity 2
   (default 2), Total Angle 2 (default 360 deg) with its ring about Axis 2
@@ -20294,7 +20355,7 @@ SVG at several sizes (`themeIcon`).
   quantity 3, angle 180 deg; axis 2 one direction, quantity 4, angle 360
   deg`), and the panel's checks list Symmetric 2 (`Panel Circular Pattern
   checks: symmetric=on, symmetric2=off`). A pattern leaves out the copies
-  that land where their original or another copy already is (commands.md,
+  that land where their original or another copy already is (reference/solid-features.md,
   *Patterns*, *Copies that add nothing*). Tests:
   `tools/ui-pattern-two-axes-test.sh` and
   `tools/ui-windows-pattern-two-axes-test.ps1` (ctest
@@ -20305,7 +20366,7 @@ SVG at several sizes (`themeIcon`).
   `app/tests/pattern_options.cpp` (the options text of two axes).
 - **Circular Pattern's Operation** (mitcad#2617, `PatternCommands.cpp`,
   `operationInput`; `PatternOptions.cpp`, `setPatternOperation`,
-  `patternOperationOf`; commands.md, *Patterns*, `combine`): below Axis 2's
+  `patternOperationOf`; reference/solid-features.md, *Patterns*, `combine`): below Axis 2's
   rows the panel offers Operation, New Body (the default) or Join, as
   Mirror's; it is shown for Pattern Type Bodies only. Join writes
   `combine: true` (New Body and the other Pattern Types leave it out), and
@@ -20323,7 +20384,7 @@ SVG at several sizes (`themeIcon`).
   sheet sector one sheet with its Flat Pattern, the refusals),
   `app/tests/pattern_options.cpp` (the mapping).
 - **Copies named by their cells** (mitcad#2815, `PatternCommands.cpp`;
-  `PatternOptions.cpp`, `setCellNames`, `loadCellNames`; commands.md,
+  `PatternOptions.cpp`, `setCellNames`, `loadCellNames`; reference/solid-features.md,
   *Copies of a grid named by their cells*): Rectangular Pattern, Circular
   Pattern and Pattern on Path write `cell_names: true` in every pattern of
   features or faces they add, with no row of their own, so that a pocket
@@ -20340,7 +20401,7 @@ SVG at several sizes (`themeIcon`).
 - **Extrude** chooses the operation of a new extrusion until the user
   picks one (mitcad#289, `CommandDef::autoOperation`,
   `framework/CommandSessionAuto.cpp`, `framework/AutoOperationPolicy.hpp`):
-  each preview asks the model for it (`auto_operation`, commands.md,
+  each preview asks the model for it (`auto_operation`, reference/solid-features.md,
   *Extrude's automatic operation*), which tries the extrusion's tool
   against the visible bodies of its component: Join with the bodies it
   touches, Cut with those it goes into (a negative distance or Flip from
@@ -20386,7 +20447,7 @@ SVG at several sizes (`themeIcon`).
   (chosen by hand, or New Body by the preference), a change of the tool's
   direction (one side: Flip, or the distance's sign, as the arrow dragged
   through the start writes it; two sides and symmetric have none) asks the
-  model for its suggestion with that preview (`auto_operation`, commands.md,
+  model for its suggestion with that preview (`auto_operation`, reference/solid-features.md,
   *Extrude's automatic operation*: the app adds no geometry of its own).
   When that preview fails with the current operation and the suggestion is
   the other one (Join or New Body → Cut when the tool now goes into a body,
@@ -20415,7 +20476,7 @@ SVG at several sizes (`themeIcon`).
   Cut misses, flipped into the body, Flip = on`, `Extrude: Join misses,
   flipped toward the bodies, Flip = on`). The model tells whether the other
   direction works: a scoped Cut's `cut_targets` has `flip_would_cut`
-  (commands.md, mitcad#1676), and without it (false) nothing is turned;
+  (reference/holes-machine-elements.md, mitcad#1676), and without it (false) nothing is turned;
   for a Join and a Cut without targets, the turned preview tells. When the
   turned preview works the direction stays (logged `Extrude: the flipped
   Cut works, Flip = on stays`); when it fails too, Flip comes back with the
@@ -20585,7 +20646,7 @@ SVG at several sizes (`themeIcon`).
   and onto a conical one by its development (mitcad#473), and projects
   them onto any other face, or onto any face with `projection` (written
   for Projection on a cylinder or cone) or a `direction` (the picked
-  reference; commands.md, *emboss*). Logged `Added emboss (Raise) of 1
+  reference; reference/sweeps-surfaces.md, *emboss*). Logged `Added emboss (Raise) of 1
   profile(s) on a cylindrical face, wrapped, depth 1` (`a conical face,
   wrapped`, `a planar face`, `a face (sphere), projected` with the face's
   surface type). Loading takes Projection when the definition has
@@ -20620,7 +20681,7 @@ SVG at several sizes (`themeIcon`).
     shown for every kind of emboss; written as `taper_angle` (its
     expression) when not a plain 0, loaded with `loadValue`. Positive
     widens the profiles away from the face, as Extrude's Taper Angle
-    (commands.md, *emboss*). Its handle is a ring at the profiles' middle
+    (reference/sweeps-surfaces.md, *emboss*). Its handle is a ring at the profiles' middle
     in the sketch plane (`profileNormal`), about a line in that plane,
     angle 0 along the sketch normal on the side the profiles rise to
     (against it for Sink), its value box hidden at 0; dragging sets the
@@ -20634,7 +20695,7 @@ SVG at several sizes (`themeIcon`).
 - **Extrude's Wrap Onto** (`wrap`, mitcad#473): a face input (0 or 1, a
   cylindrical or conical face, `withAccepts`), shown for a solid
   extrusion to one side from the profile plane; with a face the
-  definition gets `wrap` (commands.md, *extrude*: wrapped as an emboss,
+  definition gets `wrap` (reference/solid-features.md, *extrude*: wrapped as an emboss,
   out of the material by the distance, into it flipped), refuses an
   extent other than a distance or a taper ("A wrapped extrusion goes a
   distance, without a taper."), and sends no assembly cut scope. Logged
@@ -20652,7 +20713,7 @@ SVG at several sizes (`themeIcon`).
   profile, which then does not stand in), and from the view's context
   menu (Solid › Extrude, among the commands the face alone completes:
   `completes`; `offeredFor` one face, or profiles and curves). The
-  definition gets `profile_face` instead of `profiles` (commands.md,
+  definition gets `profile_face` instead of `profiles` (reference/solid-features.md,
   *extrude*): Direction (one side, two sides, symmetric) with every
   extent of profiles (mitcad#2033): Distance, To Object (a plane, a face
   with Extend To Selected Face or To Adjacent Faces, a body with To Body
@@ -20755,7 +20816,7 @@ SVG at several sizes (`themeIcon`).
   the view shows them. A Join whose extrusion touches none of its
   component's bodies (Objects empty: all of them) but a body of a
   component placed inside it fails with the model's named error
-  (commands.md, *Joins that touch only another component's body*), which
+  (reference/solid-features.md, *Joins that touch only another component's body*), which
   the panel shows: a feature joins only its own component's bodies, so
   Objects does not offer those bodies, and the message suggests New Body
   or the feature in that component. Logged `Arrow direction Extrude
@@ -20765,7 +20826,7 @@ SVG at several sizes (`themeIcon`).
   Profiles also take one planar face of a body (`withAccepts` planar
   faces, `withoutMeshes`), picked or selected before the command, and the
   command is enabled in a design with bodies; the definition gets
-  `profile_face` instead of `profiles` (commands.md, *revolve*). A click
+  `profile_face` instead of `profiles` (reference/solid-features.md, *revolve*). A click
   that would mix a face and profiles, or add a second face, is not taken,
   with a hint in the status bar, as Extrude's (mitcad#868). Refused on
   the panel: a face beside profiles, a mesh body's or a non-planar
@@ -20775,7 +20836,7 @@ SVG at several sizes (`themeIcon`).
   Profiles: 1 face [face F2:side(…) of F2.b0]` and `Added revolve (New
   Body), angle -90 deg, of a face`. Test: `tools/ui-revolve-face-test.sh`.
 - **Options the panels do not show, kept on edit** (mitcad#543): editing
-  an extrusion keeps its own `direction` (commands.md, *extrude*: the
+  an extrusion keeps its own `direction` (reference/solid-features.md, *extrude*: the
   imports' extrusions along a direction off the profile's normal) and a
   sweep its `frame` and fixed `binormal` (while it stays perpendicular):
   `load` stores them in the state (`kept`), `build` puts them back.
@@ -20784,7 +20845,7 @@ SVG at several sizes (`themeIcon`).
   (`canEdit`). Test: `tools/ui-kept-options-test.sh`.
 - **Plastic Feature** (`solid.plastic`, `PlasticCommands.cpp`,
   mitcad#459): one panel for the model's `boss`, `lip`, `groove`,
-  `snap_fit`, `rest` and `plastic_rule` (commands.md, *Plastic part
+  `snap_fit`, `rest` and `plastic_rule` (reference/holes-machine-elements.md, *Plastic part
   features*), chosen by Type (`featureType` `boss`, the others in
   `editsAlso`; a change of Type sets that type's starting sizes). A click
   on the face puts the point (Point X, Y, Z) where it hit (`withOnPick`);
@@ -20873,7 +20934,7 @@ SVG at several sizes (`themeIcon`).
   teeth), Addendum Rolling Circle and Dedendum Rolling Circle (cycloidal
   teeth, `withAuto`: empty, the model's 7.5 modules), Bore (None, Plain,
   Thread with Thread Size), Keyway, Hub with its diameter (`withAuto`:
-  the model's `hub_diameter`) and length, and the operation (commands.md,
+  the model's `hub_diameter`) and length, and the operation (reference/holes-machine-elements.md,
   *Gears*). Off a face its Angle is offered only once Align to has an
   edge or a flat face, keyway or not. No tooltips that state rules. Values left at 0 are left out
   (`nonZero`). `CommandDef::note` (the framework's line under the inputs
@@ -20925,7 +20986,7 @@ SVG at several sizes (`themeIcon`).
   Hub with its diameter (`withAuto`: the model's `hub_diameter`) and
   length and Set Screws with their count, size (a thread designation)
   and position (`withAuto`: the middle of the hub), and the operation
-  (commands.md, *Pulleys*). No tooltips that state rules. Values left at 0 are left out (`nonZero`);
+  (reference/holes-machine-elements.md, *Pulleys*). No tooltips that state rules. Values left at 0 are left out (`nonZero`);
   every value is an expression the model keeps as the feature's
   parameter. `CommandDef::note` (logged `Panel Pulley note: ...`) shows
   the model's `pulley_values` of the definition: `Pitch diameter 12.7324
@@ -20969,7 +21030,7 @@ SVG at several sizes (`themeIcon`).
   the real distance); `tools/ui-place-test.sh`.
 - **Bearing** (`solid.bearing`, `BearingCommands.cpp`, mitcad#577;
   registered by `registerBearingCommands` after Pulley, in Machine
-  Elements): a printable bearing (commands.md, *Printable bearings*).
+  Elements): a printable bearing (reference/printing.md, *Printable bearings*).
   Place On and the inputs it brings ([Placement by picked
   geometry](#notes-on-particular-commands) below; nothing placed before
   a pick, mitcad#656; not with Groove Into), Element (Dumbbell, Roller, Ball,
@@ -21006,7 +21067,7 @@ SVG at several sizes (`themeIcon`).
   an edit, Groove Into a shaft, on a cylinder's top edge with an offset,
   in a hole's top rim.
 - **Placement by picked geometry** (`PlaceInputs.hpp`, the plane geometry
-  in `PlaceGeometry.hpp`, mitcad#656; commands.md, *Placement by picked
+  in `PlaceGeometry.hpp`, mitcad#656; reference/holes-machine-elements.md, *Placement by picked
   geometry*): the inputs every part placed by a pick shares (Pulley,
   Gear, Bearing, Coil, Box, Cylinder, Cone, Sphere, Torus, and Hole's On Face),
   `placeInputs(PlacePanel)`. No typed coordinates: where the part goes
@@ -21444,7 +21505,7 @@ SVG at several sizes (`themeIcon`).
     the field's own parameter as before. Tests:
     `tools/ui-parameter-unknown-name-test.sh` and
     `tools/ui-windows-parameter-unknown-name-test.ps1` (steps
-    `tools/ui-scripts/parameter-unknown-name.mitcad-ui`). This is the existing rename (mitcad#231, commands.md *Values*),
+    `tools/ui-scripts/parameter-unknown-name.mitcad-ui`). This is the existing rename (mitcad#231, reference/core.md *Values*),
     not a user parameter. Where the text shows a name the parameter was
     given (a sketch dimension's, mitcad#1577), the browser and the
     right-click menu offer **Remove Name** too, which leaves the value
@@ -21478,7 +21539,7 @@ SVG at several sizes (`themeIcon`).
     <sketch>` at Finish Sketch), while a panel is open outside its undo
     range (Cancel keeps the parameter; OK's step comes after `Add
     Parameter <name>`).
-  - **A sketch dimension's own parameter** (mitcad#1535; commands.md,
+  - **A sketch dimension's own parameter** (mitcad#1535; reference/core.md,
     *Values*): a value that uses it keeps it as a user parameter, so the
     value editor of a dimension whose parameter is the sketch's own
     (`SketchController::ownParameter`: driving, owned by the sketch, used
@@ -21499,7 +21560,7 @@ SVG at several sizes (`themeIcon`).
     the entry. Tests: `tools/ui-sketch-own-parameter-test.sh` and
     `tools/ui-windows-sketch-own-parameter-test.ps1`, one input script
     `tools/ui-scripts/sketch-own-parameter.mitcad-ui`.
-  - **A command panel field's own parameter** (mitcad#1536; commands.md,
+  - **A command panel field's own parameter** (mitcad#1536; reference/core.md,
     *Values*): a feature's value that uses it keeps it as a user parameter
     as well, so every panel value field that edits a parameter the feature
     owns (the name after its label, `Distance (depth)`) sets
@@ -21528,7 +21589,7 @@ SVG at several sizes (`themeIcon`).
 - **Print Analysis** (`inspect.print_analysis`, MAKE_PRINT › PREPARE and
   SOLID › INSPECT after Section Analysis, `InspectCommands.cpp` and
   `PrintAnalysis.cpp`, mitcad#620;
-  commands.md, *Print analysis*): where a part prints badly and what it
+  reference/printing.md, *Print analysis*): where a part prints badly and what it
   takes, before it goes to a slicer. It changes no body, feature,
   timeline or export; Send to Slicer stays as it is. An inspection with
   `keepsSection` and `build`, as Section Analysis:
@@ -21612,10 +21673,10 @@ SVG at several sizes (`themeIcon`).
   (two blocks 0.2 mm apart: the gap from `print_in_place_gap`, the view's
   gap and marker, a smaller gap that finds none, kept and saved), the unit test
   `app/tests/print_analysis.cpp`; the model's tests in
-  `core/model` (commands.md).
+  `core/model` (reference/build.md).
 - **Mortise and Tenon** (`solid.mortise_tenon`, `MortiseTenonCommands.cpp`,
   mitcad#1012; SOLID > MODIFY after Appearance): the model's
-  `mortise_tenon` (commands.md, *Mortise and Tenon*). End Face takes one
+  `mortise_tenon` (reference/build.md, *Mortise and Tenon*). End Face takes one
   planar face (`withAccepts(isPlanar)`), Mortise Body one body, both
   without meshes; the panel refuses the tenon's own body as the mortise
   body. The two bodies may be in different occurrences, timber members
@@ -21646,7 +21707,7 @@ SVG at several sizes (`themeIcon`).
   the Build tab's Connect group, a button after Fasteners): a
   woodworking joint between two parts, chosen by **Type**: Dado, Rabbet,
   Tongue and Groove, Bridle, Box Joint, Loose Tenon and Dowel add the
-  model's `wood_joint` (commands.md, *Wood Joint*); Mortise and Tenon and
+  model's `wood_joint` (reference/build.md, *Wood Joint*); Mortise and Tenon and
   Dogbone add those commands' own features with their own inputs (the
   same input ids, their `build`, their log lines), and they open in their
   own commands (Solid › Modify › Joinery) when edited. It is named Wood
@@ -21692,7 +21753,7 @@ SVG at several sizes (`themeIcon`).
   part of another occurrence (each a component of its own) make the
   command a model command
   (`CommandDef::modelCommandWhen`, which the command session asks while
-  the inputs change): OK runs `build_panel_joint` (commands.md, *Panel
+  the inputs change): OK runs `build_panel_joint` (reference/build.md, *Panel
   joints*) with the end face's part as the panel, the other part, the
   type, Depth, Clearance and for a tongue Thickness and Offset Along
   Thickness (left out at 0), one undo step named Wood Joint, nothing
@@ -21726,7 +21787,7 @@ SVG at several sizes (`themeIcon`).
 - **Shaft Spline** (`solid.shaft_spline`, `ShaftSplineCommands.cpp`,
   mitcad#2646; Solid › Create › Machine Elements, after Bearing; registered
   with the gears): spline teeth cut into a cylindrical face, the model's
-  `shaft_spline` (commands.md, *Shaft splines*). **Face** takes one
+  `shaft_spline` (reference/holes-machine-elements.md, *Shaft splines*). **Face** takes one
   cylindrical face, a shaft's side or a bore's wall; the click's point is
   written as `near` (the end nearer it is the one the spline starts from),
   and the `seat_frame` query tells the panel the face's diameter and
@@ -21758,7 +21819,7 @@ SVG at several sizes (`themeIcon`).
   with module 1.25 fills Teeth with 50; Fit f; OK.
 - **Weld** (`build.weld`, `WeldCommands.cpp`, mitcad#2644; the Build
   tab's Connect group, a button after Wood Joint): a weld between two
-  parts in the 3D model, the model's `weld` (commands.md, *Weld*), by
+  parts in the 3D model, the model's `weld` (reference/solid-features.md, *Weld*), by
   **Type**: Fillet, Groove, Spot or Stake. **Part** (a body: the part
   whose edges are welded, a member's end or a plate's edge), **Other
   Part** (a body; the part itself is refused), **Joint Edges** (any
@@ -21932,7 +21993,7 @@ left out and said as the other tools' are (`SketchOp::attempt`). Tested by
 
 A typed Angle on Center Point Arc (`ArcTool::dimensionSweep` in
 `app/sketch/DrawTools.cpp`) becomes an `arc_angle` dimension of the arc
-(the model's sweep dimension, [commands.md](../core/model-api/src/commands-3.md#arc-sweep-dimensions-mitcad3389)),
+(the model's sweep dimension, [reference/sketch-constraints.md](../core/model-api/src/reference/sketch-constraints.md#arc-sweep-dimensions)),
 below 180 degrees and at 180 degrees and more alike, in the arc's one
 undo step, logged `Arc c1: sweep dimension 270 deg`. mitcad#3320 kept an
 angle below 180 degrees between two construction lines from the arc's
@@ -22183,6 +22244,7 @@ platform UI infrastructure. Root runs the implementation platform's checks.
 | `Sketch viewport size 'view 120.00 × 80.00 mm' at 14,598 210x22, extent 120.0000 x 80.0000 mm orthographic, per pixel 0.09375 x 0.09375, sketch pixel 0.09375`, `Sketch viewport size hidden` | in sketch mode with **Show viewport size** on (Preferences › Sketch, mitcad#3234): the readout between the pointer's place and the badge (`… at the target depth` in perspective), its place in the main window's coordinates, the extent in mm whatever the design's unit, the extent over the view's pixels each way and the sketch's own mm per pixel; logged when it changes, not while the view is navigated; `hidden` while the option is off ("Show viewport size in the sketch editor"); `tools/ui-sketch-viewport-size-test.sh` |
 | `Sketch field length at x,y` | a drawing tool's value field: the center of its box in the main window's coordinates, for each field shown, once the pointer rests and the fields have moved since (mitcad#671) |
 | `Sketch field diameter is 260 px wide: its text 212 px, room 214 px`, `Sketch value editor is 300 px wide: its text 240 px, room 244 px` | a drawing tool's value field or the sketch value editor changed its width with its text: its width, its text's and the room it gives the text (mitcad#1724) |
+| `Sketch field diameter starts 112 px wide, not 130 px: 6 characters` | a drawing tool's numeric value field starts narrower than its default width, with room for the characters **Value field width** in Preferences › Sketch asks for: its width with the step buttons, the default's, and the characters (mitcad#5161) |
 | `Selection filter sketch defaults: sketch-geometry=cross, …`, `Selection filter sketch visible-edges cross: …`, `… reset: …`, `Selection filter project defaults: …`, `Selection filter sketch restored: …`, `Selection filter button at x,y`, `Selection filter row visible-edges at x,y`, `Selection filter reset at x,y`, `Selection filter widened (Shift)`, `Selection filter as set` | sketch selection filters (mitcad#217): the rows when a sketch edit or Project starts, a row clicked, the sketch's rows back after Project, where the control and its rows are (the rows when its menu opens), Shift down and up |
 | `Sketch hover: edge E{…} of F1.b0` / `nothing`, `Sketch pick places:` then `Sketch pick edge F1.b0/E{…} visible at x,y` (`occluded`) | with `MITCAD_LOG_PICKS`: what a click would take under the pointer in sketch mode and Project; with `MITCAD_LOG_EDGE_PLACES` (`tools/ui-sketch-select-test.sh`; every edge is tried) where a click hits each body edge in sight and behind faces once the camera rests in sketch mode |
 | `Sketch Sketch1: 2 DOF`, `… 0 DOF, fully constrained`, `…, conflicts k3+k5` | the sketch's status changed |
@@ -22312,6 +22374,7 @@ platform UI infrastructure. Root runs the implementation platform's checks.
 | `View size: 1480x900, device pixels 1480x900, drawn 1480x900` (`, read back 1480x900` in the view's own EGL context), `3D view: drawn at 1180x750 pixels (read back 1480x900), but the view is 1480x900 pixels: the picture and the picks do not fit the window` | after a resize of the view, or after its design's tab is chosen again (mitcad#2471), once a frame was drawn and the view rests (mitcad#2422): its size, in device pixels, the size OCCT draws and picks at and the frame read back; the warning when they differ; `tools/ui-view-resize-test.sh` |
 | `View resize: began from 1000x640 to 1400x820, drawn with 4 sample(s) until the size rests`, `View resize: 6 size step(s) in 412 ms, 6 frame(s) with 4 sample(s), the slowest 23.40 ms; drawn again at 1400x820 with 4 sample(s) in 9.10 ms, the view's size` (`not the view's size 1400x820` when the frame was drawn at another size) | a live window resize (a dragged edge, a maximize, a restore; mitcad#2967, `view/LiveResize.hpp`): its first size step, then the frame drawn once the size rested for 200 ms, with the steps, the frames drawn while it lasted and the slowest, and the samples. The view keeps its samples while the size changes on every platform (Windows drew without them from 0.81.0, which left the window unpainted on Intel UHD/HD Graphics alone, mitcad#2874); `tools/ui-view-resize-redraw-test.sh` |
 | `View navigation: 24 frame(s), 0 repaint(s) of widgets over the view, sketch overlay painted 23 time(s) by the view, Print Analysis overlay set 0 time(s)` (the widgets' object names in brackets after their count when there are any, `(parameterPicker, viewHome)`; a drawing the view draws itself only while it is shown, `sketch overlay` or `shown dimensions`; the overlay's count only while a Print Analysis is drawn) | a navigation of the view ended (`OcctViewer::navigationFinished`: a drag released, a wheel burst or an animation over): the frames drawn meanwhile, how often a widget over the view was painted again (each repaint makes Qt compose the window's whole area under the view again at that frame, which costs milliseconds per million pixels of the view: mitcad#768), how often the drawings over the view that the view draws itself were painted with its frames (`OcctViewer::addPaintLayer`, mitcad#2296: sketch mode's overlay, the dimensions shown outside sketch mode; no widget, nothing composed; `painted 12 time(s) as a widget over the view` after the view's path failed in the session, mitcad#2406), and how often the Print Analysis overlay was set (a camera move computes nothing again) |
+| `View navigation timing: orbit, 24 frame(s) in 0.70 s, 32.9 fps, longest frame 48.1 ms, slowest draw 12.30 ms, at 2560x1385 with 0 sample(s)` (debug; what moved the camera: `orbit`, `pan`, `zoom`, `animation`, `turntable`, joined as `orbit and pan`, or `wheel or other steps` when no frame named one) | just before the `View navigation:` line of a navigation that drew frames (mitcad#2967, GitHub mitcad/Mitcad#980, `view/NavigationTiming.hpp`): its frames after the first, the time from their first beginning to their last, their rate, the longest time between two frames' beginnings (what the driver and Qt's composition held the next frame back by included), the longest time MitCad spent drawing one, and the view's drawn size and samples: a report's pan and orbit timing on its own hardware; `tools/ui-view-resize-redraw-test.sh` |
 | `3D mouse: Raw Input connected (SpaceMouse Compact (HID 256f:c635))` (`spacenavd connected (/var/run/spnav.sock)`, `IOKit HID connected (…)`; also when a device comes later), `3D mouse: none` (no device or daemon at start; the backend keeps listening), `3D mouse: off` (Preferences has it off), `3D mouse: Raw Input disconnected`, `3D mouse: button 1 runs view.fit` (debug; `3D mouse: button 3 has no command`, `3D mouse: view.look_at is not available now`), `3D mouse: rotation locked` and `3D mouse: rotation unlocked` (debug, Lock Rotation; ` in the sketch` after it in a sketch, mitcad#1910), `3D mouse: button 27 runs view.space_mouse_lock_rotation by default` (a device whose rotation lock key is known, as it connects; mitcad#1910; also `3D mouse: button 3 runs view.top by default` and the other QuickView keys of a SpaceMouse Enterprise, mitcad#2642), `3D mouse: button 3 waits for a tap or a hold` and `3D mouse: button 3 held runs view.bottom` (debug, a QuickView key pressed and held; a tap logs `3D mouse: button 3 runs view.top` at its release, mitcad#2642), `3D mouse: button 13 shown in Preferences` (debug, mitcad#2678: a press that Preferences' 3D Mouse tab took, which runs nothing) and `Preferences: 3D mouse button 13 added (pressed)` (debug: the tab added the button's row; `shown` for a row it had, no ` (pressed)` for Add Button), `3D mouse motion: 42 frame(s), 0.70 s, 58.6 fps, longest frame 33.4 ms, 1 grid rebuild(s), turned 12.3 degrees, panned 0.41 view heights, zoom 1.25x, object mode` (debug; when the cap comes to rest: its frames' timing, the time from the first frame to the last, their rate, the longest interval between two of them, `longest frame 41.0 ms with a grid rebuild` when the layout grid was rebuilt in it, and how many times the grid was rebuilt in the motion (mitcad#1023: an uneven motion shows as a low rate or a long frame); what the motion did, a zoom above 1 closer, and the Navigation mode, `camera mode` or `fly mode`, then `, horizon locked` with Lock horizon; mitcad#978), just before it `3D mouse axes: tx 0.00, ty 0.00, tz 0.00, rx -0.62, ry 0.03, rz 0.00; strongest rx: in Object mode the model tilts its top away from the user` (debug, on every platform, mitcad#1720: each axis's largest deflection in the motion, sign kept, in the view's frame before Reverse, and what the strongest one does to the model in Object mode: `moves right`/`left`, `moves up`/`down`, `comes closer`/`moves away`, `tilts its top toward`/`away from the user`, `turns counter-clockwise`/`clockwise seen from above`, `rolls counter-clockwise`/`clockwise as the user sees it`; a check with a device compares it with what the cap did); on Windows (debug, mitcad#1034) `3D mouse: SpaceNavigator (HID 046d:c626): reports of 13 bytes (dwSizeHid), the longest input report 13 bytes, the rotation in report 2 of its own by its report descriptor` (at a device's first report; the rotation also `in report 1 with the translation` or `not known`), `3D mouse: SpaceNavigator (HID 046d:c626) sends report ids 1, 2, its rotation in report 2 of its own` (when a new report id comes), `3D mouse report: id 1 [01 5e 01 00 00 00 00 00 00 00 00 00 00], id 2 [02 00 00 00 00 64 00 00 00 00 00 00 00]; 12 report(s); t 350 0 0, r 0 0 100` (while the cap moves, at most one line per 100 ms and one when it comes to rest: the last report of each id with its padding, how many came, and the HID translation and rotation read from them); `3D mouse: wheel ignored during a motion (delta 0, -120)` (debug, mitcad#1981: a wheel in the 3D view while the cap is deflected or 300 ms after it, at most ten lines a second, `, 4 more not logged` after the next one) and `3D mouse: key Ctrl+Left during a motion` (debug: a key pressed in the view then, possibly the driver's emulated input); on Windows with 3DxWare (mitcad#2152) `3D mouse: 3DxWare connected (SpaceMouse Compact via 3DxWare)` (also when the start is tried again once the design sits in its shown frame), `3D mouse: 3DxWare has a device, MitCad's window is not shown yet` (a start before then: Raw Input meanwhile), and with the runtime's stand-in (`MITCAD_TEST_3DXWARE=1`) `3D mouse: test 3DxWare runtime (MITCAD_TEST_3DXWARE) reports one device` and `3D mouse: test 3DxWare runtime opened its device`; `3D mouse: 3DxWare follows the active design's window` (mitcad#2297: the driver's session opened again for the active design's top-level window; the connected, none, off and disconnected lines come once for the process, not once per design) | a 3D mouse (mitcad#951, `view/SpaceMouseController.*`, `view/SpaceMouseView.cpp`); the test driver's `space-mouse`, `space-mouse-button` and `space-mouse-press` steps give the same input |
 | `Layout grid 5 mm, major 25 mm, 18.2 px apart` | the layout grid's spacing changed, logged when the camera rests, and again after a change of the spacing or the design's unit; in the design's unit (`Layout grid 0.25 in, major 1 in, 22.5 px apart`, mitcad#1210) |
 | `View hidden-edge dash period 0.707107 mm`, `View hidden-edge dashes laid again: 3 bodies, 812 pieces` | the hidden-edge styles' dash period in model units changed (a zoom, the first frame in such a style), and the bodies whose dashes were laid again for it (mitcad#2661); a pan or an orbit logs neither |
@@ -22368,7 +22431,7 @@ platform UI infrastructure. Root runs the implementation platform's checks.
 | `Computing set_parameter started` … `Computing set_parameter done in <ms> ms (<n> evaluated)` (a model command's job is named by its `cmd` and logged only when it takes over 50 ms; `Computing preview …` for a panel's preview, which has no progress dialog (mitcad#634) and logs `Computing preview: cancel requested after <ms> ms` when Esc, Cancel or a newer input stops it), `Command set_parameter cancelled`, `Command undo refused: the model is busy computing`, `Preview Extrude: cancelled`, `Extrude: OK cancelled`, `Extrude: OK not done`, `Parameter d1 expression: 70 cancelled`, `Finish Sketch cancelled: Sketch1 stays open`, `Command Extrude: the timeline stays rolled back`, `Drag of p3 ended by a dialog`, `Manipulator Extrude distance dragged to 25 (ended by a dialog)`, `Context menu dropped: the model is computing` | commands and previews as jobs: a cancel, a call that came while a job ran (refused, or waiting until it is done), a drag the progress dialog ended |
 | `Display meshes of part.mitcad: 2 bodies in <ms> ms on the model's thread` (also `of <cmd>`, `of preview`, `of preview refinement`; only when it meshed any; a preview's end in ` (interactive)`) | the view's meshes of the shown, previewed and tool bodies made at the end of the job (`framework/DisplayMeshes`, mitcad#398; the job's stage reads "Meshing the bodies for display"). A preview's are the interactive tier's (mitcad#635): stand-ins, copies of its bodies meshed with planes through a faster triangulation (the same nodes and deviation), the bodies themselves left for the final tier |
 | `Drag proxy Extrude: shown for distance 12 mm (the exact preview at 5 mm) at 60.000,50.000,26.000`, `Drag proxy Extrude: hidden: <why>` (`the exact preview shows 12 mm`, `a value was typed`, `an input changed the command's structure`, `no exact preview is shown`, `the command was committed`, `the command was cancelled`), `Drag proxy Extrude: not shown: <why>` (`not for these inputs`: a taper, an extent to an object or through all, a wrap, a start at an object, another input changed; `the exact preview's tool is not the prism of its values`), `Drag proxy Extrude distance: 44 inputs, 44 proxy updates (every 64.0 ms median, 81.0 ms p95), 5 exact previews (every 560.0 ms median, 610.0 ms p95), 120 frames in 3120 ms; proxy update 0.150 ms median, 0.400 ms max` (at the release), `Drag proxy Extrude: the exact preview of 27.5 mm replaced it 540 ms after the release`; with `MITCAD_LOG_TIMING=1` each update: `Drag proxy Extrude distance: 12 mm over the exact 5 mm at 60.000,50.000,26.000 in 0.120 ms` | Extrude's provisional tool while a handle is dragged (mitcad#636, `framework/CommandSessionProxy.cpp`): the exact preview's tool changed to the dragged value at once, amber and see-through with dashed edges, where its component's occurrences put it, until the exact preview of that value replaces it. A drag's line counts what was delivered (snapped inputs), the proxy updates drawn, the exact previews shown while the button was held and the frames submitted (`OcctViewer::framesDrawn`, not fenced) apart; `tools/ui-drag-proxy-test.sh` |
-| `Drag proxy Move/Copy: shown for tx 12 mm (the exact preview at 0 mm) at 12.000,0.000,10.000` (`rz 30 deg`), `Drag proxy Move/Copy: hidden: <why>` (`the exact preview shows 12 mm`, …, as Extrude's), `Drag proxy Move/Copy: not shown: <why>` (`no motion of these inputs`: an exact preview whose report has no `motion` for Rotate or Point to Position; `not for these inputs`: a value that is not a number; `no exact preview to start from`), `Drag proxy Move/Copy tx: 44 inputs, 44 proxy updates (…), 1 exact previews (…), 120 frames in 3120 ms; …` (at the release), `Drag proxy Move/Copy tx: the pointer rested 260 ms at 12 mm (a rest: 250 ms)` (while held, when no new value came for a rest: an exact preview follows; mitcad#1459; a coarse timer, so it may fire up to 5 % early), `Drag proxy Move/Copy: the exact preview of 27.5 mm replaced it 120 ms after the release, 0.000000 mm from the proxy` (`37 deg`; the distance only when the proxy was drawn at that value: between where the proxy last drew the first moved body's middle and where the exact preview draws it) | Move/Copy's provisional motion while a handle of Free Move, Translate, Rotate (its ring) or Point to Position (its X, Y and Z arrows) is dragged (mitcad#838, `CommandDef::dragMotion`, `framework/CommandSessionProxy.cpp`, `commands/MoveDragMotion.cpp`): the bodies or components the exact preview moved are drawn where the dragged value puts them, their meshes only placed elsewhere (no model preview, no meshing), until the exact preview of that value replaces them; while the button is held the exact preview waits until the pointer rests for 250 ms. Rotate turns them about the axis and Point to Position moves them from the point the model resolved for the exact preview (its report's `motion`, commands.md; `DragMotion::resolve`, `basisMotion`), so the proxy and the result agree; Rotate's ring itself runs about that reported axis once a preview has reported one (`previewReported` keeps it in the state with the Axis pick it is of, `keptRotateAxis`; before that, or after another axis is picked, about the picked geometry's own axis, `axisOf`), so its angle grows the way the bodies turn even where a circle's own axis points against the model's (Move Face's ring alike, mitcad#854, with no proxy: its body is not moved rigidly); Point to Point has no value to drag. `at`: where the middle of the first moved body is drawn. `tools/ui-move-drag-test.sh` (Free Move's arrow and ring, a component's arrow, Rotate's ring and Point to Position's arrow on a component of 64 pegs) |
+| `Drag proxy Move/Copy: shown for tx 12 mm (the exact preview at 0 mm) at 12.000,0.000,10.000` (`rz 30 deg`), `Drag proxy Move/Copy: hidden: <why>` (`the exact preview shows 12 mm`, …, as Extrude's), `Drag proxy Move/Copy: not shown: <why>` (`no motion of these inputs`: an exact preview whose report has no `motion` for Rotate or Point to Position; `not for these inputs`: a value that is not a number; `no exact preview to start from`), `Drag proxy Move/Copy tx: 44 inputs, 44 proxy updates (…), 1 exact previews (…), 120 frames in 3120 ms; …` (at the release), `Drag proxy Move/Copy tx: the pointer rested 260 ms at 12 mm (a rest: 250 ms)` (while held, when no new value came for a rest: an exact preview follows; mitcad#1459; a coarse timer, so it may fire up to 5 % early), `Drag proxy Move/Copy: the exact preview of 27.5 mm replaced it 120 ms after the release, 0.000000 mm from the proxy` (`37 deg`; the distance only when the proxy was drawn at that value: between where the proxy last drew the first moved body's middle and where the exact preview draws it) | Move/Copy's provisional motion while a handle of Free Move, Translate, Rotate (its ring) or Point to Position (its X, Y and Z arrows) is dragged (mitcad#838, `CommandDef::dragMotion`, `framework/CommandSessionProxy.cpp`, `commands/MoveDragMotion.cpp`): the bodies or components the exact preview moved are drawn where the dragged value puts them, their meshes only placed elsewhere (no model preview, no meshing), until the exact preview of that value replaces them; while the button is held the exact preview waits until the pointer rests for 250 ms. Rotate turns them about the axis and Point to Position moves them from the point the model resolved for the exact preview (its report's `motion`, reference/README.md; `DragMotion::resolve`, `basisMotion`), so the proxy and the result agree; Rotate's ring itself runs about that reported axis once a preview has reported one (`previewReported` keeps it in the state with the Axis pick it is of, `keptRotateAxis`; before that, or after another axis is picked, about the picked geometry's own axis, `axisOf`), so its angle grows the way the bodies turn even where a circle's own axis points against the model's (Move Face's ring alike, mitcad#854, with no proxy: its body is not moved rigidly); Point to Point has no value to drag. `at`: where the middle of the first moved body is drawn. `tools/ui-move-drag-test.sh` (Free Move's arrow and ring, a component's arrow, Rotate's ring and Point to Position's arrow on a component of 64 pegs) |
 | `Preview tool at 60.000,50.000,22.500` (`none`) | where the preview draws its tool, the middle of its box in the design: at each placement of its component's occurrences (the report's `tool_instances`, mitcad#636) |
 | `Preview <command> tool drawn as: cut` (`add`, `extended tool`, `new body`, `datum`, `curve`, `none`) | how the preview draws its tool, when that changes: `cut` see-through red over the result (a Cut's tool, a hole's always, `CommandDef::cutPreview`, mitcad#1743; Cell Grid's, Dogbone's, Kerf Cuts' and Router Edge's always, mitcad#4891), `add` blue, `none` without a tool |
 | `Preview extended tool: 10.0,-3.7,-3.7 to 10.0,43.7,23.7` (`none`) | a split's or trim's tool as the feature extends it (`CommandDef::extendedToolPreview`, mitcad#712): its box in the design, logged when it changes; `none` while Extend is off or the tool is a body |
@@ -22718,7 +22781,7 @@ Values that follow expressions of parameters (mitcad#809, mitcad#861; the
 model's mitcad#800 and its `expression` fields of `set_body_appearance`,
 `set_face_appearance`, `set_body_material`, `suppress_feature`,
 `set_body_visible` and `set_occurrence_visible`, see
-`core/model-api/src/commands.md`, "Bindings: values from expressions").
+`core/model-api/src/reference/core.md`, "Bindings: values from expressions").
 The code: `browser/Bindings.*` (the condition dialog, the fx badge),
 `browser/OptionMapping.cpp` (the switch() form `OptionMapping`),
 `commands/MaterialBinding.*` and `commands/MaterialCommands.cpp` (the fx
@@ -22926,7 +22989,7 @@ Settings window, and to every open window (`view/OriginPreference`,
 
 GitHub mitcad/Mitcad#321. Without a size of its own a construction plane
 or axis is drawn where the `datums` and `datum` queries' `drawn` says
-([commands.md](../core/model-api/src/commands.md), "Display size of
+([reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md), "Display size of
 construction planes and axes"), worked out by the model with the feature
 (`features/construction/drawn.rs`), so the drawing follows the model:
 
@@ -23062,7 +23125,7 @@ Code: `DrawingSheetView::takeShadeLayers`, `prepareShadeLayers`,
 what painting the areas with the lines shows, an answer without them
 reuses it without painting an area, another key paints anew, areas left
 out that are not held ask for the sheet again). Model:
-`core/model-api/src/commands.md`, "Shaded views sent once, and a dragged
+`core/model-api/src/reference/drawing-views.md`, "Shaded views sent once, and a dragged
 balloon's preview".
 
 ### Times to the screen and the drag preview's test (mitcad#4659)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/view/Turntable.cpp app/view/TurntableDialog.cpp app/view/TurntableExport.cpp app/view/Snapshot.cpp app/render/ShownScene.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/view/Turntable.cpp app/view/TurntableDialog.cpp app/view/TurntableExport.cpp app/view/TurntablePreviewView.cpp app/view/Snapshot.cpp app/render/ShownScene.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/turntable.mitcad-ui tools/ui-scripts/turntable.json
 # Export Turntable (mitcad#2523) through the real UI: the shared input
 # script tools/ui-scripts/turntable.mitcad-ui (also run by
@@ -27,9 +27,12 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/turntable.mitcad-ui
 ffmpeg=$(command -v ffmpeg || true)
 if [ -n "$ffmpeg" ]; then
   export MITCAD_FFMPEG=$ffmpeg TURNTABLE_OUTPUT='MP4 video and PNG frames' TURNTABLE_PATH=$work/turn.mp4
+  export TURNTABLE_QUALITY_COMBO=turntableQuality TURNTABLE_QUALITY='High'
 else
   echo 'note: no ffmpeg on the PATH: the PNG frames only'
   export TURNTABLE_OUTPUT='PNG frames' TURNTABLE_PATH=$work/turn-frames
+  # Only a video has a quality: the script's Quality step picks the output again.
+  export TURNTABLE_QUALITY_COMBO=turntableOutput TURNTABLE_QUALITY='PNG frames'
 fi
 design=$work/turntable.mitcad
 "$cli" run "$here/ui-scripts/turntable.json" --save "$design" || exit 1

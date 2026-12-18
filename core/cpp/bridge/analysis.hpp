@@ -135,7 +135,8 @@ AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path
 // .f3d import (T1).
 AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& b,
                                            std::size_t samples, double fuzzy, double seconds,
-                                           double booleans_above, double b_sliver_width);
+                                           double booleans_above, double b_sliver_width,
+                                           double resolution);
 rust::Vec<double> analysis_boundary_distances(const geometry::Shape& shape,
                                               rust::Slice<const double> points);
 // How many times analysis_boundary_distances has measured a point against a

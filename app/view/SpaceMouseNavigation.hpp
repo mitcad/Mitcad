@@ -481,9 +481,9 @@ constexpr double kSpaceMousePanRate = 1.0;
 constexpr double kSpaceMouseZoomRate = 1.2;
 constexpr double kSpaceMouseTurnRate = 1.6;
 
-// One axis past the dead zone, rescaled to 0..1 with a gentle curve (a
-// quarter of the linear slope near rest, for fine moves), sign kept.
-inline double spaceMouseResponse(double value) {
+// One axis past the dead zone, rescaled to 0..1, sign kept (beyond a full
+// deflection a full one, a value that is no number none).
+inline double spaceMousePastDeadzone(double value) {
   if (!std::isfinite(value)) {
     return 0.0;
   }
@@ -491,8 +491,48 @@ inline double spaceMouseResponse(double value) {
   if (magnitude <= kSpaceMouseDeadzone) {
     return 0.0;
   }
-  const double t = (magnitude - kSpaceMouseDeadzone) / (1.0 - kSpaceMouseDeadzone);
-  return std::copysign(t * (0.25 + 0.75 * t), value);
+  return std::copysign((magnitude - kSpaceMouseDeadzone) / (1.0 - kSpaceMouseDeadzone), value);
+}
+
+// The gentle curve's gain at a deflection past the dead zone of
+// `magnitude` (0..1; beyond a full one as a full one): a quarter of the
+// linear slope near rest, for fine moves, the whole of it at a full
+// deflection.
+inline double spaceMouseCurveGain(double magnitude) {
+  return 0.25 + 0.75 * (std::isfinite(magnitude) ? std::clamp(magnitude, 0.0, 1.0) : 0.0);
+}
+
+// One axis moved alone: past the dead zone, rescaled to 0..1 with the
+// gentle curve, sign kept.
+inline double spaceMouseResponse(double value) {
+  const double t = spaceMousePastDeadzone(value);
+  return t * spaceMouseCurveGain(std::abs(t));
+}
+
+// The curve for the axes moved together (mitcad#5095, GitHub
+// mitcad/Mitcad#1689): each kind's axes (the translations tx, ty, tz; the
+// rotations rx, ry, rz) take one gain, the curve's at the kind's whole
+// deflection past the dead zone (the length of its axes' deflections), so
+// that a blend keeps its direction. The curve taken axis by axis gave a
+// weaker axis a smaller gain than the stronger one beside it: a tilt of
+// 0.6 with a spin of 0.2 turned the view 6.4 times as much about the one
+// as the other, not 3 times, and the blend read as a tilt alone. An axis
+// moved alone, or alone of its kind, gets exactly spaceMouseResponse; an
+// axis in the dead zone stays at none. `past` holds the axes'
+// spaceMousePastDeadzone values (0 for an axis that does not move the
+// view, which then adds nothing to the gain).
+inline SpaceMouseAxes spaceMouseBlendedResponse(const SpaceMouseAxes& past) {
+  std::array<double, 2> squares{};
+  for (std::size_t axis = 0; axis < 6; ++axis) {
+    const double value = std::isfinite(past[axis]) ? std::clamp(past[axis], -1.0, 1.0) : 0.0;
+    squares[axis / 3] += value * value;
+  }
+  SpaceMouseAxes result{};
+  for (std::size_t axis = 0; axis < 6; ++axis) {
+    const double value = std::isfinite(past[axis]) ? std::clamp(past[axis], -1.0, 1.0) : 0.0;
+    result[axis] = value * spaceMouseCurveGain(std::sqrt(squares[axis / 3]));
+  }
+  return result;
 }
 
 // One axis's deflection, 0 to a full one (beyond a full one counts as a
@@ -680,12 +720,20 @@ inline SpaceMouseAxes spaceMouseFiltered(const SpaceMouseSettings& settings, con
   }
   const SpaceMouseAxes device =
       settings.dominantAxis ? axes : spaceMouseWithoutCrossTalk(axes, settings.crossTalk, *reach);
-  SpaceMouseAxes result{};
+  // The axes that move the view, past the dead zone; the curve's gain
+  // from each kind's as a whole (spaceMouseBlendedResponse, mitcad#5095).
+  SpaceMouseAxes past{};
   for (std::size_t axis = 0; axis < 6; ++axis) {
     if (!eligible[axis] || (settings.dominantAxis && static_cast<int>(axis) != held)) {
       continue;
     }
-    result[axis] = spaceMouseResponse(device[axis]) * (settings.reversed[axis] ? -1.0 : 1.0);
+    past[axis] = spaceMousePastDeadzone(device[axis]);
+  }
+  SpaceMouseAxes result = spaceMouseBlendedResponse(past);
+  for (std::size_t axis = 0; axis < 6; ++axis) {
+    if (settings.reversed[axis] && result[axis] != 0.0) {
+      result[axis] = -result[axis];
+    }
   }
   return result;
 }
@@ -732,6 +780,14 @@ inline SpaceMouseRates spaceMouseRates(const SpaceMouseSettings& settings, const
 // example "3D mouse axes: tx 0.00, ty 0.00, tz 0.00, rx -0.62, ry 0.03,
 // rz 0.00; strongest rx: in Object mode the model tilts its top away from
 // the user".
+//
+// With how many axes a frame came (mitcad#5095, GitHub
+// mitcad/Mitcad#1689), a second line, "3D mouse axes at once: up to 3
+// sent, 3 moved the view": the most axes one frame of the motion had (not
+// zero) and the most that moved the view in one frame after MitCad's own
+// filters. A device read directly sends several axes in a frame of any
+// motion along several; a driver that keeps only the axis moved most sends
+// one, whatever the 3D Mouse tab says.
 class SpaceMouseAxesLog {
 public:
   // Axes that moved the view.
@@ -742,6 +798,41 @@ public:
       }
     }
     m_moved = true;
+  }
+  // The same, with how many axes moved the view in that frame
+  // (spaceMouseMovingAxes), for the line of axes at once.
+  void add(const SpaceMouseAxes& axes, int moving) {
+    add(axes);
+    int sent = 0;
+    for (const double value : axes) {
+      sent += std::isfinite(value) && value != 0.0 ? 1 : 0;
+    }
+    m_sentTogether = std::max(m_sentTogether, sent);
+    m_movingTogether = std::max(m_movingTogether, moving);
+    m_counted = true;
+  }
+
+  // The motion's most axes in one frame, as sent (0 when no frame was
+  // counted).
+  int sentTogether() const { return m_counted ? m_sentTogether : 0; }
+  // How many axes the motion deflected at least kSpaceMouseDominantChoice
+  // (each at its own peak, in any frame).
+  int strongAxes() const {
+    int count = 0;
+    for (const double value : m_peak) {
+      count += spaceMouseDeflection(value) >= kSpaceMouseDominantChoice ? 1 : 0;
+    }
+    return count;
+  }
+  // The line of axes at once, before take() (empty when nothing moved or
+  // no frame was counted).
+  QString together() const {
+    if (!m_moved || !m_counted) {
+      return QString();
+    }
+    return QStringLiteral("3D mouse axes at once: up to %1 sent, %2 moved the view")
+        .arg(m_sentTogether)
+        .arg(m_movingTogether);
   }
 
   // What each axis, positive and negative, does to the model in Object
@@ -781,12 +872,58 @@ public:
     }
     m_peak = SpaceMouseAxes{};
     m_moved = false;
+    m_sentTogether = 0;
+    m_movingTogether = 0;
+    m_counted = false;
     return text;
   }
 
 private:
   SpaceMouseAxes m_peak{};
   bool m_moved = false;
+  int m_sentTogether = 0;
+  int m_movingTogether = 0;
+  bool m_counted = false;
+};
+
+// How many of the rates' six axes move the view (mitcad#5095): pan x and
+// y, zoom, pitch, yaw and roll, each not zero.
+inline int spaceMouseMovingAxes(const SpaceMouseRates& rates) {
+  int count = 0;
+  for (const double rate : {rates.panX, rates.panY, rates.zoom, rates.pitch, rates.yaw, rates.roll}) {
+    count += rate != 0.0 ? 1 : 0;
+  }
+  return count;
+}
+
+// Whether the device's driver keeps only the axis moved most (mitcad#5095,
+// GitHub mitcad/Mitcad#1689), read from the motions themselves: a motion
+// that deflected several axes (each at least kSpaceMouseDominantChoice)
+// with never more than one in a frame. A device read directly cannot do
+// that: within one motion an axis still deflected is not zero while the
+// next one starts. kMotions such motions in a row say so; a motion with
+// several axes in one frame says the driver sends them all (its Dominant
+// turned off meanwhile). The MitCad client asks the driver to turn it off
+// (SpaceMouseDriverReports.hpp); this tells when the driver kept it
+// anyway, and Preferences' 3D Mouse tab then says to turn it off there.
+class SpaceMouseOneAxisEvidence {
+public:
+  static constexpr int kMotions = 2;
+
+  // A motion came to rest: the most axes one of its frames had and how
+  // many it deflected (SpaceMouseAxesLog::sentTogether, strongAxes).
+  void motionEnded(int sentTogether, int strongAxes) {
+    if (sentTogether >= 2) {
+      m_motions = 0;
+    } else if (sentTogether == 1 && strongAxes >= 2) {
+      m_motions = std::min(m_motions + 1, kMotions);
+    }
+  }
+  bool seen() const { return m_motions >= kMotions; }
+  void reset() { m_motions = 0; }
+
+private:
+  int m_motions = 0;
 };
 
 // A camera as plain numbers: the eye, the target, the up direction, the
@@ -934,6 +1071,11 @@ struct SpaceMouseStatus {
   // (mitcad#5095): its own Dominant could not be turned off for MitCad
   // (set as Preferences opens). The tab then says to turn it off there.
   bool driverDominant = false;
+  // Whether the device's axes came one at a time in motions along several
+  // (mitcad#5095, SpaceMouseOneAxisEvidence; set by SpaceMouseController
+  // as each motion ends): the driver keeps its Dominant although asked to
+  // turn it off. Preferences then sets driverDominant too.
+  bool driverOneAxis = false;
   // The connected device's name as the backend gives it (empty: none),
   // for its keys' names (spaceMouseKeyName), and the buttons it pressed
   // so far (bit 0 the first), whose rows Preferences shows (mitcad#2678).

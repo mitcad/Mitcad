@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Move to User Parameters of any model parameter (mitcad#4788, GitHub
-//! mitcad/Mitcad#1640; `commands.md` "Move to User Parameters: a model
-//! parameter of a feature or a sketch"): the command
-//! `move_to_user_parameters`, run by `Document::move_to_user_parameters`.
+//! mitcad/Mitcad#1640; `reference/parameters.md` "Move to User Parameters"): the
+//! command `move_to_user_parameters`, run by `Document::move_to_user_parameters`.
 
 use serde::Deserialize;
 use serde_json::{Value, json};

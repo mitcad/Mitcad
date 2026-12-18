@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# A reported ring (13 items, mitcad#5404): a revolved ring with a conical
+# flange, a construction plane Tangent to the flange's conical face (#8),
+# a text sketch on it (#9) and the text embossed onto the cone (#10), then
+# a chamfer and a cut. Emboss used to refuse the sketch (its plane was
+# not parallel to the cone's axis), so #10 came in as the file's stored
+# body and the text could not be edited; a plane tangent to the cone is
+# now the cone's development along the generator it touches, and #10 is a
+# parametric Emboss whose text keeps its sketch.
+# The row above was written without a run (mitcad#5404's branch went into
+# a bundle unbuilt), and the bundle checks found no file of the design
+# until the test files that hold it were pulled on 17.12.2026 at 21:59:
+# every check before passed it as not found (bundle-dev-1046 to -1049),
+# the first two after it failed it (bundle-dev-1050 and -1051; mitcad#5073,
+# not a change of the code). Their import: 12 parametric, #10 fallback,
+# the inputs of #4, #5, #7 and #8 inferred, the final body 336 faces
+# against the file's 335 (the fallback's). Per item:
+# - #7 Extrude3, a cut of the ring between two circles: its hole loop
+#   lists the ring's inner circle and a smaller one inside it, and the
+#   profile's even-odd rule took the smaller circle's disc for material
+#   too (-1249 mm3 against the file's -450 mm3); the history's probe set
+#   matched (inferred). Holes nested in one another add no material since
+#   mitcad#5073 (profiles.rs, by_geometry), and the decoded set is read.
+# - #4 Revolve1: its sketch's profile names three curves the sketch no
+#   longer has, the loop closes only with two lines (inferred), and the
+#   four regions it then selects do not touch the ring ("does not touch
+#   any participant body"); the history's probe set of five regions
+#   matched its state within 4.1e-8.
+# - #5 Plane1 and #8 Plane2: their definitions are tried, not read; of
+#   Plane2's tangent plane the reference plane ("xy" refused: at right
+#   angles to the cone's axis) and the angle's sense are tried.
+# - #10 Emboss1 falls back: no definition gives the file's change (-50.31
+#   mm3): the sketch region without the text sinks -72.17 mm3, its new
+#   faces up to 0.977 mm off; the text's regions reach past the cone's apex
+#   or change -100 mm3. Its profiles are not decoded (no profile loops of
+#   the item read), so its regions are guesses (mitcad#5404).
+# Diagnosed until those are read and #10 is parametric: the bundle check
+# prints each item that is not parametric or not read with its trace, and
+# does not fail on them; the row's `diagnosis:` goes then, with
+# `inferred:` set from its report where an input stays inferred.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12
+volume tolerance: 1e-4
+diagnosis: the row was set without a run, #10 falls back and the inputs of #4, #5 and #8 are inferred, read from this output (mitcad#5404, mitcad#5073)

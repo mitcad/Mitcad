@@ -4,7 +4,11 @@
 //! without it. Every part's active configuration is read into its design;
 //! the counts are printed per feature kind (read and translated), with the
 //! sketches' entities not read and the parts whose whole history is
-//! translated (no file names). Whether a replay gives the stored bodies
+//! translated (no file names), and how extrusions take their regions: the
+//! listed regions later uses take, the listed regions, contours and region
+//! boxes read but not taken, against the choice among all the sketch's
+//! regions, with the causes of listed regions not read (mitcad#5200).
+//! Whether a replay gives the stored bodies
 //! is the import's (`import_sldprt`), not checked here.
 //!
 //! Ignored in `core.sldprt`: the whole corpus takes over twenty minutes,
@@ -30,6 +34,21 @@ fn parts(root: &Path, out: &mut Vec<PathBuf>) {
         } else if mitcad_sldprt::is_part_path(&p) {
             out.push(p);
         }
+    }
+}
+
+/// The census line of a listed choice not read for the cause `cause`.
+fn cause_key(cause: &'static str) -> &'static str {
+    match cause {
+        "no longer has" => "listed choices not read: a curve the sketch no longer has",
+        "pieces of the sketch's curves" => "listed choices not read: pieces of curves",
+        "does not close" => "listed choices not read: a contour that does not close",
+        "cross" => "listed choices not read: loops that cross",
+        "keep no box" => "listed choices not read: regions keep no box",
+        "no one region" => "listed choices not read: loops bound no one region",
+        "no loop" => "listed choices not read: curves make no loop",
+        "outside of the sketch" => "listed choices not read: round the outside",
+        _ => "listed choices not read: another cause",
     }
 }
 
@@ -76,6 +95,52 @@ fn the_corpus_histories_read() {
             .as_array()
             .map_or(0, Vec::len);
         count("timeline items", items);
+        // How extrusions take their regions (mitcad#5199, mitcad#5200):
+        // the listed regions a later use takes, what the file lists but is
+        // not taken (a first use's regions, contours, region boxes),
+        // against the choice among all the sketch's regions.
+        for item in design.dump["timeline"]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let detail = &item["detail"];
+            if detail["_profile_listed"] == "regions" {
+                count("extrusions taking their listed regions", 1);
+            }
+            match detail["_profile_listed_not_taken"].as_str() {
+                Some("regions") => count("listed regions read, not taken", 1),
+                Some("contours") => count("listed contours read, not taken", 1),
+                Some("boxes") => count("listed region boxes read, not taken", 1),
+                _ => {}
+            }
+            if detail["_profile_among_all"] == true {
+                count("extrusions choosing among all the sketch's regions", 1);
+            }
+        }
+        for feature in &design.features {
+            let Some(note) = feature
+                .notes
+                .iter()
+                .find(|n| n.contains("the regions it takes are not read ("))
+            else {
+                continue;
+            };
+            let cause = [
+                "no longer has",
+                "pieces of the sketch's curves",
+                "does not close",
+                "cross",
+                "keep no box",
+                "no one region",
+                "no loop",
+                "outside of the sketch",
+            ]
+            .into_iter()
+            .find(|c| note.contains(c))
+            .unwrap_or("another cause");
+            count(cause_key(cause), 1);
+        }
     }
     for (k, v) in &counts {
         println!("{v:6} {k}");

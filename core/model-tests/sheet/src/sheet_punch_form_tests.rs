@@ -241,7 +241,7 @@ fn a_form_of_a_library_component_is_placed_at_four_points_and_follows_its_option
     let flat = query(&doc, json!({"query":"flat_pattern","body":body}));
     assert_eq!(
         flat["forms"][0]["curves"][0],
-        json!({"type":"line","start":[27.5,20.0],"end":[32.5,20.0]})
+        json!({"type":"line","start":[-27.5,20.0],"end":[-32.5,20.0]})
     );
 }
 

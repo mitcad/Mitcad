@@ -250,6 +250,103 @@ int saveAsMeshTests() {
   CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")}}, QJsonArray{hidden}) ==
         (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
 
+  // A component picked stands for what is shown in it (mitcad#5366): Plate
+  // (F4.b0) in the root; Bracket (C1) placed as O1 with Base (F1.b0) and
+  // Lamp (F5.b0, its light bulb off); Mount (C2, F2.b0) placed in it as
+  // O1/O2 and O1/O3, both hidden.
+  {
+    QHash<QString, MeshBody> held;
+    held.insert(QStringLiteral("F1.b0"), {QStringLiteral("Base"), true, false, QString()});
+    held.insert(QStringLiteral("F2.b0"), {QStringLiteral("Mount"), true, false, QString()});
+    held.insert(QStringLiteral("F4.b0"), {QStringLiteral("Plate"), true, false, QString()});
+    held.insert(QStringLiteral("F5.b0"), {QStringLiteral("Lamp"), true, false, QString()});
+    const QHash<QString, QString> heldComponents{{QStringLiteral("C0"), QStringLiteral("Root")},
+                                                 {QStringLiteral("C1"), QStringLiteral("Bracket")},
+                                                 {QStringLiteral("C2"), QStringLiteral("Mount")}};
+    const auto placedAt = [](const char* body, const QStringList& path, bool visible) {
+      QJsonObject out = instance(body, path);
+      out.insert(QStringLiteral("visible"), visible);
+      return out;
+    };
+    // mount1, mount2: Mount:1 (O1/O2) and Mount:2 (O1/O3) shown or not;
+    // bracketShown false: Bracket:1 itself hidden, every placement in it.
+    const auto design5366 = [&placedAt](bool mount1, bool mount2, bool bracketShown) {
+      return QJsonArray{placedAt("F4.b0", {}, true),
+                        placedAt("F1.b0", {QStringLiteral("O1")}, bracketShown),
+                        placedAt("F5.b0", {QStringLiteral("O1")}, false),
+                        placedAt("F2.b0", {QStringLiteral("O1"), QStringLiteral("O2")}, bracketShown && mount1),
+                        placedAt("F2.b0", {QStringLiteral("O1"), QStringLiteral("O3")}, bracketShown && mount2)};
+    };
+    const QJsonArray mountsHidden = design5366(false, false, true);
+    const MeshItem bracket{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")};
+
+    // Save as Mesh on Bracket:1: Base alone, Mount and Lamp left out as
+    // hidden; Selected bodies counts and writes Base alone.
+    const MeshPlan shownOnly = planSaveAsMesh({bracket}, mountsHidden, held, heldComponents, design);
+    CHECK(shownOnly.bodies == QStringList{QStringLiteral("F1.b0")});
+    CHECK(shownOnly.hidden == (QStringList{QStringLiteral("Lamp"), QStringLiteral("Mount")}));
+    CHECK(shownOnly.skipped.isEmpty());
+    CHECK(shownOnly.occurrence == QStringLiteral("O1"));
+    CHECK(shownOnly.name == QStringLiteral("Bracket"));
+    CHECK(meshItemsBodies({bracket}, mountsHidden) == QStringList{QStringLiteral("F1.b0")});
+    CHECK(meshItemsOccurrences({bracket}, mountsHidden) == (QJsonObject{{QStringLiteral("F1.b0"), paths({"O1"})}}));
+    // The root picked: the same rule.
+    const MeshItem root{Kind::Component, QStringLiteral("C0"), QString()};
+    const MeshPlan wholeDesign = planSaveAsMesh({root}, mountsHidden, held, heldComponents, design);
+    CHECK(wholeDesign.bodies == (QStringList{QStringLiteral("F4.b0"), QStringLiteral("F1.b0")}));
+    CHECK(wholeDesign.hidden == (QStringList{QStringLiteral("Lamp"), QStringLiteral("Mount")}));
+    CHECK(meshItemsBodies({root}, mountsHidden) == (QStringList{QStringLiteral("F4.b0"), QStringLiteral("F1.b0")}));
+    CHECK(meshItemsOccurrences({root}, mountsHidden).isEmpty());
+
+    // Mount:2 shown again: Mount at that placement alone.
+    const QJsonArray oneShown = design5366(false, true, true);
+    const MeshPlan oneMount = planSaveAsMesh({bracket}, oneShown, held, heldComponents, design);
+    CHECK(oneMount.bodies == (QStringList{QStringLiteral("F1.b0"), QStringLiteral("F2.b0")}));
+    CHECK(oneMount.hidden == QStringList{QStringLiteral("Lamp")});
+    CHECK(meshItemsBodies({bracket}, oneShown) == (QStringList{QStringLiteral("F1.b0"), QStringLiteral("F2.b0")}));
+    CHECK(meshItemsOccurrences({bracket}, oneShown) ==
+          (QJsonObject{{QStringLiteral("F1.b0"), paths({"O1"})}, {QStringLiteral("F2.b0"), paths({"O1/O3"})}}));
+    // Both shown again: both placements written.
+    const QJsonArray bothShown = design5366(true, true, true);
+    CHECK(planSaveAsMesh({bracket}, bothShown, held, heldComponents, design).bodies ==
+          (QStringList{QStringLiteral("F1.b0"), QStringLiteral("F2.b0")}));
+    CHECK(meshItemsOccurrences({bracket}, bothShown) ==
+          (QJsonObject{{QStringLiteral("F1.b0"), paths({"O1"})}, {QStringLiteral("F2.b0"), paths({"O1/O2", "O1/O3"})}}));
+
+    // A hidden body picked is written, also beside the component it is
+    // hidden in; so is a hidden component picked (nothing shown in it).
+    const MeshItem mountBody{Kind::Body, QStringLiteral("F2.b0"), QStringLiteral("O1/O2")};
+    const MeshPlan pickedBody = planSaveAsMesh({mountBody}, mountsHidden, held, heldComponents, design);
+    CHECK(pickedBody.bodies == QStringList{QStringLiteral("F2.b0")});
+    CHECK(pickedBody.hidden.isEmpty());
+    CHECK(meshItemsOccurrences({mountBody}, mountsHidden) == (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1/O2"})}}));
+    const MeshPlan withBracket = planSaveAsMesh({mountBody, bracket}, mountsHidden, held, heldComponents, design);
+    CHECK(withBracket.bodies == (QStringList{QStringLiteral("F2.b0"), QStringLiteral("F1.b0")}));
+    CHECK(withBracket.hidden == QStringList{QStringLiteral("Lamp")});
+    CHECK(meshItemsBodies({mountBody, bracket}, mountsHidden) ==
+          (QStringList{QStringLiteral("F2.b0"), QStringLiteral("F1.b0")}));
+    CHECK(meshItemsOccurrences({mountBody, bracket}, mountsHidden) ==
+          (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1/O2"})}, {QStringLiteral("F1.b0"), paths({"O1"})}}));
+    const MeshItem mount1{Kind::Component, QStringLiteral("C2"), QStringLiteral("O1/O2")};
+    const MeshPlan pickedHidden = planSaveAsMesh({mount1}, mountsHidden, held, heldComponents, design);
+    CHECK(pickedHidden.bodies == QStringList{QStringLiteral("F2.b0")});
+    CHECK(pickedHidden.hidden.isEmpty());
+    CHECK(pickedHidden.blocked.isEmpty());
+    CHECK(meshItemsBodies({mount1}, mountsHidden) == QStringList{QStringLiteral("F2.b0")});
+    CHECK(meshItemsOccurrences({mount1}, mountsHidden) == (QJsonObject{{QStringLiteral("F2.b0"), paths({"O1/O2"})}}));
+    // Bracket:1 hidden itself: nothing in it is shown, all its bodies.
+    const QJsonArray bracketHidden = design5366(false, false, false);
+    const MeshPlan allOfIt = planSaveAsMesh({bracket}, bracketHidden, held, heldComponents, design);
+    CHECK(allOfIt.bodies == (QStringList{QStringLiteral("F1.b0"), QStringLiteral("F5.b0"), QStringLiteral("F2.b0")}));
+    CHECK(allOfIt.hidden.isEmpty());
+    CHECK(meshItemsBodies({bracket}, bracketHidden) ==
+          (QStringList{QStringLiteral("F1.b0"), QStringLiteral("F5.b0"), QStringLiteral("F2.b0")}));
+    CHECK(meshItemsOccurrences({bracket}, bracketHidden) ==
+          (QJsonObject{{QStringLiteral("F1.b0"), paths({"O1"})},
+                       {QStringLiteral("F5.b0"), paths({"O1"})},
+                       {QStringLiteral("F2.b0"), paths({"O1/O2", "O1/O3"})}}));
+  }
+
   // The export command File › Export's and Export…'s Selected bodies send:
   // the bodies with the occurrences picked, in one occurrence and in two;
   // none with component coordinates or the print plates, nor when every

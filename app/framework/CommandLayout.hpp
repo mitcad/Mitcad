@@ -167,8 +167,11 @@ public:
   // Assembly tab (mitcad#2859, moveGroupToTab), not both. 3 (the merge of
   // the two, mitcad#2988): both. A layer below 3 is moved to the File menu
   // (again for a 2 that has it: nothing changes then); only a layer of 1
-  // has its Assemble changes copied (a 2's are the Solid group's own).
-  static constexpr int kVersion = 3;
+  // has its Assemble changes copied (a 2's are the Solid group's own). 4
+  // (the Mesh tab, mitcad#5250): a layer below 4 has its changes of the
+  // Solid tab's Mesh menu and Convert Mesh given to the Mesh tab once
+  // (migrateMeshTab).
+  static constexpr int kVersion = 4;
   int version = kVersion;
   std::vector<LayoutChange> changes;
   // The commands pinned to the toolbar (mitcad#1001, mitcad#1084), per tab
@@ -343,6 +346,26 @@ public:
   // command at `to` (no submenu of it) and not at `from`, and the user
   // did not add it to `from` again. True when the layer changed.
   bool moveCommandChanges(const CommandLayout& defaults, const QString& id, const QString& from, const QString& to);
+  // A layer saved before the Mesh tab (mitcad#5250, GitHub #1711: every
+  // mesh tool on the MESH tab, at home there; the Solid tab's Modify › Mesh
+  // menu kept as second places, Convert Mesh moved into it from Modify),
+  // upgraded once (the caller does it for a layer below version 4):
+  // - Convert Mesh's hide and button change in SOLID/MODIFY follow it into
+  //   SOLID/MODIFY/Mesh (a button there makes it the menu's split button,
+  //   as the button the user gave it in Modify), and a command the user
+  //   added after it in Modify goes after Wrap Body, the place it had;
+  // - every change of SOLID/MODIFY/Mesh stays there and is copied to the
+  //   MESH group that holds its command (a hide, a button change, the
+  //   menu's order: of each group the commands it holds; a command the
+  //   user added goes after the same command in its group, else at the end
+  //   of MESH/MODIFY), once each;
+  // - a mesh command pinned to the Solid tab without a group stays in
+  //   Solid › Modify (pinned "id@MODIFY"; ToolbarPins would otherwise move
+  //   it to its new home on MESH).
+  // Done only while `defaults` has the MESH tab and Convert Mesh in Solid's
+  // Mesh menu; the other changes, hidden groups, hidden tabs and the
+  // submenus' button choices stay as they are. True when the layer changed.
+  bool migrateMeshTab(const CommandLayout& defaults);
 
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.

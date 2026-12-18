@@ -3,12 +3,15 @@
 // swipe does with each row it passes (rows of mixed states end in the first
 // row's new state; rows dimmed by Isolate, hidden by an occurrence above or
 // following Show When are left), its undo step's name, each row passed
-// once, its log lines and the scrolling at the rows' edges. Through the
-// real UI: tools/ui-browser-test.sh, "Eye swipe".
+// once, its log lines and the scrolling at the rows' edges; its calls in
+// the order they came while the model is busy, one undo step (mitcad#5186).
+// Through the real UI: tools/ui-browser-test.sh, "Eye swipe".
 #include "UnitTests.hpp"
 #include "browser/EyeSwipe.hpp"
 
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 #include <QString>
 #include <QStringList>
@@ -95,6 +98,109 @@ int eyeSwipeTests() {
   // A short viewport keeps its middle still.
   CHECK(scrollDirection(15, 45, 20) == 0);
   CHECK(scrollDirection(10, 0, 20) == 0);
+
+  // The eye's calls in order (mitcad#5186). The model's undo steps as the
+  // controller makes them: the press remembers the depth and makes a step,
+  // the start takes the press's depth, each row a step, the end merges the
+  // steps after the start's depth into one.
+  struct Steps {
+    int depth = 0;
+    int pressMark = -1;
+    int swipeMark = -1;
+    QStringList order;
+    void press() {
+      order << QStringLiteral("press");
+      pressMark = depth;
+      ++depth;
+    }
+    void start() {
+      order << QStringLiteral("start");
+      swipeMark = pressMark >= 0 ? pressMark : depth;
+    }
+    void row() {
+      order << QStringLiteral("row");
+      ++depth;
+    }
+    void end() {
+      order << QStringLiteral("end");
+      if (depth > swipeMark + 1) {
+        depth = swipeMark + 1;
+      }
+    }
+  };
+  {
+    // The model busy at the press; idle again before the swipe's start
+    // comes, the press still waiting for the host's idle call: the start
+    // waits behind it, and the swipe is one undo step.
+    Steps steps;
+    bool busy = true;
+    std::vector<InOrder::Call> idle;
+    InOrder calls([&busy] { return busy; }, [&idle](InOrder::Call call) { idle.push_back(std::move(call)); });
+    calls.call([&steps] { steps.press(); });
+    CHECK(calls.waiting() == 1);
+    CHECK(idle.size() == 1u);
+    CHECK(steps.order.isEmpty());
+    busy = false;
+    calls.call([&steps] { steps.start(); });
+    calls.call([&steps] { steps.row(); });
+    calls.call([&steps] { steps.row(); });
+    calls.call([&steps] { steps.end(); });
+    for (const InOrder::Call& call : idle) {
+      call(); // the host's idle call, late: nothing left to run
+    }
+    CHECK(calls.waiting() == 0);
+    CHECK(steps.order == (QStringList{QStringLiteral("press"), QStringLiteral("start"), QStringLiteral("row"),
+                                      QStringLiteral("row"), QStringLiteral("end")}));
+    CHECK(steps.swipeMark == 0);
+    CHECK(steps.depth == 1); // one undo step
+  }
+  {
+    // Busy through the whole swipe: everything runs at the idle call, in
+    // order; one undo step.
+    Steps steps;
+    bool busy = true;
+    std::vector<InOrder::Call> idle;
+    InOrder calls([&busy] { return busy; }, [&idle](InOrder::Call call) { idle.push_back(std::move(call)); });
+    calls.call([&steps] { steps.press(); });
+    calls.call([&steps] { steps.start(); });
+    calls.call([&steps] { steps.row(); });
+    calls.call([&steps] { steps.end(); });
+    CHECK(calls.waiting() == 4);
+    CHECK(idle.size() == 1u); // asked once
+    busy = false;
+    idle.front()();
+    CHECK(calls.waiting() == 0);
+    CHECK(steps.order.size() == 4 && steps.order.first() == QStringLiteral("press"));
+    CHECK(steps.depth == 1);
+  }
+  {
+    // The press's own command makes the model busy (a job, its event loop
+    // delivers the swipe's start meanwhile): the start runs after the press
+    // returns, not inside it.
+    QStringList order;
+    bool busy = false;
+    std::vector<InOrder::Call> idle;
+    InOrder calls([&busy] { return busy; }, [&idle](InOrder::Call call) { idle.push_back(std::move(call)); });
+    calls.call([&] {
+      order << QStringLiteral("press begins");
+      busy = true;
+      calls.call([&order] { order << QStringLiteral("start"); });
+      busy = false;
+      order << QStringLiteral("press ends");
+    });
+    CHECK(order == (QStringList{QStringLiteral("press begins"), QStringLiteral("press ends"), QStringLiteral("start")}));
+    CHECK(idle.empty());
+    CHECK(calls.waiting() == 0);
+  }
+  {
+    // An idle model: each call at once, as before.
+    int runs = 0;
+    std::vector<InOrder::Call> idle;
+    InOrder calls([] { return false; }, [&idle](InOrder::Call call) { idle.push_back(std::move(call)); });
+    calls.call([&runs] { ++runs; });
+    CHECK(runs == 1);
+    CHECK(idle.empty());
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(eyeSwipeTests);

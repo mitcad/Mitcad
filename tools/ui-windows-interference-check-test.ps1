@@ -9,7 +9,11 @@
 # Body2 kept as Interference1, every body as Interference2, both run again
 # from the browser after the geometry changes; saved (checked in the file
 # here), opened again, and Interference1 edited once Body2 is gone (checked
-# in the file here).
+# in the file here). Then interference-display.mitcad-ui and
+# interference-display-restart.mitcad-ui on the five blocks of
+# tools/ui-scripts/interference-display.json (mitcad#5423): the overlap
+# inside a plate seen through it, the rows hovered, chosen, sorted and
+# isolated, the Command card dragged wider and kept at the next start.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-interference-check-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -53,4 +57,25 @@ foreach ($name in @('interference-check', 'interference-check-reopen')) {
   }
   Ui-StopApp
 }
-Write-Host 'PASS: interference checks are kept, run again, saved and edited when a body is gone'
+# Interference's display and rows (mitcad#5423), and the Command card's
+# width at the next start.
+$display = Join-Path $work 'interference-display.mitcad'
+$output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/interference-display.json') --save $display
+if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the five blocks were not made: $($output -join ' / ')" }
+foreach ($name in @('interference-display', 'interference-display-restart')) {
+  $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$name.mitcad-ui"
+  Ui-StartApp $name @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $display)
+  $null = $script:UiProcess.Handle
+  if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail "${name}: driver timed out" }
+  $exitCode = $script:UiProcess.ExitCode
+  if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
+    Ui-Fail "${name}: driver failed (exit code $exitCode)"
+  }
+  Ui-ExpectLog 'TestDriver: done' "${name}: the shared steps"
+  if ($name -eq 'interference-display') {
+    Ui-ExpectLog 'View interference drawn over the bodies' 'the overlaps over the bodies'
+    Ui-ExpectLog 'Unisolated (during Interference)' 'Isolate and Unisolate during the check'
+  }
+  Ui-StopApp
+}
+Write-Host 'PASS: interference checks are kept, run again, saved and edited when a body is gone; overlaps seen through the bodies, rows chosen, sorted and isolated'

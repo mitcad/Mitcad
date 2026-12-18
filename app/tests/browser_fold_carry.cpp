@@ -17,11 +17,14 @@
 // of bodies only open and fold as the copied component's rows did, rows
 // the source has not keep their defaults, the source and the other rows
 // keep theirs, a refused paste carries nothing, and a copy whose rows were
-// built before the paste named it takes the states at once.
+// built before the paste named it takes the states at once. Inserted
+// (mitcad#5418, foldInserted): an inserted component's rows come in folded,
+// the rows above them open, for one and for several designs.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 
 #include <cstdio>
+#include <functional>
 
 #include <QCoreApplication>
 #include <QHash>
@@ -501,6 +504,153 @@ void pastes() {
   CHECK(state(tree, QStringLiteral("Root/Bracket:3")) == 1);
 }
 
+// A component `uid` of Washer (C20, one body) placed under each occurrence
+// of `parents` (paths; empty: the root), named `name`.
+void addWasher(DocumentSnapshot& snapshot, const QString& uid, const QString& name, const QStringList& parents) {
+  if (snapshot.component(QStringLiteral("C20")) == nullptr) {
+    addBody(snapshot, QStringLiteral("C20.b0"), QStringLiteral("Washer body"), QStringLiteral("C20"));
+    snapshot.components.append(component(QStringLiteral("C20"), QStringLiteral("Washer"), {QStringLiteral("C20.b0")}));
+  }
+  const std::function<void(QVector<DocumentSnapshot::Occurrence>&)> place =
+      [&](QVector<DocumentSnapshot::Occurrence>& level) {
+        for (DocumentSnapshot::Occurrence& placed : level) {
+          if (parents.contains(placed.path)) {
+            placed.children.append(
+                occurrence(uid, name, placed.path + QLatin1Char('/') + uid, QStringLiteral("C20")));
+          }
+          place(placed.children);
+        }
+      };
+  if (parents.contains(QString())) {
+    snapshot.occurrences.append(occurrence(uid, name, uid, QStringLiteral("C20")));
+  }
+  place(snapshot.occurrences);
+}
+
+// Bracket's copy at `at` (a row path) folded with every row under it.
+void expectFolded(BrowserPanel& panel, QTreeWidget* tree, const QString& at, int line) {
+  for (const QString& row : {at, at + QStringLiteral("/Bodies"), at + QStringLiteral("/Parts"),
+                             at + QStringLiteral("/Parts/Plate:1"), at + QStringLiteral("/Parts/Plate:1/Bodies"),
+                             at + QStringLiteral("/Pin:1"), at + QStringLiteral("/Pin:1/Bodies")}) {
+    if (state(tree, row) != 0 || presented(panel, row) != 0) {
+      std::fprintf(stderr, "browser_fold_carry.cpp:%d: %s is %d (presented %d), expected folded\n", line,
+                   qPrintable(row), state(tree, row), presented(panel, row));
+      ++failures;
+    }
+  }
+}
+
+// Inserted components (mitcad#5418): Insert Component and the other
+// inserts name the occurrence they added (foldInserted, before the
+// rebuild that adds it or after it); its row comes in folded with every
+// row under it, the rows above it open; several at once, each placement
+// of a component placed twice, the first component of a design without
+// any; a row opened afterwards stays open; a uid not added is forgotten;
+// an occurrence added without the call (New Component, Paste) keeps its
+// defaults.
+void inserts() {
+  BrowserPanel panel;
+  panel.resize(360, 900);
+  DocumentSnapshot snapshot = design(false);
+  panel.rebuild(snapshot, false);
+  panel.show();
+  QCoreApplication::processEvents();
+  auto* tree = panel.findChild<QTreeWidget*>();
+  CHECK(tree != nullptr);
+  if (tree == nullptr) {
+    return;
+  }
+  // One design: named before the rebuild, as runModelCommand does.
+  addCopy(snapshot, QStringLiteral("O10"), QStringLiteral("C3"), QStringLiteral("Bracket:2"), QStringLiteral("O4"),
+          QStringLiteral("C4"), QStringLiteral("Plate:1"), QStringLiteral("O6"), QStringLiteral("C5"),
+          QStringLiteral("Pin:1"));
+  panel.foldInserted(QStringLiteral("O10"));
+  panel.rebuild(snapshot, false);
+  expectFolded(panel, tree, QStringLiteral("Root/Bracket:2"), __LINE__);
+  CHECK(state(tree, QStringLiteral("Root")) == 1);
+  // The other rows keep theirs.
+  CHECK(state(tree, QStringLiteral("Root/Holder:1/Bracket:1")) == 1);
+  CHECK(state(tree, QStringLiteral("Root/Holder:1/Bracket:1/Parts/Plate:1")) == 1);
+  // The next change keeps the states; a row the user opens stays open.
+  panel.rebuild(snapshot, false);
+  expectFolded(panel, tree, QStringLiteral("Root/Bracket:2"), __LINE__);
+  setOpen(tree, QStringLiteral("Root/Bracket:2"), true);
+  panel.rebuild(snapshot, false);
+  CHECK(state(tree, QStringLiteral("Root/Bracket:2")) == 1);
+  CHECK(state(tree, QStringLiteral("Root/Bracket:2/Pin:1")) == 0);
+
+  // Several designs in one insert (Insert from a Project, a drop of
+  // several designs from the Projects panel): each folded.
+  addCopy(snapshot, QStringLiteral("O11"), QStringLiteral("C3"), QStringLiteral("Bracket:3"), QStringLiteral("O4"),
+          QStringLiteral("C4"), QStringLiteral("Plate:1"), QStringLiteral("O6"), QStringLiteral("C5"),
+          QStringLiteral("Pin:1"));
+  addCopy(snapshot, QStringLiteral("O12"), QStringLiteral("C3"), QStringLiteral("Bracket:4"), QStringLiteral("O4"),
+          QStringLiteral("C4"), QStringLiteral("Plate:1"), QStringLiteral("O6"), QStringLiteral("C5"),
+          QStringLiteral("Pin:1"));
+  panel.foldInserted(QStringLiteral("O11"));
+  panel.foldInserted(QStringLiteral("O12"));
+  panel.rebuild(snapshot, false);
+  expectFolded(panel, tree, QStringLiteral("Root/Bracket:3"), __LINE__);
+  expectFolded(panel, tree, QStringLiteral("Root/Bracket:4"), __LINE__);
+  CHECK(state(tree, QStringLiteral("Root/Bracket:2")) == 1);
+
+  // Into Holder, placed twice, folded by the user: in each placement
+  // folded, Holder's rows opened so that it is in sight.
+  setOpen(tree, QStringLiteral("Root/Holder:1"), false);
+  setOpen(tree, QStringLiteral("Root/Holder:2"), false);
+  addWasher(snapshot, QStringLiteral("O20"), QStringLiteral("Washer:1"), {QStringLiteral("O1"), QStringLiteral("O5")});
+  panel.foldInserted(QStringLiteral("O20"));
+  panel.rebuild(snapshot, false);
+  for (const QString& holder : {QStringLiteral("Root/Holder:1"), QStringLiteral("Root/Holder:2")}) {
+    CHECK(state(tree, holder) == 1);
+    CHECK(state(tree, holder + QStringLiteral("/Washer:1")) == 0);
+    CHECK(state(tree, holder + QStringLiteral("/Washer:1/Bodies")) == 0);
+    CHECK(presented(panel, holder + QStringLiteral("/Washer:1")) == 0);
+  }
+
+  // Named after the rebuild that added it: folded at once.
+  addWasher(snapshot, QStringLiteral("O21"), QStringLiteral("Washer:2"), {QString()});
+  panel.rebuild(snapshot, false);
+  CHECK(state(tree, QStringLiteral("Root/Washer:2")) == 1);
+  panel.foldInserted(QStringLiteral("O21"));
+  CHECK(state(tree, QStringLiteral("Root/Washer:2")) == 0);
+  CHECK(state(tree, QStringLiteral("Root/Washer:2/Bodies")) == 0);
+
+  // A uid the next rebuild that adds occurrences does not add is
+  // forgotten; an occurrence added without the call opens as before.
+  panel.foldInserted(QStringLiteral("O99"));
+  panel.rebuild(snapshot, false); // adds nothing: the uid waits
+  addWasher(snapshot, QStringLiteral("O22"), QStringLiteral("Washer:3"), {QString()});
+  panel.rebuild(snapshot, false);
+  CHECK(state(tree, QStringLiteral("Root/Washer:3")) == 1);
+  addWasher(snapshot, QStringLiteral("O99"), QStringLiteral("Washer:4"), {QString()});
+  panel.rebuild(snapshot, false);
+  CHECK(state(tree, QStringLiteral("Root/Washer:4")) == 1);
+  CHECK(state(tree, QStringLiteral("Root/Washer:4/Bodies")) == 1);
+
+  // The first component of a design without any.
+  BrowserPanel empty;
+  empty.resize(360, 900);
+  DocumentSnapshot bare;
+  addBody(bare, QStringLiteral("F1.b0"), QStringLiteral("Root body"), QStringLiteral("C0"));
+  bare.components.append(component(QStringLiteral("C0"), QStringLiteral("Root"), {QStringLiteral("F1.b0")}));
+  bare.activeComponent = QStringLiteral("C0");
+  empty.rebuild(bare, false);
+  empty.show();
+  QCoreApplication::processEvents();
+  auto* emptyTree = empty.findChild<QTreeWidget*>();
+  CHECK(emptyTree != nullptr);
+  if (emptyTree == nullptr) {
+    return;
+  }
+  addWasher(bare, QStringLiteral("O1"), QStringLiteral("Washer:1"), {QString()});
+  empty.foldInserted(QStringLiteral("O1"));
+  empty.rebuild(bare, false);
+  CHECK(state(emptyTree, QStringLiteral("Root")) == 1);
+  CHECK(state(emptyTree, QStringLiteral("Root/Washer:1")) == 0);
+  CHECK(state(emptyTree, QStringLiteral("Root/Washer:1/Bodies")) == 0);
+}
+
 } // namespace
 
 int browserFoldCarryTests() {
@@ -509,6 +659,7 @@ int browserFoldCarryTests() {
   rekeying();
   moves();
   pastes();
+  inserts();
   return failures;
 }
 MITCAD_UNIT_TEST(browserFoldCarryTests);

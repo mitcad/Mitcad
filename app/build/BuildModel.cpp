@@ -448,7 +448,7 @@ QString junctionText(const QJsonObject& junction, const CommandContext& context)
 }
 
 Frame frameOf(const QJsonValue& value) {
-  // {"origin", "x_axis", "z_axis"} in the design (commands.md, "BUILD").
+  // {"origin", "x_axis", "z_axis"} in the design (reference/linked-designs.md, "BUILD").
   Frame frame;
   const QJsonObject object = value.toObject();
   const std::optional<gp_Pnt> origin = pointFrom(object.value(QStringLiteral("origin")));

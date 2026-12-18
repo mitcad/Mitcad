@@ -254,7 +254,10 @@ fn only_a_section_has_letters_to_move() {
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
                "letter_move": {"end": 0, "by": [1, 1]}}),
     );
-    assert!(why.contains("only a section view"), "{why}");
+    assert!(
+        why.contains("only a section, a detail or an auxiliary view"),
+        "{why}"
+    );
     let why = refused(
         &mut doc,
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,

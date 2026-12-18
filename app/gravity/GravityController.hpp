@@ -2,7 +2,7 @@
 #pragma once
 
 // A Flex item let hang in the 3D view (mitcad#1713; app/COMMANDS.md
-// "Hanging cables"; the model's side: core's commands.md "Gravity" and
+// "Hanging cables"; the model's side: core's reference/assemblies.md "Gravity" and
 // "Hanging cables"), driven by the Let It Hang panel
 // (commands/GravityCommands.cpp), which carries the direction of gravity,
 // the length, the damping and the end pins:

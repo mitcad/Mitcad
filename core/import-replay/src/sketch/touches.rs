@@ -23,6 +23,20 @@
 //! or circle at its end) are held from the first solve on: a solve meets them
 //! only as double roots and moves the rest of the sketch on the way
 //! (mitcad#4391).
+//!
+//! Two curves can also end at one place without a constraint that joins
+//! their ends: two lines of one side drawn apart, the second starting where
+//! the first ends. A solve that moves one of them by micrometres (its sizes
+//! follow a projection of a converted round that lies a few micrometres off
+//! the file's) leaves the other where it was: the sketch's regions stay, but
+//! the side's two faces come apart by the move and no longer join into one
+//! (mitcad#5072: a backplate's side of 22 mm as two faces 5e-6 mm apart).
+//! Such ends are held together by a coincidence: the import solves the
+//! sketch again with those the solve parted held, and keeps the first solve
+//! where that one does not solve or moves the sketch farther than the first
+//! by more than [`ENDS_MOVE`] (a hook's sketch whose six such ends held
+//! moved a point by 4.0e-3 mm, and a later extrusion's profile passed
+//! beside its target).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -37,6 +51,11 @@ use crate::snap;
 /// `FLOOR`), so that a touch held here is one the file's regions have.
 pub(crate) const TOUCH: f64 = 1e-6;
 
+/// How much farther (mm) than the first solve a solve with curve ends held
+/// together may move the sketch for it to be kept (mitcad#5072): holding
+/// two ends the first solve parted by micrometres moves them by as much.
+pub(crate) const ENDS_MOVE: f64 = 1e-5;
+
 /// How far (mm) from a curve's end a touch must lie to be between its
 /// ends: a touch at an end is a join, which the file holds with its own
 /// constraints where it means one.
@@ -46,7 +65,8 @@ const FROM_END: f64 = 1e-4;
 /// numbers) that no constraint of `constraints` holds, numbered from
 /// `first` (`k<first>`, `k<first + 1>`…): tangencies of circles and arcs
 /// with lines and with each other where both curves are, then
-/// coincidences of the curves' ends with other curves between theirs.
+/// coincidences of the curves' ends with other curves between theirs, then
+/// coincidences of curves' ends that lie at one place ([`is_ends`]).
 /// Construction curves bound no region and are left out.
 pub(crate) fn implied(entities: &[Value], constraints: &[Value], first: usize) -> Vec<Value> {
     let at: HashMap<&str, [f64; 2]> = entities
@@ -133,10 +153,79 @@ pub(crate) fn implied(entities: &[Value], constraints: &[Value], first: usize) -
             }
         }
     }
+    out.extend(ends_together(&curves, &at, constraints));
     for (k, c) in out.iter_mut().enumerate() {
         c["id"] = json!(format!("k{}", first + k));
     }
     out
+}
+
+/// Coincidences of the ends of `curves` that lie within [`TOUCH`] of each
+/// other in the file's numbers (`at`) and that no coincidence of
+/// `constraints` joins, directly or through other ends: each end with the
+/// first of its group (by id).
+fn ends_together(
+    curves: &[(&str, &Value, Curve2)],
+    at: &HashMap<&str, [f64; 2]>,
+    constraints: &[Value],
+) -> Vec<Value> {
+    let mut ends: Vec<(&str, [f64; 2])> = curves
+        .iter()
+        .flat_map(|(_, e, _)| ["start", "end"].map(|k| e[k].as_str()))
+        .flatten()
+        .filter_map(|p| Some((p, *at.get(p)?)))
+        .collect();
+    ends.sort_by(|a, b| a.0.cmp(b.0));
+    ends.dedup_by(|a, b| a.0 == b.0);
+    // Groups of the points the constraints join (point on point).
+    let mut group: BTreeMap<String, String> = BTreeMap::new();
+    fn root(group: &BTreeMap<String, String>, p: &str) -> String {
+        let mut p = p.to_owned();
+        while let Some(q) = group.get(&p) {
+            if *q == p {
+                break;
+            }
+            p = q.clone();
+        }
+        p
+    }
+    for c in constraints {
+        if c["type"] != "coincident" {
+            continue;
+        }
+        let mut names = Vec::new();
+        names_in(c, &mut names);
+        let points: Vec<&String> = names.iter().filter(|n| n.starts_with('p')).collect();
+        if let Some((first, rest)) = points.split_first() {
+            for p in rest {
+                let (a, b) = (root(&group, first), root(&group, p));
+                if a != b {
+                    group.insert(b, a);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, (p, a)) in ends.iter().enumerate() {
+        for (q, b) in &ends[i + 1..] {
+            if (a[0] - b[0]).hypot(a[1] - b[1]) > TOUCH {
+                continue;
+            }
+            let (rp, rq) = (root(&group, p), root(&group, q));
+            if rp == rq {
+                continue;
+            }
+            group.insert(rq, rp);
+            out.push(json!({"type": "coincident", "point": q, "entity": p}));
+        }
+    }
+    out
+}
+
+/// Whether a touch of [`implied`] holds two curves' ends together (a
+/// coincidence of two points) rather than a curve on another.
+pub(crate) fn is_ends(touch: &Value) -> bool {
+    touch["type"] == "coincident" && touch["entity"].as_str().is_some_and(|e| e.starts_with('p'))
 }
 
 /// How far apart (mm) the curves or the point and curve a touch of
@@ -156,6 +245,10 @@ pub(crate) fn gap(
     };
     if touch["type"] == "coincident" {
         let p = points.get(&number("point", 'p')?)?;
+        if let Some(q) = number("entity", 'p') {
+            let q = points.get(&q)?;
+            return Some((p[0] - q[0]).hypot(p[1] - q[1]));
+        }
         return Some(curves.get(&number("entity", 'c')?)?.closest(*p).1);
     }
     let (a, b) = (
@@ -543,5 +636,55 @@ mod tests {
         projected[3]["reference"] = json!(true);
         projected[3]["fixed"] = json!(true);
         assert_eq!(joins(&touches, &projected, &on, &[]), touches);
+    }
+
+    /// mitcad#5072: a side drawn as two lines, the second starting where the
+    /// first ends at a point of its own (1.4e-14 mm away), no constraint
+    /// joining them: their ends are held together, and a solve that parts
+    /// them by 5e-6 mm loses the touch. Ends a coincidence already joins
+    /// (directly or through a third end) and ends 1e-3 mm apart get none;
+    /// the touch is no smooth join.
+    #[test]
+    fn ends_at_one_place_are_held_together() {
+        let entities = |q: [f64; 2]| {
+            vec![
+                point("p1", [-98.25000190734866, -2.75]),
+                point("p2", [-98.25000190734866, -8.75]),
+                point("p3", q),
+                point("p4", [-98.25000190734868, -13.75]),
+                json!({"id": "c5", "type": "line", "start": "p1", "end": "p2"}),
+                json!({"id": "c6", "type": "line", "start": "p3", "end": "p4"}),
+            ]
+        };
+        let file = entities([-98.25000190734868, -8.75]);
+        let touches = implied(&file, &[], 9);
+        assert_eq!(
+            touches,
+            vec![json!({"type": "coincident", "point": "p3", "entity": "p2", "id": "k9"})]
+        );
+        assert!(is_ends(&touches[0]));
+        assert!(joins(&touches, &file, &[], &[]).is_empty());
+        let joined = [json!({"id": "k1", "type": "coincident", "point": "p2", "entity": "p3"})];
+        assert!(implied(&file, &joined, 9).is_empty());
+        assert!(implied(&entities([-98.25 + 1e-3, -8.75]), &[], 9).is_empty());
+        // Joined through a third end (a lone line's): nothing to add.
+        let mut three = file.clone();
+        three.push(point("p7", [-98.25000190734866, -8.75]));
+        three.push(point("p8", [-90.0, -8.75]));
+        three.push(json!({"id": "c9", "type": "line", "start": "p7", "end": "p8"}));
+        let through = [
+            json!({"id": "k1", "type": "coincident", "point": "p2", "entity": "p7"}),
+            json!({"id": "k2", "type": "coincident", "point": "p7", "entity": "p3"}),
+        ];
+        assert!(implied(&three, &through, 10).is_empty());
+        // The solve: held where both ends are, lost 5e-6 mm apart.
+        let curves = BTreeMap::new();
+        let mut points = BTreeMap::new();
+        points.insert(EntityUid(2), [-98.2499968, -8.75]);
+        points.insert(EntityUid(3), [-98.2499968, -8.75]);
+        assert!(lost(&touches, &curves, &points).is_empty());
+        points.insert(EntityUid(3), [-98.2500019, -8.75]);
+        assert_eq!(lost(&touches, &curves, &points), touches);
+        assert!((gap(&touches[0], &curves, &points).unwrap() - 5.1e-6).abs() < 1e-9);
     }
 }

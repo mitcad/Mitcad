@@ -1,0 +1,177 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: in RolledCutToEnd, a blend rolling on an edge Er between faces
+Fref and B, walked on past the stripe's end with B as the walk's reference
+surface (the ball leaving Er for B), gives its inverse function the ball's
+side on B from B's orientation: where B bends away from the ball and B's
+orientation in the solid differs from Fref's, the second surface's side of
+Choix is turned, the first's and the parity kept (mitcad#4776).
+
+A handle (a cylinder) with a crescent groove cut from above down to a
+floor: the floor is a lens narrower than the ball, ending in two points on
+the handle's side, and the rounding of its edge with the groove's wall rolls
+on the floor's outer edge Er (between the floor Fref and the handle's side
+B). Past the points where its contact on the wall reaches the groove's lips
+the walk goes on, still rolling on Er, until the ball touches B
+(RolledCutToEnd). The walk itself (BRepBlend_SurfRstConstRad) takes the
+ball's side on the wall N from N's orientation and the section's sense from
+Choix's parity; only its inverse function (BRepBlend_ConstRadInv on N and
+B), which finds the point where the ball leaves Er for B, reads Choix's
+second side, against B's surface, and Choix was computed with Fref's
+orientation. The ball lies outside both faces, so the two agree only where
+both surfaces' normals point the same way relative to the solid. Where they
+do not (the floor made by a cut extruded downwards: its plane's normal
+points down, the handle side's outwards), the inverse sought the ball inside
+B and failed, the walk stopped short of the leaving point (the ball 0.0105
+above the floor), its end was not on Er, RolledCutToEnd refused it, the end
+was walked again from the middle of the stripe (an approximation within
+59.7) and the result was an open shell. Now that side is turned
+(ChFi3d_ChoixOnFaceBeyondEr: 1 <-> 7, 3 <-> 5, 2 <-> 8, 4 <-> 6): the
+leaving point is found, the ends are made as where the normals agree.
+
+Only where B bends away from the ball at Er's point at the stripe's end (a
+principal curvature away from the ball, none towards it:
+ChFi3d_FaceBeyondErBendsAway, from the ball's centre there). Turned also
+where B is flat or bends round the ball, the rolled end was made where the
+fillet failed before and other ways made the end: a straight groove's end
+cap rounded wider than it is high (B the block's top, a plane: the rolled
+end added 12.365 where the end cap replaced by the rounding adds 30.246)
+and a pocket's floor in the inside of a round wall (B that wall, bending
+round the ball); those stay as without this patch.
+
+Not by ChFi3d::NextSide with B's orientation (the patch's first form):
+for two faces of opposite orientations NextSide gives 3 or 7 by the sign of
+the stripe's saved Choix, so with a negative one it turned the wall's side
+instead, against the walk's own; that broke the walk across a seam past a
+rolled end (port patch 0341) when the four other rolled ends set up the
+same way (RolledEndCutByEndFace, RolledEndToEndAcrossSeam,
+RolledOnProlongedEdge, RolledOnProlongedEdgeAtEnd) took it too. Those and
+RolledCutByTightFaceAtEnd keep Fref's side: no case of theirs with the two
+normals opposite is known.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 99315ee4..0e1b39a9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -22071,6 +22071,91 @@ bool ChFi3d_Builder::WalkedCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ChoixOnFaceBeyondEr
++// purpose  : (mitcad#4776) Choix for a blend rolling on an edge Er between
++//            Fref and B, walked with B as its reference surface, from the
++//            Choix taken with Fref's orientation: where B's orientation in
++//            the solid differs from Fref's, the side of the second surface
++//            is turned (1 <-> 7, 3 <-> 5, 2 <-> 8, 4 <-> 6), the first
++//            surface's side and the parity kept.
++//=======================================================================
++
++static int ChFi3d_ChoixOnFaceBeyondEr(const int Choix, const TopoDS_Shape& Fref, const TopoDS_Shape& B)
++{
++  if (Fref.Orientation() == B.Orientation())
++  {
++    return Choix;
++  }
++  switch (Choix)
++  {
++    case 1:
++      return 7;
++    case 2:
++      return 8;
++    case 3:
++      return 5;
++    case 4:
++      return 6;
++    case 5:
++      return 3;
++    case 6:
++      return 4;
++    case 7:
++      return 1;
++    case 8:
++      return 2;
++    default:
++      return Choix;
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_FaceBeyondErBendsAway
++// purpose  : (mitcad#4776) Whether the face B beyond Er (BF: B forward),
++//            at Er's point of parameter W, bends away from the ball whose
++//            centre is C (radius R): a principal curvature away from the
++//            ball, none towards it (a plane does not, nor a face curving
++//            round the ball).
++//=======================================================================
++
++static bool ChFi3d_FaceBeyondErBendsAway(const TopoDS_Face& BF,
++                                         const TopoDS_Edge& Er,
++                                         const double       W,
++                                         const gp_Pnt&      C,
++                                         const double       R)
++{
++  if (R <= Precision::Confusion())
++  {
++    return false;
++  }
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(Er, BF, f, l);
++  if (pc.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt2d      uv = pc->Value(W);
++  BRepAdaptor_Surface AB(BF, false);
++  BRepLProp_SLProps   aProp(AB, uv.X(), uv.Y(), 2, Precision::Confusion());
++  if (!aProp.IsNormalDefined() || !aProp.IsCurvatureDefined())
++  {
++    return false;
++  }
++  // (Normal curvatures are positive where the surface bends towards its
++  // normal: turned so that they are positive towards the ball.)
++  const double side = gp_Vec(aProp.Value(), C).Dot(gp_Vec(aProp.Normal()));
++  if (std::abs(side) <= Precision::Confusion())
++  {
++    return false;
++  }
++  const double s       = side > 0. ? 1. : -1.;
++  const double towards = std::max(s * aProp.MaxCurvature(), s * aProp.MinCurvature());
++  const double away    = std::min(s * aProp.MaxCurvature(), s * aProp.MinCurvature());
++  const double flat    = 1.e-6 / R;
++  return towards <= flat && away < -flat;
++}
++
+ //=======================================================================
+ // function : RolledCutToEnd
+ // purpose  : WalkedCutToEnd for a blend rolling on an edge Er: where the
+@@ -22218,6 +22303,27 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+     Choix = ChFi3d::NextSide(OrR, OrN, Stripe->OrientationOnFace1(), Stripe->OrientationOnFace2(), -Stripe->Choix());
+     Choix = Choix % 2 == 1 ? Choix + 1 : Choix - 1;
+   }
++  // (The walk itself takes the ball's side on N from N's orientation and the
++  // section's sense from Choix's parity; only its inverse function on N and
++  // B (BRepBlend_ConstRadInv, which finds where the ball leaves Er for B)
++  // reads Choix's second side, against B's surface. Where B bends away from
++  // the ball (the outside of a round face) and B's orientation in the solid
++  // differs from Fref's (their surfaces' normals pointing opposite ways),
++  // that side is turned; N's side and the parity stay. Without it the
++  // inverse sought the ball on B's other side, the leaving point was not
++  // found and the end failed: a groove's floor, made by a cut extruded
++  // downwards, narrower than the ball and rolled on its rim, B the handle's
++  // side below it, mitcad#4776. Where B is flat or bends round the ball (a
++  // block's top beyond a groove's end cap, the inside of a round wall beyond
++  // a pocket's floor) Choix stays as it was: those ends are made otherwise.)
++  {
++    gp_Pnt aCentreP;
++    if (ChFi3d_BallCentreAtEnd(DStr, P, isFirst, aCentreP)
++        && ChFi3d_FaceBeyondErBendsAway(BF, Er, CPr.ParameterOnArc(), aCentreP, fsp->Radius()))
++    {
++      Choix = ChFi3d_ChoixOnFaceBeyondEr(Choix, Fref, B);
++    }
++  }
+   math_Vector Soldep(1, 3);
+   gp_Pnt2d    uvN;
+   {

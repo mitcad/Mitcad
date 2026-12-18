@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A flange on several straight edges, its walls mitred where the edges
-//! meet (mitcad#1872, GitHub mitcad/Mitcad#337; commands.md, "A flange on
+//! meet (mitcad#1872, GitHub mitcad/Mitcad#337; reference/sheet-metal.md, "A flange on
 //! several edges"). Edges that meet none of the others (mitcad#4051) make
 //! groups of their own: each chain, loop or lone edge gets its walls, their
 //! free ends as a single flange's, in the one feature.
@@ -129,7 +129,7 @@ struct EndRule {
     places: Vec<NoticePlace>,
 }
 
-/// An end at a Diagonal corner (mitcad#3520; commands.md, "Diagonal
+/// An end at a Diagonal corner (mitcad#3520; reference/sheet-metal.md, "Diagonal
 /// corners"): the wall ends square to the edge where all of it keeps to
 /// `mitre`, and the bend ends on the straight line, in its developed
 /// strip, from where its tangent line on the panel ends (keeping to
@@ -153,7 +153,7 @@ struct Diagonal {
 }
 
 /// The bend's end at a corner that the rules' corner relief opens
-/// (mitcad#2411; commands.md, "Corner relief at flange corners"): the bend
+/// (mitcad#2411; reference/sheet-metal.md, "Corner relief at flange corners"): the bend
 /// runs on to the other bend's tangent line, as a flange on the next edge's
 /// bend does, rather than ending where all its material clears the
 /// bisecting plane; the relief is then cut from there.

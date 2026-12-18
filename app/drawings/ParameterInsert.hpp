@@ -52,8 +52,10 @@ QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own);
 // The names a drawing's Text and Note offer under Insert Property…
 // (mitcad#5049): the component's values worked out (Mass, Volume, Area,
 // …) and its Part number and Description, each with what it shows; the
-// model fills them in from what the text is about.
-QList<PropertyEntry> notePropertyEntries();
+// model fills them in from what the text is about. Then, as a title
+// block's field offers them (mitcad#5145), the names it fills in by
+// itself and the sheet's template's own properties (`own`).
+QList<PropertyEntry> notePropertyEntries(const QStringList& own);
 
 // The Insert Parameter dialog: the parameters (a filter over their names),
 // the one chosen; none when cancelled or when there are none.

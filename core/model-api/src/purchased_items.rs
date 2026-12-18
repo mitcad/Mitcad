@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Purchased items of a design (mitcad#2913, `mitcad_model::PurchasedItem`;
-//! see `commands.md`, "Purchased items of a design"): the commands
+//! see `reference/linked-designs.md`, "Purchased items of a design"): the commands
 //! `add_purchased_item`, `edit_purchased_item` and
 //! `remove_purchased_item`, and the `purchased_items` query. The parts
 //! list's rows of them are the purchased rows of `bearings.rs`.

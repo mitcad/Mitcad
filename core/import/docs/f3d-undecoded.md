@@ -26,7 +26,7 @@ traces of the import (the backup corpus repeats some designs of
   unsettled patterns and mirrors have such objects (35 settled ones too,
   where the dressups made no difference to the state). Done in
   mitcad#105: patterns and mirrors repeat fillets and chamfers among their
-  features on the copies' edges (`commands.md`, *Fillets and chamfers
+  features on the copies' edges (`reference/solid-features.md`, *Fillets and chamfers
   among the features*), and the import tries them (*What the history
   settles*). Over both private corpora the patterns and mirrors with such
   objects came in parametric 30 → 39 of 72 (the rest: the copies'

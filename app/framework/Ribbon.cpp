@@ -103,6 +103,10 @@ const QString kSheetParts = QStringLiteral("SHEET PARTS");
 // joints, constraints, motion and Explode, on a tab of their own after
 // SHEET PARTS (on SOLID until then).
 const QString kAssembly = QStringLiteral("ASSEMBLY");
+// MESH (mitcad#5250, GitHub #1711): every mesh tool on a tab of its own
+// after SURFACE (the Solid tab's Modify › Mesh menu and Insert before; the
+// menu stays there as second places).
+const QString kMesh = QStringLiteral("MESH");
 const QString kManage = QStringLiteral("MANAGE");
 // The tabs' data: the index of their page.
 constexpr int kSolidPage = 0;
@@ -125,6 +129,7 @@ constexpr int kRenderPage = 10;
 constexpr int kMakeLaserPage = 11;
 constexpr int kMakeCncPage = 12;
 constexpr int kAssemblyPage = 13;
+constexpr int kMeshPage = 14;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
@@ -169,6 +174,8 @@ const QString& tabName(int page) {
     return kManage;
   case kAssemblyPage:
     return kAssembly;
+  case kMeshPage:
+    return kMesh;
   case kRenderPage:
     return kRender;
   default:
@@ -203,6 +210,9 @@ int modelPage(const QString& tab) {
   }
   if (tab == kAssembly) {
     return kAssemblyPage;
+  }
+  if (tab == kMesh) {
+    return kMeshPage;
   }
   return kSolidPage;
 }
@@ -2022,6 +2032,9 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Cut Sheet"), QT_TRANSLATE_NOOP("RibbonName", "Manage"),
     // The Assemble group's tab (mitcad#2690).
     QT_TRANSLATE_NOOP("RibbonName", "Assembly"),
+    // The Mesh tab's own groups (mitcad#5250; the tab's name is the Solid
+    // tab's Mesh menu's, below).
+    QT_TRANSLATE_NOOP("RibbonName", "Repair"), QT_TRANSLATE_NOOP("RibbonName", "Convert"),
     // Groups.
     QT_TRANSLATE_NOOP("RibbonName", "Create"), QT_TRANSLATE_NOOP("RibbonName", "Modify"),
     QT_TRANSLATE_NOOP("RibbonName", "Sheet Parts"), QT_TRANSLATE_NOOP("RibbonName", "Surface"),
@@ -2554,6 +2567,8 @@ void Ribbon::createPages() {
   m_pages->addWidget(createPage(kMakeCnc));
   // ASSEMBLY (mitcad#2690), after SHEET PARTS in the bar.
   m_pages->addWidget(createPage(kAssembly));
+  // MESH (mitcad#5250), after SURFACE in the bar.
+  m_pages->addWidget(createPage(kMesh));
 }
 
 void Ribbon::rebuild() {
@@ -2618,13 +2633,13 @@ void Ribbon::rebuild() {
 }
 
 QStringList Ribbon::modelTabOrder() const {
-  // START, SOLID, SURFACE and SHEET PARTS (mitcad#1975), ASSEMBLY
-  // (mitcad#2690), BUILD (mitcad#375), MAKE_PRINT, MAKE_LASER and MAKE_CNC
-  // (mitcad#1049, the owner 18.11.2026) and MANAGE (mitcad#1975) in the
-  // layout's order; SKETCH comes after them while sketching, a drawing's
-  // tab alone.
-  static const QStringList model = {kStart,     kSolid,     kSurface, kSheetParts, kAssembly,
-                                    kBuild,     kMakePrint, kMakeLaser, kMakeCnc,  kManage};
+  // START, SOLID, SURFACE, MESH (mitcad#5250) and SHEET PARTS
+  // (mitcad#1975), ASSEMBLY (mitcad#2690), BUILD (mitcad#375), MAKE_PRINT,
+  // MAKE_LASER and MAKE_CNC (mitcad#1049, the owner 18.11.2026) and MANAGE
+  // (mitcad#1975) in the layout's order; SKETCH comes after them while
+  // sketching, a drawing's tab alone.
+  static const QStringList model = {kStart,      kSolid,    kSurface,   kMesh,      kSheetParts, kAssembly,
+                                    kBuild,      kMakePrint, kMakeLaser, kMakeCnc,  kManage};
   // Those the user hid (mitcad#1975) are left out; Start never is.
   QStringList hidden = CommandLayoutStore::instance().userLayer().hiddenTabs;
   hidden.removeAll(kStart);
@@ -2669,6 +2684,7 @@ void Ribbon::addModelTabs() {
              : page == kSurfacePage    ? tr("Surface: surfaces made, trimmed, stitched and thickened")
              : page == kSheetPartsPage ? tr("Sheet Parts: sheet metal, board and laser-cut sheet, their folds, joints and flat patterns")
              : page == kAssemblyPage   ? tr("Assembly: components, joints, constraints, motion and exploded views")
+             : page == kMeshPage       ? tr("Mesh: mesh bodies inserted, repaired, changed and converted to solids and surfaces")
              : page == kManagePage     ? tr("Manage: the design's parameters, configurations, materials and rules")
                                        : tr("Solid modeling"));
     inserted.append(key);
@@ -2686,7 +2702,7 @@ void Ribbon::addModelTabs() {
 }
 
 QStringList Ribbon::hideableTabs() {
-  return {kSolid, kSurface, kSheetParts, kAssembly, kBuild, kMakePrint, kMakeLaser, kMakeCnc, kManage};
+  return {kSolid, kSurface, kMesh, kSheetParts, kAssembly, kBuild, kMakePrint, kMakeLaser, kMakeCnc, kManage};
 }
 
 void Ribbon::setTabContent(const QString& tab, QWidget* leading, QWidget* trailing) {
@@ -5536,7 +5552,7 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
   if (tab == kMakePrint || tab == kMakeLaser || tab == kMakeCnc) {
     return kMakeWorkspace;
   }
-  if (tab == kSolid || tab == kSurface || tab == kSheetParts || tab == kAssembly || tab == kBuild ||
+  if (tab == kSolid || tab == kSurface || tab == kMesh || tab == kSheetParts || tab == kAssembly || tab == kBuild ||
       tab == kManage) {
     return kDesignWorkspace;
   }
@@ -6750,8 +6766,8 @@ QString Ribbon::workspaceOfName(const QString& name) {
 }
 
 QStringList Ribbon::guideTabs() {
-  return {kStart,     kSolid,     kSurface, kSheetParts, kAssembly, kBuild,   kMakePrint,
-          kMakeLaser, kMakeCnc,   kManage,  kSketch,     kDrawing,  kCutSheet, kRender};
+  return {kStart,     kSolid,   kSurface, kMesh,   kSheetParts, kAssembly, kBuild,   kMakePrint,
+          kMakeLaser, kMakeCnc, kManage,  kSketch, kDrawing,    kCutSheet, kRender};
 }
 
 QString Ribbon::tabOfName(const QString& name) {

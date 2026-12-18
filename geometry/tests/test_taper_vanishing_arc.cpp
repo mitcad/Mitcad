@@ -46,6 +46,7 @@
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -162,7 +163,7 @@ void check_tapered(const char* what, double degrees, double expected, bool holed
   std::string error;
   double seconds = 0.0;
   const ShapePtr shape = extruded(what, degrees, error, seconds, holed);
-  CHECK(seconds < 60.0);
+  CHECK(mitcad::test_time::within(seconds, 60.0, what));
   CHECK(shape != nullptr);
   if (!shape) {
     return;
@@ -200,7 +201,7 @@ void check_closing(const char* what, double degrees, bool holed) {
   std::string error;
   double seconds = 0.0;
   const ShapePtr shape = extruded(what, degrees, error, seconds, holed);
-  CHECK(seconds < 60.0);
+  CHECK(mitcad::test_time::within(seconds, 60.0, what));
   CHECK(shape == nullptr);
   CHECK(error_message(error) == "the taper closes the whole profile before the end of the extrusion; "
                                 "make the angle or the distance smaller");

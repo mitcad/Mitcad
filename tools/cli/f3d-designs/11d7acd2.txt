@@ -23,6 +23,17 @@ parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#
 # 0.01 mm deep, are taken as 0.010 mm off the file's state after it, which
 # shows no new faces at the geometric tolerance) and #21 falls back (the
 # body to cut is missing in the file, mitcad#4045's route not taken), the
-# first departure from the file at #17. It returns with mitcad#5030, whose
-# branch takes the line below out.
-out of the test: items #17 and #21 fall back until mitcad#5030
+# first departure from the file at #17.
+# The causes (mitcad#5030, 16.12.2026, from that check's trace): #17's text
+# reads clockwise round a circle that is no construction circle, on its
+# outside, and the replay laid it on the inside from the circle's x axis,
+# far from the file's letters (so their 0.01 mm floor stood 0.010 mm off
+# the file's state: the wrong place, not noise); #21's body pasted is kept
+# by the design under the record of the component a later item moved it
+# into, so no body record named either body the item adds. Both are the
+# causes of ranks 134 to 136 (`d03dcc34`, another save of this design, the
+# same history state by state), and mitcad#5104 fixes them on its branch,
+# where #17 still falls back (its letters' pieces make profile loops that
+# do not close). The row returns with mitcad#5104, whose branch takes the
+# line below out with its own row's.
+out of the test: items #17 and #21 fall back until mitcad#5104

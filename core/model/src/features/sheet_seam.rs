@@ -4,7 +4,7 @@
 //! a flat face of an existing sheet. Both edit the faces' material charts
 //! as Sheet Cut to a plane does, so the sheet stays a sheet and its Flat
 //! Pattern shows the seam or the rip (`sheet/folded/seam.rs`,
-//! commands.md "Corner Seam and Rip").
+//! reference/sheet-metal.md "Corner Seam and Rip").
 
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;

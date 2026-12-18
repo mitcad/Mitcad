@@ -13,7 +13,9 @@
 #      each turned 18 degrees on, the bodies fitted at both ends and at the
 #      two step ends between (frames 2.67 and 4.33), every frame holding its
 #      posed parts (mitcad#4581), the scene written again from each frame's
-#      pose.
+#      pose. Before it the dialog's Preview (mitcad#5433) plays the same 6
+#      frames in the view's style, frame 4 framed as the export frames it,
+#      and leaves the camera and the design's revision as they were.
 #   3. Swing in the view's style: steps 0 to 20 in 21 frames, the first at
 #      step 0 (Joint1 at 0), the last at step 20 (Joint1 at 90 degrees).
 #   4. Swing rendered in 5 frames: steps 0, 5, 10, 15 and 20.
@@ -119,6 +121,30 @@ type 2
 focus-widget turntablePath
 key ctrl+a
 type "${MITCAD_TEST_WORK}/explode-rendered${TURNTABLE_EXT}"
+# 2a. Preview (mitcad#5433): the same 6 frames played once in the view at
+# 2 fps, in the view's style (no render), each 18 degrees on, the parts
+# posed and framed as the export frames them; then the camera back at its
+# start and the design shown as it was, its revision unchanged.
+mark
+button '^Preview$' turntablePreview
+wait-log '^Turntable preview started: 6 frames of 90 deg about z through .*, step 18[.]0000 deg, at 2 fps, view style$'
+wait-log '^Turntable preview animation: explode Explode1 from 0[.]00 s to 3[.]00 s, 6 frames, camera turn on, framing follow the parts$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the preview$'
+capture previewBefore '^Turntable animation: design revision ([0-9]+), unmodified, before the preview$'
+wait-log '^Turntable framing: follow the parts, 4 fits, ' 60
+wait-log '^Turntable preview frame 4 of 6: explode Explode1 at 1[.]80 s, target [(][-0-9., ]+[)], height [0-9.]+ mm, ' 60
+capture previewX '^Turntable preview frame 4 of 6: explode Explode1 at 1[.]80 s, target [(](-?[0-9.]+), '
+capture previewHeight '^Turntable preview frame 4 of 6: explode Explode1 at 1[.]80 s, target [(][-0-9., ]+[)], height ([0-9.]+) mm, '
+wait-log '^Turntable preview frame 6 of 6: camera direction [(][-0-9., ]+[)], step 18[.]00 deg$' 60
+wait-log '^Turntable preview ended [(]played[)]: 6 of 6 frames in [0-9.]+ s, the camera back at its start$' 30
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the preview$' 30
+capture previewAfter '^Turntable animation: design revision ([0-9]+), unmodified, after the preview$'
+expect-near ${previewAfter} ${previewBefore} 0 0
+wait-log '^Turntable dialog: preview ended$'
+expect-no-log '^Turntable preview frame [0-9]+ of 6: camera direction [(][-0-9., ]+[)], step (?!-$)(?!18[.]00 deg$)'
+expect-no-log '^Turntable (render scene|frame |started|failed|preview failed)'
+focus-dialog '^Export Turntable$'
 mark
 button '^Export$' turntableExport
 wait-log '^Turntable dialog: (mp4[+]frames|frames), 6 frames of 90 deg about z at 2 fps, 160 x 120, rendered, '
@@ -141,6 +167,11 @@ wait-log '^Turntable frame 2 of 6: render worker exited [0-9]+ ms after its imag
 wait-log '^Turntable frame 6 of 6: camera direction [(][-0-9., ]+[)], step 18[.]00 deg$' 300
 wait-log '^Turntable frame 6 of 6: explode Explode1 at 3[.]00 s, target .*, parts [0-9.]+ % of the frame, moved [0-9.]+ mm, height change -?[0-9.]+ mm$' 300
 wait-log '^Turntable frame 6 of 6: render worker exited [0-9]+ ms after its image$' 120
+# The export's frame 4 framed as the preview showed it (mitcad#5433).
+capture exportX '^Turntable frame 4 of 6: explode Explode1 at 1[.]80 s, target [(](-?[0-9.]+), '
+capture exportHeight '^Turntable frame 4 of 6: explode Explode1 at 1[.]80 s, target [(][-0-9., ]+[)], height ([0-9.]+) mm, '
+expect-near ${exportX} ${previewX} 0 0.001
+expect-near ${exportHeight} ${previewHeight} 0 0.001
 expect-no-log '^Turntable frame [0-9]+ of 6: camera direction [(][-0-9., ]+[)], step (?!-$)(?!18[.]00 deg$)'
 # Every frame holds its posed parts: they fill at most 1 / (1 + 2 margin)
 # of it (90.9 %), whatever the frame's place between the fits.

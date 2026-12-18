@@ -2,7 +2,7 @@
 #pragma once
 
 // Symmetry Check (mitcad#3867, app/COMMANDS.md "Symmetry Check"): the
-// analysis' definition, the model's `symmetry_check` query (commands.md,
+// analysis' definition, the model's `symmetry_check` query (reference/construction-measure.md,
 // "Symmetry check") and its answer in words, in the log's line and as what
 // the view draws over the bodies: each face in the color of its class
 // (symmetric, asymmetric, unique) with the legend, in the Print Analysis
@@ -38,7 +38,7 @@ extern const char* const kSymmetryByReference; // "reference"
 extern const char* const kSymmetryByFaces;     // "faces"
 extern const char* const kSymmetryByPoints;    // "points"
 
-// The definition (commands.md, "Analyses"): {"type": "symmetry", "bodies"
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "symmetry", "bodies"
 // (uids), "mode", "references" (one for "reference", two for "faces" and
 // "points": the selections' references), "occurrences" (one per reference,
 // a string or null; left out when every one is empty), "tolerance" (mm)}.

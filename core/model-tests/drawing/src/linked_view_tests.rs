@@ -575,3 +575,100 @@ fn a_linked_view_placed_on_the_grid_takes_a_grid_point() {
     assert!(on_step(place[0]) && on_step(place[1]), "{place:?} {to:?}");
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// Architectural scales on linked views (mitcad#5188, after mitcad#5022's
+/// on drawing views): a linked view on an inch sheet set to `5/8" = 1'`
+/// is drawn at 1:19.2 and writes `5/8" = 1'-0"`, also after saving and
+/// reopening; a ratio given after it writes the ratio and leaves nothing
+/// in the file; a notation that no longer reads as its scale is not
+/// written; at its own drawing's scale it writes that view's notation.
+#[test]
+fn a_linked_view_keeps_an_architectural_scales_notation() {
+    let (dir, mut main) = project("linked-view-architectural");
+    command(
+        &mut main,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 0, "units": "in"}),
+    );
+    let id = command(
+        &mut main,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "brace.mitcad",
+               "source_drawing": "D1", "source_view": 1, "at": [200, 150],
+               "scale": "5/8\" = 1'", "base": base(&dir)}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let view = view_of(&sheet(&main), id);
+    assert!(near(view["scale"].as_f64().unwrap(), 1.0 / 19.2), "{view}");
+    assert_eq!(view["scale_text"], "5/8\" = 1'-0\"", "{view}");
+    assert_eq!(view["own_scale"], true, "{view}");
+
+    // Saved with the linked view, and written so after reopening.
+    let path = dir.join("assembly.mitcad");
+    std::fs::write(&path, main.to_json()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    let kept = &file["drawings"][0]["sheets"][0]["linked"][0];
+    assert_eq!(kept["scale_notation"], "5/8\" = 1'-0\"", "{kept}");
+    let mut opened = Document::from_json_at(&text, &path, main.kernel().fork().unwrap()).unwrap();
+    opened.recompute();
+    let view = view_of(&sheet(&opened), id);
+    assert!(near(view["scale"].as_f64().unwrap(), 1.0 / 19.2), "{view}");
+    assert_eq!(view["scale_text"], "5/8\" = 1'-0\"", "{view}");
+
+    // Moved, it keeps it; a ratio given after it writes the ratio.
+    command(
+        &mut opened,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "move": [5, 0]}),
+    );
+    assert_eq!(view_of(&sheet(&opened), id)["scale_text"], "5/8\" = 1'-0\"");
+    command(
+        &mut opened,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "scale": "1:10"}),
+    );
+    let view = view_of(&sheet(&opened), id);
+    assert!(near(view["scale"].as_f64().unwrap(), 0.1), "{view}");
+    assert_eq!(view["scale_text"], "1:10", "{view}");
+    let file: Value = serde_json::from_str(&opened.to_json()).unwrap();
+    let kept = &file["drawings"][0]["sheets"][0]["linked"][0];
+    assert!(kept.get("scale_notation").is_none(), "{kept}");
+
+    // Typed again on an edit: kept; a notation that no longer reads as the
+    // scale (a file edited by hand) is not written.
+    command(
+        &mut opened,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id,
+               "scale": "1 1/2\" = 1'"}),
+    );
+    assert_eq!(
+        view_of(&sheet(&opened), id)["scale_text"],
+        "1 1/2\" = 1'-0\""
+    );
+    let mut file: Value = serde_json::from_str(&opened.to_json()).unwrap();
+    file["drawings"][0]["sheets"][0]["linked"][0]["scale"] = json!(0.1);
+    let edited = file.to_string();
+    let mut stale = Document::from_json_at(&edited, &path, main.kernel().fork().unwrap()).unwrap();
+    stale.recompute();
+    assert_eq!(view_of(&sheet(&stale), id)["scale_text"], "1:10");
+
+    // At its own drawing's scale: nothing kept here, that view's notation
+    // written.
+    let mut source = open(&dir, "brace.mitcad", &main);
+    command(
+        &mut source,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "scale": "3/4\" = 1'"}),
+    );
+    save(&dir, "brace.mitcad", &source);
+    command(
+        &mut opened,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "scale": "parent"}),
+    );
+    let view = view_of(&sheet(&opened), id);
+    assert_eq!(view["own_scale"], false, "{view}");
+    assert!(near(view["scale"].as_f64().unwrap(), 1.0 / 16.0), "{view}");
+    assert_eq!(view["scale_text"], "3/4\" = 1'-0\"", "{view}");
+    let file: Value = serde_json::from_str(&opened.to_json()).unwrap();
+    let kept = &file["drawings"][0]["sheets"][0]["linked"][0];
+    assert!(kept.get("scale_notation").is_none(), "{kept}");
+    assert!(kept.get("scale").is_none(), "{kept}");
+    mitcad_model::testing::remove_temp(&dir);
+}

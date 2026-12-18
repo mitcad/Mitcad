@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A Flex item let hang (mitcad#1713; `commands.md`, "Hanging cables")
+//! A Flex item let hang (mitcad#1713; `reference/assemblies.md`, "Hanging cables")
 //! through the JSON api with the mock kernel, whose chain is a stand-in
 //! (`MockKernel::flex_drape_step`: free points fall 100 mm a second and
 //! stop on the top of a box below them; `flex_drape_nodes`: every fourth

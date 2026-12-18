@@ -28,3 +28,4 @@ inferred: #9
 time limit: 100
 volume tolerance: 1e-4
 replay matches: yes
+check time: 8

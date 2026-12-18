@@ -5,6 +5,10 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <exception>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -18,6 +22,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
@@ -25,6 +30,7 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ChFi3d.hxx>
+#include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -39,12 +45,20 @@
 #include <gp_Pln.hxx>
 #include <gp_Vec.hxx>
 
+#include "blend.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "util.hpp"
 
 namespace mitcad::geometry::detail {
+
+// (dressup.cpp: whether the dressups' trace lines are wanted, and one such
+// line, mitcad#5148.)
+bool chamfer_trace_on();
+void trace_line(const std::string& line);
+
 namespace {
 
 // Relative tolerance of equal radii, crossing axes and points on surfaces.
@@ -57,6 +71,54 @@ constexpr double kAngle = 1.0e-3;
 constexpr double kPastNode = 3.0;
 
 using AncestorMap = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+
+// With MITCAD_DRESSUP_TRACE: why the valleys' roundings through the nodes
+// were not built, a "dressup-trace: tube node:" line on standard error
+// (mitcad#5074: the weighted ones failed where the circular ones built,
+// and nothing said which step refused). Null, for the caller to return.
+std::nullptr_t refused(const std::string& why) {
+  if (chamfer_trace_on()) {
+    trace_line("tube node: " + why);
+  }
+  return nullptr;
+}
+
+// The solids of `shape` for the trace, each its volume and the size of its
+// box ("12.5 mm3 in 3.1 x 0.2 x 4 mm; ..."): a valley's fill that comes out
+// in pieces says which step split it and whether the pieces are slivers
+// (mitcad#5074: a design's fill was four solids, and nothing said why).
+std::string solids_traced(const TopoDS_Shape& shape) {
+  std::string text;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(it.Current(), props);
+    Bnd_Box box;
+    BRepBndLib::Add(it.Current(), box);
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double z0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double z1 = 0.0;
+    if (!box.IsVoid()) {
+      box.Get(x0, y0, z0, x1, y1, z1);
+    }
+    char line[160];
+    std::snprintf(line, sizeof(line), "%s%.4g mm3 in %.4g x %.4g x %.4g mm", text.empty() ? "" : "; ",
+                  props.Mass(), x1 - x0, y1 - y0, z1 - z0);
+    text += line;
+  }
+  return text.empty() ? std::string("no solid") : text;
+}
+
+// The number of solids of `shape`.
+int solid_count(const TopoDS_Shape& shape) {
+  int solids = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  return solids;
+}
 
 // Where the rounding is cut at one end of its edge: by `plane`, keeping the
 // side of the edge; on the body's plane `face` at a far end, -1 past a
@@ -77,6 +139,7 @@ struct Valley {
   int edge = -1;            // its first edge
   std::vector<int> pieces;  // all of them
   double radius = 0.0;
+  double weight = 1.0;      // the tangency weight, 1 for the rolling ball
   std::array<gp_Cylinder, 2> cylinders;
   gp_Pnt crossing; // of the two axes
   gp_Pnt middle;   // of the edge
@@ -127,6 +190,7 @@ std::optional<Valley> valley_of(const Shape& body, const EdgeFaces& edge_faces, 
   valley.edge = item.edge;
   valley.pieces = {item.edge};
   valley.radius = item.radius;
+  valley.weight = item.weight;
   for (std::size_t i = 0; i < 2; ++i) {
     const std::optional<gp_Cylinder> cylinder = convex_cylinder(body.face(faces[i]));
     if (!cylinder) {
@@ -183,9 +247,63 @@ gp_Dir leaving(const TopoDS_Edge& edge, int e) {
   return first ? gp_Dir(d.Reversed()) : gp_Dir(d);
 }
 
+// The rods' rounding `rounded` (OCCT's rolling ball along their edge
+// `along`) re-cut with the conic of the valley's weight (reweight_blends,
+// mitcad#5074): each cross-section the conic through the ball's contact
+// points, tangent to both cylinders, its ends in the planes that cut the
+// rods. For that the rods and their rounding are named here: each rod's
+// cylinder after its tube, the rounding after the edge, the planes as ends.
+// Null where the conic cannot be built.
+TopoDS_Shape conic_rounding(const Valley& valley, const TopoDS_Shape& rods, const TopoDS_Edge& along,
+                            const TopoDS_Shape& rounded) {
+  const std::string feature = "N";
+  const std::string ends = face_name(feature, "end");
+  const auto named = [&](const TopoDS_Shape& shape, const std::string& blend) {
+    std::vector<Shape::NamedFace> faces;
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      const BRepAdaptor_Surface surface(face, false);
+      std::string name = ends;
+      if (surface.GetType() == GeomAbs_Cylinder) {
+        const gp_Dir d = surface.Cylinder().Axis().Direction();
+        for (std::size_t i = 0; i < 2; ++i) {
+          if (d.IsParallel(valley.cylinders[i].Axis().Direction(), kAngle)) {
+            name = face_name(feature, "tube", std::to_string(i));
+          }
+        }
+      } else if (surface.GetType() != GeomAbs_Plane) {
+        name = blend;
+      }
+      faces.push_back({face, NameList{name}});
+    }
+    return std::make_shared<Shape>(shape, faces);
+  };
+  try {
+    const ShapePtr tubes = named(rods, ends);
+    const int index = tubes->edge_index(along);
+    if (index < 0 || tubes->edge_name(index).empty()) {
+      refused("the rods' valley edge has no name for the conic's re-cut");
+      return TopoDS_Shape();
+    }
+    const std::string edge = tubes->edge_name(index);
+    const ShapePtr rolled = named(rounded, face_name(feature, "fillet", edge));
+    BlendSection section;
+    section.weight = valley.weight;
+    const std::map<std::string, BlendSection> sections{{edge, section}};
+    return reweight_blends(feature, *tubes, *rolled, sections)->occt();
+  } catch (const Standard_Failure& error) {
+    refused(std::string("the conic's re-cut of a valley failed: ") + error.what());
+    return TopoDS_Shape();
+  } catch (const std::exception& error) {
+    refused(std::string("the conic's re-cut of a valley failed: ") + error.what());
+    return TopoDS_Shape();
+  }
+}
+
 // The material between the ball and the valley's two cylinders, along the
 // valley between its end cuts: OCCT's rounding of the valley edge of the
-// two tubes (as solid rods, cut where the rounding ends), less the rods.
+// two tubes (as solid rods, cut where the rounding ends), less the rods; a
+// weighted valley's rounding re-cut with its conic first (conic_rounding).
 // Its rounding is named `name` (its edges' roundings), its face on a far
 // end's plane that plane's names, its other faces `other`. Null where it
 // cannot be built.
@@ -206,7 +324,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
     }
     BRepAlgoAPI_Fuse fuse(rod[0], rod[1]);
     if (!fuse.IsDone() || fuse.HasErrors()) {
-      return nullptr;
+      return refused("a valley's two rods were not joined");
     }
     rods = fuse.Shape();
   }
@@ -224,7 +342,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
         BRepPrimAPI_MakeBox(gp_Ax2(corner, outward, frame.XDirection()), 2.0 * size, 2.0 * size, size).Shape();
     BRepAlgoAPI_Cut cut(rods, box);
     if (!cut.IsDone() || cut.HasErrors()) {
-      return nullptr;
+      return refused("a valley's rods were not cut at its end");
     }
     rods = cut.Shape();
   }
@@ -245,19 +363,38 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
     }
   }
   if (along.IsNull()) {
-    return nullptr;
+    return refused("the rods have no edge along the valley");
   }
   BRepFilletAPI_MakeFillet rounding(rods);
   rounding.Add(valley.radius, along);
-  rounding.Build();
+  // (In the cancel request's range: a cancel stops the build inside,
+  // mitcad#5210.)
+  build(rounding);
   if (!rounding.IsDone()) {
-    return nullptr;
+    return refused("the rolling ball of a valley's two rods failed");
   }
-  BRepAlgoAPI_Cut fill(rounding.Shape(), rods);
+  TopoDS_Shape rolled = rounding.Shape();
+  const bool traced = chamfer_trace_on();
+  if (traced && valley.weight != 1.0) {
+    refused("a valley's two rods rounded by the rolling ball: " + solids_traced(rolled));
+  }
+  if (valley.weight != 1.0) {
+    rolled = conic_rounding(valley, rods, along, rolled);
+    if (rolled.IsNull()) {
+      return nullptr;
+    }
+    if (traced) {
+      refused("the rods' rounding re-cut with the conic: " + solids_traced(rolled));
+    }
+  }
+  BRepAlgoAPI_Cut fill(rolled, rods);
   if (!fill.IsDone() || fill.HasErrors()) {
-    return nullptr;
+    return refused("a valley's rounding less its rods was not cut");
   }
   TopoDS_Shape kept = fill.Shape();
+  if (traced && solid_count(kept) != 1) {
+    refused("a valley's rounding less its rods is in pieces: " + solids_traced(kept));
+  }
   for (const EndCut& end : valley.ends) {
     for (const gp_Cylinder& c : end.others) {
       const gp_Lin axis(c.Axis());
@@ -269,21 +406,21 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(end.at, (kPastNode + 2.0) * valley.radius).Shape();
       BRepAlgoAPI_Common local(rod, ball);
       if (!local.IsDone() || local.HasErrors()) {
-        return nullptr;
+        return refused("a third tube's rod about the node was not made");
       }
       BRepAlgoAPI_Cut out(kept, local.Shape());
       if (!out.IsDone() || out.HasErrors()) {
-        return nullptr;
+        return refused("a valley's fill was not cut by a third tube");
       }
       kept = out.Shape();
     }
   }
-  int solids = 0;
-  for (TopExp_Explorer it(kept, TopAbs_SOLID); it.More(); it.Next()) {
-    ++solids;
-  }
+  const int solids = solid_count(kept);
   if (solids != 1) {
-    return nullptr;
+    return refused("a valley's fill is " + std::to_string(solids) + " solids, not one" +
+                   (traced ? " (" + std::to_string(valley.ends[0].others.size() + valley.ends[1].others.size()) +
+                                 " other tubes cut it at the nodes): " + solids_traced(kept)
+                           : std::string()));
   }
   std::vector<Shape::NamedFace> faces;
   int rounded = 0;
@@ -306,7 +443,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
     faces.push_back({face, names});
   }
   if (rounded == 0) {
-    return nullptr;
+    return refused("a valley's fill has no rounded face");
   }
   return std::make_shared<Shape>(kept, faces);
 }
@@ -314,8 +451,15 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
 } // namespace
 
 ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::vector<NodeEdge>& edges) {
+  // (Traced from the start for weighted roundings only: the circular ones
+  // come here after every failed fillet, mostly not of tubes.)
+  const bool weighted =
+      std::any_of(edges.begin(), edges.end(), [](const NodeEdge& item) { return item.weight != 1.0; });
+  if (weighted) {
+    refused("weighted roundings of " + std::to_string(edges.size()) + " edges tried as valleys of tubes");
+  }
   if (edges.size() < 3) {
-    return nullptr;
+    return weighted ? refused("fewer than three edges") : nullptr;
   }
   const EdgeFaces edge_faces(body);
   AncestorMap vertex_faces;
@@ -326,7 +470,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   for (const NodeEdge& item : edges) {
     std::optional<Valley> valley = valley_of(body, edge_faces, item);
     if (!valley || body.edge_name(item.edge).empty()) {
-      return nullptr;
+      return weighted ? refused("an edge is not a valley between two tubes of one radius") : nullptr;
     }
     valleys.push_back(std::move(*valley));
     TopoDS_Vertex v0;
@@ -395,6 +539,9 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
             }
           }
         }
+        if (joined && valleys[i].weight != valleys[j].weight) {
+          return refused("two pieces of one valley have different weights");
+        }
         if (joined) {
           valleys[i].pieces.insert(valleys[i].pieces.end(), valleys[j].pieces.begin(), valleys[j].pieces.end());
           valleys.erase(valleys.begin() + static_cast<std::ptrdiff_t>(j));
@@ -423,7 +570,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
       }
     }
     if (chain_ends.size() != 2) {
-      return nullptr;
+      return weighted ? refused("a valley's chain does not have two ends") : nullptr;
     }
     for (int e = 0; e < 2; ++e) {
       const TopoDS_Vertex& vertex = chain_ends[static_cast<std::size_t>(e)].first;
@@ -436,7 +583,8 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
         }
       }
       if (third.size() != 1) {
-        return nullptr;
+        return weighted ? refused("a valley ends where " + std::to_string(third.size()) + " other faces meet, not one")
+                        : nullptr;
       }
       EndCut& end = valley.ends[static_cast<std::size_t>(e)];
       const gp_Pnt at = BRep_Tool::Pnt(vertex);
@@ -454,30 +602,30 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
             }
             const std::optional<gp_Cylinder> c = convex_cylinder(body.face(f));
             if (!c) {
-              return nullptr;
+              return weighted ? refused("a node's facet borders a face that is not a tube") : nullptr;
             }
             end.others.push_back(*c);
           }
         }
         if (end.others.empty()) {
-          return nullptr;
+          return weighted ? refused("a node's facet borders no other tube") : nullptr;
         }
         ++nodes;
         continue;
       }
       if (vertex_edges.FindFromKey(vertex).Extent() != 1) {
-        return nullptr;
+        return weighted ? refused("a valley's far end is shared with another edge") : nullptr;
       }
       const BRepAdaptor_Surface surface(TopoDS::Face(third.front()), false);
       if (surface.GetType() != GeomAbs_Plane) {
-        return nullptr;
+        return weighted ? refused("a valley's far end is not on a plane") : nullptr;
       }
       end.plane = surface.Plane();
       end.face = body.face_index(third.front());
     }
   }
   if (nodes == 0) {
-    return nullptr;
+    return weighted ? refused("no valley ends at a node's facet") : nullptr;
   }
   // The fills joined first, then joined to the body at once.
   const std::string other = face_name(feature, "node");
@@ -491,9 +639,17 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
       for (const int piece : valley.pieces) {
         names.push_back(face_name(feature, "fillet", body.edge_name(piece)));
       }
+      if (weighted) {
+        char line[160];
+        std::snprintf(line, sizeof(line), "a valley of %zu edges, radius %.6g, weight %.6g, its ends %s and %s",
+                      valley.pieces.size(), valley.radius, valley.weight,
+                      valley.ends[0].face < 0 ? "past a node" : "on a plane",
+                      valley.ends[1].face < 0 ? "past a node" : "on a plane");
+        refused(line);
+      }
       fill = fill_of(body, valley, reach, names, other);
-    } catch (const Standard_Failure&) {
-      fill = nullptr;
+    } catch (const Standard_Failure& error) {
+      fill = refused(std::string("a valley's fill failed: ") + error.what());
     }
     if (!fill) {
       return nullptr;
@@ -507,7 +663,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   fuse.SetRunParallel(false);
   fuse.Build();
   if (!fuse.IsDone() || fuse.HasErrors()) {
-    return nullptr;
+    return refused("the valleys' fills were not joined");
   }
   FaceNamer namer(fuse.Shape());
   for (const ShapePtr& fill : fills) {
@@ -517,15 +673,18 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   const ShapePtr tool = namer.shape();
   const BooleanResult made = boolean(BooleanOp::Join, {&body}, *tool);
   if (made.pieces.size() != 1 || made.touched.empty() || !made.touched.front()) {
-    return nullptr;
+    return refused("the valleys' fills joined to the body are " + std::to_string(made.pieces.size()) +
+                   " pieces, not one");
   }
   const ShapePtr result = made.pieces.front().shape;
   // The fills' faces on the rods and past the nodes lie inside the body or
   // the other fills: none is left; every rounding is.
+  int left = 0;
   for (int f = 0; f < result->face_count(); ++f) {
-    if (face_matches(result->face_names(f), other)) {
-      return nullptr;
-    }
+    left += face_matches(result->face_names(f), other) ? 1 : 0;
+  }
+  if (left > 0) {
+    return refused(std::to_string(left) + " faces of the fills on their rods or past the nodes are left");
   }
   for (const NodeEdge& item : edges) {
     const std::string name = face_name(feature, "fillet", body.edge_name(item.edge));
@@ -534,11 +693,11 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
       held = face_matches(result->face_names(f), name);
     }
     if (!held) {
-      return nullptr;
+      return refused("a valley's rounding is not left in the result");
     }
   }
   if (!BRepCheck_Analyzer(result->occt(), true, true).IsValid()) {
-    return nullptr;
+    return refused("the result with the valleys' roundings is not valid");
   }
   return result;
 }

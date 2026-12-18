@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp
+# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp app/view/NavigationTiming.hpp
 # check-all sources: app/framework/TestDriverDocumentWindows.cpp app/framework/TestDriverViewPixels.cpp
 # check-all sources: tools/ui-scripts/view-resize-redraw.mitcad-ui
 # The 3D view drawn again in full after each window resize and still
@@ -11,10 +11,14 @@
 # starts with, in the Floating and the Docked layout. Four resizes, each
 # logged once its size rests as drawn again at the view's size; a maximize
 # and a restore (no resize in session 0, which does not maximize the
-# window); then Top turns the camera. A resize keeps the view's four
-# samples while its size changes and once it rests, as on Linux and macOS
-# (mitcad#2874: drawn without them, the window stayed unpainted on Intel
-# UHD/HD Graphics alone): every "View resize:" line says so.
+# window); then Top turns the camera, and the empty view orbits and pans.
+# A resize keeps the samples the view chose at its start while its size
+# changes and once it rests, as on Linux and macOS: the "Viewport MSAA"
+# line's, none on Intel's driver (mitcad#2874: with four such computers
+# froze or stayed unpainted at a resize), four by default elsewhere; every
+# "View resize:" line says so. The orbit's and the pan's "View navigation
+# timing:" lines are printed: on a computer with the affected graphics they
+# are the pan and orbit timing the ticket asks to record.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-view-resize-redraw-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -40,16 +44,36 @@ foreach ($layout in @('floating', 'docked')) {
     Ui-Fail "$($layout): the view resize driver failed (exit code $exitCode)"
   }
   Ui-ExpectLog 'TestDriver: done' "$($layout): the view drawn again after each resize, Top turns it"
-  $lines = @(Ui-LogLines | Where-Object { $_ -match '^View resize: [0-9]' })
+  $log = @(Ui-LogLines)
+  # The samples the view chose at its first attach (the last "Viewport
+  # MSAA" line): "off ..." none, "4 samples ..." four.
+  $samples = 4
+  $msaa = $log | Where-Object { $_ -match '^Viewport MSAA ' } | Select-Object -Last 1
+  if ($msaa -match '^Viewport MSAA off') {
+    $samples = 0
+  } elseif ($msaa -match '^Viewport MSAA ([0-9]+)') {
+    $samples = [int]$Matches[1]
+  }
+  Write-Host "     $msaa"
+  $lines = @($log | Where-Object { $_ -match '^View resize: [0-9]' })
   $lines | ForEach-Object { Write-Host "     $_" }
   $redrawn = @($lines | Where-Object { $_ -match ' the view.s size$' }).Count
   if ($redrawn -lt 4) { Ui-Fail "$($layout): $redrawn resizes logged as drawn again at the view's size, not four or more" }
-  # The view's four samples while the size changed and once it rested.
-  $other = @($lines | Where-Object { $_ -notmatch ' frame\(s\) with 4 sample\(s\), .* with 4 sample\(s\) in ' })
+  # The view's samples while the size changed and once it rested.
+  $kept = " frame\(s\) with $samples sample\(s\), .* with $samples sample\(s\) in "
+  $other = @($lines | Where-Object { $_ -notmatch $kept })
   if ($other.Count -ne 0) {
-    Ui-Fail "$($layout): a resize did not keep the view's four samples: $($other -join ' | ')"
+    Ui-Fail "$($layout): a resize did not keep the view's $samples sample(s): $($other -join ' | ')"
   }
-  Write-Host "ok   $($layout): $redrawn resizes drawn again at the view's size, with four samples throughout"
+  Write-Host "ok   $($layout): $redrawn resizes drawn again at the view's size, with $samples sample(s) throughout"
+  # The orbit's and the pan's timing (the script waited for both lines).
+  $timing = @($log | Where-Object { $_ -match '^View navigation timing: (orbit|pan), ' })
+  $timing | ForEach-Object { Write-Host "     $_" }
+  if (@($timing | Where-Object { $_ -match '^View navigation timing: orbit, ' }).Count -lt 1 -or
+      @($timing | Where-Object { $_ -match '^View navigation timing: pan, ' }).Count -lt 1) {
+    Ui-Fail "$($layout): the empty view's orbit and pan were not both timed"
+  }
+  Write-Host "ok   $($layout): the empty view orbited and panned after the resizes"
   Ui-StopApp
 }
 Write-Host 'PASS: view resize redraw'

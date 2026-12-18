@@ -1,0 +1,644 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the build stopped by a user break of its progress
+range (mitcad#5210, a follow-up of mitcad#4965).
+
+BRepFilletAPI_MakeFillet::Build and BRepFilletAPI_MakeChamfer::Build took
+a progress range and ignored it: ChFi3d_Builder::Compute asked no user
+break, so a build whose caller had been asked to stop ran on to its end
+(an import's rounding of 51 edges that gave way at its share of the item's
+time went on building for about 16 s after the item had been taken).
+
+- BRepBlend_Walking keeps, per thread, the progress scope whose user break
+  stops its walks (SetUserBreakScope, UserBreak). Its walk, and those of
+  BRepBlend_SurfRstLineBuilder and BRepBlend_RstRstLineBuilder, asks before
+  every section; asked to stop, the walk returns not done (Perform,
+  Continu and Complete), as a walk that failed.
+- ChFi3d_Builder::Compute takes a range (by default none), names its scope
+  for the walks while it runs (unless it has no indicator: a build inside
+  another is stopped by the outer one's), and asks before each stripe,
+  after the stripes, before the corners, before each corner and before the
+  reconstruction; asked to stop, it returns not done and without a result.
+  PerformSetOfSurf asks too, so that the retries of failed stripes stop at
+  once. One step of the range per stripe, the corners and the
+  reconstruction.
+- BRepFilletAPI_MakeFillet::Build and BRepFilletAPI_MakeChamfer::Build
+  pass their range to Compute; a fillet stopped so tries nothing else (no
+  rounding over slot mouths).
+- DRAW: mitcadblendbreak seconds result object rad1 ed1 ..., mitcadblend
+  in a range whose user break is asked for once the seconds have passed,
+  printing the build's time and its questions for a user break.
+
+A build stopped in its stripes leaves the input shape as it was (its
+sub-shapes and their tolerances). Without a user break nothing changes:
+the same steps run in the same order.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5210.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index df221e01..78f4bb7e 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -53,6 +53,7 @@
+ #include <gp_XY.hxx>
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <cmath>
+ 
+ #include <cstdio>
+@@ -224,22 +225,96 @@ static int BLEND(Draw_Interpretor& di, int narg, const char** a)
+   return 0;
+ }
+ 
++namespace
++{
++// A progress indicator whose user break is asked for once the seconds given
++// have passed since it was made, never when they are negative
++// (mitcadblendbreak, mitcad#5210). It counts the build's questions, the
++// longest time between two of them, when the last came, and when the first
++// came after the break was asked for.
++class BRepTest_BreakAfter : public Message_ProgressIndicator
++{
++public:
++  explicit BRepTest_BreakAfter(const double theSeconds)
++      : mySeconds(theSeconds),
++        myStart(std::chrono::steady_clock::now())
++  {
++  }
++
++  bool UserBreak() override
++  {
++    const double aNow = Seconds();
++    myLongestGap      = std::max(myLongestGap, aNow - myLastAsk);
++    myLastAsk         = aNow;
++    ++myAsks;
++    const bool aBreak = mySeconds >= 0. && aNow >= mySeconds;
++    if (aBreak && myFirstAfter < 0.)
++    {
++      myFirstAfter = aNow;
++    }
++    return aBreak;
++  }
++
++  void Show(const Message_ProgressScope&, const bool) override {}
++
++  double Seconds() const
++  {
++    return std::chrono::duration<double>(std::chrono::steady_clock::now() - myStart).count();
++  }
++
++  int Asks() const { return myAsks; }
++
++  double LongestGap() const { return myLongestGap; }
++
++  double LastAsk() const { return myLastAsk; }
++
++  double FirstAfter() const { return myFirstAfter; }
++
++private:
++  double                                mySeconds;
++  std::chrono::steady_clock::time_point myStart;
++  int                                   myAsks       = 0;
++  double                                myLastAsk    = 0.;
++  double                                myLongestGap = 0.;
++  double                                myFirstAfter = -1.;
++};
++} // namespace
++
+ //=======================================================================
+ // mitcadblend: a rounding of constant radius as MitCad builds it (mitcad#2768):
+ // the contours stop where their edges turn (StopChainsAtTurns, the given edges
+ // passed through), carried across notches, and on a failure the first faulty
+ // vertex, its corner kind and the computation's message are printed.
++// mitcadblendbreak seconds result object rad1 ed1 ... (mitcad#5210): the
++// same, built in a progress range whose user break is asked for once the
++// seconds have passed since the build started (never when negative); the
++// build's time, its questions for a user break and the longest time between
++// two of them are printed, and "stopped" where it stopped so.
+ //=======================================================================
+ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+ {
+-  if (narg < 5 || narg % 2 == 0)
++  const bool aBreakAfter = strcmp(a[0], "mitcadblendbreak") == 0;
++  double     aSeconds    = -1.;
++  if (aBreakAfter)
++  {
++    if (narg < 6 || narg % 2 == 1)
++    {
++      di << "usage: " << a[0] << " seconds result object rad1 ed1 rad2 ed2 ...\n";
++      return 1;
++    }
++    aSeconds = Draw::Atof(a[1]);
++    // (The arguments after the seconds, as mitcadblend's.)
++    ++a;
++    --narg;
++  }
++  else if (narg < 5 || narg % 2 == 0)
+   {
+     di << "usage: " << a[0] << " result object rad1 ed1 rad2 ed2 ...\n";
+     return 1;
+   }
+   // mitcadblendends (mitcad#2972): the contours also stop at the ends of
+   // the given edges where the next edge continues them tangentially.
+-  const bool anEnds = strcmp(a[0], "mitcadblendends") == 0;
++  const bool anEnds = !aBreakAfter && strcmp(a[0], "mitcadblendends") == 0;
+   const TopoDS_Shape V = DBRep::Get(a[2]);
+   if (V.IsNull())
+   {
+@@ -280,7 +355,30 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+   {
+     di << "contour " << ic << ": " << aMaker.NbEdges(ic) << " edges\n";
+   }
+-  aMaker.Build();
++  if (aBreakAfter)
++  {
++    const occ::handle<BRepTest_BreakAfter> aProgress = new BRepTest_BreakAfter(aSeconds);
++    aMaker.Build(aProgress->Start());
++    const double aBuilt = aProgress->Seconds();
++    di << "build " << aBuilt << " s, " << aProgress->Asks()
++       << " questions for a user break, the longest time between two " << aProgress->LongestGap()
++       << " s, after the last " << aBuilt - aProgress->LastAsk() << " s";
++    if (aProgress->FirstAfter() >= 0.)
++    {
++      di << ", the break asked for at " << aSeconds << " s answered at " << aProgress->FirstAfter()
++         << " s";
++    }
++    di << "\n";
++    if (!aMaker.IsDone() && aProgress->FirstAfter() >= 0.)
++    {
++      di << "stopped\n";
++      return 1;
++    }
++  }
++  else
++  {
++    aMaker.Build();
++  }
+   if (!aMaker.IsDone())
+   {
+     di << "failed: " << aMaker.NbFaultyVertices() << " faulty vertices";
+@@ -1111,6 +1209,13 @@ void BRepTest::FilletCommands(Draw_Interpretor& theCommands)
+                   mitcadblend,
+                   g);
+ 
++  theCommands.Add("mitcadblendbreak",
++                  "mitcadblendbreak seconds result object rad1 ed1 rad2 ed2 ...: mitcadblend built in a "
++                  "progress range whose user break is asked for once the seconds have passed",
++                  __FILE__,
++                  mitcadblend,
++                  g);
++
+   theCommands.Add("mitcadevol",
+                   "mitcadevol result object chain|ends|vanish|vanishat edge [vertex] u1 r1 u2 r2 ...: a "
+                   "variable rounding of the edge's chain, the radius at fractions of its length",
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_RstRstLineBuilder.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_RstRstLineBuilder.cxx
+index dc88ae4f..6c49141a 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_RstRstLineBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_RstRstLineBuilder.cxx
+@@ -22,6 +22,7 @@
+ #include <BRepBlend_BlendTool.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <BRepBlend_RstRstLineBuilder.hxx>
++#include <BRepBlend_Walking.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
+@@ -276,8 +277,9 @@ void BRepBlend_RstRstLineBuilder::Perform(Blend_RstRstFunction&   Func,
+     line->SetEndPoints(ptf1, ptf2);
+   }
+ 
+-  InternalPerform(Func, Finv1, FinvP1, Finv2, FinvP2, Pmax);
++  // (Done unless a user break stops the walk, InternalPerform.)
+   done = true;
++  InternalPerform(Func, Finv1, FinvP1, Finv2, FinvP2, Pmax);
+ }
+ 
+ //=================================================================================================
+@@ -564,6 +566,10 @@ bool BRepBlend_RstRstLineBuilder::Complete(Blend_RstRstFunction&   Func,
+   sol(2) = previousP.ParameterOnC2();
+ 
+   InternalPerform(Func, Finv1, FinvP1, Finv2, FinvP2, Pmin);
++  if (!done)
++  {
++    return false;
++  }
+   iscomplete = true;
+   return true;
+ }
+@@ -630,6 +636,13 @@ void BRepBlend_RstRstLineBuilder::InternalPerform(Blend_RstRstFunction&   Func,
+ 
+   while (!Arrive)
+   {
++    // A user break of the build stops the walk before its next section:
++    // the walk is not done (mitcad#5210).
++    if (BRepBlend_Walking::UserBreak())
++    {
++      done = false;
++      return;
++    }
+     bool bonpoint = true;
+ #ifdef OCCT_DEBUG_BBPP_N_TRDERIV
+     // debdebdebdebdebdeb
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+index 4e842b6e..755f4cc6 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+@@ -23,6 +23,7 @@
+ #include <BRepBlend_BlendTool.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <BRepBlend_SurfRstLineBuilder.hxx>
++#include <BRepBlend_Walking.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp.hxx>
+@@ -788,9 +789,13 @@ void BRepBlend_SurfRstLineBuilder::Perform(Blend_SurfRstFunction&  Func,
+   {
+     line->SetEndPoints(ptf1, ptf2);
+   }
+-  InternalPerform(Func, Finv, FinvP, FinvC, Pmax);
+-  SetStillTransitions();
++  // (Done unless a user break stops the walk, InternalPerform.)
+   done = true;
++  InternalPerform(Func, Finv, FinvP, FinvC, Pmax);
++  if (done)
++  {
++    SetStillTransitions();
++  }
+ }
+ 
+ //=================================================================================================
+@@ -1011,6 +1016,10 @@ bool BRepBlend_SurfRstLineBuilder::Complete(Blend_SurfRstFunction&  Func,
+   sol(3) = previousP.ParameterOnC();
+ 
+   InternalPerform(Func, Finv, FinvP, FinvC, Pmin);
++  if (!done)
++  {
++    return false;
++  }
+   SetStillTransitions();
+   iscomplete = true;
+   return true;
+@@ -1076,6 +1085,13 @@ void BRepBlend_SurfRstLineBuilder::InternalPerform(Blend_SurfRstFunction&  Func,
+ 
+   while (!Arrive)
+   {
++    // A user break of the build stops the walk before its next section:
++    // the walk is not done (mitcad#5210).
++    if (BRepBlend_Walking::UserBreak())
++    {
++      done = false;
++      return;
++    }
+     bool bonpoint = true;
+ #ifdef OCCT_DEBUG_BBPP_N_TRDERIV
+     // debdebdebdebdebdeb
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 24736415..0752cbaf 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -48,6 +48,7 @@
+ #include <math_Gauss.hxx>
+ #include <BlendFunc_ConstRad.hxx>
+ #include <OSD_Environment.hxx>
++#include <Message_ProgressScope.hxx>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <BRepAdaptor_Curve2d.hxx>
+@@ -369,6 +370,34 @@ BRepBlend_Walking::BRepBlend_Walking(const occ::handle<Adaptor3d_Surface>&   Sur
+   hguide     = HGuide;
+ }
+ 
++//=================================================================================================
++
++namespace
++{
++// The scope whose user break stops this thread's walks (mitcad#5210).
++const Message_ProgressScope*& UserBreakScopeOfThread()
++{
++  static thread_local const Message_ProgressScope* theScope = nullptr;
++  return theScope;
++}
++} // namespace
++
++const Message_ProgressScope* BRepBlend_Walking::SetUserBreakScope(
++  const Message_ProgressScope* theScope)
++{
++  const Message_ProgressScope* aBefore = UserBreakScopeOfThread();
++  UserBreakScopeOfThread()             = theScope;
++  return aBefore;
++}
++
++bool BRepBlend_Walking::UserBreak()
++{
++  const Message_ProgressScope* aScope = UserBreakScopeOfThread();
++  return aScope != nullptr && aScope->UserBreak();
++}
++
++//=================================================================================================
++
+ void BRepBlend_Walking::SetDomainsToRecadre(const occ::handle<Adaptor3d_TopolTool>& Domain1,
+                                             const occ::handle<Adaptor3d_TopolTool>& Domain2)
+ {
+@@ -582,9 +611,9 @@ void BRepBlend_Walking::Perform(Blend_Function&    Func,
+     }
+   }
+ 
+-  InternalPerform(Func, FuncInv, Pmax);
+-
++  // (Done unless a user break stops the walk, InternalPerform.)
+   done = true;
++  InternalPerform(Func, FuncInv, Pmax);
+ }
+ 
+ bool BRepBlend_Walking::PerformFirstSection(Blend_Function& Func,
+@@ -1019,7 +1048,7 @@ bool BRepBlend_Walking::Continu(Blend_Function& Func, Blend_FuncInv& FuncInv, co
+   previousP.ParametersOnS2(sol(3), sol(4));
+ 
+   InternalPerform(Func, FuncInv, P);
+-  return true;
++  return done;
+ }
+ 
+ bool BRepBlend_Walking::Continu(Blend_Function& Func,
+@@ -1071,6 +1100,10 @@ bool BRepBlend_Walking::Continu(Blend_Function& Func,
+ 
+   clasonS1 = true;
+   clasonS2 = true;
++  if (!done)
++  {
++    return false;
++  }
+ 
+   int newlength = line->NbPoints();
+   if (sens < 0.)
+@@ -1123,6 +1156,10 @@ bool BRepBlend_Walking::Complete(Blend_Function& Func, Blend_FuncInv& FuncInv, c
+   previousP.ParametersOnS2(sol(3), sol(4));
+ 
+   InternalPerform(Func, FuncInv, Pmin);
++  if (!done)
++  {
++    return false;
++  }
+ 
+   iscomplete = true;
+   return true;
+@@ -2533,6 +2570,13 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+     sectioncalculee = 0;
+     nbcomputedsection++;
+ #endif
++    // A user break of the build stops the walk before its next section:
++    // the walk is not done (mitcad#5210).
++    if (UserBreak())
++    {
++      done = false;
++      return;
++    }
+ 
+     hguide->D1(param, PtOnGuide, TgOnGuide);
+     // Check deflection on guide
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+index 1f52fe1e..9c2ff69f 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+@@ -26,6 +26,7 @@
+ #include <math_Vector.hxx>
+ 
+ class BRepBlend_Line;
++class Message_ProgressScope;
+ class Adaptor3d_TopolTool;
+ class StdFail_NotDone;
+ class Adaptor3d_HVertex;
+@@ -123,6 +124,17 @@ public:
+     return line;
+   }
+ 
++  //! The progress scope whose user break stops the walks of this thread
++  //! (ChFi3d_Builder::Compute names its build's scope while it runs; null
++  //! when none). Returns the scope named before, to be named again
++  //! afterwards. A walk stopped so is not done (mitcad#5210).
++  Standard_EXPORT static const Message_ProgressScope* SetUserBreakScope(
++    const Message_ProgressScope* theScope);
++
++  //! Whether the user break of the scope this thread's walks were given
++  //! (SetUserBreakScope) was asked for.
++  Standard_EXPORT static bool UserBreak();
++
+ private:
+   Standard_EXPORT void InternalPerform(Blend_Function& F, Blend_FuncInv& FInv, const double Bound);
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.cxx
+index 2bdd343f..bc0abcfd 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.cxx
+@@ -272,9 +272,11 @@ occ::handle<TopOpeBRepBuild_HBuilder> BRepFilletAPI_MakeChamfer::Builder() const
+ 
+ //=================================================================================================
+ 
+-void BRepFilletAPI_MakeChamfer::Build(const Message_ProgressRange& /*theRange*/)
++void BRepFilletAPI_MakeChamfer::Build(const Message_ProgressRange& theRange)
+ {
+-  myBuilder.Compute();
++  // (A user break of theRange stops the build inside: it is not done,
++  // mitcad#5210.)
++  myBuilder.Compute(theRange);
+   if (myBuilder.IsDone())
+   {
+     Done();
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+index 625e5dfd..265ab8bb 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+@@ -391,11 +391,13 @@ occ::handle<TopOpeBRepBuild_HBuilder> BRepFilletAPI_MakeFillet::Builder() const
+ 
+ //=================================================================================================
+ 
+-void BRepFilletAPI_MakeFillet::Build(const Message_ProgressRange& /*theRange*/)
++void BRepFilletAPI_MakeFillet::Build(const Message_ProgressRange& theRange)
+ {
+   mySlotMouthHistory.Nullify();
+-  myBuilder.Compute();
+-  if (!myBuilder.IsDone() && BuildOverSlotMouths())
++  // (A user break of theRange stops the build inside, mitcad#5210: it is
++  // not done, and nothing else is tried.)
++  myBuilder.Compute(theRange);
++  if (!myBuilder.IsDone() && (theRange.UserBreak() || BuildOverSlotMouths()))
+   {
+     return;
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 66e02da4..1463c6b7 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -62,6 +62,8 @@
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <BRepBlend_Walking.hxx>
++#include <Message_ProgressScope.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <NCollection_Sequence.hxx>
+@@ -10453,8 +10455,49 @@ static void ChFi3d_ConsumedStripesCurves(TopOpeBRepDS_DataStructure&
+ 
+ //=================================================================================================
+ 
+-void ChFi3d_Builder::Compute()
++void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+ {
++  // A user break of theRange stops the build (mitcad#5210): its walks stop
++  // before their next section (BRepBlend_Walking::UserBreak, this thread's
++  // scope while the build runs), and the build itself before each stripe,
++  // before its corners, before each corner and before the reconstruction.
++  // It is then not done and has no result; the input shape is as it was.
++  // (A build run inside another without a range of its own is stopped by
++  // the outer one's.) One step per stripe, the corners and the
++  // reconstruction.
++  Message_ProgressScope aPS(theRange, "Computing fillets", myListStripe.Extent() + 2);
++  struct UserBreakScope
++  {
++    explicit UserBreakScope(const Message_ProgressScope& theScope)
++        : mySet(theScope.IsActive()),
++          myBefore(mySet ? BRepBlend_Walking::SetUserBreakScope(&theScope) : nullptr)
++    {
++    }
++
++    ~UserBreakScope()
++    {
++      if (mySet)
++      {
++        BRepBlend_Walking::SetUserBreakScope(myBefore);
++      }
++    }
++
++    UserBreakScope(const UserBreakScope&)            = delete;
++    UserBreakScope& operator=(const UserBreakScope&) = delete;
++
++    const bool                   mySet;
++    const Message_ProgressScope* myBefore;
++  } aUserBreakScope(aPS);
++  const auto aStopped = [this]() {
++    if (!BRepBlend_Walking::UserBreak())
++    {
++      return false;
++    }
++    done      = false;
++    hasresult = false;
++    return true;
++  };
++
+   // (The contact lines touching an outer edge of their face, and their
+   // tolerances: ChFi3d_TouchedArcs.)
+   NCollection_DataMap<int, double> aTouchedLines;
+@@ -10693,6 +10736,11 @@ void ChFi3d_Builder::Compute()
+   };
+   for (itel.Initialize(myListStripe); itel.More(); itel.Next())
+   {
++    if (aStopped())
++    {
++      return;
++    }
++    aPS.Next();
+     itel.Value()->Spine()->SetErrorStatus(ChFiDS_Ok);
+     myWalkOnEdge = false;
+     const int aRollingInverseWalks = myRollingInverseWalks;
+@@ -10797,6 +10845,10 @@ void ChFi3d_Builder::Compute()
+     }
+     done = true;
+   }
++  if (aStopped())
++  {
++    return;
++  }
+   // (The other parts of chamfers cut by the faces beyond a narrow face.)
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itN(myNarrowParts); itN.More(); itN.Next())
+   {
+@@ -12168,6 +12220,11 @@ void ChFi3d_Builder::Compute()
+       }
+     }
+   }
++  if (aStopped())
++  {
++    return;
++  }
++  aPS.Next();
+   // construct fillets on each vertex + feed the Ds
+   if (done)
+   {
+@@ -12212,6 +12269,10 @@ void ChFi3d_Builder::Compute()
+     }
+     for (int jo = 1; jo <= anOrder.Length(); jo++)
+     {
++      if (aStopped())
++      {
++        return;
++      }
+       j              = anOrder(jo);
+       myCorner       = Corner_None;
+       myCornerBlends = 0;
+@@ -13005,6 +13066,12 @@ void ChFi3d_Builder::Compute()
+         DStr.ChangeShapeInterferences(E.IFv).Append(ChFi3d_FilCurveInDS(E.I1, E.IFv, E.PcFv, E.OFv));
+       }
+     }
++    // (Before the reconstruction and its tolerance updates.)
++    if (aStopped())
++    {
++      return;
++    }
++    aPS.Next();
+     if (done)
+     {
+       BRep_Builder B1;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 4b2b3dd1..707f8fa9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -37,6 +37,7 @@
+ #include <TopAbs_Orientation.hxx>
+ #include <TopAbs_State.hxx>
+ #include <TCollection_AsciiString.hxx>
++#include <Message_ProgressRange.hxx>
+ 
+ class TopOpeBRepDS_HDataStructure;
+ class TopOpeBRepBuild_HBuilder;
+@@ -215,7 +216,10 @@ public:
+ 
+   //! general calculation of geometry on all edges,
+   //! topologic reconstruction.
+-  Standard_EXPORT void Compute();
++  //! A user break of theRange stops it between its stripes, corners and
++  //! reconstruction and inside its walks; it is then not done and has no
++  //! result (mitcad#5210).
++  Standard_EXPORT void Compute(const Message_ProgressRange& theRange = Message_ProgressRange());
+ 
+   //! returns True if the computation is success
+   Standard_EXPORT bool IsDone() const;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index aaf3408b..fd30691b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -47,6 +47,7 @@
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <BRepBlend_Walking.hxx>
+ #include <StdFail_NotDone.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+@@ -32901,6 +32902,14 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+   TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
+ 
+   const occ::handle<ChFiDS_Spine>& sp = Stripe->Spine();
++  // (A user break of the build: the stripe is not computed, its retries
++  // in Compute neither, mitcad#5210.)
++  if (BRepBlend_Walking::UserBreak())
++  {
++    sp->SetErrorStatus(ChFiDS_Error);
++    done = false;
++    return;
++  }
+   int                              SI = ChFi3d_SolidIndex(sp, DStr, myESoMap, myEShMap);
+   Stripe->SetSolidIndex(SI);
+   // (OCCT's equations in the surface/edge inverse functions for a stripe

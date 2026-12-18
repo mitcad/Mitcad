@@ -31,7 +31,9 @@
 //!
 //! Written texts are in the style `Standard` (font `txt`); a text with
 //! Hangul, kana or other full-width characters is in a style with a
-//! TrueType font of its script ([`TextStyle`], mitcad#4020).
+//! TrueType font of its script ([`TextStyle`], mitcad#4020); a bold or an
+//! italic Latin text ([`TextFace`], mitcad#5247) in a style with Arial's
+//! TrueType face of it.
 //!
 //! ```
 //! let text = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n5\n0\nENDSEC\n0\nEOF\n";
@@ -56,6 +58,6 @@ pub use fonts::TextStyle;
 pub use math::{Affine, bulge_arc};
 pub use reader::{MAX_ARRAY_CELLS, READ_BUDGET, read, read_file, read_str, read_within};
 pub use testing::check_r2000;
-pub use types::{Drawing, Entity, Geometry, Layer, Linetype, Point2, Spline, Text};
+pub use types::{Drawing, Entity, Geometry, Layer, Linetype, Point2, Spline, Text, TextFace};
 pub use units::Units;
 pub use writer::{DxfVersion, WriteOptions, write_file, write_string};

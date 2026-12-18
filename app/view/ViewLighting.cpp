@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 #include <QSettings>
 #include <QVariant>
@@ -223,6 +224,39 @@ LinearRgb highlightReaching(const ViewLighting& lighting, const std::array<doubl
     sum.blue += color.blue * shine;
   }
   return sum;
+}
+
+double brightestLight(const ViewLighting& lighting, double scale) {
+  // As lightReaching sums them, the lights' directions and colors found
+  // once: every degree from the viewer's direction (tilt 0) to side-on
+  // (90), all round, comes within a few parts in a hundred thousand of the
+  // true peak.
+  const LinearRgb ambient = lightColor(lighting.ambientColor, lighting.ambientIntensity, scale);
+  std::array<std::array<double, 3>, kViewLightCount> sources{};
+  std::array<LinearRgb, kViewLightCount> colors{};
+  for (int i = 0; i < kViewLightCount; ++i) {
+    const DirectionalViewLight& light = lighting.lights[static_cast<std::size_t>(i)];
+    sources[static_cast<std::size_t>(i)] = lightSource(light.horizontal, light.vertical);
+    colors[static_cast<std::size_t>(i)] = light.on ? lightColor(light.color, light.intensity, scale) : LinearRgb{};
+  }
+  double brightest = 0.0;
+  for (int tilt = 0; tilt <= 90; ++tilt) {
+    const double t = tilt * kPi / 180.0;
+    const int turns = tilt == 0 ? 1 : 360;
+    for (int turn = 0; turn < turns; ++turn) {
+      const double r = turn * kPi / 180.0;
+      const std::array<double, 3> normal = {std::sin(t) * std::cos(r), std::sin(t) * std::sin(r), std::cos(t)};
+      LinearRgb sum = ambient;
+      for (std::size_t i = 0; i < sources.size(); ++i) {
+        const double facing = std::max(0.0, dot(normal, sources[i]));
+        sum.red += colors[i].red * facing;
+        sum.green += colors[i].green * facing;
+        sum.blue += colors[i].blue * facing;
+      }
+      brightest = std::max({brightest, sum.red, sum.green, sum.blue});
+    }
+  }
+  return brightest;
 }
 
 ViewLighting savedViewLighting() { return ViewLighting::load(QSettings()); }

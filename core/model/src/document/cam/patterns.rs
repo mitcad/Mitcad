@@ -203,6 +203,50 @@ impl<K: Kernel> Document<K> {
         setup: &CamSetup,
         run: &SetupRun<'_>,
     ) -> Result<(engine::Program, Vec<ProgramPlace>), String> {
+        self.cam_program_built(setup, run, false)
+    }
+
+    /// The program Generate's and `cam_toolpaths`' checks see
+    /// (mitcad#5405): the operations that computed, a failed one left out
+    /// as a suppressed one is (its place kept for the manual G-code after
+    /// it), and whether the checks see part of the setup's program only
+    /// (`partial`: an operation failed, or the program cannot be built for
+    /// another reason, such as a pattern's refusal). A setup's own failure
+    /// (its work frame, no machine) is the setup's error, not partial
+    /// checks; no program to build when no operation computed and none
+    /// failed (all suppressed, none at all) is not either.
+    pub(super) fn cam_checks_program(
+        &self,
+        setup: &CamSetup,
+        run: &SetupRun<'_>,
+    ) -> (Option<(engine::Program, Vec<ProgramPlace>)>, bool) {
+        if run.frame.is_err() || run.machine.is_none() {
+            return (self.cam_program_placed(setup, run).ok(), false);
+        }
+        let failed = run
+            .operations
+            .iter()
+            .any(|c| matches!(c.result, Some(Err(_))));
+        match self.cam_program_built(setup, run, true) {
+            Ok(built) => (Some(built), failed),
+            Err(_) => {
+                let computed = run
+                    .operations
+                    .iter()
+                    .any(|c| matches!(c.result, Some(Ok(_))));
+                (None, failed || computed)
+            }
+        }
+    }
+
+    /// [`Self::cam_program_placed`], or with a failed operation left out
+    /// (`leave_failed`, [`Self::cam_checks_program`]).
+    fn cam_program_built(
+        &self,
+        setup: &CamSetup,
+        run: &SetupRun<'_>,
+        leave_failed: bool,
+    ) -> Result<(engine::Program, Vec<ProgramPlace>), String> {
         let sf = run.frame.as_ref().map_err(Clone::clone)?;
         let mut program = engine::Program::new(&setup.name, sf.safe_z);
         program.work_offset = setup.work_offset;
@@ -226,6 +270,7 @@ impl<K: Kernel> Document<K> {
                 let computed = &ops[i];
                 match &computed.result {
                     None => {}
+                    Some(Err(_)) if leave_failed => {}
                     Some(Ok(op)) => {
                         program.operations.push(op.program.clone());
                         places.push(ProgramPlace {
@@ -246,6 +291,7 @@ impl<K: Kernel> Document<K> {
                 let computed = &ops[i];
                 match &computed.result {
                     None => {}
+                    Some(Err(_)) if leave_failed => {}
                     Some(Ok(op)) => members.push((computed.id, op.program.clone())),
                     Some(Err(e)) => return Err(format!("{}: {e}", computed.name)),
                 }

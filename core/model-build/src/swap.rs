@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Fasteners swapped in place (mitcad#497; `commands.md`, "BUILD:
+//! Fasteners swapped in place (mitcad#497; `reference/build.md`, "BUILD:
 //! choosing and swapping fasteners"): the fasteners of a design made from
 //! another fastener, each component keeping its place, its joint and its
 //! junction, in one undo step. A wood screw or nail becomes another wood

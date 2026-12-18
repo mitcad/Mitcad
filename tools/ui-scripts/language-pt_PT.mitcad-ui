@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: pt_PT [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Início Sólido Superfície 'Peças de chapa' Montagem Construção 'Impressão 3D' Laser CNC Gerir
+expect-ribbon-labels Início Sólido Superfície Malha 'Peças de chapa' Montagem Construção 'Impressão 3D' Laser CNC Gerir
 
 command tools.search
 focus-widget commandSearchInput

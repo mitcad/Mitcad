@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -2093,8 +2094,16 @@ int near_cap_of(const Shape& solid, const std::vector<bool>& leaned, const gp_Pl
 // half a millimetre) and gives an invalid solid; as the difference, the ring
 // ends where its walls meet, a ridge, as the extrusion does in the stored
 // designs. Null when the near cap has no holes.
-ShapePtr holed_taper(const Shape& solid, const std::vector<bool>& leaned, const gp_Pln& neutral,
+ShapePtr holed_taper(const Shape& input, const std::vector<bool>& leaned, const gp_Pln& neutral,
                      const gp_Dir& pull, double angle, const NameList& caps) {
+  // On a working copy with curves on surfaces of its own (the same face
+  // numbers): the loops' prisms are built on the cap's own edges, and their
+  // faces and tapers add p-curves on their surfaces to those edges, which
+  // with the input's edges changed the input (mitcad#5043: the input check
+  // found it once the resolved taper ran beside this one and the input
+  // outlived the check of the operation that ran it).
+  const ShapePtr own = working_copy(input, true);
+  const Shape& solid = *own;
   const int near = near_cap_of(solid, leaned, neutral, pull);
   if (near < 0) {
     return nullptr;
@@ -3671,6 +3680,30 @@ private:
   std::chrono::steady_clock::time_point m_start;
 };
 
+// What stops work done beside another in case the other's result is not
+// enough (mitcad#5043): the caller's cancel request, and stop() once the
+// other's result makes this work's unneeded. Once it says yes it keeps
+// saying so.
+class StopBeside final : public CancelSource {
+public:
+  explicit StopBeside(const CancelSource* outer) : m_outer(outer) {}
+
+  void stop() noexcept { m_stopped.store(true); }
+  bool stopped() const noexcept { return m_stopped.load(); }
+  bool cancel_requested() const noexcept override {
+    return m_stopped.load() || (m_outer != nullptr && m_outer->cancel_requested());
+  }
+  void progressed() const noexcept override {
+    if (m_outer != nullptr) {
+      m_outer->progressed();
+    }
+  }
+
+private:
+  const CancelSource* m_outer;
+  std::atomic<bool> m_stopped{false};
+};
+
 } // namespace
 
 ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, double angle,
@@ -3730,13 +3763,15 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
   // here and explained by taper_failure, mitcad#3055). (Fails soft: any
   // failure but the whole profile closing, which is the person's to fix,
   // keeps today's result or failure.)
-  const auto resolved = [&]() -> ShapePtr {
+  // (Of `solid`, or of a working copy of it, whose faces have the same
+  // numbers: the holed path's, beside the outline's taper, mitcad#5043.)
+  const auto resolved_of = [&](const Shape& of) -> ShapePtr {
     if (near < 0) {
       return nullptr;
     }
     try {
       OCC_CATCH_SIGNALS
-      return resolved_taper(solid, leaned, near, neutral, pull, angle);
+      return resolved_taper(of, leaned, near, neutral, pull, angle);
     } catch (const Cancelled&) {
       throw;
     } catch (const std::invalid_argument&) {
@@ -3748,6 +3783,7 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
       return nullptr;
     }
   };
+  const auto resolved = [&]() -> ShapePtr { return resolved_of(solid); };
   // A valid draft, unless walls meet or vanish within it: then resolved.
   // Only for walls OCCT's draft leans (planes, cylinders, cones): the
   // walls ruled to a spline's or an ellipse's offset (ruled_taper) refuse
@@ -3945,18 +3981,72 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
       }
     }
   }
+  // The outline's taper less the holes', else resolved, else the outline's
+  // failure. The resolved taper is made beside the outline's (mitcad#5043:
+  // a reported outline of some 300 segments with 20 holes, whose walls
+  // meet near the far end, took about 90 s in each, one after the other,
+  // where the outline's own taper failed after its resolved taper failed
+  // too), on a working copy of the solid that shares no edge with the
+  // outline's prism, and stopped once the outline's taper is built: what
+  // is taken is what the two one after the other took, and their errors
+  // are thrown as they threw them.
   std::exception_ptr failure;
-  try {
-    trace.step("outline's taper less the holes'");
-    if (ShapePtr holed = holed_taper(solid, leaned, neutral, pull, angle, caps)) {
-      return holed;
+  ShapePtr holed;
+  std::exception_ptr holed_error;
+  ShapePtr events;
+  std::exception_ptr events_error;
+  bool events_made = false;
+  {
+    trace.step("outline's taper less the holes', the resolved taper beside it");
+    ShapePtr copy;
+    if (near >= 0) {
+      copy = working_copy(solid, true);
     }
-  } catch (const Cancelled&) {
-    throw;
-  } catch (const std::exception&) {
-    failure = std::current_exception();
+    StopBeside stop(cancel_source());
+    parallel_jobs(copy ? 2 : 1, [&](const std::size_t k) {
+      if (k == 0) {
+        try {
+          holed = holed_taper(solid, leaned, neutral, pull, angle, caps);
+        } catch (...) {
+          holed_error = std::current_exception();
+        }
+        if (holed) {
+          stop.stop();
+        }
+        return;
+      }
+      if (stop.stopped()) {
+        return;
+      }
+      try {
+        const CancelScope scope(stop);
+        events = resolved_of(*copy);
+        events_made = true;
+      } catch (...) {
+        events_error = std::current_exception();
+      }
+    });
+    trace.step("outline's taper less the holes' and the resolved taper: done");
   }
-  if (ShapePtr events = resolved()) {
+  if (holed_error) {
+    try {
+      std::rethrow_exception(holed_error);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception&) {
+      failure = holed_error;
+    }
+  }
+  if (holed) {
+    return holed;
+  }
+  if (events_error) {
+    std::rethrow_exception(events_error);
+  }
+  if (!events_made) {
+    events = resolved();
+  }
+  if (events) {
     return events;
   }
   if (failure) {

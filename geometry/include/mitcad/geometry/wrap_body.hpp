@@ -31,6 +31,12 @@ struct WrapBodySpec {
   std::array<double, 3> away{1, 0, 0};
   // The axis' distance from the neutral plane, above 0.
   double radius = 0.0;
+  // (mitcad#5420) The body goes once round the axis: its width across it
+  // is 2 pi `radius` within 1e-6 of it. The radius is then taken from the
+  // body's own width, so that its two ends meet exactly, and a solid's
+  // meeting ends are joined: one closed ring, its faces cut at the ends
+  // made one again, no coincident faces left.
+  bool full_turn = false;
 };
 
 // The body (a solid, several solids or a surface body) wrapped by the map
@@ -39,8 +45,9 @@ struct WrapBodySpec {
 // (whichever is larger) where OCCT's approximation gets no closer. Throws
 // std::invalid_argument in words for an axis not parallel to the plane, a
 // body that reaches the axis (R + h <= 0 somewhere), a body wider across
-// the axis than one full turn and a mesh body; std::runtime_error when the
-// bent body is not valid.
+// the axis than one full turn and a mesh body (with `full_turn`, a body
+// whose width is not one full turn); std::runtime_error when the bent body
+// is not valid or a ring's ends cannot be joined.
 ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec);
 
 // The body's extent in the wrap's coordinates: s, t and h each from its

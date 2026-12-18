@@ -35,6 +35,7 @@
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
 #include "include/cef_request_context_handler.h"
+#include "include/cef_task.h"
 #include "include/cef_values.h"
 #include "include/cef_version.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -218,6 +219,9 @@ struct Engine {
   CefRefPtr<CefRequestContext> context;
   QList<QPointer<CefView>> views;
   std::vector<CefRefPtr<CefBrowser>> browsers;
+  // Browsers asked for whose OnAfterCreated has not come yet (mitcad#5139):
+  // CEF ends only after them too.
+  int creating = 0;
   QHash<int, CefRefPtr<CefRequestContext>> closingTutorialContexts;
   // The diagnostics (mitcad#1906, webbrowser/BrowserDiagnostics.hpp): the
   // state the application object carries, the profile (the GPU's marker),
@@ -367,11 +371,41 @@ void readLog() {
 
 constexpr int kBrowserCloseTimeoutMs = 5000;
 
+// A closed tutorial page's private request context let go (mitcad#5139):
+// the last reference ends its in-memory profile and the network context
+// with it. Always in a task of its own on CEF's UI thread, after the
+// browser's close has returned, never from within a call of that context
+// (TutorialConnectionsClosed). `why` for the log.
+void releaseTutorialContext(int browserId, const char* why) {
+  if (engine().closingTutorialContexts.remove(browserId) > 0) {
+    qInfo().noquote() << QStringLiteral("Component browser: a closed tutorial page's context released (%1)")
+                             .arg(QLatin1String(why));
+  }
+}
+
+class ReleaseTutorialContext : public CefTask {
+public:
+  ReleaseTutorialContext(int browserId, const char* why) : m_browserId(browserId), m_why(why) {}
+
+  void Execute() override { releaseTutorialContext(m_browserId, m_why); }
+
+private:
+  int m_browserId;
+  const char* m_why;
+  IMPLEMENT_REFCOUNTING(ReleaseTutorialContext);
+};
+
+// The context's connections closed: told from within the network
+// context's own reply, where the context (and with it its profile and that
+// network context) must not end. Its release is a task of its own; when CEF
+// takes no more tasks (it is ending), the shutdown lets it go.
 class TutorialConnectionsClosed : public CefCompletionCallback {
 public:
   explicit TutorialConnectionsClosed(int browserId) : m_browserId(browserId) {}
 
-  void OnComplete() override { engine().closingTutorialContexts.remove(m_browserId); }
+  void OnComplete() override {
+    CefPostTask(TID_UI, new ReleaseTutorialContext(m_browserId, "its connections closed"));
+  }
 
 private:
   int m_browserId;
@@ -387,7 +421,9 @@ void shutDown() {
     state.logTimer->stop();
   }
   // Every view drops its browser, the browsers close, then CEF ends; within
-  // a few seconds, whatever a page does.
+  // a few seconds, whatever a page does. A browser still being made is
+  // waited for too (mitcad#5139): its view went, so it is closed as soon as
+  // it is made (CefView.cpp, OnAfterCreated), before CEF ends.
   for (const QPointer<CefView>& view : std::as_const(state.views)) {
     if (!view.isNull()) {
       view->closeBrowser();
@@ -395,9 +431,15 @@ void shutDown() {
   }
   QElapsedTimer waited;
   waited.start();
-  while ((!state.browsers.empty() || !state.closingTutorialContexts.isEmpty()) && waited.elapsed() < kBrowserCloseTimeoutMs) {
+  while ((!state.browsers.empty() || state.creating > 0 || !state.closingTutorialContexts.isEmpty()) &&
+         waited.elapsed() < kBrowserCloseTimeoutMs) {
     CefDoMessageLoopWork();
     QThread::msleep(5);
+  }
+  if (state.creating > 0) {
+    qWarning().noquote() << QStringLiteral("Component browser: %1 browser(s) were still being made when CEF ended")
+                                .arg(state.creating);
+    state.creating = 0;
   }
   if (!state.browsers.empty()) {
     qWarning().noquote() << QStringLiteral("Component browser: %1 browser(s) did not close before CEF ended")
@@ -660,13 +702,24 @@ void removeView(CefView* view) {
   engine().views.removeIf([view](const QPointer<CefView>& known) { return known.isNull() || known.data() == view; });
 }
 
-void browserCreated(CefRefPtr<CefBrowser> browser) { engine().browsers.push_back(browser); }
+void browserCreating(bool asked) {
+  Engine& state = engine();
+  state.creating = asked ? state.creating + 1 : std::max(0, state.creating - 1);
+}
+
+void browserCreated(CefRefPtr<CefBrowser> browser) {
+  Engine& state = engine();
+  state.creating = std::max(0, state.creating - 1);
+  state.browsers.push_back(browser);
+}
 
 void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial) {
   Engine& state = engine();
   if (tutorial) {
     // The browser is leaving its private profile. Finish draining its
-    // connections before releasing the profile and shutting down CEF.
+    // connections before releasing the profile and shutting down CEF. The
+    // context is let go in a task of its own (releaseTutorialContext,
+    // mitcad#5139), at the latest after the time limit.
     const int id = browser->GetIdentifier();
     state.closingTutorialContexts.insert(id, browser->GetHost()->GetRequestContext());
     if (!CefPostTask(TID_UI, base::BindOnce([](int browserId) {
@@ -674,12 +727,12 @@ void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial) {
             context->CloseAllConnections(new TutorialConnectionsClosed(browserId));
           }
         }, id))) {
-      state.closingTutorialContexts.remove(id);
+      // CEF takes no more tasks (it is ending): nothing to drain any more,
+      // and nothing may be kept past its end.
+      releaseTutorialContext(id, "CEF is ending");
     } else {
       // A disconnected network process may never call the completion.
-      CefPostDelayedTask(TID_UI, base::BindOnce([](int browserId) {
-        engine().closingTutorialContexts.remove(browserId);
-      }, id), kBrowserCloseTimeoutMs);
+      CefPostDelayedTask(TID_UI, new ReleaseTutorialContext(id, "after the time limit"), kBrowserCloseTimeoutMs);
     }
   }
   std::vector<CefRefPtr<CefBrowser>>& browsers = state.browsers;

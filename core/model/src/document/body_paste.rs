@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Copy and Paste of bodies between designs (mitcad#4094; `commands.md`,
-//! "Copy and Paste of bodies between designs").
+//! Copy and Paste of bodies between designs (mitcad#4094; `reference/solid-features.md`,
+//! "copy_bodies" and "paste_bodies").
 //!
 //! [`Document::copy_bodies`] takes the chosen bodies (each where it is
 //! shown: the root's, or one placement of a component's) and the visible

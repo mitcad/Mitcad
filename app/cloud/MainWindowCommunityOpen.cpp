@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Open from the Start page's Community (mitcad#2978, StartCommunity.hpp):
 // a publication looked at without copying it into the account's projects.
-// Its files are fetched into this computer's cache of Community parts as
-// Insert from Community fetches a part (CloudCommunity::openPart: the core's
-// `publication_part`, whose fork into the account's projects is reused and
-// whose files are downloaded once, so that the first open needs an account;
-// opened again, from the cache, with or without one), and its design opens
+// Its files are fetched once into this computer's cache of Community parts
+// (CloudCommunity::openPart: the core's `publication_open`, mitcad#2983),
+// with or without an account and without a fork: nothing is added to the
+// account's projects; opened again, from the cache. Its design opens
 // read-only in a tab of its own (an empty untitled window is used as it
 // is): the window's read-only mode (windowReadOnly, files/MainWindowLocks.cpp,
 // as for a MitCad Cloud design with the Reader right only), which refuses
@@ -48,7 +47,7 @@ void MainWindow::openCommunityPublication(const community::Publication& publicat
   showHint(tr("Getting %1 from the Community…").arg(title));
   QPointer<MainWindow> self(this);
   m_cloud->community()->openPart(
-      publication, licence,
+      publication,
       [self, title, ref, licence, design, done = std::move(done)](const community::Part& part, const QString& error) {
         if (self == nullptr) {
           return;

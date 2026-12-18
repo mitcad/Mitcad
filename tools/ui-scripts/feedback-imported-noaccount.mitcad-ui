@@ -7,9 +7,8 @@
 # size with MITCAD_TEST_ATTACHMENT_LIMIT), the application started with
 # --open of test_exchange's part with a design (--write-ipt-design):
 #   1. Send Feedback, Send Without an Account: The imported file turned on.
-#   2. The preview: nothing can be asked of MitCad Cloud before the first
-#      Send, so the file is checked against MitCad Cloud's own default
-#      limit, 200 MiB, not the issue's: no word of a limit.
+#   2. Opening the form reads the stand-in's public policy (mitcad#5194).
+#      The preview checks the file against its 50 MB limit.
 #   3. Send registers this computer, then asks MitCad Cloud's policy with
 #      that identity: the stand-in's 50 MB holds at Send, and the file is
 #      uploaded as a private attachment of the design's part (the wrapper
@@ -27,6 +26,8 @@ mark
 command help.send_feedback
 focus-dialog '^Send Feedback$'
 wait-log '^Feedback Send Without an Account at '
+wait-log '^Cloud feedback policy: community \(without an account\)$' 30
+expect-no-log '^Cloud identity: (asked|registered)'
 button '^Send Without an Account$'
 wait-log '^Feedback: to MitCad Cloud without an account$'
 focus-dialog '^Send Feedback to MitCad Cloud$'
@@ -37,12 +38,11 @@ type Imported part without an account
 button '^The imported file$' feedbackImported
 wait-log '^Feedback imported file on$'
 
-# 2. The preview: MitCad Cloud's default limit, not the issue's.
+# 2. The preview uses MitCad Cloud's public limit.
 mark
 button '^Preview$'
 focus-dialog '^Review Report$' 30
-wait-log '^Cloud feedback policy: community \(without an account\)$'
-wait-log '^Report size limit: 209715200 bytes, MitCad Cloud$' 60
+wait-log '^Report size limit: 50000000 bytes, MitCad Cloud$' 60
 wait-log '^Report section imported: [0-9]+ bytes$' 60
 wait-log '^Report visibility imported: private \(always\)$' 60
 

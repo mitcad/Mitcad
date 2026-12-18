@@ -1257,7 +1257,12 @@ record! {
         /// says which occurrence it is in (`context`): the geometry each of
         /// those bodies gives it (cm, in its own coordinates; mitcad#4212).
         /// The import takes the one that lies on the bodies of that
-        /// occurrence's component.
+        /// occurrence's component. A relationship side's face whose names
+        /// fit several faces of its component's history equally
+        /// (mitcad#5238): the geometry of each of those faces (cm, in that
+        /// component's coordinates, `component`); the import takes the one
+        /// face of them that lies on the side's bodies and gives the row's
+        /// frame.
         "candidates" => candidates: Vec<Fingerprint>,
         /// A fillet's or chamfer's edge input whose recipe program does not
         /// decode as the standard structured tail (mitcad#4386): the

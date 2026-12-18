@@ -18,6 +18,10 @@ mitcad-expr = { path = "../expr" }
 mitcad-print-keys = { path = "../print-keys" }
 serde.workspace = true
 serde_json.workspace = true
+# The time scale of a slower machine's tests (MITCAD_TEST_TIME_SCALE,
+# mitcad#2683) on the kernel's default time limit and the import's item
+# time, parsed as the tests parse it (no dependencies of its own).
+mitcad-test-time = { path = "../test-time" }
 
 [features]
 # Messages a person reads are checked in debug builds of the model's tests

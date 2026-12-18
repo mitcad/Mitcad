@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Emboss (mitcad#458; commands.md, "emboss"): sketch profiles, texts too,
+// Emboss (mitcad#458; reference/sweeps-surfaces.md, "emboss"): sketch profiles, texts too,
 // raised from or sunk into a planar face, wrapped onto a cylindrical or
 // conical one, or projected onto any face (mitcad#1091). A wrap can be moved
 // from where the sketch puts it (mitcad#1259): Along Axis, Around and
@@ -144,7 +144,7 @@ QString placement(const CommandState& state) {
   return QStringLiteral("a planar face");
 }
 
-// The wrap's offsets (mitcad#1259; commands.md, "emboss"): their inputs and
+// The wrap's offsets (mitcad#1259; reference/sweeps-surfaces.md, "emboss"): their inputs and
 // the definition's slots have the same keys.
 const QString kAlong = QStringLiteral("along_axis");
 const QString kAround = QStringLiteral("around_angle");
@@ -177,7 +177,7 @@ bool offsetGiven(const CommandState& state, const QString& key) {
 // direction to the middle, `radius` the face's there, and `side` +1 when the
 // sketch normal points away from the axis (-1 towards it), so that a turn
 // on the face about the outward normal is the sketch's turn times `side`.
-// The model's mapping (commands.md, "emboss"): a sketch point at `s` across
+// The model's mapping (reference/sweeps-surfaces.md, "emboss"): a sketch point at `s` across
 // the axis goes to the angle s / radius about it (on a cone the handles take
 // the same angle, close to its development's).
 struct WrapPlace {
@@ -461,7 +461,7 @@ CommandDef embossCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
-    if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    if (oneSketch(profiles, result, QStringLiteral("profiles"), model).isEmpty()) {
       return result;
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("emboss")},

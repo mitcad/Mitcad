@@ -635,7 +635,12 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
 
   taper_trace("resolved taper: the bands and mitres");
   std::vector<ShapePtr> pieces;
-  pieces.push_back(std::make_shared<Shape>(solid));
+  // The prism a working copy with curves on surfaces of its own: the
+  // booleans' result shares the prism's unsplit edges, and merging its
+  // faces in one plane (SimplifyResult) may give those edges p-curves on
+  // the merged faces' surfaces, which with the solid itself would change
+  // the caller's input (mitcad#5043).
+  pieces.push_back(working_copy(solid, true));
   try {
     OCC_CATCH_SIGNALS
     for (const std::vector<Wall>& loop : loops) {

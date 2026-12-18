@@ -32,7 +32,7 @@ mark
 click-logged '^Quick access solid[.]parameters at '
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters during sketch Sketch1'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell gap 2 '^40$' visible
 click-parameter gap 2
 key F2
@@ -62,7 +62,7 @@ wait-idle
 mark
 click-logged '^Ribbon button solid[.]parameters at '
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell gap 2 '^50$' visible
 click-parameter gap 2
 key F2
@@ -82,7 +82,7 @@ mark
 click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell gap 2 '^45$' visible
 button '^OK$'
 focus-main

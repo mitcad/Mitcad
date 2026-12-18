@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# The app quits while a sketch's steps show in their card above its cell,
+# the Timeline in a window of its own (mitcad#5371), on
+# tools/ui-scripts/sketch-steps-above.json (Sketch1; Base; Plane1):
+#   1. Preferences › Display › Sketch steps: Above the timeline.
+#   2. View › Timeline in Separate Window.
+#   3. Sketch1 selected through its Browser row (the timeline follows the
+#      selection): its steps in a card above its cell, in the Timeline's
+#      window.
+#   4. The script ends with the card shown: the app quits; the Timeline's
+#      window closes after the design window's members are gone, and its
+#      Hide must not reach them (tools/ui-sketch-steps-quit-test.sh checks
+#      the clean exit).
+# Run by tools/ui-sketch-steps-quit-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+expect-ever '^Timeline Plane1 at ' 30
+expect-ever '^Browser Root/Sketches/Sketch1 at ' 30
+
+# 1. Sketch steps: Above the timeline.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchStepsPlace 'Above the timeline'
+key Return
+wait-log '^Preferences: sketch steps above$'
+focus-main
+expect-setting timeline/sketchSteps above
+wait-idle
+
+# 2. Timeline in Separate Window.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+sleep 300
+
+# 3. Sketch1 selected: its steps above its cell in the Timeline's window.
+mark
+click-logged '^Browser Root/Sketches/Sketch1 at '
+wait-log '^Timeline selected: F1$' 10
+wait-log '^Sketch steps of Sketch1 above the timeline \(selected\)$' 10
+wait-idle
+
+# 4. Quit with the card shown and the Timeline in its window.
+expect-no-log '^Sketch steps above the timeline hidden$'
+expect-never 'Recompute failed|TestDriver: FAIL'

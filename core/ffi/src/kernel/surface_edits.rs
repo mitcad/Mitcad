@@ -6,13 +6,15 @@
 pub mod ffi {
     /// A trim's input besides its tool: with `by_curves` the chains
     /// (`chains[i]` curves each) swept along `direction` instead of the
-    /// tool; the keep points x0, y0, z0, x1, ...
+    /// tool, or with `on_surface` too the chains lying on the surface, not
+    /// swept (mitcad#5358); the keep points x0, y0, z0, x1, ...
     struct TrimData {
         by_curves: bool,
         chains: Vec<usize>,
         direction: [f64; 3],
         extend: bool,
         keep: Vec<f64>,
+        on_surface: bool,
     }
 
     unsafe extern "C++" {
@@ -52,5 +54,14 @@ pub mod ffi {
         fn unstitch(body: &Shape, faces: &[String]) -> Result<UniquePtr<ShapeList>>;
         /// The faces turned over.
         fn reverse_faces(body: &Shape, faces: &[String]) -> Result<SharedPtr<Shape>>;
+        /// The named faces split where the chains (`chains[i]` curves
+        /// each) lie on them (mitcad#5358).
+        fn split_faces_along_curves(
+            body: &Shape,
+            faces: &[String],
+            curves: &[SweepCurve],
+            chains: &[usize],
+            extend: bool,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }

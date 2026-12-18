@@ -710,6 +710,11 @@ m/min</translation>
 <context>
     <name>Choice</name>
     <message>
+        <source>Normal</source>
+        <comment>A hole&apos;s fit: the medium one, between Fine and Coarse</comment>
+        <translation>Normalt</translation>
+    </message>
+    <message>
         <source>Choose an operation</source>
         <translation>Vælg en operation</translation>
     </message>
@@ -799,31 +804,31 @@ m/min</translation>
     </message>
     <message>
         <source>Stock top, front left corner</source>
-        <translation>Stock top, forreste venstre hjørne</translation>
+        <translation>Emnets top, forreste venstre hjørne</translation>
     </message>
     <message>
         <source>Stock top, front right corner</source>
-        <translation>Stock top, forreste højre hjørne</translation>
+        <translation>Emnets top, forreste højre hjørne</translation>
     </message>
     <message>
         <source>Stock top, back left corner</source>
-        <translation>Stock top, bagerste venstre hjørne</translation>
+        <translation>Emnets top, bagerste venstre hjørne</translation>
     </message>
     <message>
         <source>Stock top, back right corner</source>
-        <translation>Stock top, bagerste højre hjørne</translation>
+        <translation>Emnets top, bagerste højre hjørne</translation>
     </message>
     <message>
         <source>Middle of the stock&apos;s top</source>
-        <translation>Midten af lagerets top</translation>
+        <translation>Midten af emnets top</translation>
     </message>
     <message>
         <source>Stock bottom, front left corner</source>
-        <translation>Stock bund, forreste venstre hjørne</translation>
+        <translation>Emnets bund, forreste venstre hjørne</translation>
     </message>
     <message>
         <source>Middle of the stock&apos;s bottom</source>
-        <translation>Midten af lagerets bund</translation>
+        <translation>Midten af emnets bund</translation>
     </message>
     <message>
         <source>A point picked</source>
@@ -835,7 +840,7 @@ m/min</translation>
     </message>
     <message>
         <source>Front of the stock</source>
-        <translation>Forsiden af lageret</translation>
+        <translation>Emnets forside</translation>
     </message>
     <message>
         <source>Back of the part</source>
@@ -1183,7 +1188,7 @@ m/min</translation>
     </message>
     <message>
         <source>Bevel Pair</source>
-        <translation>Faset par</translation>
+        <translation>Keglehjulspar</translation>
     </message>
     <message>
         <source>Worm Drive</source>
@@ -1191,7 +1196,7 @@ m/min</translation>
     </message>
     <message>
         <source>Ring</source>
-        <translation>Ring.</translation>
+        <translation>Ringhjul</translation>
     </message>
     <message>
         <source>Sun</source>
@@ -1331,7 +1336,7 @@ m/min</translation>
     </message>
     <message>
         <source>Square to Sheet</source>
-        <translation>Kvadrat til ark</translation>
+        <translation>Vinkelret på pladen</translation>
     </message>
     <message>
         <source>Cutter&apos;s Walls</source>
@@ -1339,7 +1344,7 @@ m/min</translation>
     </message>
     <message>
         <source>Square in Bends Only</source>
-        <translation>Bedste Hamburgere i Bends</translation>
+        <translation>Kun vinkelret i bukninger</translation>
     </message>
     <message>
         <source>All Edges</source>
@@ -1435,7 +1440,7 @@ m/min</translation>
     </message>
     <message>
         <source>Worm</source>
-        <translation>Orm</translation>
+        <translation>Snekke</translation>
     </message>
     <message>
         <source>Worm Wheel</source>
@@ -1638,7 +1643,7 @@ m/min</translation>
     <message>
         <source>Facing</source>
         <comment>Constraint orientation: the faces face each other</comment>
-        <translation>Planfræsning</translation>
+        <translation>Mod hinanden</translation>
     </message>
     <message>
         <source>Same Way</source>
@@ -2146,6 +2151,10 @@ m/min</translation>
         <translation>Neutral radius</translation>
     </message>
     <message>
+        <source>Section K-Factor</source>
+        <translation>Tværsnits-K-faktor</translation>
+    </message>
+    <message>
         <source>From Component</source>
         <translation>Fra komponent</translation>
     </message>
@@ -2260,6 +2269,10 @@ m/min</translation>
     <message>
         <source>Plain number</source>
         <translation>Almindeligt tal</translation>
+    </message>
+    <message>
+        <source>As Stored</source>
+        <translation>Som gemt</translation>
     </message>
     <message>
         <source>Length</source>
@@ -3047,11 +3060,11 @@ m/min</translation>
     </message>
     <message>
         <source>Helical</source>
-        <translation>Spiral</translation>
+        <translation>Skråfortandet</translation>
     </message>
     <message>
         <source>Spur</source>
-        <translation>Spor</translation>
+        <translation>Ligefortandet</translation>
     </message>
     <message>
         <source>Spur or Helical</source>
@@ -3111,11 +3124,11 @@ m/min</translation>
     </message>
     <message>
         <source>Bevel</source>
-        <translation>Faset</translation>
+        <translation>Keglehjul</translation>
     </message>
     <message>
         <source>Herringbone</source>
-        <translation>Fiskeben</translation>
+        <translation>Pilfortandet</translation>
     </message>
     <message>
         <source>Plain</source>
@@ -3123,7 +3136,7 @@ m/min</translation>
     </message>
     <message>
         <source>Rack</source>
-        <translation>Rack</translation>
+        <translation>Tandstang</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -3343,7 +3356,7 @@ m/min</translation>
     </message>
     <message>
         <source>Square</source>
-        <translation>Kvadrat</translation>
+        <translation>Firkantet</translation>
     </message>
     <message>
         <source>Free Move</source>
@@ -3703,7 +3716,7 @@ m/min</translation>
     </message>
     <message>
         <source>Square to Path</source>
-        <translation>Firkant til sti</translation>
+        <translation>Vinkelret på banen</translation>
     </message>
     <message>
         <source>Stretch</source>
@@ -4452,6 +4465,18 @@ m/min</translation>
     <message>
         <source>Blocker</source>
         <translation>Blokering</translation>
+    </message>
+    <message>
+        <source>Body along the face</source>
+        <translation>Legemet langs fladen</translation>
+    </message>
+    <message>
+        <source>This face only</source>
+        <translation>Kun denne flade</translation>
+    </message>
+    <message>
+        <source>Axis Distance</source>
+        <translation>Akseafstand</translation>
     </message>
 </context>
 <context>
@@ -5735,6 +5760,14 @@ m/min</translation>
         <translation>Radius</translation>
     </message>
     <message>
+        <source>Parallel to Edge</source>
+        <translation>Parallel med kant</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>Vinkelret på kant</translation>
+    </message>
+    <message>
         <source>Diameter</source>
         <translation>Diameter</translation>
     </message>
@@ -5819,8 +5852,8 @@ m/min</translation>
         <translation>Tegner en midterlinje gennem to cirkler eller mellem to kanter</translation>
     </message>
     <message>
-        <source>Click two circles, or two parallel edges</source>
-        <translation>Klik på to cirkler eller to parallelle kanter</translation>
+        <source>Click two circles, or two parallel edges (edge-on circles count as edges)</source>
+        <translation>Klik på to cirkler eller to parallelle kanter (cirkler set fra siden tæller som kanter)</translation>
     </message>
     <message>
         <source>Drawn</source>
@@ -6197,6 +6230,22 @@ m/min</translation>
     <message>
         <source>Drag out of a view, or click where the next view goes</source>
         <translation>Træk ud af en visning, eller klik på det sted, hvor den næste visning åbnes</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Hjælpevisning</translation>
+    </message>
+    <message>
+        <source>Projects a view square to an edge of a view</source>
+        <translation>Projicerer en visning vinkelret på en kant i en visning</translation>
+    </message>
+    <message>
+        <source>Click a straight edge on a view, then where the auxiliary view goes</source>
+        <translation>Klik på en lige kant i en visning, og klik derefter, hvor hjælpevisningen skal placeres</translation>
+    </message>
+    <message>
+        <source>Click where the auxiliary view goes</source>
+        <translation>Klik, hvor hjælpevisningen skal placeres</translation>
     </message>
     <message>
         <source>Section View</source>
@@ -7618,7 +7667,7 @@ m/min</translation>
     </message>
     <message>
         <source>The parts are laid out on stock sheets of one thickness for the CNC router, each lying on its largest flat face. Each sheet gets a milling setup of its own, and Export Nest PDF… writes a page per sheet.</source>
-        <translation>Delene lægges ud på emneplader af samme tykkelse til CNC-overfræseren, hver liggende på sin største plane flade. Hver plade får sin egen fræseopsætning, og Eksportér nesting-PDF… skriver en side pr. plade.</translation>
+        <translation>Delene lægges ud på emneplader af samme tykkelse til CNC-overfræseren, hver liggende på sin største plane flade. Hver plade får sin egen fræseopspænding, og Eksportér nesting-PDF… skriver en side pr. plade.</translation>
     </message>
     <message>
         <source>Part</source>
@@ -7670,11 +7719,11 @@ m/min</translation>
     </message>
     <message>
         <source>The stock sheet&apos;s width, along X</source>
-        <translation>Arkets bredde, langs X</translation>
+        <translation>Emnepladens bredde, langs X</translation>
     </message>
     <message>
         <source>The stock sheet&apos;s height, along Y</source>
-        <translation>Arkets højde, langs Y</translation>
+        <translation>Emnepladens højde, langs Y</translation>
     </message>
     <message>
         <source>As needed</source>
@@ -7690,11 +7739,11 @@ m/min</translation>
     </message>
     <message>
         <source>Stock sheets of the job&apos;s thickness:</source>
-        <translation>Lagerark af jobtykkelse:</translation>
+        <translation>Emneplader i jobbets tykkelse:</translation>
     </message>
     <message>
         <source>&amp;Add Stock Size</source>
-        <translation>Tilføj l&amp;agerstørrelse</translation>
+        <translation>Tilføj emne&amp;størrelse</translation>
     </message>
     <message>
         <source>Adds another sheet size of the same thickness</source>
@@ -7718,11 +7767,11 @@ m/min</translation>
     </message>
     <message>
         <source>The room between the parts and the stock&apos;s edges</source>
-        <translation>Rummet mellem delene og lagerets kanter</translation>
+        <translation>Afstanden mellem delene og emnets kanter</translation>
     </message>
     <message>
         <source>The stock&apos;s thickness; parts of another thickness are listed and not nested</source>
-        <translation>Materialets tykkelse; dele af en anden tykkelse er angivet og ikke indlejret</translation>
+        <translation>Emnets tykkelse; dele af en anden tykkelse listes og nestes ikke</translation>
     </message>
     <message>
         <source>The parts&apos; most common</source>
@@ -7730,7 +7779,7 @@ m/min</translation>
     </message>
     <message>
         <source>A setup whose machine and operations each sheet&apos;s new setup copies</source>
-        <translation>En opsætning, hvis maskine og operationer kopieres af hvert ark&apos;s nye opsætning</translation>
+        <translation>En opspænding, hvis maskine og operationer kopieres af hvert ark&apos;s nye opspænding</translation>
     </message>
     <message>
         <source>&amp;Offcut</source>
@@ -7754,7 +7803,7 @@ m/min</translation>
     </message>
     <message>
         <source>&amp;Copy setup from</source>
-        <translation>&amp;Kopier opsætning fra</translation>
+        <translation>&amp;Kopier opspænding fra</translation>
     </message>
     <message>
         <source>Nest</source>
@@ -9560,15 +9609,15 @@ m/min</translation>
     </message>
     <message>
         <source>Stock Length (mm)</source>
-        <translation>Lagerlængde (mm)</translation>
+        <translation>Emnelængde (mm)</translation>
     </message>
     <message>
         <source>Pieces (mm, in cutting order; | between stock pieces)</source>
-        <translation>Stykker (mm, i skærerækkefølge; | mellem lagerstykker)</translation>
+        <translation>Stykker (mm, i skærerækkefølge; | mellem emnestykker)</translation>
     </message>
     <message>
         <source>Stock Pieces</source>
-        <translation>Lager af stykker</translation>
+        <translation>Emnestykker</translation>
     </message>
     <message>
         <source>Offcut (mm)</source>
@@ -9576,7 +9625,7 @@ m/min</translation>
     </message>
     <message>
         <source>Too Long for the Stock (mm)</source>
-        <translation>For lang til lageret (mm)</translation>
+        <translation>For lang til emnet (mm)</translation>
     </message>
     <message>
         <source>Size</source>
@@ -9584,7 +9633,7 @@ m/min</translation>
     </message>
     <message>
         <source>Stock Lengths (mm)</source>
-        <translation>Lagerlængder (mm)</translation>
+        <translation>Emnelængder (mm)</translation>
     </message>
     <message>
         <source>yes</source>
@@ -9744,11 +9793,11 @@ m/min</translation>
     </message>
     <message>
         <source>Stock Length (%1)</source>
-        <translation>Lagerlængde (%1)</translation>
+        <translation>Emnelængde (%1)</translation>
     </message>
     <message>
         <source>Pieces (%1, in cutting order; | between stock pieces)</source>
-        <translation>Stykker (%1, i skærerækkefølge; | mellem lagerstykker)</translation>
+        <translation>Stykker (%1, i skærerækkefølge; | mellem emnestykker)</translation>
     </message>
     <message>
         <source>Offcut (%1)</source>
@@ -9756,11 +9805,11 @@ m/min</translation>
     </message>
     <message>
         <source>Too Long for the Stock (%1)</source>
-        <translation>For lang til lageret (%1)</translation>
+        <translation>For lang til emnet (%1)</translation>
     </message>
     <message>
         <source>Stock Lengths (%1)</source>
-        <translation>Lagerlængder (%1)</translation>
+        <translation>Emnelængder (%1)</translation>
     </message>
     <message>
         <source>Width (%1)</source>
@@ -13613,10 +13662,6 @@ m/min</translation>
         <translation>Gaps op til %1, lille geometri under %2.</translation>
     </message>
     <message>
-        <source>Select items of one sketch.</source>
-        <translation>Vælg elementer i en skitse.</translation>
-    </message>
-    <message>
         <source>Select edges and faces of one body.</source>
         <translation>Vælg kanter og flader af et legeme.</translation>
     </message>
@@ -13713,6 +13758,10 @@ m/min</translation>
         <translation>%1 nærmere</translation>
     </message>
     <message>
+        <source>Select one curve feature&apos;s curve by itself.</source>
+        <translation>Vælg en kurvefunktions kurve for sig.</translation>
+    </message>
+    <message>
         <source>Select sketch curves, or one plane, face or body.</source>
         <translation>Vælg skitsekurver eller et plan, flade eller legeme.</translation>
     </message>
@@ -13765,6 +13814,14 @@ m/min</translation>
         <translation>Et plan, en flade, et legeme eller skitsekurver af én skitse</translation>
     </message>
     <message>
+        <source>A plane, a face, a body, sketch curves of one sketch, or a curve feature&apos;s curve on the surface</source>
+        <translation>Et plan, en flade, et legeme, skitsekurver fra én skitse eller en kurvefunktions kurve på overfladen</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, a plane, a face, a body or sketch curves.</source>
+        <translation>Denne funktion laver ingen kurve: vælg en kurvefunktions kurve, et plan, en flade, et legeme eller skitsekurver.</translation>
+    </message>
+    <message>
         <source>Moves a plane tool along its normal</source>
         <translation>Flytter et planværktøj langs dets normal</translation>
     </message>
@@ -13807,6 +13864,10 @@ m/min</translation>
     <message>
         <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
         <translation>De to valg ligger i forskellige forekomster af den komponent, der rummer parameteren. Vælg begge i samme forekomst.</translation>
+    </message>
+    <message>
+        <source>A curve feature&apos;s curve is no profile: a solid takes sketch profiles. Use %1 for a surface of the curve, or draw the profile in a sketch.</source>
+        <translation>En kurvefunktions kurve er ikke en profil: et massivt legeme tager skitseprofiler. Brug %1 til en overflade af kurven, eller tegn profilen i en skitse.</translation>
     </message>
     <message>
         <source>Automatic</source>
@@ -15965,8 +16026,12 @@ m/min</translation>
         <translation>Del flade</translation>
     </message>
     <message>
-        <source>Splits faces along a plane, a face, a body or sketch curves</source>
-        <translation>Opdeler flader langs et plan, en flade, et legeme eller skitsekurver</translation>
+        <source>Splits faces along a plane, a face, a body, sketch curves or a curve on them</source>
+        <translation>Deler flader langs et plan, en flade, et legeme, skitsekurver eller en kurve på dem</translation>
+    </message>
+    <message>
+        <source>Extends a face, sketch curves or a curve on the faces so that the tool cuts through them</source>
+        <translation>Forlænger en flade, skitsekurver eller en kurve på fladerne, så værktøjet skærer igennem dem</translation>
     </message>
     <message>
         <source>Faces to Split</source>
@@ -15979,10 +16044,6 @@ m/min</translation>
     <message>
         <source>Extend Splitting Tool</source>
         <translation>Udvid opdelingsværktøjet</translation>
-    </message>
-    <message>
-        <source>Extends a face or sketch curves of the tool so that they cut through the body</source>
-        <translation>Forlænger en flade eller skitsekurver på værktøjet, så de skærer gennem legemet</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -19185,6 +19246,62 @@ m/min</translation>
         <translation>Punkt på %1</translation>
     </message>
     <message>
+        <source>This sheet is shown as its Flat Pattern, and Measure measures faces, edges and vertices on the folded sheet. Turn off Show Flat Pattern to measure them, or choose Bodies in Selection Filter for the Flat Pattern&apos;s Outer and Inner.</source>
+        <translation>Denne plade vises som sin udfoldning, og Mål måler flader, kanter og hjørnepunkter på den bukkede plade. Slå Vis udfoldning fra for at måle dem, eller vælg Legemer i Valgfilter for udfoldningens Ydre og Indre.</translation>
+    </message>
+    <message>
+        <source>The boundary of the picked faces could not be measured.</source>
+        <translation>Grænsen for de valgte flader kunne ikke måles.</translation>
+    </message>
+    <message>
+        <source>The area of a picked face could not be measured.</source>
+        <translation>Arealet af en valgt flade kunne ikke måles.</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 faces</source>
+        <translation>Udvælgelse 1: %1 flader</translation>
+    </message>
+    <message>
+        <source>The areas of the picked faces added together, each face once</source>
+        <translation>Arealerne af de valgte flader lagt sammen, hver flade én gang</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>Grænselængde</translation>
+    </message>
+    <message>
+        <source>The faces&apos; boundary without the edges they share; on a sheet, not the Flat Pattern</source>
+        <translation>Fladernes grænse uden de kanter, de deler; på en plade ikke udfoldningen</translation>
+    </message>
+    <message>
+        <source>The length of the outer loop of the picked faces&apos; boundary alone</source>
+        <translation>Længden af kun den ydre løkke af de valgte fladers grænse</translation>
+    </message>
+    <message>
+        <source>The loops of the holes in the picked faces added together</source>
+        <translation>Løkkerne for hullerne i de valgte flader lagt sammen</translation>
+    </message>
+    <message>
+        <source>%1 faces</source>
+        <translation>%1 flader</translation>
+    </message>
+    <message>
+        <source>Body %1: Flat Pattern</source>
+        <translation>Legeme %1: Udfoldning</translation>
+    </message>
+    <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds faces and edges</source>
+        <translation>Det målte element: en flade, kant, hjørnepunkt, datum eller skitseelement; Ctrl+klik tilføjer flader og kanter</translation>
+    </message>
+    <message>
+        <source>A face picked takes the faces that continue it smoothly, up to sharp edges</source>
+        <translation>En valgt flade tager de flader med, der fortsætter den jævnt, frem til skarpe kanter</translation>
+    </message>
+    <message>
+        <source>The body measured: its volume and surface area, a sheet&apos;s Flat Pattern outline too</source>
+        <translation>Det målte legeme: dets volumen og overfladeareal, for en plade også udfoldningens kontur</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Axis distance: %1&lt;/b&gt;</source>
         <translation>&lt;b&gt;Akseafstand: %1&lt;/b&gt;</translation>
     </message>
@@ -19201,16 +19318,8 @@ m/min</translation>
         <translation>Hvad et klik vælger: flader, kanter og hjørnepunkter, hele legemer, skitsegeometri eller punkter på flader</translation>
     </message>
     <message>
-        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds edges</source>
-        <translation>Det målte element: en flade, kant, hjørnepunkt, datum eller skitseelement; Ctrl+klik tilføjer kanter</translation>
-    </message>
-    <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>Et andet element: afstanden og vinklen mellem de to; tom: det første alene</translation>
-    </message>
-    <message>
-        <source>The body measured: its volume and surface area</source>
-        <translation>Det målte legeme: dets volumen og overfladeareal</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -19235,6 +19344,14 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>Design: positioner og retninger i designets koordinater. Skitse: i skitsens egne</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer %1</source>
+        <translation>Udfoldning ydre %1</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner %1</source>
+        <translation>Udfoldning indre %1</translation>
     </message>
     <message>
         <source>Checking the bodies for interference</source>
@@ -19266,6 +19383,18 @@ m/min</translation>
             <numerusform>%n kollision:</numerusform>
             <numerusform>%n kollisioner:</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Par</translation>
+    </message>
+    <message>
+        <source>Isolate</source>
+        <translation>Isolér</translation>
+    </message>
+    <message>
+        <source>Shows only the bodies of the listed pairs until Unisolate</source>
+        <translation>Viser kun legemerne i de viste par, indtil isoleringen ophæves</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -22915,6 +23044,82 @@ m/min</translation>
         <translation>Kopier udeladt, efter antal (2, 5): Klik på prikkerne i visningen</translation>
     </message>
     <message>
+        <source>Angle Step</source>
+        <translation>Vinkeltrin</translation>
+    </message>
+    <message>
+        <source>Added to the angle between copies at each step after the first; negative closes them up</source>
+        <translation>Lægges til vinklen mellem kopierne ved hvert trin efter det første; negativ rykker dem tættere sammen</translation>
+    </message>
+    <message>
+        <source>Distance Step</source>
+        <translation>Afstandstrin</translation>
+    </message>
+    <message>
+        <source>Added to the spacing at each step after the first; negative closes the copies up</source>
+        <translation>Lægges til mellemrummet ved hvert trin efter det første; negativ rykker kopierne tættere sammen</translation>
+    </message>
+    <message>
+        <source>Size per Step (%)</source>
+        <translation>Størrelse pr. trin (%)</translation>
+    </message>
+    <message>
+        <source>Size per Step %1 (%)</source>
+        <translation>Størrelse pr. trin %1 (%)</translation>
+    </message>
+    <message>
+        <source>Each copy&apos;s size as a share of the one before it; 100: the same size</source>
+        <translation>Hver kopis størrelse som andel af den foregående; 100: samme størrelse</translation>
+    </message>
+    <message>
+        <source>Parameter Steps</source>
+        <translation>Parametertrin</translation>
+    </message>
+    <message>
+        <source>The parameter each copy steps</source>
+        <translation>Den parameter, som hver kopi ændrer trinvis</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Trin</translation>
+    </message>
+    <message>
+        <source>Added at each step, in the parameter&apos;s unit; either sign</source>
+        <translation>Lægges til ved hvert trin, i parameterens enhed; positiv eller negativ</translation>
+    </message>
+    <message>
+        <source>Parameters each copy is built with, stepped along the direction</source>
+        <translation>Parametre, som hver kopi bygges med, ændret trinvis langs retningen</translation>
+    </message>
+    <message>
+        <source>Click a dot</source>
+        <translation>Klik på en prik</translation>
+    </message>
+    <message>
+        <source>The copy&apos;s steps along the directions (2, 1): click its dot in the view</source>
+        <translation>Kopiens trin langs retningerne (2, 1): klik på dens prik i visningen</translation>
+    </message>
+    <message>
+        <source>Turns the copy about its place</source>
+        <translation>Drejer kopien om dens plads</translation>
+    </message>
+    <message>
+        <source>Overrides</source>
+        <translation>Tilsidesættelser</translation>
+    </message>
+    <message>
+        <source>Add Override</source>
+        <translation>Tilføj tilsidesættelse</translation>
+    </message>
+    <message>
+        <source>Override %1</source>
+        <translation>Tilsidesættelse %1</translation>
+    </message>
+    <message>
+        <source>Copies placed by hand: their own offset and angle, no increments</source>
+        <translation>Kopier placeret i hånden: egen forskydning og vinkel, ingen tilvækster</translation>
+    </message>
+    <message>
         <source>Pattern Mounted Component</source>
         <translation>Mønster af monteret komponent</translation>
     </message>
@@ -23007,12 +23212,52 @@ m/min</translation>
         <translation>Kopier mod den tredje retning</translation>
     </message>
     <message>
+        <source>Increments</source>
+        <translation>Tilvækster</translation>
+    </message>
+    <message>
+        <source>Boundary and overrides</source>
+        <translation>Grænse og tilsidesættelser</translation>
+    </message>
+    <message>
+        <source>A planar face or a sketch profile: copies whose place lies outside it are left out</source>
+        <translation>En plan flade eller en skitseprofil: kopier, hvis plads ligger uden for den, udelades</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 1 from its even place</source>
+        <translation>Flytter kopien langs retning 1 fra dens jævnt fordelte plads</translation>
+    </message>
+    <message>
+        <source>Offset 2</source>
+        <translation>Forskydning 2</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 2 from its even place</source>
+        <translation>Flytter kopien langs retning 2 fra dens jævnt fordelte plads</translation>
+    </message>
+    <message>
+        <source>Offset 3</source>
+        <translation>Forskydning 3</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 3 from its even place</source>
+        <translation>Flytter kopien langs retning 3 fra dens jævnt fordelte plads</translation>
+    </message>
+    <message>
         <source>Select the face, edge or point to measure from.</source>
         <translation>Vælg den flade, kant eller det punkt, du vil måle fra.</translation>
     </message>
     <message>
         <source>Select the object the last copy reaches.</source>
         <translation>Vælg det objekt, som den sidste kopi når frem til.</translation>
+    </message>
+    <message>
+        <source>Choose the parameter of each parameter step.</source>
+        <translation>Vælg parameteren for hvert parametertrin.</translation>
+    </message>
+    <message>
+        <source>Click the dot of the copy to override, or type its steps (2, 1).</source>
+        <translation>Klik på prikken for den kopi, der skal tilsidesættes, eller skriv dens trin (2, 1).</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -23077,6 +23322,14 @@ m/min</translation>
     <message>
         <source>Join the copies to their original body where they touch</source>
         <translation>Tilslut kopierne til deres oprindelige legeme, hvor de rører</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the axis from its even place</source>
+        <translation>Drejer kopien yderligere om aksen fra dens jævnt fordelte plads</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the second axis from its even place</source>
+        <translation>Drejer kopien yderligere om den anden akse fra dens jævnt fordelte plads</translation>
     </message>
     <message>
         <source>Pattern on Path</source>
@@ -24572,6 +24825,22 @@ m/min</translation>
     <message>
         <source>The closed curves of %1 cross each other, so which areas are meant is not clear: click the areas you want in the view.</source>
         <translation>De lukkede kurver af %1 krydser hinanden, så hvilke områder der er tale om er ikke klart: klik på de områder du ønsker i visningen.</translation>
+    </message>
+    <message>
+        <source>The selection holds areas of %1: select areas of one sketch.</source>
+        <translation>Markeringen indeholder områder fra %1: vælg områder i en skitse.</translation>
+    </message>
+    <message>
+        <source>The selection holds curves of %1: select curves of one sketch.</source>
+        <translation>Markeringen indeholder kurver fra %1: vælg kurver i en skitse.</translation>
+    </message>
+    <message>
+        <source>The selection holds points of %1: select points of one sketch.</source>
+        <translation>Markeringen indeholder punkter fra %1: vælg punkter i en skitse.</translation>
+    </message>
+    <message>
+        <source>The selection holds items of %1: select items of one sketch.</source>
+        <translation>Markeringen indeholder elementer fra %1: vælg elementer i en skitse.</translation>
     </message>
     <message>
         <source>No material</source>
@@ -26294,6 +26563,14 @@ m/min</translation>
         <translation>Linjer og buer af en skitse, forbundet ende til ende</translation>
     </message>
     <message>
+        <source>Roll Along</source>
+        <translation>Vals langs</translation>
+    </message>
+    <message>
+        <source>Axis: turned about a line of its sketch; Path: carried along lines and arcs</source>
+        <translation>Akse: drejet om en linje i sin skitse; Sti: ført langs linjer og buer</translation>
+    </message>
+    <message>
         <source>New Body: a sheet of its own; Join: added to the sheet at the profile&apos;s edge</source>
         <translation>Ny legeme: et ark i sig selv; Join: føjet til arket på profilens kant</translation>
     </message>
@@ -26304,6 +26581,10 @@ m/min</translation>
     <message>
         <source>A line of the profile&apos;s sketch the profile turns about</source>
         <translation>En linje af profilens skitse, som profilen drejer sig om</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of another sketch, from the profile&apos;s plane, square to it</source>
+        <translation>Linjer og buer fra en anden skitse, fra profilens plan og vinkelret på det</translation>
     </message>
     <message>
         <source>Rolled Angle</source>
@@ -26332,6 +26613,14 @@ m/min</translation>
     <message>
         <source>How the length along the roll is laid flat</source>
         <translation>Hvordan længden langs rullen er lagt fladt</translation>
+    </message>
+    <message>
+        <source>Section K-Factor</source>
+        <translation>Tværsnits-K-faktor</translation>
+    </message>
+    <message>
+        <source>Where the roll&apos;s neutral line lies across the section, from the inside (0 to 1)</source>
+        <translation>Hvor valsningens neutrale linje ligger på tværs af tværsnittet, regnet fra indersiden (0 til 1)</translation>
     </message>
     <message>
         <source>Developed Length</source>
@@ -26364,6 +26653,14 @@ m/min</translation>
     <message>
         <source>The gap at a full turn&apos;s seam, at the neutral radius</source>
         <translation>Mellemrummet ved en fuld sving søm, på den neutrale radius</translation>
+    </message>
+    <message>
+        <source>Select the path&apos;s lines and arcs in one sketch.</source>
+        <translation>Vælg stiens linjer og buer i én skitse.</translation>
+    </message>
+    <message>
+        <source>Select the path in a sketch other than the profile&apos;s.</source>
+        <translation>Vælg stien i en anden skitse end profilens.</translation>
     </message>
     <message>
         <source>Select a line of the profile&apos;s sketch as the axis.</source>
@@ -28086,6 +28383,10 @@ m/min</translation>
         <translation>Lodret justering</translation>
     </message>
     <message>
+        <source>Which height of the text is at the anchor, in the frame, or on the path</source>
+        <translation>Hvilken højde af teksten der er ved ankeret, i rammen eller på banen</translation>
+    </message>
+    <message>
         <source>Character Spacing (%)</source>
         <translation>Tegnafstand (%)</translation>
     </message>
@@ -28100,10 +28401,6 @@ m/min</translation>
     <message>
         <source>A curve the text runs along</source>
         <translation>En kurve, som teksten løber langs</translation>
-    </message>
-    <message>
-        <source>Above Path</source>
-        <translation>Over kurve</translation>
     </message>
     <message>
         <source>Fit on Path</source>
@@ -28358,10 +28655,6 @@ m/min</translation>
         <translation>Hvordan linjerne flugter ved ankeret eller i rammen; på en bane, placeret fra kurvens start</translation>
     </message>
     <message>
-        <source>Which height of the text is at the anchor or the frame: baseline, top, middle or bottom</source>
-        <translation>Hvilken højde af teksten der er ved ankeret eller rammen: grundlinje, top, midte eller bund</translation>
-    </message>
-    <message>
         <source>Extra space between the characters, in percent of the height; 0: the font&apos;s</source>
         <translation>Ekstra mellemrum mellem tegnene, i procent af højden; 0: skrifttypens</translation>
     </message>
@@ -28374,12 +28667,16 @@ m/min</translation>
         <translation>Spejler teksten på hovedet; på en bane, til kurvens anden side</translation>
     </message>
     <message>
-        <source>The baseline on the curve, the text on its left; off: it hangs on the right</source>
-        <translation>Grundlinjen på kurven, teksten til venstre for den; fra: den hænger til højre</translation>
-    </message>
-    <message>
         <source>Spreads the text over the whole length of the curve</source>
         <translation>Fordeler teksten over hele kurvens længde</translation>
+    </message>
+    <message>
+        <source>Linked</source>
+        <translation>Sammenkædet</translation>
+    </message>
+    <message>
+        <source>The curve follows the kept pieces when they change</source>
+        <translation>Kurven følger de beholdte dele, når de ændres</translation>
     </message>
     <message>
         <source>Draw the Curvature Comb of the previewed curve</source>
@@ -28404,6 +28701,37 @@ m/min</translation>
     <message>
         <source>Convert to Curve in %1</source>
         <translation>Konverter til kurve i %1</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>Rediger konvertering til kurve</translation>
+    </message>
+    <message>
+        <source>The tolerance and the other settings of a curve that follows its original pieces</source>
+        <translation>Tolerancen og de andre indstillinger for en kurve, der følger sine oprindelige dele</translation>
+    </message>
+    <message>
+        <source>A curve that follows its original pieces</source>
+        <translation>En kurve, der følger sine oprindelige dele</translation>
+    </message>
+    <message>
+        <source>Tangent keeps the direction of the end pieces at the path&apos;s ends</source>
+        <translation>Tangent bevarer retningen af endedelene ved stiens ender</translation>
+    </message>
+    <message>
+        <source>Pick a curve that follows its original pieces.</source>
+        <translation>Vælg en kurve, der følger sine oprindelige dele.</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve in %1</source>
+        <translation>Rediger konvertering til kurve i %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Follows %n original pieces</source>
+        <translation>
+            <numerusform>Følger oprindelige dele: %n</numerusform>
+            <numerusform>Følger oprindelige dele: %n</numerusform>
+        </translation>
     </message>
     <message>
         <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
@@ -29212,10 +29540,6 @@ m/min</translation>
         <translation>Skubber profilers grænser og skitsekurver ud til overflader, uden endeflader</translation>
     </message>
     <message>
-        <source>The way body edges go: a straight edge, an axis or a plane&apos;s normal</source>
-        <translation>Retningen af legemets kanter: en ret kant, en akse eller et plans normal</translation>
-    </message>
-    <message>
         <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
         <translation>Den ene side, De to sider med en afstand hver, eller Symmetrisk: afstand hver vej</translation>
     </message>
@@ -29310,10 +29634,6 @@ m/min</translation>
     <message>
         <source>A surface through sections in order: curves, profiles, faces or points</source>
         <translation>En overflade gennem sektioner i rækkefølge: kurver, profiler, flader eller punkter</translation>
-    </message>
-    <message>
-        <source>Sections in order: sketch curves or chains of edges, or profiles and faces; points first or last</source>
-        <translation>Sektioner i rækkefølge: skitser kurver eller kæder af kanter, eller profiler og flader; punkter først eller sidst</translation>
     </message>
     <message>
         <source>Join the sections&apos; other ends, to untwist the loft</source>
@@ -29600,10 +29920,6 @@ m/min</translation>
         <translation>Udvid beskæringsværktøj</translation>
     </message>
     <message>
-        <source>Extends a face or sketch curves of the tool so that they cut across the surface</source>
-        <translation>Forlænger en flade eller skitsekurver på værktøjet, så de skærer på tværs af overfladen</translation>
-    </message>
-    <message>
         <source>Click the surface on each piece to keep</source>
         <translation>Klik på overfladen på hvert stykke for at holde</translation>
     </message>
@@ -29816,12 +30132,56 @@ m/min</translation>
         <translation>Krydsning af kurver</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves, edges of one body, or a curve feature&apos;s curve</source>
+        <translation>Profilernes grænser, skitsekurver, kanter af ét legeme eller en kurvefunktions kurve</translation>
+    </message>
+    <message>
         <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or edges of one body</source>
         <translation>Profilers grænser, skitsekurver fra én eller flere skitser eller kanter på ét legeme</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or a curve feature&apos;s curve</source>
+        <translation>Profilernes grænser, skitsekurver fra én eller flere skitser eller en kurvefunktions kurve</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick sketch curves, profiles or a curve feature&apos;s curve.</source>
+        <translation>Denne funktion laver ingen kurve: vælg skitsekurver, profiler eller en kurvefunktions kurve.</translation>
+    </message>
+    <message>
+        <source>Pick one curve feature&apos;s curve; join several with Composite Curve.</source>
+        <translation>Vælg én kurvefunktions kurve; sammenføj flere med Sammensat kurve.</translation>
+    </message>
+    <message>
+        <source>Pick sketch curves or a curve feature&apos;s curve, not both.</source>
+        <translation>Vælg skitsekurver eller en kurvefunktions kurve, ikke begge dele.</translation>
+    </message>
+    <message>
+        <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
+        <translation>Overfladens retning: en lige kant, en akse, en skitselinje eller et plans normal</translation>
+    </message>
+    <message>
+        <source>Pick a straight edge, an axis, a sketch line or a plane: the surface goes along it.</source>
+        <translation>Vælg en lige kant, en akse, en skitselinje eller et plan: overfladen går langs den.</translation>
+    </message>
+    <message>
+        <source>The picked item gives no direction: pick a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>Det valgte element giver ingen retning: vælg en lige kant, en akse, en skitselinje eller et plan.</translation>
+    </message>
+    <message>
+        <source>Select what to extrude the curve feature&apos;s curve along: a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>Vælg, hvad kurvefunktionens kurve skal ekstruderes langs: en lige kant, en akse, en skitselinje eller et plan.</translation>
+    </message>
+    <message>
+        <source>Sections in order: sketch curves, curve features, edge chains, profiles, faces; points first or last</source>
+        <translation>Tværsnit i rækkefølge: skitsekurver, kurvefunktioner, kantkæder, profiler, flader; punkter først eller sidst</translation>
+    </message>
+    <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>Vælg skitsekurver og -kanter som sektioner, eller profiler og flader; ikke begge slags. Et punkt kan være først eller sidst med begge.</translation>
+    </message>
+    <message>
+        <source>Extends a face, sketch curves or a curve on the surface so that they cut across it</source>
+        <translation>Forlænger en flade, skitsekurver eller en kurve på overfladen, så de skærer på tværs af den</translation>
     </message>
     <message>
         <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
@@ -31569,6 +31929,10 @@ m/min</translation>
         <translation>Snitvisning</translation>
     </message>
     <message>
+        <source>Auxiliary View</source>
+        <translation>Hjælpevisning</translation>
+    </message>
+    <message>
         <source>Detail View</source>
         <translation>Detaljevisning</translation>
     </message>
@@ -32463,6 +32827,14 @@ m/min</translation>
     <message>
         <source>Unit of %1:</source>
         <translation>Enhed af %1:</translation>
+    </message>
+    <message>
+        <source>&amp;Move to origin</source>
+        <translation>&amp;Flyt til origo</translation>
+    </message>
+    <message>
+        <source>Moves the mesh so its middle is at the origin and its bottom on the XY plane</source>
+        <translation>Flytter nettet, så dets midte er i origo og dets bund på XY-planet</translation>
     </message>
     <message>
         <source>&amp;Convert to solid</source>
@@ -35622,6 +35994,18 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>vælg en linje eller et kontrolpolygonsegment</translation>
     </message>
     <message>
+        <source>the point picked is an end of this curve: pick another curve</source>
+        <translation>det valgte punkt er en ende af denne kurve: vælg en anden kurve</translation>
+    </message>
+    <message>
+        <source>pick the curve near that end</source>
+        <translation>vælg kurven nær den ende</translation>
+    </message>
+    <message>
+        <source>the point is an end of the curve picked: pick an end of another curve</source>
+        <translation>punktet er en ende af den valgte kurve: vælg en ende af en anden kurve</translation>
+    </message>
+    <message>
         <source>pick a curve of the first one&apos;s kind</source>
         <translation>Vælg en kurve af den første slags</translation>
     </message>
@@ -35704,6 +36088,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>two lines, or a spline handle and a line or another handle</source>
         <translation>to linjer, eller et spline-håndtag og en linje eller et andet håndtag</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
+        <translation>to kurver, eller en kurves endepunkt og en kurve; vælg hver nær den ende, hvor den skal være tangent</translation>
     </message>
     <message>
         <source>two curves; pick each near the end where it should be tangent</source>
@@ -36187,7 +36575,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Square to the view it was kept in</source>
-        <translation>Kvadrat til den opfattelse, det blev holdt i</translation>
+        <translation>Vinkelret på den visning, den blev gemt i</translation>
     </message>
     <message>
         <source>Pick…</source>
@@ -36693,6 +37081,14 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Videokoder:</translation>
     </message>
     <message>
+        <source>Higher quality keeps more detail in a larger video file</source>
+        <translation>Højere kvalitet bevarer flere detaljer i en større videofil</translation>
+    </message>
+    <message>
+        <source>&amp;Quality:</source>
+        <translation>&amp;Kvalitet:</translation>
+    </message>
+    <message>
         <source>Camera Turn</source>
         <translation>Kameraets drejning</translation>
     </message>
@@ -36869,6 +37265,14 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Indramnin&amp;g:</translation>
     </message>
     <message>
+        <source>&amp;Preview</source>
+        <translation>&amp;Forhåndsvis</translation>
+    </message>
+    <message>
+        <source>Plays the frames once in the 3D view in its visual style; Esc stops it</source>
+        <translation>Afspiller billederne én gang i 3D-visningen i dens visuelle stil; Esc stopper den</translation>
+    </message>
+    <message>
         <source>Motion st&amp;udy:</source>
         <translation>Bevægelsesst&amp;udie:</translation>
     </message>
@@ -36899,6 +37303,14 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>&amp;Folder:</source>
         <translation>&amp;Mappe:</translation>
+    </message>
+    <message>
+        <source>Only a video has a quality: PNG frames keep every pixel</source>
+        <translation>Kun en video har en kvalitet: PNG-billeder bevarer hver pixel</translation>
+    </message>
+    <message>
+        <source>Stop &amp;Preview</source>
+        <translation>Stop &amp;forhåndsvisning</translation>
     </message>
     <message>
         <source>WebM video (*.webm)</source>
@@ -36967,6 +37379,14 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Could not export the animation: the design cannot be posed here.</source>
         <translation>Kunne ikke eksportere animationen: Designet kan ikke stilles her.</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation: the design cannot be posed here.</source>
+        <translation>Kunne ikke forhåndsvise animationen: Designet kan ikke stilles her.</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation at frame %1: %2</source>
+        <translation>Kunne ikke forhåndsvise animationen ved frame %1: %2</translation>
     </message>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
@@ -37429,12 +37849,84 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>En plan flade eller et plan, hvis længder bevares</translation>
     </message>
     <message>
-        <source>An axis parallel to the neutral face, at the radius to bend round</source>
-        <translation>En akse parallel med den neutrale flade, i bukkeradius fra den</translation>
+        <source>An axis parallel to the neutral face; it sets the bend&apos;s side, and with Axis Distance its radius</source>
+        <translation>En akse parallel med den neutrale flade; den bestemmer bøjningens side og sammen med Akseafstand dens radius</translation>
+    </message>
+    <message>
+        <source>Bend By</source>
+        <translation>Buk efter</translation>
+    </message>
+    <message>
+        <source>Axis Distance: the axis sets the radius; Angle: the bodies wrap through an angle</source>
+        <translation>Akseafstand: aksen bestemmer radius; Vinkel: legemerne svøbes gennem en vinkel</translation>
+    </message>
+    <message>
+        <source>How far the bodies wrap round the axis, up to 360 degrees for a closed ring</source>
+        <translation>Hvor langt legemerne svøbes om aksen, op til 360 grader for en lukket ring</translation>
     </message>
     <message>
         <source>Bend the other way, round the axis mirrored in the neutral face</source>
         <translation>Bøj den anden vej, om aksen spejlet i den neutrale flade</translation>
+    </message>
+    <message>
+        <source>Why the body&apos;s Flat Pattern cannot be developed</source>
+        <translation>Hvorfor legemets udfoldning ikke kan dannes</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary and all its holes and cut-outs added together</source>
+        <translation>Udfoldningens ydre grænse og alle dens huller og udskæringer lagt sammen</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary alone: the blank&apos;s outer cutting perimeter</source>
+        <translation>Kun udfoldningens ydre grænse: emnets ydre skæreomkreds</translation>
+    </message>
+    <message>
+        <source>The boundaries of all the Flat Pattern&apos;s holes and cut-outs added together</source>
+        <translation>Grænserne for alle udfoldningens huller og udskæringer lagt sammen</translation>
+    </message>
+    <message>
+        <source>Edit Named View</source>
+        <translation>Redigér navngivet visning</translation>
+    </message>
+    <message>
+        <source>Sets a named view&apos;s Pitch, Yaw and Roll as numbers</source>
+        <translation>Angiver en navngiven visnings Pitch, Yaw og Roll som tal</translation>
+    </message>
+    <message>
+        <source>How far above the horizon the view looks from: 90° from the top, -90° from below</source>
+        <translation>Hvor højt over horisonten visningen kigger fra: 90° oppefra, -90° nedefra</translation>
+    </message>
+    <message>
+        <source>Yaw</source>
+        <translation>Yaw</translation>
+    </message>
+    <message>
+        <source>The turn about Z: 0° from the front, 90° from the left, -90° from the right</source>
+        <translation>Drejningen om Z: 0° forfra, 90° fra venstre, -90° fra højre</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>Roll</translation>
+    </message>
+    <message>
+        <source>The turn about the line of sight; a positive roll turns the model clockwise</source>
+        <translation>Drejningen om synslinjen; en positiv roll drejer designet med uret</translation>
+    </message>
+    <message>
+        <source>Open the named view from its row in the Browser.</source>
+        <translation>Åbn den navngivne visning fra dens række i modeltræet.</translation>
+    </message>
+    <message>
+        <source>Pitch: check the value.</source>
+        <translation>Pitch: kontrollér værdien.</translation>
+    </message>
+    <message>
+        <source>Yaw: check the value.</source>
+        <translation>Yaw: kontrollér værdien.</translation>
+    </message>
+    <message>
+        <source>Roll: check the value.</source>
+        <translation>Roll: kontrollér værdien.</translation>
     </message>
 </context>
 <context>
@@ -37552,6 +38044,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>The environment&apos;s HDR image cannot be found: choose it again in the Light stage.</source>
         <translation>Miljøets HDR-billede kan ikke findes: Vælg det igen i lysscenen.</translation>
+    </message>
+    <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>Intet er markeret til gengivelse: markér kameravinkler eller visninger på listen.</translation>
     </message>
     <message>
         <source>There are no shots yet: save one in the Frame stage.</source>
@@ -37729,7 +38225,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>Ny opsætning</translation>
+        <translation>Ny opspænding</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
@@ -37825,7 +38321,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Flat DXF</source>
-        <translation>Flad DXF</translation>
+        <translation>DXF-udfoldning</translation>
     </message>
     <message>
         <source>Face DXF</source>
@@ -37905,11 +38401,15 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Flat View</source>
-        <translation>Flad visning</translation>
+        <translation>Udfoldning</translation>
     </message>
     <message>
         <source>Projected</source>
         <translation>Projiceret</translation>
+    </message>
+    <message>
+        <source>Auxiliary</source>
+        <translation>Hjælpevisning</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -37973,7 +38473,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Manager</source>
-        <translation>Administration</translation>
+        <translation>Administrator</translation>
     </message>
     <message>
         <source>Libraries</source>
@@ -38033,7 +38533,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>2-Point Circle</source>
-        <translation>2- punkt cirkel</translation>
+        <translation>2-punktscirkel</translation>
     </message>
     <message>
         <source>2D Chamfer</source>
@@ -38041,7 +38541,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>3-Point Circle</source>
-        <translation>3- punkt cirkel</translation>
+        <translation>3-punktscirkel</translation>
     </message>
     <message>
         <source>Add Comment</source>
@@ -38054,6 +38554,10 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Align Mesh</source>
         <translation>Juster net</translation>
+    </message>
+    <message>
+        <source>Combine</source>
+        <translation>Kombiner</translation>
     </message>
     <message>
         <source>Back View</source>
@@ -38073,15 +38577,15 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Bend Order</source>
-        <translation>Bøj rækkefølge</translation>
+        <translation>Bukkerækkef.</translation>
     </message>
     <message>
         <source>Blend Curve</source>
-        <translation>Blandingskurve</translation>
+        <translation>Overgang</translation>
     </message>
     <message>
         <source>Blend Surface</source>
-        <translation>Bland overflade</translation>
+        <translation>Overg.-overfl.</translation>
     </message>
     <message>
         <source>Bottom View</source>
@@ -38161,7 +38665,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Contour Flange</source>
-        <translation>Kontur flange</translation>
+        <translation>Konturflange</translation>
     </message>
     <message>
         <source>Contour Roll</source>
@@ -38173,11 +38677,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Corner Relief</source>
-        <translation>Hjørnelettelse</translation>
+        <translation>Hjørneaflast.</translation>
     </message>
     <message>
         <source>Corner Round</source>
-        <translation>Hjørne rund</translation>
+        <translation>Hjørnerunding</translation>
     </message>
     <message>
         <source>Corner Seam</source>
@@ -38217,11 +38721,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Datum Label</source>
-        <translation>Datoetiket</translation>
+        <translation>Datummærke</translation>
     </message>
     <message>
         <source>Decimate Mesh</source>
-        <translation>Decimate Mesh</translation>
+        <translation>Reducér net</translation>
     </message>
     <message>
         <source>Delete Face</source>
@@ -38233,7 +38737,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Dogbone</source>
-        <translation>Hundeben</translation>
+        <translation>Dogbone</translation>
     </message>
     <message>
         <source>Draft</source>
@@ -38301,7 +38805,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Envelope</source>
-        <translation>Konvolut</translation>
+        <translation>Omhylning</translation>
     </message>
     <message>
         <source>Equal Spacing</source>
@@ -38333,19 +38837,19 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Extend to Meet</source>
-        <translation>Udvid til Meet</translation>
+        <translation>Forlæng</translation>
     </message>
     <message>
         <source>Facing</source>
-        <translation>Facing</translation>
+        <translation>Planfræsning</translation>
     </message>
     <message>
         <source>Fade Bodies</source>
-        <translation>Fade organer</translation>
+        <translation>Dæmp legemer</translation>
     </message>
     <message>
         <source>Fair Surface</source>
-        <translation>Fair Surface</translation>
+        <translation>Udglat overfl.</translation>
     </message>
     <message>
         <source>Fill Cavity</source>
@@ -38413,11 +38917,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Helix Curve</source>
-        <translation>Helix- kurve</translation>
+        <translation>Helixkurve</translation>
     </message>
     <message>
         <source>Hem</source>
-        <translation>Hjem</translation>
+        <translation>Fals</translation>
     </message>
     <message>
         <source>Hide/Show</source>
@@ -38433,7 +38937,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Hole Table</source>
-        <translation>Hul tabel</translation>
+        <translation>Hultabel</translation>
     </message>
     <message>
         <source>Home</source>
@@ -38445,7 +38949,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Insert Board</source>
-        <translation>Indsæt bord</translation>
+        <translation>Printkort</translation>
     </message>
     <message>
         <source>Insert Points</source>
@@ -38473,11 +38977,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Kerf Bend</source>
-        <translation>Kerf Bend</translation>
+        <translation>Snitbøjning</translation>
     </message>
     <message>
         <source>Kerf Cuts</source>
-        <translation>Kerf Cuts</translation>
+        <translation>Bøjningssnit</translation>
     </message>
     <message>
         <source>Layout Grid</source>
@@ -38517,7 +39021,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Match Surface</source>
-        <translation>Match flade</translation>
+        <translation>Afstem overfl.</translation>
     </message>
     <message>
         <source>Material Library</source>
@@ -38529,7 +39033,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Mesh Section</source>
-        <translation>Mesh- sektion</translation>
+        <translation>Netsektion</translation>
     </message>
     <message>
         <source>Midpoint Line</source>
@@ -38549,7 +39053,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Motion Study</source>
-        <translation>Motion Study</translation>
+        <translation>Bevæg.-studie</translation>
     </message>
     <message>
         <source>Mount Setup</source>
@@ -38561,7 +39065,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Move/Copy</source>
-        <translation>Flyt/ Kopiér</translation>
+        <translation>Flyt/kopiér</translation>
     </message>
     <message>
         <source>My Reports</source>
@@ -38569,7 +39073,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Nest Parts</source>
-        <translation>Læs mere</translation>
+        <translation>Nesting af dele</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -38621,11 +39125,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Ordinate</source>
-        <translation>Ordnet</translation>
+        <translation>Ordinat</translation>
     </message>
     <message>
         <source>Origins</source>
-        <translation>Oprindelse</translation>
+        <translation>Origoer</translation>
     </message>
     <message>
         <source>Orthographic</source>
@@ -38637,7 +39141,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Panelize</source>
-        <translation>Paneliseret</translation>
+        <translation>Panelér</translation>
     </message>
     <message>
         <source>Parting Off</source>
@@ -38657,7 +39161,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Plane Cut</source>
-        <translation>Plane Cut</translation>
+        <translation>Plansnit</translation>
     </message>
     <message>
         <source>Plastic Feature</source>
@@ -38681,11 +39185,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Points Profile</source>
-        <translation>Points profil</translation>
+        <translation>Punktprofil</translation>
     </message>
     <message>
         <source>Post Process</source>
-        <translation>Efter proces</translation>
+        <translation>Postprocessér</translation>
     </message>
     <message>
         <source>Previous Tab</source>
@@ -38717,7 +39221,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Projection Link</source>
-        <translation>Projection Link</translation>
+        <translation>Projektionslink</translation>
     </message>
     <message>
         <source>Property Sets</source>
@@ -38729,7 +39233,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Punch</source>
-        <translation>Punch</translation>
+        <translation>Stans</translation>
     </message>
     <message>
         <source>Quick New</source>
@@ -38769,7 +39273,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Reset Home</source>
-        <translation>Nulstil hjem</translation>
+        <translation>Nulstil start</translation>
     </message>
     <message>
         <source>Rest Machining</source>
@@ -38793,7 +39297,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Router Edge</source>
-        <translation>Router Edge</translation>
+        <translation>Kantfræsning</translation>
     </message>
     <message>
         <source>Ruled Surface</source>
@@ -38813,7 +39317,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Save to Project</source>
-        <translation>Gem til Project</translation>
+        <translation>Gem i projekt</translation>
     </message>
     <message>
         <source>Search Timeline</source>
@@ -38833,7 +39337,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Sheet Cut</source>
-        <translation>Ark skåret</translation>
+        <translation>Pladesnit</translation>
     </message>
     <message>
         <source>Show Position</source>
@@ -38849,7 +39353,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Smooth Mesh</source>
-        <translation>Glat maske</translation>
+        <translation>Udglat net</translation>
     </message>
     <message>
         <source>Snap to Grid</source>
@@ -38861,11 +39365,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Split Face</source>
-        <translation>Split flade</translation>
+        <translation>Del flade</translation>
     </message>
     <message>
         <source>Split at Point</source>
-        <translation>Split ved Point</translation>
+        <translation>Del ved punkt</translation>
     </message>
     <message>
         <source>Standard Box</source>
@@ -38873,7 +39377,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Stitch</source>
-        <translation>Stitch</translation>
+        <translation>Sy sammen</translation>
     </message>
     <message>
         <source>Stop Recording</source>
@@ -38881,7 +39385,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Surface Helix</source>
-        <translation>Overflade helix</translation>
+        <translation>Overfladehelix</translation>
     </message>
     <message>
         <source>Surface Loft</source>
@@ -38897,7 +39401,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Swap Fastener</source>
-        <translation>Byt fastgør.</translation>
+        <translation>Byt befæstelse</translation>
     </message>
     <message>
         <source>Sweep</source>
@@ -38909,7 +39413,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>T-Nut Slot</source>
-        <translation>T-møtrik slot</translation>
+        <translation>T-møtrikslids</translation>
     </message>
     <message>
         <source>Table Pattern</source>
@@ -38981,7 +39485,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Tutorials</source>
-        <translation>Læs mere</translation>
+        <translation>Vejledninger</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -38989,7 +39493,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Unisolate</source>
-        <translation>Ikke isoleret</translation>
+        <translation>Ophæv isol.</translation>
     </message>
     <message>
         <source>Unstitch</source>
@@ -38997,7 +39501,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Untrim</source>
-        <translation>Afklip</translation>
+        <translation>Ophæv trim</translation>
     </message>
     <message>
         <source>User Guide</source>
@@ -39017,7 +39521,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Wireframe</source>
-        <translation>Wireframe</translation>
+        <translation>Trådramme</translation>
     </message>
     <message>
         <source>Zebra</source>
@@ -39042,6 +39546,34 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Projected Curve</source>
         <translation>Proj. kurve</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale</source>
+        <translation>Zoom til skala</translation>
+    </message>
+    <message>
+        <source>Optimize</source>
+        <translation>Optimer</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>Overordnet</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>Underordnet</translation>
+    </message>
+    <message>
+        <source>Cycle</source>
+        <translation>Skift</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Test</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Led</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -39217,6 +39749,14 @@ Holdes sammen, komponenterne får: %2</translation>
     <message>
         <source>Assembly</source>
         <translation>Samling</translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation>Reparér</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Konverter</translation>
     </message>
     <message>
         <source>Create</source>
@@ -43047,7 +43587,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>All three or none: the speeds of a setup without a Stock Material, or of one this tool has no row for.</source>
-        <translation>Alle tre eller ingen: hastigheder af en opsætning uden et lagermateriale, eller af en dette værktøj har ingen række til.</translation>
+        <translation>Alle tre eller ingen: hastighederne for en opspænding uden Emnemateriale, eller for et emnemateriale, som dette værktøj ikke har nogen række til.</translation>
     </message>
     <message>
         <source>Stock Material</source>
@@ -43123,7 +43663,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>The bar&apos;s diameter: it must fit the stock&apos;s bore</source>
-        <translation>Stænglens diameter: den skal passe til stavens boring</translation>
+        <translation>Stangens diameter: den skal passe i emnets boring</translation>
     </message>
     <message>
         <source>The holder&apos;s size, for the tool&apos;s default name</source>
@@ -43203,7 +43743,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Give each stock material&apos;s spindle speed, feed and plunge feed as numbers.</source>
-        <translation>Giv hvert lagermateriales spindelhastighed, tilspænding og dyktilspænding som tal.</translation>
+        <translation>Angiv hvert emnemateriales spindelhastighed, tilspænding og dyktilspænding som tal.</translation>
     </message>
     <message>
         <source>%1 mm from the insert code</source>
@@ -43239,7 +43779,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>Library tool gone</source>
-        <translation>Biblioteksværktøjet er væk</translation>
+        <translation>Ikke længere i biblioteket</translation>
     </message>
     <message>
         <source>Same as crib</source>
@@ -45120,6 +45660,10 @@ Holdes sammen, komponenterne får: %2</translation>
         <translation>Opdater med aktuel visning</translation>
     </message>
     <message>
+        <source>Edit Named View…</source>
+        <translation>Redigér navngivet visning…</translation>
+    </message>
+    <message>
         <source>New Section Analysis</source>
         <translation>Ny snitanalyse</translation>
     </message>
@@ -45420,7 +45964,7 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>Ny opsætning</translation>
+        <translation>Ny opspænding</translation>
     </message>
     <message>
         <source>Paste Setup</source>
@@ -45488,11 +46032,11 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>It is the first setup</source>
-        <translation>Det er den første opsætning</translation>
+        <translation>Det er den første opspænding</translation>
     </message>
     <message>
         <source>It is the last setup</source>
-        <translation>Det er den sidste opsætning</translation>
+        <translation>Det er den sidste opspænding</translation>
     </message>
     <message>
         <source>Ungroup</source>
@@ -45524,15 +46068,15 @@ Holdes sammen, komponenterne får: %2</translation>
     </message>
     <message>
         <source>A lathe setup has no patterns</source>
-        <translation>Værktøjsbanemønstre er ikke tilgængelige for drejebænksopsætninger</translation>
+        <translation>Værktøjsbanemønstre er ikke tilgængelige for drejebænksopspændinger</translation>
     </message>
     <message>
         <source>It is the setup&apos;s first operation</source>
-        <translation>Det er opsætningens første operation</translation>
+        <translation>Det er opspændingens første operation</translation>
     </message>
     <message>
         <source>It is the setup&apos;s last operation</source>
-        <translation>Det er opsætningens sidste handling</translation>
+        <translation>Det er opspændingens sidste handling</translation>
     </message>
     <message>
         <source>Duplicate</source>
@@ -45867,6 +46411,13 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message>
         <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
         <translation>Monteringen af %1 er nu separate funktioner: Fortryd tager det tilbage som et selvstændigt trin.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed %n unused item(s), %1 in all.</source>
+        <translation>
+            <numerusform>Fjernede %n ubrugt element, i alt %1.</numerusform>
+            <numerusform>Fjernede %n ubrugte elementer, i alt %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -46606,7 +47157,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Its tool T%1 has other values in the machine&apos;s crib: Update Tools from Crib… on its setup.</source>
-        <translation>Dens værktøj T%1 har andre værdier i maskinens magasin: Opdatér værktøjer fra magasin… på dens opsætning.</translation>
+        <translation>Dens værktøj T%1 har andre værdier i maskinens magasin: Opdatér værktøjer fra magasin… på dens opspænding.</translation>
     </message>
     <message>
         <source>T%1: not in the setup&apos;s machine&apos;s tools</source>
@@ -47209,7 +47760,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>To add a holder of your own, right-click a holder body in a design and choose Save as Holder…. A tool&apos;s holder is picked in its Edit Tool.</source>
-        <translation>Hvis du vil tilføje din egen holder, skal du højreklikke på en holderkrop i et design og vælge Gem som holder… Et værktøjs holder vælges i dets redigeringsværktøj.</translation>
+        <translation>Hvis du vil tilføje din egen holder, skal du højreklikke på et holderlegeme i et design og vælge Gem som holder…. Et værktøjs holder vælges under Rediger værktøj.</translation>
     </message>
     <message>
         <source>Open Holders Folder</source>
@@ -47738,15 +48289,15 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Default for new setups</source>
-        <translation>Standard for nye opsætninger</translation>
+        <translation>Standard for nye opspændinger</translation>
     </message>
     <message>
         <source>New setups start with this machine of your library, copied into each design</source>
-        <translation>Nye opsætninger starter med denne maskine i dit bibliotek, kopieret til hvert design</translation>
+        <translation>Nye opspændinger starter med denne maskine i dit bibliotek, kopieret til hvert design</translation>
     </message>
     <message>
         <source>New setups start with this machine, saved to your library and copied into each design</source>
-        <translation>Nye opsætninger starter med denne maskine, gemmes i dit bibliotek og kopieres til hvert design</translation>
+        <translation>Nye opspændinger starter med denne maskine, gemmes i dit bibliotek og kopieres til hvert design</translation>
     </message>
     <message>
         <source>Search tools: number, name, holder, size…</source>
@@ -48783,7 +49334,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Edit Tool</source>
-        <translation>Redigeringsværktøj</translation>
+        <translation>Rediger værktøj</translation>
     </message>
     <message>
         <source>Could not change the tool</source>
@@ -49479,7 +50030,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Play stops where a problem begins: a gouge, a rapid into the stock, a limit or a holder hit</source>
-        <translation>Afspilning stopper, hvor et problem begynder: en gouge, en hurtig ind i lageret, en grænse eller en holder hit</translation>
+        <translation>Afspilningen stopper, hvor et problem begynder: et indhug i delen, en ilgang ind i emnet, en grænse eller en kollision med holderen</translation>
     </message>
     <message>
         <source>The time in the program, the machine&apos;s</source>
@@ -49563,7 +50114,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Stock Detail</source>
-        <translation>Lager detaljer</translation>
+        <translation>Emnedetalje</translation>
     </message>
     <message>
         <source>Coarse</source>
@@ -49615,7 +50166,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>The stock in one color</source>
-        <translation>Vis emnet blank i en farve</translation>
+        <translation>Emnet i én farve</translation>
     </message>
     <message>
         <source>The tool tip in the work coordinates (mm)</source>
@@ -49659,7 +50210,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
-        <translation>Den forventede materialetykkelse, der er tilbage på emnet, f.eks. den specificerede tolerance for skrubbearbejdning</translation>
+        <translation>Den materialetykkelse, du forventer er tilbage på delen, f.eks. en skrubbeoperations Restmateriale</translation>
     </message>
     <message>
         <source>How far from the leftover stock still counts as within it</source>
@@ -49675,15 +50226,15 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Stock to Model</source>
-        <translation>Afstand fra blank til model</translation>
+        <translation>Afstand fra emne til model</translation>
     </message>
     <message>
         <source>Point at the stock: the shortest distance from there to the part (- cut into it)</source>
-        <translation>Peg på emnets blank for at måle den korteste afstand til emnet, en negativ værdi indikerer et snit i emnet</translation>
+        <translation>Peg på emnet: den korteste afstand derfra til delen (- snit ind i den)</translation>
     </message>
     <message>
         <source>point at the stock</source>
-        <translation>punkt på arbejdsemnet blank</translation>
+        <translation>peg på emnet</translation>
     </message>
     <message>
         <source>Frame Worst Leftover</source>
@@ -49723,7 +50274,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine&apos;s limits.</source>
-        <translation>✓ Ingen problemer: ingen skæringer i det færdige emne, ingen hurtige bevægelser ind i emnet, holder og spindel er fri for emnet, og maskinens grænser respekteres.</translation>
+        <translation>✓ Ingen problemer: intet snit i delen, ingen ilgang ind i emnet, holder og spindel går fri af det, inden for maskinens grænser.</translation>
     </message>
     <message>
         <source>The whole tool is clear of the fixtures.</source>
@@ -49731,15 +50282,15 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Not shown yet for lathe setups</source>
-        <translation>Endnu ikke vist for drejebænk opsætninger</translation>
+        <translation>Endnu ikke vist for drejebænk opspændinger</translation>
     </message>
     <message>
         <source>Not known: the setup does not say where its work zero is on the machine</source>
-        <translation>Ikke kendt: Opsætningen siger ikke, hvor dens arbejde nul er på maskinen</translation>
+        <translation>Ikke kendt: Opspændingen siger ikke, hvor dens arbejde nul er på maskinen</translation>
     </message>
     <message>
         <source>stock</source>
-        <translation>lager</translation>
+        <translation>emne</translation>
     </message>
     <message>
         <source>a little left</source>
@@ -49786,7 +50337,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>The tool&apos;s place along the setup&apos;s toolpaths</source>
-        <translation>Værktøjets placering langs opsætningens værktøjsstier</translation>
+        <translation>Værktøjets placering langs opspændingens værktøjsstier</translation>
     </message>
     <message>
         <source>Work offset</source>
@@ -49854,7 +50405,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Shows the stock as cut so far</source>
-        <translation>Viser lageret som skåret indtil videre</translation>
+        <translation>Viser emnet, som det er bearbejdet indtil nu</translation>
     </message>
     <message>
         <source>Show</source>
@@ -50119,7 +50670,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>%1: this design&apos;s own tools (Edit Tool changes them here only), compared with the crib %2</source>
-        <translation>%1: dette designs egne værktøjer (Redigeringsværktøj ændrer dem kun her), sammenlignet med magasinet %2</translation>
+        <translation>%1: dette designs egne værktøjer (Rediger værktøj ændrer dem kun her), sammenlignet med magasinet %2</translation>
     </message>
     <message>
         <source>Choose a standard library, a tool crib or a machine of the design.</source>
@@ -50231,8 +50782,8 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     <message numerus="yes">
         <source>Delete the standard library %1 and its %n tool(s)? Tool cribs that took tools from it keep them, marked “Library tool gone”.</source>
         <translation>
-            <numerusform>Slet standardbiblioteket %1 og dets værktøj (%n)? Værktøjsmagasiner, der har taget værktøjet, beholder det med markeringen »Biblioteksværktøjet er væk«.</numerusform>
-            <numerusform>Slet standardbiblioteket %1 og dets %n værktøjer? Værktøjsmagasiner, der har taget værktøjerne, beholder dem med markeringen »Biblioteksværktøjet er væk«.</numerusform>
+            <numerusform>Slet standardbiblioteket %1 og dets værktøj (%n)? Værktøjsmagasiner, der har taget værktøjet, beholder det med markeringen »Ikke længere i biblioteket«.</numerusform>
+            <numerusform>Slet standardbiblioteket %1 og dets %n værktøjer? Værktøjsmagasiner, der har taget værktøjerne, beholder dem med markeringen »Ikke længere i biblioteket«.</numerusform>
         </translation>
     </message>
     <message>
@@ -50261,7 +50812,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Edit Tool</source>
-        <translation>Redigeringsværktøj</translation>
+        <translation>Rediger værktøj</translation>
     </message>
     <message>
         <source>Could not change the tool</source>
@@ -50294,7 +50845,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <source>Delete these tools from %1? Tool cribs that took them keep them, marked “Library tool gone”.
 
 %2</source>
-        <translation>Slet disse værktøjer fra %1? Værktøjsmagasiner, der har taget dem, beholder dem med markeringen »Biblioteksværktøjet er væk«.
+        <translation>Slet disse værktøjer fra %1? Værktøjsmagasiner, der har taget dem, beholder dem med markeringen »Ikke længere i biblioteket«.
 
 %2</translation>
     </message>
@@ -50394,7 +50945,7 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
     </message>
     <message>
         <source>Edit Tool (this design)</source>
-        <translation>Redigeringsværktøj (dette design)</translation>
+        <translation>Rediger værktøj (dette design)</translation>
     </message>
     <message>
         <source>A tool&apos;s number is changed in Machines and Tools…, where the operations follow it.</source>
@@ -51317,8 +51868,8 @@ Fortryd tager redigeringen og opdelingen tilbage sammen.</translation>
         <translation>Flyt ned</translation>
     </message>
     <message>
-        <source>Remove</source>
-        <translation>Fjern</translation>
+        <source>Remove highlighted row from selection</source>
+        <translation>Fjern den fremhævede række fra markeringen</translation>
     </message>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
@@ -56025,8 +56576,56 @@ Hent dem?</translation>
         <translation>Du har dette design åbent andre steder (siden %1, sidst aktivt %2).</translation>
     </message>
     <message>
+        <source>someone</source>
+        <translation>nogen</translation>
+    </message>
+    <message>
+        <source>an unknown time</source>
+        <translation>et ukendt tidspunkt</translation>
+    </message>
+    <message>
+        <source>at an unknown time</source>
+        <translation>på et ukendt tidspunkt</translation>
+    </message>
+    <message>
+        <source>just now</source>
+        <translation>for et øjeblik siden</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 min siden</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1 t siden</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 på %2</translation>
+    </message>
+    <message>
+        <source>Someone may be editing %1: MitCad cannot read the lock file beside it.</source>
+        <translation>Nogen redigerer måske %1: MitCad kan ikke læse låsfilen ved siden af.</translation>
+    </message>
+    <message>
+        <source>%1 is not locked while you edit it: MitCad cannot write its lock file beside it.</source>
+        <translation>%1 er ikke låst, mens du redigerer det: MitCad kan ikke skrive dets låsfil ved siden af.</translation>
+    </message>
+    <message>
+        <source>Could not take over %1: MitCad cannot write its lock file. %2 still has the design.</source>
+        <translation>Kunne ikke overtage %1: MitCad kan ikke skrive dets låsfil. %2 har stadig designet.</translation>
+    </message>
+    <message>
+        <source>You have this design open on %1 (since %2, last active %3).</source>
+        <translation>Du har dette design åbent på %1 (siden %2, sidst aktiv %3).</translation>
+    </message>
+    <message>
         <source>Take Over makes %1 editable here at once; the other window turns read-only and keeps its unsaved changes.</source>
         <translation>Overtag gør %1 redigerbar her med det samme; det andet vindue bliver skrivebeskyttet og beholder sine ikke-gemte ændringer.</translation>
+    </message>
+    <message>
+        <source>It was not used there for a while: that MitCad may no longer run.</source>
+        <translation>Det blev ikke brugt dér i et stykke tid: den MitCad kører muligvis ikke længere.</translation>
     </message>
     <message>
         <source>&amp;Take Over</source>
@@ -56035,6 +56634,22 @@ Hent dem?</translation>
     <message>
         <source>&amp;Open Read-Only</source>
         <translation>&amp;Åbn skrivebeskyttet</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>Kunne ikke læse %1 igen: %2</translation>
+    </message>
+    <message>
+        <source>Updated to the version saved at %1.</source>
+        <translation>Opdateret til den version, der blev gemt %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): it cannot be edited in place.</source>
+        <translation>%1 redigeres af %2 (siden %3): det kan ikke redigeres på plads.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): the changes made in place are not saved to it.</source>
+        <translation>%1 redigeres af %2 (siden %3): ændringerne, der foretages på plads, gemmes ikke i det.</translation>
     </message>
     <message>
         <source>its holder</source>
@@ -56796,6 +57411,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>the design is open read-only</source>
         <translation>Designet er åbent skrivebeskyttet</translation>
+    </message>
+    <message>
+        <source>the Mode is Play, which keeps no change</source>
+        <translation>tilstanden er Test, som ikke beholder nogen ændring</translation>
+    </message>
+    <message>
+        <source>the Mode is Joints, which poses nothing</source>
+        <translation>tilstanden er Led, som ikke placerer noget</translation>
     </message>
     <message>
         <source>finish or cancel the open command first</source>
@@ -58244,6 +58867,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Legemer af rodkomponenten bevæger sig ikke</translation>
     </message>
     <message>
+        <source>%1 is placed by a pattern: it moves only with its pattern</source>
+        <translation>%1 er placeret af et mønster: det flyttes kun sammen med sit mønster</translation>
+    </message>
+    <message>
+        <source>%1 is part of a linked design: it moves only with that design</source>
+        <translation>%1 er en del af et tilknyttet design: det flyttes kun sammen med det design</translation>
+    </message>
+    <message>
         <source>Drag to pose %1 (Assembly Pose: no timeline feature)</source>
         <translation>Træk til pose %1 (Assembly Pose: ingen tidslinje funktion)</translation>
     </message>
@@ -58300,6 +58931,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Vent på, at beregningen er færdig for at trække komponenter</translation>
     </message>
     <message>
+        <source>%1 (Play: shown only, nothing is kept)</source>
+        <translation>%1 (Test: kun vist, intet beholdes)</translation>
+    </message>
+    <message>
         <source>%1 has no joints: it is free in %2, which is flexible, and moves only by joints</source>
         <translation>%1 har ingen led: det er frit i %2, som er fleksibelt og kun bevæger sig ved leddene</translation>
     </message>
@@ -58312,8 +58947,28 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>%1 har ingen led i sin overordnede komponent: tænd for dens Assembly Pose i browseren for at stille den</translation>
     </message>
     <message>
+        <source>its joints move %1: drag it on its own</source>
+        <translation>%1 flyttes af sine samlinger: træk den for sig</translation>
+    </message>
+    <message>
+        <source>%1 cannot be posed</source>
+        <translation>%1 kan ikke placeres</translation>
+    </message>
+    <message>
+        <source>The selected components do not drag together: %1</source>
+        <translation>De valgte komponenter kan ikke trækkes sammen: %1</translation>
+    </message>
+    <message>
+        <source>Drag to pose %1 together (Assembly Pose: no timeline feature)</source>
+        <translation>Træk for at placere %1 sammen (Samlingsstilling: ingen funktion på tidslinjen)</translation>
+    </message>
+    <message>
         <source>Stopped at contact: %1</source>
         <translation>Stoppet ved kontakt: %1</translation>
+    </message>
+    <message>
+        <source>Assembly Pose</source>
+        <translation>Samlingsstilling</translation>
     </message>
     <message>
         <source>No joint has a free motion to animate.</source>
@@ -58549,12 +59204,16 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Eksporter flade som DXF…</translation>
     </message>
     <message>
-        <source>Writes a flat face&apos;s outline, or a round face laid flat, as DXF</source>
-        <translation>Skriver omridset af en plan flade, eller en rund flade lagt flad, som DXF</translation>
+        <source>Writes a flat face, the body&apos;s outline along it or a round face laid flat as DXF</source>
+        <translation>Skriver en plan flade, legemets kontur langs den eller en rund flade foldet ud som DXF</translation>
     </message>
     <message>
-        <source>A flat face: the body&apos;s outline along it; a cylinder or cone: the face laid flat</source>
-        <translation>En plan flade: legemets omrids langs den; en cylinder eller kegle: fladen lagt flad</translation>
+        <source>Exported only the selected face of %1 to %2 (in %3).</source>
+        <translation>Kun den valgte flade på %1 er eksporteret til %2 (på %3).</translation>
+    </message>
+    <message>
+        <source>Exported the outline of %1 seen along the face to %2 (in %3).</source>
+        <translation>Konturen af %1 set langs fladen er eksporteret til %2 (på %3).</translation>
     </message>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -58569,12 +59228,24 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Vælg en plan, cylindrisk eller konisk flade på et legeme.</translation>
     </message>
     <message>
-        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it, a cylindrical or conical face is laid flat at its own size.</source>
-        <translation>Vælg en flade på et legeme: en plan flade skriver legemets omrids set langs den, en cylindrisk eller konisk flade lægges flad i sin egen størrelse.</translation>
-    </message>
-    <message>
         <source>Export</source>
         <translation>Eksportér</translation>
+    </message>
+    <message>
+        <source>A flat face: the body&apos;s outline along it or the face alone; a cylinder or cone: laid flat</source>
+        <translation>En plan flade: legemets kontur langs den eller kun fladen; en cylinder eller kegle: foldet ud</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Kontur</translation>
+    </message>
+    <message>
+        <source>Body along the face: the whole body seen square on to the face; This face only: its own edges</source>
+        <translation>Legemet langs fladen: hele legemet set vinkelret på fladen; Kun denne flade: dens egne kanter</translation>
+    </message>
+    <message>
+        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it or the face alone, as Outline says; a cylindrical or conical face is laid flat at its own size.</source>
+        <translation>Vælg en flade på et legeme: en plan flade skriver legemets kontur set langs den eller kun fladen, som Kontur angiver; en cylindrisk eller konisk flade foldes ud i sin egen størrelse.</translation>
     </message>
     <message>
         <source>Nest Flat Patterns…</source>
@@ -58612,10 +59283,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Exported the face of %1 laid flat to %2 (in %3).</source>
         <translation>Eksporterede fladen på %1 lagt flad til %2 (på %3).</translation>
-    </message>
-    <message>
-        <source>Exported the outline of %1 to %2 (in %3).</source>
-        <translation>Eksporteret oversigten over %1 til %2 (i %3).</translation>
     </message>
     <message>
         <source>On the bed: %1</source>
@@ -59692,27 +60359,27 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>The setup&apos;s machine has no tools yet: add them with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ingen værktøjer endnu: tilføj dem med Maskiner og Værktøjer….</translation>
+        <translation>Opspændingens maskine har ingen værktøjer endnu: tilføj dem med Maskiner og Værktøjer….</translation>
     </message>
     <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
-        <translation>Vælg et værktøj i opsætningens maskine.</translation>
+        <translation>Vælg et værktøj i opspændingens maskine.</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no flat or bull nose end mill, engraving cutter or chamfer mill for this contour: add one with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ingen flad eller bull nose ende fræser, gravering cutter eller faset fræser til denne kontur: Tilføj en med maskiner og værktøjer….</translation>
+        <translation>Opspændingens maskine har ingen flad eller bull nose ende fræser, gravering cutter eller faset fræser til denne kontur: Tilføj en med maskiner og værktøjer….</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no flat, ball or bull nose end mill for this operation: add one with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ingen flad-, kugle- eller bull nose-pindfræser til denne operation: Tilføj en med Maskiner og værktøjer….</translation>
+        <translation>Opspændingens maskine har ingen flad-, kugle- eller bull nose-pindfræser til denne operation: Tilføj en med Maskiner og værktøjer….</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no chamfer mill or engraving cutter for a 2D Chamfer: add one with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ingen facetfræser eller graveringsskærer til en 2D Facet: Tilføj en med Maskiner og Værktøjer….</translation>
+        <translation>Opspændingens maskine har ingen facetfræser eller graveringsskærer til en 2D Facet: Tilføj en med Maskiner og Værktøjer….</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no flat or bull nose end mill for this operation: add one with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ingen flad eller bull nose endefræser til denne operation: Tilføj en med maskiner og værktøjer….</translation>
+        <translation>Opspændingens maskine har ingen flad eller bull nose endefræser til denne operation: Tilføj en med maskiner og værktøjer….</translation>
     </message>
     <message>
         <source>An engraving cutter or a chamfer mill cuts a contour only on the line: choose a flat or bull nose end mill, or set Side to On the Line.</source>
@@ -59736,7 +60403,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
-        <translation>Opsætningens maskine har ikke noget værktøj større end Værktøjet: Tilføj det større værktøjet, der rydder området med Maskiner og Værktøj….</translation>
+        <translation>Opspændingens maskine har ikke noget værktøj større end Værktøjet: Tilføj det større værktøjet, der rydder området med Maskiner og Værktøj….</translation>
     </message>
     <message>
         <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
@@ -59756,11 +60423,11 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>%1 cuts out to the stock bottom at %2.</source>
-        <translation>%1 skærer ud til lagerbunden ved %2.</translation>
+        <translation>%1 skærer ud til emnets bund ved %2.</translation>
     </message>
     <message>
         <source>%1 keeps using the stock bottom at %2.</source>
-        <translation>%1 fortsætter med at bruge lagerbunden på %2.</translation>
+        <translation>%1 bruger fortsat emnets bund ved %2.</translation>
     </message>
     <message>
         <source>%1: check the value.</source>
@@ -59772,7 +60439,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Pick the body the stock is.</source>
-        <translation>Vælg den legeme, lageret er.</translation>
+        <translation>Vælg det legeme, der er emnet.</translation>
     </message>
     <message>
         <source>Size X</source>
@@ -60244,11 +60911,11 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Auto: the stock&apos;s top</source>
-        <translation>Auto: lagerets top</translation>
+        <translation>Auto: emnets top</translation>
     </message>
     <message>
         <source>Auto: the setup&apos;s safe height</source>
-        <translation>Auto: opsætningens sikre højde</translation>
+        <translation>Auto: opspændingens sikre højde</translation>
     </message>
     <message>
         <source>Auto: %1 above the top</source>
@@ -60288,11 +60955,11 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
-        <translation>Auto: bunden af papiret, for at skære konturen ud</translation>
+        <translation>Auto: emnets bund, for at skære konturen ud</translation>
     </message>
     <message>
         <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
-        <translation>Auto: lagerets bund, da denne gemte operation holder det</translation>
+        <translation>Auto: emnets bund, som denne gemte operation beholder den</translation>
     </message>
     <message>
         <source>Auto: the top of the bodies</source>
@@ -60312,7 +60979,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Auto: the stock&apos;s bottom</source>
-        <translation>Auto: lagerets bund</translation>
+        <translation>Auto: emnets bund</translation>
     </message>
     <message>
         <source>%1 (My Post, cannot be read)</source>
@@ -60324,7 +60991,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>As the setup says</source>
-        <translation>Som opsætningen siger</translation>
+        <translation>Som opspændingen siger</translation>
     </message>
     <message>
         <source>Off</source>
@@ -60344,11 +61011,11 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Comments in the program, whatever the setup says</source>
-        <translation>Kommentarer i programmet, uanset hvad opsætningen siger</translation>
+        <translation>Kommentarer i programmet, uanset hvad opspændingen siger</translation>
     </message>
     <message>
         <source>Line numbers in the program, whatever the setup says</source>
-        <translation>Linjenumre i programmet, uanset hvad opsætningen siger</translation>
+        <translation>Linjenumre i programmet, uanset hvad opspændingen siger</translation>
     </message>
     <message>
         <source>The decimals of lengths in a program in millimeters</source>
@@ -60591,10 +61258,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Luftsprængning</translation>
     </message>
     <message>
-        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
-        <translation>En pause på {sekunder} for spindelens spin-up; tom: ingen dvale</translation>
-    </message>
-    <message>
         <source>Dwell</source>
         <translation>Ophold</translation>
     </message>
@@ -60656,7 +61319,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>Refuses a setup whose work offset is not G54</source>
-        <translation>Afviser en opsætning, hvis arbejdsforskydning ikke er G54</translation>
+        <translation>Afviser en opspænding, hvis arbejdsforskydning ikke er G54</translation>
     </message>
     <message>
         <source>The lines that end the program</source>
@@ -60846,7 +61509,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Computes the toolpaths of the setups&apos; operations</source>
-        <translation>Beregner værktøjsbanerne for opsætningernes operationer</translation>
+        <translation>Beregner værktøjsbanerne for opspændingernes operationer</translation>
     </message>
     <message>
         <source>Simulate</source>
@@ -60854,7 +61517,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Plays a setup&apos;s toolpaths back with the tool drawn where it is</source>
-        <translation>Afspiller en opsætnings værktøjsbaner med værktøjet tegnet, hvor det er</translation>
+        <translation>Afspiller en opspændings værktøjsbaner med værktøjet tegnet, hvor det er</translation>
     </message>
     <message>
         <source>Post Process…</source>
@@ -60862,7 +61525,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Writes a setup&apos;s program as G-code for its machine&apos;s controller</source>
-        <translation>Skriver en opsætnings program som G-code til maskinens styring</translation>
+        <translation>Skriver en opspændings program som G-code til maskinens styring</translation>
     </message>
     <message>
         <source>Machines and Tools…</source>
@@ -60887,6 +61550,10 @@ Navn:</translation>
     <message>
         <source>Around the bodies: their box and margins. Fixed size: a box sized below. A body: a design body</source>
         <translation>Omkring legemerne: deres boks og margener. Fast størrelse: en boks med størrelsen angivet nedenfor. Et legeme: et legeme i designet</translation>
+    </message>
+    <message>
+        <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
+        <translation>Flader eller skitseprofiler, som værktøjets centrum holder sig inden for, set ovenfra; ingen: emnet</translation>
     </message>
     <message>
         <source>Which way the spindle turns while the operation cuts</source>
@@ -60931,6 +61598,10 @@ Navn:</translation>
     <message>
         <source>How high the tabs stand above the bottom of the cut</source>
         <translation>Hvor højt tappene står over bunden af snittet</translation>
+    </message>
+    <message>
+        <source>The safety checks did not cover the failed operations: generate again once they are fixed.</source>
+        <translation>Sikkerhedskontrollerne dækkede ikke de mislykkede operationer: generér igen, når de er rettet.</translation>
     </message>
     <message>
         <source>Paste CAM Operations</source>
@@ -61005,15 +61676,15 @@ Navn:</translation>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>Ny opsætning</translation>
+        <translation>Ny opspænding</translation>
     </message>
     <message>
         <source>Adds a CNC setup: the bodies, the stock, the work zero and the machine</source>
-        <translation>Tilføjer en CNC-opsætning: legemerne, emnet, arbejdsnulpunktet og maskinen</translation>
+        <translation>Tilføjer en CNC-opspænding: legemerne, emnet, arbejdsnulpunktet og maskinen</translation>
     </message>
     <message>
         <source>Empty: Setup and a number</source>
-        <translation>Tom: Opsætning og et nummer</translation>
+        <translation>Tom: Opspænding og et nummer</translation>
     </message>
     <message>
         <source>The bodies it machines; none: every body</source>
@@ -61025,15 +61696,15 @@ Navn:</translation>
     </message>
     <message>
         <source>Stock added on the four sides of the bodies; on a lathe, on the radius</source>
-        <translation>Stock tilføjet på de fire sider af legemerne; på en drejebænk, på radius</translation>
+        <translation>Emne tilføjet på legemernes fire sider; på en drejebænk, på radius</translation>
     </message>
     <message>
         <source>Stock added above the bodies; on a lathe, in front of the part&apos;s face</source>
-        <translation>Stock tilføjet over legemerne; på en drejebænk, foran delens flade</translation>
+        <translation>Emne tilføjet over legemerne; på en drejebænk, foran delens planflade</translation>
     </message>
     <message>
         <source>Stock added below the bodies; on a lathe, behind the part towards the chuck</source>
-        <translation>Stock tilføjet under legemerne; på en drejebænk, bag dele mod chucken</translation>
+        <translation>Emne tilføjet under legemerne; på en drejebænk, bag delen mod patronen</translation>
     </message>
     <message>
         <source>Part + side margin</source>
@@ -61041,7 +61712,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The stock bar&apos;s diameter, in place of the side margin</source>
-        <translation>Stock bar diameter, i stedet for den side margin</translation>
+        <translation>Emnestangens diameter, i stedet for sidemargenen</translation>
     </message>
     <message>
         <source>Part + margins</source>
@@ -61049,7 +61720,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The stock bar&apos;s length from its face towards the chuck, in place of the bottom margin</source>
-        <translation>Længden af værktøjsstangen fra dens overflade mod borepatron, i stedet for den nederste margin</translation>
+        <translation>Emnestangens længde fra dens planflade mod patronen, i stedet for den nederste margen</translation>
     </message>
     <message>
         <source>Stock Body</source>
@@ -61057,7 +61728,7 @@ Navn:</translation>
     </message>
     <message>
         <source>A body of the design that is the stock</source>
-        <translation>et legeme af det design, der er lageret</translation>
+        <translation>Et legeme i designet, der er emnet</translation>
     </message>
     <message>
         <source>Stock Material</source>
@@ -61065,7 +61736,7 @@ Navn:</translation>
     </message>
     <message>
         <source>What the stock is made of: the operations take their tool&apos;s speeds for it</source>
-        <translation>Hvad lageret er lavet af: Operationerne tager deres værktøjs hastigheder for det</translation>
+        <translation>Hvad emnet er lavet af: operationerne tager deres værktøjs hastigheder for det</translation>
     </message>
     <message>
         <source>Solid bar</source>
@@ -61073,7 +61744,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
-        <translation>Diameteren af lagerets hul: et rør eller et boret hul</translation>
+        <translation>Diameteren af emnets hul: et rør eller et boret hul</translation>
     </message>
     <message>
         <source>Work Zero</source>
@@ -61177,7 +61848,7 @@ Navn:</translation>
     </message>
     <message>
         <source>How far above the stock the tool travels and changes</source>
-        <translation>Hvor langt over lageret værktøjet bevæger sig og skifter</translation>
+        <translation>Hvor højt over emnet værktøjet flytter sig og skiftes</translation>
     </message>
     <message>
         <source>Machine</source>
@@ -61249,7 +61920,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The program starts by probing the work zero on the stock</source>
-        <translation>Programmet starter med at sondere arbejde nul på lageret</translation>
+        <translation>Programmet starter med at måle emnenulpunktet op på emnet</translation>
     </message>
     <message>
         <source>Lathe</source>
@@ -61368,6 +62039,10 @@ Navn:</translation>
         <translation>Denne konfiguration kan ikke bearbejdes endnu: %1</translation>
     </message>
     <message>
+        <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>En pause på {seconds} eller {milliseconds} til spindlens opstart; tom: intet ophold</translation>
+    </message>
+    <message>
         <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
         <translation>Biblioteksvinduet: værktøjer og værktøjslagre, maskiner, holdere og spændeanordninger</translation>
     </message>
@@ -61429,11 +62104,11 @@ Navn:</translation>
     </message>
     <message>
         <source>Your default machine for new setups is no longer in your library, so none was added. Machines and Tools… sets another.</source>
-        <translation>Din standardmaskine til nye opsætninger er ikke længere i dit bibliotek, så ingen blev tilføjet.Maschines and Tools… sætter en anden.</translation>
+        <translation>Din standardmaskine til nye opspændinger er ikke længere i dit bibliotek, så ingen blev tilføjet.Maschines and Tools… sætter en anden.</translation>
     </message>
     <message>
         <source>Could not copy your default machine for new setups into the design: %1</source>
-        <translation>Kunne ikke kopiere din standardmaskine til nye opsætninger i designet: %1</translation>
+        <translation>Kunne ikke kopiere din standardmaskine til nye opspændinger i designet: %1</translation>
     </message>
     <message>
         <source>%1 cannot be machined yet: %2</source>
@@ -61453,7 +62128,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Planar faces or sketch profiles to face; none: the stock&apos;s top</source>
-        <translation>Plane flader eller skitseprofiler til flade; ingen: lagerets top</translation>
+        <translation>Plane flader eller skitseprofiler, der skal planfræses; ingen: emnets top</translation>
     </message>
     <message>
         <source>Outlines</source>
@@ -61484,16 +62159,12 @@ Navn:</translation>
         <translation>Grænse</translation>
     </message>
     <message>
-        <source>Planar faces or sketch profiles the tool&apos;s center stays within; none: the stock</source>
-        <translation>Plane flader eller skitseprofiler, som værktøjets centrum forbliver indenfor; ingen: lageret</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>Opspænding</translation>
     </message>
     <message>
         <source>The setup the operation belongs to</source>
-        <translation>Den opsætning, som operationen tilhører</translation>
+        <translation>Den opspænding, som operationen tilhører</translation>
     </message>
     <message>
         <source>Empty: the kind and a number</source>
@@ -61501,7 +62172,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The bodies whose surfaces are machined; none: the setup&apos;s bodies</source>
-        <translation>De legemer, hvis overflader er bearbejdet; ingen: opsætningens legemer</translation>
+        <translation>De legemer, hvis overflader er bearbejdet; ingen: opspændingens legemer</translation>
     </message>
     <message>
         <source>Live Tool</source>
@@ -61609,11 +62280,11 @@ Navn:</translation>
     </message>
     <message>
         <source>How an open side runs out past the stock: along the walls, to the nearest side, or square to it</source>
-        <translation>Hvordan en åben side løber ud forbi stokken: langs væggene, til den nærmeste side eller firkantet til det</translation>
+        <translation>Hvordan en åben side løber ud forbi emnet: langs væggene, til den nærmeste side eller vinkelret på den</translation>
     </message>
     <message>
         <source>How much farther outside the stock the tool comes down and the cuts start</source>
-        <translation>Hvor meget længere uden for lageret værktøjet kommer ned og skæringerne begynder</translation>
+        <translation>Hvor meget længere uden for emnet værktøjet kommer ned og snittene begynder</translation>
     </message>
     <message>
         <source>The selected sketch text was left out. %1</source>
@@ -61641,11 +62312,11 @@ Navn:</translation>
     </message>
     <message>
         <source>A tool of the setup&apos;s machine</source>
-        <translation>Et værktøj af opsætningens maskine</translation>
+        <translation>Et værktøj af opspændingens maskine</translation>
     </message>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
-        <translation>Et værktøj i opsætningens maskine, som denne operation skærer med</translation>
+        <translation>Et værktøj i opspændingens maskine, som denne operation skærer med</translation>
     </message>
     <message>
         <source>Accept Oversize</source>
@@ -61669,7 +62340,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The earlier operation of the setup whose cut is cleaned up</source>
-        <translation>Den tidligere drift af opsætningen, hvis snit er ryddet op</translation>
+        <translation>Den tidligere drift af opspændingen, hvis snit er ryddet op</translation>
     </message>
     <message>
         <source>Bigger Tool</source>
@@ -61725,7 +62396,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
-        <translation>Hvor snittet begynder, i værkets Z (en diameter på diameteren); tom: stockens top</translation>
+        <translation>Hvor snittet begynder, i arbejds-Z (en diameter på diameteraksen); tom: emnets top</translation>
     </message>
     <message>
         <source>Cut depth in work Z or on the live-tool diameter, with Auto from the picks</source>
@@ -61733,7 +62404,7 @@ Navn:</translation>
     </message>
     <message>
         <source>On a mill, Auto uses the picked floor or the stock bottom for an outside cutout</source>
-        <translation>På en mølle bruger Auto det plukkede gulv eller lagerbunden til en udvendig udskæring</translation>
+        <translation>På en fræsemaskine bruger Auto den valgte bundflade eller emnets bund til en udvendig udskæring</translation>
     </message>
     <message>
         <source>On a mill, Auto needs a blind hole with a clear depth</source>
@@ -61749,7 +62420,7 @@ Navn:</translation>
     </message>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
-        <translation>Denne gemte operation bruger lagerbunden, mens Bund er tom.</translation>
+        <translation>Denne gemte operation bruger emnets bund, mens Bund er tom.</translation>
     </message>
     <message>
         <source>The deepest pass; empty: the flutes or the diameter</source>
@@ -61777,7 +62448,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Where the tool travels between cuts; empty: the setup&apos;s safe height</source>
-        <translation>Hvor værktøjet bevæger sig mellem snit; tom: opsætningens sikre højde</translation>
+        <translation>Hvor værktøjet bevæger sig mellem snit; tom: opspændingens sikre højde</translation>
     </message>
     <message>
         <source>Feeds and speeds</source>
@@ -61785,11 +62456,11 @@ Navn:</translation>
     </message>
     <message>
         <source>The setup&apos;s (not given)</source>
-        <translation>Opsætningen er (ikke angivet)</translation>
+        <translation>Opspændingen er (ikke angivet)</translation>
     </message>
     <message>
         <source>The setup&apos;s (%1)</source>
-        <translation>Opsætningen er (%1)</translation>
+        <translation>Opspændingen er (%1)</translation>
     </message>
     <message>
         <source>The work material Calculate… works the speeds out for</source>
@@ -62045,7 +62716,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Leaves bridges that hold the part in the stock</source>
-        <translation>Efterlader broer, der holder emnet i lageret</translation>
+        <translation>Efterlader broer, der holder delen fast i emnet</translation>
     </message>
     <message>
         <source>Multiple Finishing Passes</source>
@@ -62225,7 +62896,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Add a setup first: New Setup.</source>
-        <translation>Tilføj en opsætning først: Ny opsætning.</translation>
+        <translation>Tilføj en opspænding først: Ny opspænding.</translation>
     </message>
     <message>
         <source>Edit CAM Operation</source>
@@ -62371,7 +63042,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Some operations alone play in the player; a lathe setup with live tools or the sub-spindle is simulated whole for now.</source>
-        <translation>Nogle operationer alene spiller i afspilleren; en drejebænk opsætning med levende værktøjer eller sub-spindel er simuleret hele for nu.</translation>
+        <translation>Nogle operationer alene spiller i afspilleren; en drejebænk opspænding med levende værktøjer eller sub-spindel er simuleret hele for nu.</translation>
     </message>
     <message>
         <source>No toolpath to play back: Generate computes them.</source>
@@ -62471,7 +63142,7 @@ Navn:</translation>
     </message>
     <message>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
-        <translation>MitCad CAM er meget eksperimenterende: Behandl maskinkoden med forsigtighed, kontroller hver værktøjsbane i en simulator og kør den derefter først uden lager, ved lav tilspænding, med hånden på nødstop før skæring.</translation>
+        <translation>MitCad CAM er meget eksperimentelt: behandl maskinkoden med forsigtighed. Kontrollér hver værktøjsbane i en simulator, og kør den derefter først uden emne, ved lav tilspænding og med en hånd på nødstoppet, før der skæres.</translation>
     </message>
     <message numerus="yes">
         <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
@@ -62560,7 +63231,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Lays parts out on stock sheets for the router, a setup per sheet</source>
-        <translation>Lægger dele ud på emneplader til overfræseren, en opsætning pr. plade</translation>
+        <translation>Lægger dele ud på emneplader til overfræseren, en opspænding pr. plade</translation>
     </message>
     <message>
         <source>Export Nest PDF…</source>
@@ -62684,7 +63355,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Simulate again to see the stock in the new detail.</source>
-        <translation>Simuler igen for at se lageret i den nye detalje.</translation>
+        <translation>Simulér igen for at se emnet i den nye detaljegrad.</translation>
     </message>
     <message>
         <source>The toolpaths changed: Simulate again to play them.</source>
@@ -62712,7 +63383,7 @@ Navn:</translation>
     </message>
     <message>
         <source>point at the stock</source>
-        <translation>punkt på arbejdsemnet blank</translation>
+        <translation>peg på emnet</translation>
     </message>
     <message>
         <source>no material</source>
@@ -62732,7 +63403,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Compared with the part, Leftover Stock %1 ± %2:</source>
-        <translation>Sammenlignet med den færdige del, bearbejdning tillæg %1 ± %2:</translation>
+        <translation>Sammenlignet med delen, Bearbejdningstillæg %1 ± %2:</translation>
     </message>
     <message>
         <source>more than %1 left in places.</source>
@@ -62764,11 +63435,11 @@ Navn:</translation>
     </message>
     <message>
         <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
-        <translation>Den simulerede blankopløsning er for lav til denne tolerance Vælg Display ▸ Blank Detail ▸ Fine, og kør simuleringen igen.</translation>
+        <translation>Tolerancen er finere, end emnets detalje kan vise: vælg Visning ▸ Emnedetalje ▸ Fint, og simulér igen.</translation>
     </message>
     <message>
         <source>Add a setup on a router first: New Setup with a milling machine.</source>
-        <translation>Tilføj først en opsætning på en overfræser: Ny opsætning med en fræsemaskine.</translation>
+        <translation>Tilføj først en opspænding på en overfræser: Ny opspænding med en fræsemaskine.</translation>
     </message>
     <message>
         <source>Make a Router Edge first (Solid tab, Modify group): this operation mills its cut.</source>
@@ -62784,7 +63455,7 @@ Navn:</translation>
     </message>
     <message>
         <source>A setup on a router the operation belongs to</source>
-        <translation>Den opsætning på en overfræser, som operationen hører til</translation>
+        <translation>Den opspænding på en overfræser, som operationen hører til</translation>
     </message>
     <message>
         <source>Router Edge</source>
@@ -62796,7 +63467,7 @@ Navn:</translation>
     </message>
     <message>
         <source>A router bit of the setup&apos;s machine with the Router Edge&apos;s profile and sizes</source>
-        <translation>En fræserbit fra opsætningens maskine med Kantfræsningens profil og mål</translation>
+        <translation>En fræserbit fra opspændingens maskine med Kantfræsningens profil og mål</translation>
     </message>
     <message>
         <source>The deepest pass; empty: the whole depth at once (a dovetail bit always in one pass)</source>
@@ -63014,7 +63685,7 @@ Navn:</translation>
     </message>
     <message>
         <source>Stock to Leave along Z</source>
-        <translation>Lager til at forlade langs Z</translation>
+        <translation>Restmateriale langs Z</translation>
     </message>
     <message>
         <source>Limit Z+</source>
@@ -63086,7 +63757,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The lathe setup that keeps the profile</source>
-        <translation>Drejebænken opsætning, der holder profilen</translation>
+        <translation>Drejebænken opspænding, der holder profilen</translation>
     </message>
     <message>
         <source>Profile</source>
@@ -63094,7 +63765,7 @@ Navn:</translation>
     </message>
     <message>
         <source>A new profile, or one of the setup&apos;s to change</source>
-        <translation>En ny profil, eller en af de opsætninger, der skal ændres</translation>
+        <translation>En ny profil, eller en af de opspændinger, der skal ændres</translation>
     </message>
     <message>
         <source>Empty: Profile and a number</source>
@@ -63154,11 +63825,11 @@ Navn:</translation>
     </message>
     <message>
         <source>Takes the profile out of the setup</source>
-        <translation>Fjerner profilen fra opsætningen</translation>
+        <translation>Fjerner profilen fra opspændingen</translation>
     </message>
     <message>
         <source>Add a setup on a lathe first: New Setup with a lathe as its machine.</source>
-        <translation>Tilføj først en opsætning på en drejebænk: Ny opsætning med en drejebærnsmaskine som maskinen.</translation>
+        <translation>Tilføj først en opspænding på en drejebænk: Ny opspænding med en drejebærnsmaskine som maskinen.</translation>
     </message>
     <message>
         <source>A points profile needs two points at least.</source>
@@ -63178,7 +63849,7 @@ Navn:</translation>
     </message>
     <message>
         <source>A setup on a lathe the operation belongs to</source>
-        <translation>En opsætning på en drejebænk, som operationen hører til</translation>
+        <translation>En opspænding på en drejebænk, som operationen hører til</translation>
     </message>
     <message>
         <source>The outside diameters or the bore</source>
@@ -63190,7 +63861,7 @@ Navn:</translation>
     </message>
     <message>
         <source>The contour it follows: the model&apos;s section, or a points profile of the setup</source>
-        <translation>Den kontur, den følger: modellens sektion eller en punktprofil af opsætningen</translation>
+        <translation>Den kontur, den følger: modellens sektion eller en punktprofil af opspændingen</translation>
     </message>
     <message>
         <source>Confirms the operation, opens its points profile, then this operation again</source>
@@ -63382,7 +64053,7 @@ Navn:</translation>
     </message>
     <message>
         <source>How far from the stock the tool starts and comes back</source>
-        <translation>Hvor langt fra lageret værktøjet starter og kommer tilbage</translation>
+        <translation>Hvor langt fra emnet værktøjet starter og vender tilbage</translation>
     </message>
     <message>
         <source>How far the tool backs off after each pass</source>
@@ -63907,6 +64578,22 @@ Navn:</translation>
         <translation>Overskrive filen med det genoprettede design, eller gemme det genoprettet design som en anden fil?</translation>
     </message>
     <message>
+        <source>%1 has changed since you opened it.</source>
+        <translation>%1 er ændret, siden du åbnede det.</translation>
+    </message>
+    <message>
+        <source>Could not compare %1 with the file you opened.</source>
+        <translation>Kunne ikke sammenligne %1 med den fil, du åbnede.</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad changed the file. Overwrite replaces those changes with your design; Save As keeps both.</source>
+        <translation>Et andet program eller en anden MitCad har ændret filen. Overskriv erstatter disse ændringer med dit design; Gem som beholder begge.</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad may have changed the file. Overwrite replaces it with your design; Save As keeps both.</source>
+        <translation>Et andet program eller en anden MitCad kan have ændret filen. Overskriv erstatter den med dit design; Gem som beholder begge.</translation>
+    </message>
+    <message>
         <source>&amp;Overwrite</source>
         <translation>&amp;Overskriv</translation>
     </message>
@@ -64418,6 +65105,14 @@ Vælg dens fil for at reparere projektionerne?</translation>
         <translation>Redigerer designets oversigt og viser, hvornår og af hvem det blev gemt</translation>
     </message>
     <message>
+        <source>Optimize Design…</source>
+        <translation>Optimer design…</translation>
+    </message>
+    <message>
+        <source>Lists what nothing in the design uses, with sizes, to remove it</source>
+        <translation>Viser, hvad intet i designet bruger, med størrelser, så det kan fjernes</translation>
+    </message>
+    <message>
         <source>Recompute All</source>
         <translation>Genberegn alle</translation>
     </message>
@@ -64476,6 +65171,10 @@ Vælg dens fil for at reparere projektionerne?</translation>
     <message>
         <source>Design Proper&amp;ties…</source>
         <translation>&amp;Designegenskaber…</translation>
+    </message>
+    <message>
+        <source>Optimi&amp;ze Design…</source>
+        <translation>Optim&amp;er design…</translation>
     </message>
     <message>
         <source>&amp;Open Project…</source>
@@ -64869,11 +65568,11 @@ Vælg dens fil for at reparere projektionerne?</translation>
     </message>
     <message>
         <source>This design was written by a newer MitCad: %1 not read. Its CAM could not be read either and was left out (machines, setups and operations). %2 Saving over the design drops them.</source>
-        <translation>Dette design blev skrevet af en nyere MitCad: %1 ikke læst. Dets CAM kunne heller ikke læses og blev udeladt (maskiner, opsætninger og operationer). %2 Gemning over designet dropper dem.</translation>
+        <translation>Dette design blev skrevet af en nyere MitCad: %1 ikke læst. Dets CAM kunne heller ikke læses og blev udeladt (maskiner, opspændinger og operationer). %2 Gemning over designet dropper dem.</translation>
     </message>
     <message>
         <source>This design&apos;s CAM could not be read and was left out (machines, setups and operations). %1 Saving over the design drops it.</source>
-        <translation>Dette designs CAM kunne ikke læses og blev udeladt (maskiner, opsætninger og operationer).%1 Gemning over designet dropper det.</translation>
+        <translation>Dette designs CAM kunne ikke læses og blev udeladt (maskiner, opspændinger og operationer).%1 Gemning over designet dropper det.</translation>
     </message>
     <message>
         <source>This design was written by a newer MitCad: %1 not read. Saving over it drops them.</source>
@@ -64881,11 +65580,11 @@ Vælg dens fil for at reparere projektionerne?</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad and its CAM could not be read: saving over it would drop %2 and its CAM (machines, setups and operations). Save it in the application, which asks first, or give another path.</source>
-        <translation>%1 blev skrevet af en nyere MitCad og dens CAM kunne ikke læses: at gemme over det ville droppe %2 og dens CAM (maskiner, opsætninger og operationer) Gem den i programmet, der spørger først, eller giv en anden sti.</translation>
+        <translation>%1 blev skrevet af en nyere MitCad og dens CAM kunne ikke læses: at gemme over det ville droppe %2 og dens CAM (maskiner, opspændinger og operationer) Gem den i programmet, der spørger først, eller giv en anden sti.</translation>
     </message>
     <message>
         <source>The CAM of %1 could not be read: saving over it would drop its machines, setups and operations. Save it in the application, which asks first, or give another path.</source>
-        <translation>Den CAM af %1 kunne ikke læses: at gemme over det ville droppe sine maskiner, opsætninger og operationer Gem den i programmet, der spørger først, eller give en anden sti.</translation>
+        <translation>Den CAM af %1 kunne ikke læses: at gemme over det ville droppe sine maskiner, opspændinger og operationer Gem den i programmet, der spørger først, eller give en anden sti.</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad: saving over it would drop %2, which this MitCad did not read. Save it in the application, which asks first, or give another path.</source>
@@ -64893,11 +65592,11 @@ Vælg dens fil for at reparere projektionerne?</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad and its CAM could not be read. Saving over it drops what this MitCad did not read: %2, and the CAM (machines, setups and operations).</source>
-        <translation>%1 blev skrevet af en nyere MitCad, og dens CAM kunne ikke læses.Gemning over det dropper hvad denne MitCad ikke læste: %2, og CAM (maskiner, opsætninger og operationer).</translation>
+        <translation>%1 blev skrevet af en nyere MitCad, og dens CAM kunne ikke læses.Gemning over det dropper hvad denne MitCad ikke læste: %2, og CAM (maskiner, opspændinger og operationer).</translation>
     </message>
     <message>
         <source>The CAM of %1 could not be read when it was opened. Saving over it drops its machines, setups and operations.</source>
-        <translation>Den CAM af %1 kunne ikke læses, da den blev åbnet.Gemning over det dropper sine maskiner, opsætninger og operationer.</translation>
+        <translation>Den CAM af %1 kunne ikke læses, da den blev åbnet.Gemning over det dropper sine maskiner, opspændinger og operationer.</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad. Saving over it drops what this MitCad did not read: %2.</source>
@@ -65219,6 +65918,10 @@ Vælg dens fil for at reparere projektionerne?</translation>
     <message>
         <source>Save as Copy keeps them in a file of their own; Save as New Version records them as a version of %1 all the same, and Sync then asks which version to keep.</source>
         <translation>Gem som kopi gemmer dem i deres egen fil; Gem som ny version registrerer dem alligevel som en version af %1, og Sync spørger derefter hvilken version der skal bevares.</translation>
+    </message>
+    <message>
+        <source>Save as Copy keeps them in a file of their own.</source>
+        <translation>Gem som kopi beholder dem i en fil for sig.</translation>
     </message>
     <message>
         <source>Save as &amp;Copy…</source>
@@ -67033,7 +67736,7 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
     </message>
     <message>
         <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
-        <translation>%1: Indtast en positiv afstand eller lad det være tomt for at bruge den tomme dimension plus 10 mm.</translation>
+        <translation>%1: angiv en afstand større end nul, eller lad den være tom for emnets størrelse plus 10 mm.</translation>
     </message>
     <message>
         <source>Quantity</source>
@@ -67081,7 +67784,7 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
     </message>
     <message>
         <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Afstand mellem kopier. Lad være tomt for at bruge blankdimensionen langs denne akse plus 10 mm</translation>
+        <translation>Fra en kopi til den næste; tom: emnets størrelse langs den plus 10 mm</translation>
     </message>
     <message>
         <source>Second Direction</source>
@@ -67287,6 +67990,90 @@ Slet alle alligevel? Disse ændringer går tabt.</translation>
     <message>
         <source>Opens the User Guide at %1 in the web browser</source>
         <translation>Åbner brugervejledningen ved %1 i webbrowseren</translation>
+    </message>
+    <message>
+        <source>%1 changed on disk since you opened it. Save asks before writing over it.</source>
+        <translation>%1 er ændret på disken, siden du åbnede det. Gem spørger, før der skrives over det.</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>Vælg overordnet</translation>
+    </message>
+    <message>
+        <source>Replaces the selection with the bodies and components that hold it</source>
+        <translation>Erstatter markeringen med de legemer og komponenter, der rummer den</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>Vælg underordnet</translation>
+    </message>
+    <message>
+        <source>Goes back to the selection the last Select Parent replaced</source>
+        <translation>Går tilbage til den markering, som den seneste »Vælg overordnet« erstattede</translation>
+    </message>
+    <message>
+        <source>Select a face, edge, vertex, body, sketch item or component to select what holds it.</source>
+        <translation>Vælg en flade, kant, et hjørnepunkt, legeme, skitseelement eller en komponent for at vælge det, der rummer det.</translation>
+    </message>
+    <message>
+        <source>The selection is at the top of the design: nothing above it holds it.</source>
+        <translation>Markeringen er øverst i designet: intet over den rummer den.</translation>
+    </message>
+    <message>
+        <source>There is no selection to go back to: Select Child goes back through the steps of Select Parent.</source>
+        <translation>Der er ingen markering at gå tilbage til: »Vælg underordnet« går tilbage gennem trinnene i »Vælg overordnet«.</translation>
+    </message>
+    <message>
+        <source>Select Parent: the bodies and components that hold the selection (%1 + wheel up)</source>
+        <translation>Vælg overordnet: de legemer og komponenter, der rummer markeringen (%1 + hjul op)</translation>
+    </message>
+    <message>
+        <source>Select Child: back to the selection Select Parent replaced (%1 + wheel down)</source>
+        <translation>Vælg underordnet: tilbage til den markering, »Vælg overordnet« erstattede (%1 + hjul ned)</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Tilstand</translation>
+    </message>
+    <message>
+        <source>How components move in this window: Play, Joints or Full</source>
+        <translation>Hvordan komponenter bevæger sig i dette vindue: Test, Led eller Fuld</translation>
+    </message>
+    <message>
+        <source>Cycle Mode</source>
+        <translation>Skift tilstand</translation>
+    </message>
+    <message>
+        <source>Goes on to the next Mode the window allows: Play, Joints, Full</source>
+        <translation>Går videre til den næste tilstand, vinduet tillader: Test, Led, Fuld</translation>
+    </message>
+    <message>
+        <source>The Mode is Play, which keeps no change of the design: choose Joints or Full under Mode to change it.</source>
+        <translation>Tilstanden er Test, som ikke beholder nogen ændring af designet: vælg Led eller Fuld under Tilstand for at ændre det.</translation>
+    </message>
+    <message>
+        <source>The Mode is Joints: components move only along their joints and are not posed. Choose Play or Full under Mode to pose them.</source>
+        <translation>Tilstanden er Led: komponenter bevæger sig kun langs deres led og placeres ikke. Vælg Test eller Fuld under Tilstand for at placere dem.</translation>
+    </message>
+    <message>
+        <source>%1 keeps changes: %2. %3</source>
+        <translation>%1 beholder ændringer: %2. %3</translation>
+    </message>
+    <message>
+        <source>%1 is not allowed: %2.</source>
+        <translation>%1 er ikke tilladt: %2.</translation>
+    </message>
+    <message>
+        <source>Mode: %1. %2.</source>
+        <translation>Tilstand: %1. %2.</translation>
+    </message>
+    <message>
+        <source>Mode %1: %2</source>
+        <translation>Tilstand %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
+        <translation>%1 vises flyttet (Test): intet beholdes, og Mål og andre valg bruger stedet, hvor komponenterne er bygget. Nulstil stilling eller at forlade Test viser dem der igen.</translation>
     </message>
 </context>
 <context>
@@ -68521,6 +69308,49 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::MovementLevels</name>
+    <message>
+        <source>Play</source>
+        <translation>Test</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Led</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Fuld</translation>
+    </message>
+    <message>
+        <source>Drag components to try them out, also along their joints; the window keeps no change</source>
+        <translation>Træk komponenter for at prøve dem af, også langs deres led; vinduet beholder ingen ændring</translation>
+    </message>
+    <message>
+        <source>Changes are kept; components move only along their joints, assembly constraints and rigid groups</source>
+        <translation>Ændringer beholdes; komponenter bevæger sig kun langs deres led, samlingsbegrænsninger og stive grupper</translation>
+    </message>
+    <message>
+        <source>Components move freely: Move/Copy, drags and poses</source>
+        <translation>Komponenter bevæger sig frit: Flyt/kopiér, træk og stillinger</translation>
+    </message>
+    <message>
+        <source>The design policy keeps no moves of components: they can only be posed (Design Policy…)</source>
+        <translation>Designpolitikken beholder ingen flytninger af komponenter: de kan kun placeres (Designpolitik…)</translation>
+    </message>
+    <message>
+        <source>The design policy lets components move only along their joints (Design Policy…)</source>
+        <translation>Designpolitikken lader komponenter kun bevæge sig langs deres led (Designpolitik…)</translation>
+    </message>
+    <message>
+        <source>The design is open read-only: start editing to keep changes</source>
+        <translation>Designet er åbent skrivebeskyttet: begynd at redigere for at beholde ændringer</translation>
+    </message>
+    <message>
+        <source>Mode: %1</source>
+        <translation>Tilstand: %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::NavigationBar</name>
     <message>
         <source>Navigation bar</source>
@@ -69263,6 +70093,85 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::OptimizeDesignDialog</name>
+    <message>
+        <source>Textures of library appearances</source>
+        <translation>Teksturer for biblioteksudseender</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>Udseende</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>Materialer</translation>
+    </message>
+    <message>
+        <source>Print profiles</source>
+        <translation>Printprofiler</translation>
+    </message>
+    <message>
+        <source>Sketch blocks</source>
+        <translation>Skitseblokke</translation>
+    </message>
+    <message>
+        <source>Property types</source>
+        <translation>Egenskabstyper</translation>
+    </message>
+    <message>
+        <source>CAM machines</source>
+        <translation>CAM-maskiner</translation>
+    </message>
+    <message>
+        <source>CAM posts</source>
+        <translation>CAM-postprocessorer</translation>
+    </message>
+    <message>
+        <source>Tool holders</source>
+        <translation>Værktøjsholdere</translation>
+    </message>
+    <message>
+        <source>Tables</source>
+        <translation>Tabeller</translation>
+    </message>
+    <message>
+        <source>User parameters</source>
+        <translation>Brugerparametre</translation>
+    </message>
+    <message>
+        <source>Optimize Design</source>
+        <translation>Optimer design</translation>
+    </message>
+    <message>
+        <source>Nothing in this design is unused: there is nothing to remove.</source>
+        <translation>Intet i dette design er ubrugt: der er intet at fjerne.</translation>
+    </message>
+    <message>
+        <source>The design keeps these items, but nothing in it uses them. Removing them makes the design file smaller; Undo brings them back.</source>
+        <translation>Designet beholder disse elementer, men intet i det bruger dem. Hvis de fjernes, bliver designfilen mindre; Fortryd bringer dem tilbage.</translation>
+    </message>
+    <message>
+        <source>Something that stays uses it.</source>
+        <translation>Noget, der bliver, bruger det.</translation>
+    </message>
+    <message>
+        <source>Unused once %1 is removed too.</source>
+        <translation>Ubrugt, når også %1 er fjernet.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Fjern</translation>
+    </message>
+    <message>
+        <source>Frees %1</source>
+        <translation>Frigør %1</translation>
+    </message>
+    <message>
+        <source>Nothing is checked.</source>
+        <translation>Intet er markeret.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OptionChooser</name>
     <message>
         <source>Only the sizes of this standard; it changes no component</source>
@@ -69314,7 +70223,7 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
     <message>
         <source>A length the supplier stocks; Custom for any other length</source>
-        <translation>En længde, som leverandøren lagerfører; Brugerdefineret til alle andre længder</translation>
+        <translation>En længde, som leverandøren fører på lager; Tilpasset til alle andre længder</translation>
     </message>
     <message>
         <source>Custom</source>
@@ -69322,7 +70231,7 @@ Klik for at se denne sessions beskeder.</translation>
     </message>
     <message>
         <source>Stock length:</source>
-        <translation>Lager længde:</translation>
+        <translation>Emnelængde:</translation>
     </message>
 </context>
 <context>
@@ -70583,6 +71492,30 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Indgående: andre komponenter kan holde links til geometrien af %1.Begge sider skal tillade en reference.</translation>
     </message>
     <message>
+        <source>Movement</source>
+        <translation>Bevægelse</translation>
+    </message>
+    <message>
+        <source>Com&amp;ponents move:</source>
+        <translation>Kom&amp;ponenter bevæger sig:</translation>
+    </message>
+    <message>
+        <source>Freely</source>
+        <translation>Frit</translation>
+    </message>
+    <message>
+        <source>Along joints only</source>
+        <translation>Kun langs led</translation>
+    </message>
+    <message>
+        <source>Posed only</source>
+        <translation>Kun placeret</translation>
+    </message>
+    <message>
+        <source>Lists the moves of components this setting would not allow now</source>
+        <translation>Viser de flytninger af komponenter, som denne indstilling ikke ville tillade nu</translation>
+    </message>
+    <message>
         <source>A policy governs new work only: changing it removes, moves or detaches nothing. Objects that break a blocked setting are counted next to it and stay editable.</source>
         <translation>En politik gælder kun for nyt arbejde. Hvis du ændrer den, fjernes, flyttes eller adskilles intet. Objekter, der bryder en blokeret indstilling, tælles ved siden af den og kan stadig redigeres.</translation>
     </message>
@@ -70639,8 +71572,36 @@ Klik for at se denne sessions beskeder.</translation>
         <translation>Viser de objekter, der overtræder denne indstilling</translation>
     </message>
     <message>
+        <source>No move of the components placed directly in %1 is kept: they can only be posed for the session. Its windows offer only the Mode Play.</source>
+        <translation>Ingen flytning af de komponenter, der er placeret direkte i %1, beholdes: de kan kun placeres for sessionen. Dens vinduer tilbyder kun tilstanden Test.</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move only along their joints, assembly constraints and rigid groups: a drag along joints and Drive Joint are kept; Move/Copy of a component placed before, Capture Position and a placement set are refused. Its windows offer the Modes Play and Joints.</source>
+        <translation>Komponenter, der er placeret direkte i %1, bevæger sig kun langs deres led, samlingsbegrænsninger og stive grupper: et træk langs led og Driv led beholdes; Flyt/kopiér af en komponent, der er placeret før, Gem position og en indstillet placering afvises. Dens vinduer tilbyder tilstandene Test og Led.</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move freely: Move/Copy, Capture Position, drags and poses.</source>
+        <translation>Komponenter, der er placeret direkte i %1, bevæger sig frit: Flyt/kopiér, Gem position, træk og stillinger.</translation>
+    </message>
+    <message>
         <source>%1 (%2 in %3)</source>
         <translation>%1 (%2 og %3)</translation>
+    </message>
+    <message>
+        <source>%1 moves components in a way this Movement would not allow now; it stays as it is:
+
+%2</source>
+        <translation>%1 flytter komponenter på en måde, som denne Bevægelse ikke ville tillade nu; det forbliver, som det er:
+
+%2</translation>
+    </message>
+    <message>
+        <source>This feature</source>
+        <translation>Denne funktion</translation>
+    </message>
+    <message>
+        <source>These features</source>
+        <translation>Disse funktioner</translation>
     </message>
     <message>
         <source>, linked with %1</source>
@@ -73297,6 +74258,34 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Gemmer det gengivne billede</translation>
     </message>
     <message>
+        <source>Front</source>
+        <translation>Forfra</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Bagfra</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Fra venstre</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Fra højre</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Ovenfra</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Nedefra</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Startvisning</translation>
+    </message>
+    <message>
         <source>Done: %1 × %2 pixels, %3 samples in %4.</source>
         <translation>Udført: %1 × %2 pixels, %3 prøver i %4.</translation>
     </message>
@@ -73421,12 +74410,36 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Der er ingen kameravinkler endnu: gem en i trinnet Ramme.</translation>
     </message>
     <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>Intet er markeret til gengivelse: markér kameravinkler eller visninger på listen.</translation>
+    </message>
+    <message>
         <source>Choose a folder for the images first, or save the design.</source>
         <translation>Vælg først en mappe til billederne, eller gem designet.</translation>
     </message>
     <message>
         <source>The images cannot be saved in that folder: it is not there or not writable.</source>
         <translation>Billederne kan ikke gemmes i den pågældende mappe: det er ikke der eller ikke skrivbar.</translation>
+    </message>
+    <message>
+        <source>4 views</source>
+        <translation>4 visninger</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved</source>
+        <translation>2 × 2-billede: ikke gemt</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved: the folder cannot be written</source>
+        <translation>2 × 2-billede: ikke gemt: der kan ikke skrives i mappen</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: saved as %1</source>
+        <translation>2 × 2-billede: gemt som %1</translation>
+    </message>
+    <message>
+        <source>Render All Shots: %1 of %2 done</source>
+        <translation>Gengiv alle kameravinkler: %1 af %2 færdige</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -73727,8 +74740,20 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Gengiv alle kameravinkler</translation>
     </message>
     <message>
-        <source>Renders each shot one after the other and saves its image in the folder</source>
-        <translation>Gengiver kameravinklerne én efter én og gemmer deres billeder i mappen</translation>
+        <source>Renders each checked shot or view one after the other and saves its image in the folder</source>
+        <translation>Gengiver hver markeret kameravinkel eller visning efter hinanden og gemmer billedet i mappen</translation>
+    </message>
+    <message>
+        <source>Render renders this shot; Render All Shots renders it when checked</source>
+        <translation>Render gengiver denne kameravinkel; Gengiv alle kameravinkler gengiver den, når den er markeret</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders the design&apos;s Home view when checked</source>
+        <translation>Når den er markeret, gengiver Gengiv alle kameravinkler designets startvisning</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
+        <translation>Når den er markeret, gengiver Gengiv alle kameravinkler denne visning tilpasset de viste legemer</translation>
     </message>
     <message>
         <source>Check</source>
@@ -73894,6 +74919,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Kamera</translation>
     </message>
     <message>
+        <source>Also a 2 × 2 image</source>
+        <translation>Også et 2 × 2-billede</translation>
+    </message>
+    <message>
+        <source>With four rows checked, Render All Shots also saves them two by two in one image</source>
+        <translation>Med fire rækker markeret gemmer Gengiv alle kameravinkler dem også samlet i ét 2 × 2-billede</translation>
+    </message>
+    <message>
         <source>Ready to render</source>
         <translation>Klar til at rendere</translation>
     </message>
@@ -73973,10 +75006,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>The view as it is now</source>
         <translation>Udsigten som den er nu</translation>
-    </message>
-    <message>
-        <source>Render renders this shot</source>
-        <translation>Render gengiver denne kameravinkel</translation>
     </message>
     <message>
         <source>No shot chosen: choose one in the list, or save the view as one. Render renders the view as it is.</source>
@@ -74605,6 +75634,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
 <context>
     <name>mitcad::ResultRows</name>
     <message>
+        <source>Smallest first; click for the largest first</source>
+        <translation>Mindste først; klik for største først</translation>
+    </message>
+    <message>
+        <source>Largest first; click for the smallest first</source>
+        <translation>Største først; klik for mindste først</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>Kopiér</translation>
     </message>
@@ -74661,7 +75698,7 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
     <message>
         <source>CNC: setups, milling and turning operations and their toolpaths</source>
-        <translation>CNC: opsætninger, fræsning og drejning operationer og deres værktøjsbaner</translation>
+        <translation>CNC: opspændinger, fræsning og drejning operationer og deres værktøjsbaner</translation>
     </message>
     <message>
         <source>Surface: surfaces made, trimmed, stitched and thickened</source>
@@ -74674,6 +75711,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Assembly: components, joints, constraints, motion and exploded views</source>
         <translation>Samling: komponenter, samlinger, begrænsninger, bevægelse og eksploderede visninger</translation>
+    </message>
+    <message>
+        <source>Mesh: mesh bodies inserted, repaired, changed and converted to solids and surfaces</source>
+        <translation>Net: netlegemer indsat, repareret, ændret og konverteret til massive legemer og overflader</translation>
     </message>
     <message>
         <source>Manage: the design&apos;s parameters, configurations, materials and rules</source>
@@ -77187,13 +78228,6 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     </message>
 </context>
 <context>
-    <name>mitcad::TestDriver</name>
-    <message>
-        <source>Preview of %1</source>
-        <translation>Forhåndsvisning af %1</translation>
-    </message>
-</context>
-<context>
     <name>mitcad::TextureAssetModel</name>
     <message>
         <source>Tags: %1</source>
@@ -78684,6 +79718,10 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
         <translation>Drejeskive</translation>
     </message>
     <message>
+        <source>The selection has no axis to turn about.</source>
+        <translation>Markeringen har ingen akse at dreje om.</translation>
+    </message>
+    <message>
         <source>Could not export the turntable: the selection has no axis.</source>
         <translation>Kunne ikke eksportere drejeskiven: Markeringen har ingen akse.</translation>
     </message>
@@ -78726,6 +79764,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Looks straight at the selected plane, planar face or sketch</source>
         <translation>Ser direkte på det valgte plan, den valgte plane flade eller skitse</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale…</source>
+        <translation>Zoom til skala…</translation>
+    </message>
+    <message>
+        <source>Zooms the view so that the design shows at a typed scale, 1:1 at real size</source>
+        <translation>Zoomer visningen, så designet vises i en indtastet skala, 1:1 i reel størrelse</translation>
     </message>
     <message>
         <source>Turns the view about the design&apos;s Z axis until you click again or move the view</source>
@@ -78858,6 +79904,14 @@ Det, der ikke er sendt inden for %n sekunder, sendes, næste gang projektet åbn
     <message>
         <source>Saves a large picture of the view with the shown annotations</source>
         <translation>Gemmer et stort billede af visningen med de viste annoteringer</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot</source>
+        <translation>Hurtigbillede</translation>
+    </message>
+    <message>
+        <source>Saves the view as the next numbered image in the design&apos;s folder, no questions</source>
+        <translation>Gemmer visningen uden spørgsmål som det næste nummererede billede i designets mappe</translation>
     </message>
     <message>
         <source>Export Turntable…</source>
@@ -79508,6 +80562,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Ctrl+Tab skifter:</translation>
     </message>
     <message>
+        <source>Lock designs outside projects while editing</source>
+        <translation>Lås designs uden for projekter under redigering</translation>
+    </message>
+    <message>
+        <source>A hidden file beside the design makes it read-only in another MitCad</source>
+        <translation>En skjult fil ved siden af designet gør det skrivebeskyttet i en anden MitCad</translation>
+    </message>
+    <message>
+        <source>PNG</source>
+        <translation>PNG</translation>
+    </message>
+    <message>
+        <source>JPEG</source>
+        <translation>JPEG</translation>
+    </message>
+    <message>
+        <source>The file format Quick Snapshot saves the view in</source>
+        <translation>Filformatet, som Hurtigbillede gemmer visningen i</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot format:</source>
+        <translation>Format for hurtigbillede:</translation>
+    </message>
+    <message>
         <source>Keep the selection after a constraint</source>
         <translation>Behold markeringen efter en begrænsning</translation>
     </message>
@@ -79660,6 +80738,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Dæmp legemer:</translation>
     </message>
     <message>
+        <source> characters</source>
+        <translation> tegn</translation>
+    </message>
+    <message>
+        <source>Characters a drawing tool&apos;s value field makes room for before it grows</source>
+        <translation>Tegn som værdifeltet i et tegneværktøj har plads til, før det vokser</translation>
+    </message>
+    <message>
+        <source>Value field width:</source>
+        <translation>Værdifeltets bredde:</translation>
+    </message>
+    <message>
         <source>Show &amp;viewport size</source>
         <translation>&amp;Vis visningsvinduets størrelse</translation>
     </message>
@@ -79730,6 +80820,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Drawing tools add the constraints that their snaps and inferences show</source>
         <translation>Tegneværktøjer tilføjer de begrænsninger, som deres fang og slutninger viser</translation>
+    </message>
+    <message>
+        <source>Dark value fields on a dark view</source>
+        <translation>Mørke værdifelter på en mørk visning</translation>
+    </message>
+    <message>
+        <source>Draw the value fields of sketch tools and dimensions dark while the view&apos;s background is dark</source>
+        <translation>Tegn værdifelterne til skitseværktøjer og mål mørke, mens visningens baggrund er mørk</translation>
     </message>
     <message>
         <source>Assembly</source>
@@ -79931,6 +81029,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>C&amp;amera:</source>
         <translation>K&amp;amera:</translation>
+    </message>
+    <message>
+        <source>Show the orientation cube</source>
+        <translation>Vis orienteringskuben</translation>
+    </message>
+    <message>
+        <source>The cube with its Home button, arrows, Pan and Zoom in a corner of the view</source>
+        <translation>Kuben med knappen Hjem, pile, panorering og zoom i et hjørne af visningen</translation>
     </message>
     <message>
         <source> mm</source>
@@ -80295,6 +81401,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Layout:</source>
         <translation>&amp;Layout:</translation>
+    </message>
+    <message>
+        <source>In place of the timeline</source>
+        <translation>I stedet for tidslinjen</translation>
+    </message>
+    <message>
+        <source>Above the timeline</source>
+        <translation>Over tidslinjen</translation>
+    </message>
+    <message>
+        <source>Above the timeline: the timeline stays in sight while a sketch is edited</source>
+        <translation>Over tidslinjen: tidslinjen forbliver synlig, mens en skitse redigeres</translation>
+    </message>
+    <message>
+        <source>Sketch steps:</source>
+        <translation>Skridt i skitse:</translation>
     </message>
     <message>
         <source>Show &amp;quick-access toolbar</source>
@@ -80750,6 +81872,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Planfarve</translation>
     </message>
     <message>
+        <source>Calibrate…</source>
+        <translation>Kalibrer…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler, so that Zoom to Scale shows true sizes</source>
+        <translation>Mål en linje på denne skærm med en lineal, så Zoom til skala viser sande størrelser</translation>
+    </message>
+    <message>
+        <source>Screen size:</source>
+        <translation>Skærmstørrelse:</translation>
+    </message>
+    <message>
         <source>Plane color:</source>
         <translation>Planfarve:</translation>
     </message>
@@ -80904,6 +82038,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The commands that fit the selection</source>
         <translation>De kommandoer, der passer til markeringen</translation>
+    </message>
+    <message>
+        <source>%1 + Shift + mouse wheel</source>
+        <translation>%1 + Skift + musehjul</translation>
+    </message>
+    <message>
+        <source>Select Parent (up) or Select Child (down) of the selection</source>
+        <translation>Vælg overordnet (op) eller underordnet (ned) for markeringen</translation>
     </message>
     <message>
         <source>Middle double-click</source>
@@ -81096,6 +82238,78 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The view cannot turn until it is shown.</source>
         <translation>Visningen kan ikke drejes, før den vises.</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, calibrated</source>
+        <translation>%1 pixel pr. mm, kalibreret</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, from the system</source>
+        <translation>%1 pixel pr. mm, fra systemet</translation>
+    </message>
+    <message>
+        <source>Screen Calibration</source>
+        <translation>Skærmkalibrering</translation>
+    </message>
+    <message>
+        <source>Hold a ruler to the screen, measure the line below from one tick to the other and type its length. Zoom to Scale then shows true sizes on this screen.</source>
+        <translation>Hold en lineal op mod skærmen, mål linjen nedenfor fra den ene streg til den anden, og indtast dens længde. Zoom til skala viser så sande størrelser på denne skærm.</translation>
+    </message>
+    <message>
+        <source>The line&apos;s length as the ruler shows it</source>
+        <translation>Linjens længde, som linealen viser den</translation>
+    </message>
+    <message>
+        <source>&amp;Measured length:</source>
+        <translation>&amp;Målt længde:</translation>
+    </message>
+    <message>
+        <source>Now:</source>
+        <translation>Nu:</translation>
+    </message>
+    <message>
+        <source>Clear Calibration</source>
+        <translation>Ryd kalibrering</translation>
+    </message>
+    <message>
+        <source>Use the size the system reports for this screen again</source>
+        <translation>Brug igen den størrelse, systemet rapporterer for denne skærm</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale</source>
+        <translation>Zoom til skala</translation>
+    </message>
+    <message>
+        <source>Shows the design at this scale on the screen: at 1:1 a length in the design measures the same with a ruler held to the screen.</source>
+        <translation>Viser designet i denne skala på skærmen: ved 1:1 måler en længde i designet det samme med en lineal holdt op mod skærmen.</translation>
+    </message>
+    <message>
+        <source>Screen length to design length, such as 1:1, 2:1 or 1:2.5</source>
+        <translation>Skærmlængde til designlængde, f.eks. 1:1, 2:1 eller 1:2.5</translation>
+    </message>
+    <message>
+        <source>&amp;Scale:</source>
+        <translation>&amp;Skala:</translation>
+    </message>
+    <message>
+        <source>Calibrate Screen…</source>
+        <translation>Kalibrer skærm…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler so that the scale is true</source>
+        <translation>Mål en linje på denne skærm med en lineal, så skalaen er sand</translation>
+    </message>
+    <message>
+        <source>Screen:</source>
+        <translation>Skærm:</translation>
+    </message>
+    <message>
+        <source>Type the scale as two numbers with a colon between them, such as 1:1, 2:1 or 1:2.5.</source>
+        <translation>Skriv skalaen som to tal med et kolon imellem, f.eks. 1:1, 2:1 eller 1:2.5.</translation>
+    </message>
+    <message>
+        <source>Could not zoom to the scale: the view is not shown yet.</source>
+        <translation>Kunne ikke zoome til skalaen: visningen vises endnu ikke.</translation>
     </message>
 </context>
 <context>
@@ -81529,6 +82743,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The account check failed: %1</source>
         <translation>Kontokontrollen mislykkedes: %1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
+        <translation>MitCads værktøjer startede ikke i %1: der er tilsluttet for mange assistenter til MitCad. Luk nogle af dem, eller afbryd dem i menuen på assistentindikatoren, og start derefter en ny samtale.</translation>
+    </message>
+    <message>
+        <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
+        <translation>%1 startede også MCP-servere fra din egen konfiguration: %2. Deres værktøjer hører ikke til MitCad, og chattens Godkendelser gælder ikke for dem.</translation>
     </message>
     <message>
         <source>%1 could not go on with the earlier conversation; a new one started.</source>
@@ -82763,7 +83985,7 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     </message>
     <message>
         <source>What each saw cut takes from the stock, for the stock pieces needed</source>
-        <translation>Hvad hvert savsnit tager fra lageret, for de nødvendige lagerdele</translation>
+        <translation>Hvad hvert savsnit tager fra emnet, for de nødvendige emnestykker</translation>
     </message>
     <message>
         <source>&amp;Kerf:</source>
@@ -83739,8 +84961,20 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Åbning det første gang kræver en MitCad Cloud konto: log ind først.</translation>
     </message>
     <message>
-        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
-        <translation>Dens licens tillader ikke en kopi, så MitCad Cloud kan ikke give sine filer til at åbne.</translation>
+        <source>Its maker has made the project private, so it opens only as a copy in your own projects.</source>
+        <translation>Dens skaber har gjort projektet privat, så det åbnes kun som en kopi i dine egne projekter.</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>Den har intet design at åbne.</translation>
+    </message>
+    <message>
+        <source>Its files from MitCad Cloud were damaged, so it was not opened.</source>
+        <translation>Dens filer fra MitCad Cloud var beskadigede, så den blev ikke åbnet.</translation>
+    </message>
+    <message>
+        <source>It is larger than MitCad takes.</source>
+        <translation>Den er større, end MitCad tager imod.</translation>
     </message>
     <message>
         <source>%1 and %2</source>
@@ -84463,6 +85697,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>En tegnings gittertrin er fra %1 til %2.</translation>
     </message>
     <message>
+        <source>Click on the view its other picks are on.</source>
+        <translation>Klik på visningen, hvor dens andre valg er.</translation>
+    </message>
+    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>En teksthøjde er en størrelse i millimeter, ikke %1.</translation>
     </message>
@@ -84507,8 +85745,24 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Linjeende i visning</translation>
     </message>
     <message>
+        <source>Edge-on circle of %1</source>
+        <translation>Cirkel set fra siden af %1</translation>
+    </message>
+    <message>
+        <source>Click a straight edge</source>
+        <translation>Klik på en lige kant</translation>
+    </message>
+    <message>
         <source>Finding what can be picked on the views…</source>
         <translation>Finder det, der kan vælges i visningerne…</translation>
+    </message>
+    <message>
+        <source>Click the edge that sets the direction (Esc: start again)</source>
+        <translation>Klik på den kant, der angiver retningen (Esc: start forfra)</translation>
+    </message>
+    <message>
+        <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
+        <translation>Klik på de to kanter, cirkler eller hjørner, der skal måles, og derefter på den kant, der angiver retningen</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -84669,6 +85923,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Detail View</source>
         <translation>Detaljevisning</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Hjælpevisning</translation>
     </message>
     <message>
         <source>View %1</source>
@@ -85055,8 +86313,44 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Den navngivne visning har ingen retning, der kan overtages.</translation>
     </message>
     <message>
+        <source>Name</source>
+        <translation>Navn</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Skjult</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tangent</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s hidden edges, whatever the view&apos;s Hidden Edges says</source>
+        <translation>Tegner legemets skjulte kanter, uanset hvad visningens Skjulte kanter siger</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s tangent edges, whatever the view&apos;s Tangent Edges says</source>
+        <translation>Tegner legemets tangentkanter, uanset hvad visningens Tangentkanter siger</translation>
+    </message>
+    <message>
         <source>The occurrences and bodies the view draws</source>
         <translation>De forekomster og legemer, som visningen tegner</translation>
+    </message>
+    <message>
+        <source>Hidden edges chosen for this body</source>
+        <translation>Skjulte kanter valgt for dette legeme</translation>
+    </message>
+    <message>
+        <source>Hidden edges as the view&apos;s Hidden Edges</source>
+        <translation>Skjulte kanter som visningens Skjulte kanter</translation>
+    </message>
+    <message>
+        <source>Tangent edges chosen for this body</source>
+        <translation>Tangentkanter valgt for dette legeme</translation>
+    </message>
+    <message>
+        <source>Tangent edges as the view&apos;s Tangent Edges</source>
+        <translation>Tangentkanter som visningens Tangentkanter</translation>
     </message>
     <message>
         <source>Shows: %1 of %2 bodies</source>
@@ -85065,6 +86359,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Shows or hides the list of the occurrences and bodies the view draws</source>
         <translation>Viser eller skjuler listen over forekomster og legemer, som visningen tegner</translation>
+    </message>
+    <message>
+        <source>Use View Style</source>
+        <translation>Brug visningens stil</translation>
+    </message>
+    <message>
+        <source>The row&apos;s hidden and tangent edges as the view&apos;s Hidden Edges and Tangent Edges</source>
+        <translation>Rækkens skjulte kanter og tangentkanter som visningens Skjulte kanter og Tangentkanter</translation>
     </message>
     <message>
         <source>The 3D view has no direction to take.</source>
@@ -85089,6 +86391,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Click on a view.</source>
         <translation>Klik på en visning.</translation>
+    </message>
+    <message>
+        <source>The edge that sets the direction is on the dimension&apos;s own view: click a straight edge there.</source>
+        <translation>Kanten, der angiver retningen, ligger på målets egen visning: klik på en lige kant der.</translation>
+    </message>
+    <message>
+        <source>Only a straight edge sets the direction: click a straight edge of the view.</source>
+        <translation>Kun en lige kant angiver retningen: klik på en lige kant i visningen.</translation>
     </message>
     <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
@@ -85147,12 +86457,40 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2</source>
+        <translation>Tilslut %1 %2 igen</translation>
+    </message>
+    <message>
+        <source>Auto: the picks choose it, as for a new dimension</source>
+        <translation>Auto: valgene bestemmer det, som for en ny dimension</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>Tilslut %1 %2 igen: klik på en anden kant, cirkel eller et andet hjørne, eller ved siden af dem for kun at dimensionere den første (Enter: behold den markerede, Esc: annuller)</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Esc: cancel)</source>
+        <translation>Tilslut %1 %2 igen: klik på en anden kant, cirkel eller et andet hjørne, eller ved siden af dem for kun at dimensionere den første (Esc: annuller)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
         <translation>Tilslut %1 %2 igen: klik på kanten, cirklen eller hjørnet for valg %3 af %4 (Enter: behold, Esc: annuller)</translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Esc: cancel)</source>
+        <translation>Tilslut %1 %2 igen: klik på kanten, cirklen eller hjørnet for valg %3 af %4 (Esc: annuller)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>Re-attach %1 %2: klik på den kant, cirkel eller hjørne det skal bruge (Esc: annullere)</translation>
+    </message>
+    <message>
+        <source>There is no pick to keep here: click an edge, a circle or a corner of the view.</source>
+        <translation>Her er der intet valg at beholde: klik på en kant, en cirkel eller et hjørne i visningen.</translation>
     </message>
     <message>
         <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
@@ -85161,10 +86499,6 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Balloon %1 is re-attached and now shows item %2.</source>
         <translation>Positionsboble %1 er tilsluttet igen og viser nu element %2.</translation>
-    </message>
-    <message>
-        <source>Click on the view the annotation is on.</source>
-        <translation>Klik på den visning, som anmærkningen er i.</translation>
     </message>
     <message>
         <source>An angle takes a straight edge or line there: click one of the view.</source>
@@ -85205,6 +86539,14 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Aligned</source>
         <translation>Justeret</translation>
+    </message>
+    <message>
+        <source>Parallel to Edge</source>
+        <translation>Parallel med kant</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>Vinkelret på kant</translation>
     </message>
     <message>
         <source>Direction</source>
@@ -85495,20 +86837,40 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
         <translation>Gruppering af identiske dele</translation>
     </message>
     <message>
-        <source>HOLES</source>
-        <translation>HULLER</translation>
-    </message>
-    <message>
-        <source>BENDS</source>
-        <translation>BUKNINGER</translation>
-    </message>
-    <message>
-        <source>BILL OF MATERIALS</source>
-        <translation>STYKLISTE</translation>
-    </message>
-    <message>
         <source>Title</source>
         <translation>Titel</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Øverst</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Nederst</translation>
+    </message>
+    <message>
+        <source>Bottom: the header under the rows, the table growing upward</source>
+        <translation>Nederst: overskriften under rækkerne, tabellen vokser opad</translation>
+    </message>
+    <message>
+        <source>Header Row</source>
+        <translation>Overskriftsrække</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Fed</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursiv</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Understreget</translation>
+    </message>
+    <message>
+        <source>Header Style</source>
+        <translation>Overskriftsstil</translation>
     </message>
     <message>
         <source>The shown columns in their order on the sheet</source>
@@ -86449,6 +87811,10 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     <message>
         <source>Section View</source>
         <translation>Snitvisning</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Hjælpevisning</translation>
     </message>
     <message>
         <source>Linked View</source>
@@ -89552,7 +90918,7 @@ Når du logger ud, logges også de andre Codex-programmer på computeren ud, hvi
     </message>
     <message>
         <source>Editing block %1: change its geometry, then Finish Block; Cancel Block leaves it as it was.</source>
-        <translation>Redigering blok %1: ændre dens geometri, derefter Finish Block; Annuller Block efterlader det som det var.</translation>
+        <translation>Redigerer blok %1: ændr dens geometri, og vælg derefter Afslut blok; Annullér blok efterlader den, som den var.</translation>
     </message>
     <message>
         <source>No block is being edited in this sketch.</source>
@@ -89741,6 +91107,10 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
     <message>
         <source>Drag: the selection moves together as far as its constraints let it.</source>
         <translation>Træk: Markeringen flyttes sammen, så vidt dens begrænsninger tillader det.</translation>
+    </message>
+    <message>
+        <source>The handle did not move: %1</source>
+        <translation>Håndtaget flyttede sig ikke: %1</translation>
     </message>
     <message>
         <source>The tangent did not change: a handle needs a length, and where a tangency holds the direction it stays on the side the curve runs to.</source>
@@ -90310,6 +91680,22 @@ Accept holder %1 uden dem; Annuller tager det tilbage.</translation>
     <message>
         <source>Projects the source again and carries the constraints and dimensions over to the new curves</source>
         <translation>Projicerer kilden igen og overfører begrænsningerne og dimensionerne til de nye kurver</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>Rediger konvertering til kurve</translation>
+    </message>
+    <message>
+        <source>Changes the tolerance or the other settings so that the curve fits again</source>
+        <translation>Ændrer tolerancen eller de andre indstillinger, så kurven passer igen</translation>
+    </message>
+    <message>
+        <source>Convert to Unlinked Sketch Geometry</source>
+        <translation>Konverter til ikke-linket skitsegeometri</translation>
+    </message>
+    <message>
+        <source>Keeps the curve as it is; it no longer follows its original pieces</source>
+        <translation>Beholder kurven, som den er; den følger ikke længere sine oprindelige dele</translation>
     </message>
     <message>
         <source>Settings</source>

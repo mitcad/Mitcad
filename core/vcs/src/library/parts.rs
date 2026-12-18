@@ -3,7 +3,7 @@
 //! manifest, what `library_add` writes into it and what `library check`
 //! says about it. The format is in `docs/libraries.md`, *Parts*; the
 //! model's side (a component of each part, the options shared) in
-//! `core/model-api/src/commands-2.md`, "Library designs of several parts".
+//! `core/model-api/src/reference/linked-designs.md`, "Library designs of several parts".
 //!
 //! ```json
 //! "parts": [{"id": "shell", "name": "Shell", "bodies": ["Shell"]},

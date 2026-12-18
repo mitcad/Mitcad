@@ -48,7 +48,7 @@ struct Slicer {
 // The dialect of a slicer's print settings (mitcad#640, the model's
 // `export` with `dialect`): bambu_studio, orcaslicer, qidi_studio,
 // prusaslicer or cura by its name (or its program's), empty for another
-// program.
+// program, Creality Print among them (mitcad#4347).
 QString slicerDialect(const Slicer& slicer);
 
 // Whether a slicer takes the design's print plates in one 3MF (mitcad#1050,
@@ -109,9 +109,9 @@ struct SlicerSearch {
 };
 
 // The slicers found, each once: Bambu Studio, OrcaSlicer, QIDI Studio,
-// PrusaSlicer and UltiMaker Cura in their usual install folders and the registry
-// (Windows), as application bundles (macOS), on PATH, as Flatpaks and in
-// desktop files (Linux).
+// PrusaSlicer, UltiMaker Cura and Creality Print (mitcad#4347) in their
+// usual install folders and the registry (Windows), as application bundles
+// (macOS), on PATH, as Flatpaks and in desktop files (Linux).
 QVector<Slicer> findSlicers(const SlicerSearch& search = SlicerSearch::system());
 
 // The settings of 3D Print (group "print"), remembered between sends.
@@ -140,8 +140,8 @@ struct PrintSettings {
 //   listens (Cura) or can be found (PrusaSlicer on Windows).
 // - OwnPreference: the slicer hands a file over by itself only when its
 //   own preference to keep one instance is on (Bambu Studio, OrcaSlicer,
-//   QIDI Studio: their command lines refuse --single-instance);
-//   slicerKeepsOneInstance reads it.
+//   QIDI Studio, Creality Print: their command lines refuse
+//   --single-instance); slicerKeepsOneInstance reads it.
 // - BringForward: no way to hand a file over (another program, an
 //   application bundle started with `open -a`): MitCad brings the window
 //   to the front and says that the file was updated.
@@ -160,7 +160,9 @@ QStringList slicerArguments(const Slicer& slicer, const QStringList& files, bool
 bool slicerSingleInstanceSetting(const QByteArray& text);
 // The settings files where an OwnPreference slicer keeps its preferences
 // (the user's configuration folder, a Flatpak's own), the first existing
-// one read by slicerKeepsOneInstance; empty for other slicers.
+// one read by slicerKeepsOneInstance; empty for other slicers. Creality
+// Print has a file per version: those that exist, the one written last
+// first.
 QStringList slicerSettingsFiles(const Slicer& slicer);
 bool slicerKeepsOneInstance(const Slicer& slicer);
 

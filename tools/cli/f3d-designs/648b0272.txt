@@ -17,18 +17,38 @@
 # file has spheres (mitcad#4834). The notch corners of #4 are the file's
 # since mitcad#4932: the side chain's ball rolls on past the resting ball
 # to the mitre, cut by the notch chain's torus run on (OCCT alone on the
-# file's state before #4: within 0.0003 mm of its state after #4). The
-# deviation left is at the bar's end, where #4's notch chain ends at the
-# top and end faces (mitcad#5010). The later roundings' corners are fitted
+# file's state before #4: within 0.0003 mm of its state after #4). At the
+# bar's end #4's notch chain ends 1.1 short of the end face, where its
+# cone meets the top: port patch 5010 (mitcad#5010) rolls the ball on over
+# the side's and the cone's surfaces, cut by the top and the end face (on
+# the file's state before #4 the whole body within 0.0003 mm of the file's
+# state after #4, and #5 on it within 0.0016 mm of the file's state after
+# #5). The later roundings' corners are fitted
 # as spheres within 1e-5 about a neighbour's axis, but the converted body
 # did not check valid and they kept their splines: the vertices kept the
 # kernel's tolerance where the new curves may end up to that far from
-# them, and now cover it (mitcad#4927).
-# Out of the test for 0.90.0 (owner 15.12.2026): Fillet4 (#6) fell back on
-# main; it returns with mitcad#5010.
-face difference: 8
-surface deviation: 0.18
+# them, and now cover it (mitcad#4927). The last trace of the design (the
+# check of 15.12.2026, before it went out of the test) still had the 13
+# conversions refused whole, without the face; a refusal now goes a face
+# at a time, and the trace names the face and its problems.
+# Out of the test for 0.90.0 (owner 15.12.2026) while Fillet4 (#6) fell
+# back, and back in it with mitcad#5271. #6 rounds an arm's end face's
+# outline with 3: the top, a chamfer, the chamfer's foot rounded with 2
+# (tighter than the ball), the side, the bottom chamfer and the bottom. It
+# was parametric until port patch 4702 (the bundle checks up to
+# 14.12.2026) and fell back from then on, on the file's own state before
+# it as well: 4702 splits the chamfer, foot and side chain at the foot, and
+# the chamfer's piece, whose contact on the end face crosses the top
+# rounding's 0.2 from its end, was taken as riding on the top's rounding
+# (the ride check sampled inner points only); the ride failed and the
+# rounding with it. Port patch 5271 samples the contact's ends too: on the
+# file's state before #6 the rounding builds valid with 114 faces, as the
+# file's state after it. The face difference below is the check's of
+# 15.12.2026 with port patch 5010 (142 faces against 140, #6 then the
+# file's stored body); its deviation then was 0.0042 mm, so the row keeps
+# the geometric tolerance (the 0.18 mm at the bar's end are gone with port
+# patch 5010).
+face difference: 2
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13
 inferred: #5
 volume tolerance: 1e-4
-out of the test: item #6 falls back until mitcad#5010

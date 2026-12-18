@@ -404,6 +404,25 @@ fn volume<S>(bodies: &[&(Sig, S)]) -> f64 {
     bodies.iter().map(|(s, _)| s.volume).sum()
 }
 
+/// The centre of the material an operation adds (removes, where it takes
+/// more away than it adds): the bodies it changed, `after`, less those they
+/// were, `before`, each weighed by its volume (mitcad#5112: where the
+/// file's result lies against the replay's tells a result of the file
+/// shifted against its definition from one that is shaped otherwise).
+/// None where the volumes cancel.
+fn added_centre<S>(after: &[&(Sig, S)], before: &[&(Sig, S)]) -> Option<[f64; 3]> {
+    let change = volume(after) - volume(before);
+    if change.abs() < 1e-9 {
+        return None;
+    }
+    let moment = |bodies: &[&(Sig, S)], i: usize| -> f64 {
+        bodies.iter().map(|(s, _)| s.volume * s.center[i]).sum()
+    };
+    Some(std::array::from_fn(|i| {
+        (moment(after, i) - moment(before, i)) / change
+    }))
+}
+
 impl<K: ImportKernel> Importer<'_, K> {
     /// Records candidate `c`, which built a result the file's history did
     /// not take on the bodies at undo depth `depth`: the first decoded
@@ -530,6 +549,18 @@ impl<K: ImportKernel> Importer<'_, K> {
             clock.elapsed().as_secs_f64(),
             report.summary()
         );
+        if tracing()
+            && let (Some(a), Some(b)) =
+                (added_centre(&ours, &gone), added_centre(&theirs, &replaced))
+        {
+            trace!(
+                "{name}: the material it changes is centred at {:.3?}, the file's at {:.3?}: \
+                 the file's {:.3?} from it",
+                a,
+                b,
+                crate::geom::sub(b, a)
+            );
+        }
         Some(Measured {
             report,
             ours: our_side.map(|s| s.points).unwrap_or_default(),
@@ -552,7 +583,7 @@ impl<K: ImportKernel> Importer<'_, K> {
         c: &Candidate,
         item_name: Option<&str>,
     ) -> Result<Vec<FeatureUid>, String> {
-        let budget = self.options.item_seconds;
+        let budget = self.options.item_time();
         self.within(budget, |s| s.try_candidate(index, c, item_name))
     }
 
@@ -898,5 +929,42 @@ impl<K: ImportKernel> Importer<'_, K> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sig(volume: f64, center: [f64; 3]) -> (Sig, ()) {
+        (
+            Sig {
+                volume,
+                area: 1.0,
+                center,
+                faces: 6,
+            },
+            (),
+        )
+    }
+
+    #[test]
+    fn added_material_is_centred_where_it_was_added() {
+        // A 10 mm³ body at the origin grows by a 30 mm³ block centred at
+        // x = 4: the body after is centred at x = 3.
+        let before = sig(10.0, [0.0, 0.0, 0.0]);
+        let after = sig(40.0, [3.0, 0.0, 0.0]);
+        let centre = added_centre(&[&after], &[&before]).unwrap();
+        assert!((centre[0] - 4.0).abs() < 1e-12, "{centre:?}");
+        assert!(centre[1].abs() < 1e-12 && centre[2].abs() < 1e-12);
+        // A new body: its own centre.
+        let new = sig(5.0, [1.0, 2.0, 3.0]);
+        assert_eq!(added_centre(&[&new], &[]), Some([1.0, 2.0, 3.0]));
+        // Removed material (the block cut away again): the centre of what
+        // went.
+        let centre = added_centre(&[&before], &[&after]).unwrap();
+        assert!((centre[0] - 4.0).abs() < 1e-12, "{centre:?}");
+        // Nothing added or removed: no centre.
+        assert_eq!(added_centre(&[&before], &[&before]), None);
     }
 }

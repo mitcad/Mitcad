@@ -29,12 +29,10 @@
 #      sent as a private attachment of the design's part; the stand-in's
 #      copy is the file byte for byte, and the file itself is left where it
 #      was.
-#   6. The same without an account (Send Without an Account, mitcad#5149):
-#      the preview, before anything may be asked, checks the file against
-#      MitCad Cloud's own default limit (200 MiB), not the issue's; Send
-#      registers this computer, then reads the stand-in's policy with that
-#      identity, so its 50 MB holds at Send; the stand-in holds the file
-#      byte for byte, private.
+#   6. The same without an account (mitcad#5194): the preview checks the
+#      file against the stand-in's public 50 MB limit. Send registers this
+#      computer and reads the identity's policy; the stand-in holds the
+#      file byte for byte, private.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feedback-imported-test.sh
@@ -192,7 +190,7 @@ stand_in_holds 'Bug: Imported part to the cloud'
 
 # The sign-in above is kept for its run only (MITCAD_TEST_KEYCHAIN=off):
 # this run starts without an account.
-echo "--- 6. To MitCad Cloud without an account: MitCad Cloud's default, then its stated limit"
+echo "--- 6. To MitCad Cloud without an account: read the public limit before Send"
 MITCAD_TEST_ATTACHMENT_LIMIT=$ISSUE_LIMIT \
   MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_KEYCHAIN=off \
   MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" \

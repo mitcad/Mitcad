@@ -342,7 +342,7 @@ fn link_on_service(service: &Service, url: &str) -> Result<String> {
     }
 }
 
-/// The JSON commands of the app's identity (commands.md "MitCad Cloud:
+/// The JSON commands of the app's identity (reference/documents.md "MitCad Cloud:
 /// the app as an identity").
 pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) -> Result<Value> {
     let text = |field: &str| -> Result<String> {

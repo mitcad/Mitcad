@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Fill Cavity (mitcad#1818; commands.md, "Fill Cavity"): a closed pocket or
+// Fill Cavity (mitcad#1818; reference/solid-features.md, "fill_cavity"): a closed pocket or
 // slit of a body filled with material up to a plane, the cap. In the SOLID
 // tab's MODIFY group, beside Replace Face.
 #include <QJsonObject>

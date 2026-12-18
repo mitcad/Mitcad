@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Edit in Place (mitcad#2321, `commands.md` "Edit in Place"): a linked
+//! Edit in Place (mitcad#2321, `reference/linked-designs.md` "Edit in Place"): a linked
 //! component edited inside the assembly that holds it. Two documents take
 //! part, so the start and the end are functions of both, not commands of
 //! one: [`begin_edit_in_place`] shows the holder's assembly around the

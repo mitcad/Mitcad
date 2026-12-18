@@ -60,7 +60,7 @@ class CommandRegistry;
 // GitHub #1005: its own buttons, split and menu buttons and pins alike, the
 // order kept in the user's layout layer; the group's menu keeps its order).
 // The tabs' menu (mitcad#1975), from a right-click on a tab or the + after
-// the last one: the model tabs with ticks (Solid, Surface, Sheet Parts,
+// the last one: the model tabs with ticks (Solid, Surface, Mesh, Sheet Parts,
 // Build, Make and Manage; each shown by default, Start and the modes'
 // tabs never hidden; the user's layout layer keeps the hidden ones), then
 // Customize Toolbar… (the tab's commands, each with a check box: a button
@@ -101,7 +101,7 @@ public:
   // SHEET for a cut sheet, mitcad#853), the model's tabs hidden, so that
   // the toolbar is one row; closed, they come back with the tab the
   // drawing was opened from shown. Logs "Ribbon tabs: DRAWING (shown
-  // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD,
+  // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD,
   // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)".
   void setDrawingMode(bool open, bool cutSheet = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
@@ -300,7 +300,7 @@ public:
   QRect panelCutout() const { return m_panelCutout; }
 
   // The workspaces of the toolbar panel (setPanel, mitcad#1990): DESIGN
-  // (SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), MAKE (MAKE_PRINT,
+  // (SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), MAKE (MAKE_PRINT,
   // MAKE_LASER and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
   // RENDER tab, while the workspace is chosen: setRenderMode) and DRAWING
   // (a drawing's or a cut sheet's tab, while one is open). The tab row

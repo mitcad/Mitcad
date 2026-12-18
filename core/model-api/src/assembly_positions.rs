@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Positions of an assembly (mitcad#3395, `mitcad_model::assembly_positions`
-//! and `mitcad_model::Document::capture_assembly_position`; see `commands.md`,
+//! and `mitcad_model::Document::capture_assembly_position`; see `reference/assemblies.md`,
 //! "Positions of an assembly"): `capture_assembly_position`,
 //! `recapture_assembly_position`, `rename_assembly_position`,
 //! `delete_assembly_position`, `show_assembly_position`,

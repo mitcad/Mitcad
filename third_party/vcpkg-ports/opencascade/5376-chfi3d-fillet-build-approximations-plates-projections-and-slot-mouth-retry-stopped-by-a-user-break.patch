@@ -1,0 +1,422 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the rounding over slot mouths, the joins of blends across notches,
+and the approximations, corner plates and normal projections a build makes,
+stopped by a user break of its progress range too (mitcad#5376, a
+follow-up of mitcad#5237).
+
+Port patches 5210 and 5237 made the build ask its range in its walks,
+between its stripes, in its corners and in its reconstruction. In the OCCT
+lab, the lip of port test 1210 (its rim rounded with 2.5, the computation
+failing at eight slot mouths) still answered a break up to 0.6 s late, and
+until its end where the break fell after the computation: the rounding over
+slot mouths (port patch 1210) ran after Compute had returned, in no scope,
+and its own rounding of the body with the slabs cut out spent a third of a
+second joining the blends across the slabs' notches without a question.
+
+- BRepFilletAPI_MakeFillet::Build names the range's scope as the thread's
+  (Message_ThreadUserBreak::Sentry) for the whole build; Compute gets the
+  whole range, its progress as before. BuildOverSlotMouths asks the scope
+  before it starts and before each mouth and the result's check, gives its
+  booleans (the cut, the splits, the commons, the fuses) ranges asking it,
+  and its inner rounding, built without a range, keeps the scope. A break
+  there: false, not done, no result.
+- BuildOverSlotMouths notes the tolerances of the body's vertices, edges
+  and faces when it starts and puts them back when it builds nothing (a
+  user break, a failure, an exception). Its booleans run on the body in
+  their default, destructive mode and set those tolerances in place: a
+  whole construction raised 274 of the lip's, and one broken in its cut
+  set 96 of them lower again, so a broken build left the input changed.
+  A construction that builds keeps them, as before: its result shares
+  those sub-shapes. (Running the booleans non-destructive kept the input
+  as it was too, but changed the result: the lab case 4679 rounded with
+  155 faces instead of 141.)
+- ChFi3d_JoinAcrossNotches asks before each end and each candidate for its
+  other end; Compute asks after the joins and after the tight corners'
+  passes, before the rides.
+- AdvApprox_ApproxAFunction asks before each piece of its approximation
+  (the walked blends' surfaces, Approx_SweepApproximation; projected
+  curves, Approx_CurveOnSurface): not done, as an approximation that
+  failed. The plate of a corner of four or more roundings
+  (PerformMoreThreeCorner) is solved in a range asking the scope (GeomPlate
+  asks its range). BRepAlgo_NormalProjection asks before each face and each
+  projected curve: not done.
+
+With no scope named (any algorithm outside a fillet build given a range),
+nothing changes: UserBreak is false and the ranges are empty.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_NormalProjection.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_NormalProjection.cxx
+index 696a7966..2180072a 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_NormalProjection.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_NormalProjection.cxx
+@@ -31,6 +31,7 @@
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <GeomAdaptor.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <ProjLib_HCompProjectedCurve.hxx>
+ #include <StdFail_NotDone.hxx>
+@@ -222,6 +223,15 @@ void BRepAlgo_NormalProjection::Build()
+     Elementary                          = IsElementary(*hcur);
+     for (j = 1; j <= NbFaces; j++)
+     {
++      // A user break of this thread's scope (a fillet build's corner,
++      // mitcad#5376) stops the projection before each face and each curve
++      // it found: not done (Message_ThreadUserBreak; no scope, no question
++      // answered yes). Its approximations and the projection's searches ask
++      // too (AdvApprox_ApproxAFunction, Extrema_GenExtPS).
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return;
++      }
+       occ::handle<BRepAdaptor_Surface> hsur =
+         new BRepAdaptor_Surface(TopoDS::Face(Faces->Value(j)));
+ 
+@@ -253,6 +263,10 @@ void BRepAlgo_NormalProjection::Build()
+ 
+       for (k = 1; k <= HProjector->NbCurves(); k++)
+       {
++        if (Message_ThreadUserBreak::UserBreak())
++        {
++          return;
++        }
+         if (HProjector->IsSinglePnt(k, P2d))
+         {
+ #ifdef OCCT_DEBUG
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+index 265ab8bb..3f0a6ed6 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+@@ -19,6 +19,8 @@
+ #include <ChFiDS_Spine.hxx>
+ #include <Geom_Surface.hxx>
+ #include <Law_Linear.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS_Edge.hxx>
+@@ -395,9 +397,17 @@ void BRepFilletAPI_MakeFillet::Build(const Message_ProgressRange& theRange)
+ {
+   mySlotMouthHistory.Nullify();
+   // (A user break of theRange stops the build inside, mitcad#5210: it is
+-  // not done, and nothing else is tried.)
+-  myBuilder.Compute(theRange);
+-  if (!myBuilder.IsDone() && (theRange.UserBreak() || BuildOverSlotMouths()))
++  // not done, and nothing else is tried.) The range's scope is this
++  // thread's for the whole build (Message_ThreadUserBreak, mitcad#5376), so
++  // that the rounding over slot mouths tried after a failed computation
++  // stops at a user break too: its booleans are given ranges asking it, and
++  // its own rounding of the body with the slabs cut out, built without a
++  // range of its own, keeps this one. The computation gets the whole range,
++  // its progress as before.
++  Message_ProgressScope           aPS(theRange, "Fillets", 1);
++  Message_ThreadUserBreak::Sentry aUserBreakScope(aPS);
++  myBuilder.Compute(aPS.Next());
++  if (!myBuilder.IsDone() && (aPS.UserBreak() || BuildOverSlotMouths()))
+   {
+     return;
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+index 3ced9597..2eb96226 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+@@ -20,9 +20,14 @@
+ #include <BRepPrimAPI_MakeBox.hxx>
+ #include <BRepPrimAPI_MakeCylinder.hxx>
+ #include <BRepTools.hxx>
++#include <BRep_TEdge.hxx>
++#include <BRep_TFace.hxx>
++#include <BRep_TVertex.hxx>
+ #include <BRep_Tool.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <GeomLib.hxx>
++#include <Message_ProgressIndicator.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_BoundedSurface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+@@ -312,10 +317,75 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+   } aGuard(aDepth);
+ 
+   const TopoDS_Shape& aBody = myBuilder.InitialShape();
+-  if (aBody.IsNull())
++  // A user break of the build's scope (Build's, Message_ThreadUserBreak,
++  // mitcad#5376) stops this construction between its steps, its booleans
++  // (given ranges asking it) and its rounding of the body with the slabs
++  // cut out (which keeps the scope): false, nothing built, the body as it
++  // was.
++  if (aBody.IsNull() || Message_ThreadUserBreak::UserBreak())
+   {
+     return false;
+   }
++  // The body's tolerances as they were (mitcad#5376). This construction's
++  // booleans run on the body in their default, destructive mode: they set
++  // the tolerances of the body's vertices and edges in place (a whole
++  // construction raised them; one broken in its cut set some lower again).
++  // When it builds nothing (a user break, a failure, an exception) they are
++  // put back, so that the input is as it was; a result built keeps them, as
++  // the result shares those sub-shapes.
++  struct ToleranceKeeper
++  {
++    NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> myTolerance;
++    bool                                                                myBuilt = false;
++
++    explicit ToleranceKeeper(const TopoDS_Shape& theShape)
++    {
++      for (TopExp_Explorer aEx(theShape, TopAbs_VERTEX); aEx.More(); aEx.Next())
++      {
++        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Vertex(aEx.Current())));
++      }
++      for (TopExp_Explorer aEx(theShape, TopAbs_EDGE); aEx.More(); aEx.Next())
++      {
++        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Edge(aEx.Current())));
++      }
++      for (TopExp_Explorer aEx(theShape, TopAbs_FACE); aEx.More(); aEx.Next())
++      {
++        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Face(aEx.Current())));
++      }
++    }
++
++    ~ToleranceKeeper()
++    {
++      if (myBuilt)
++      {
++        return;
++      }
++      for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator it(myTolerance); it.More();
++           it.Next())
++      {
++        const TopoDS_Shape& aS = it.Key();
++        if (aS.TShape().IsNull() || aS.Locked())
++        {
++          continue;
++        }
++        if (aS.ShapeType() == TopAbs_VERTEX)
++        {
++          occ::down_cast<BRep_TVertex>(aS.TShape())->Tolerance(it.Value());
++        }
++        else if (aS.ShapeType() == TopAbs_EDGE)
++        {
++          occ::down_cast<BRep_TEdge>(aS.TShape())->Tolerance(it.Value());
++        }
++        else if (aS.ShapeType() == TopAbs_FACE)
++        {
++          occ::down_cast<BRep_TFace>(aS.TShape())->Tolerance(it.Value());
++        }
++      }
++    }
++
++    ToleranceKeeper(const ToleranceKeeper&)            = delete;
++    ToleranceKeeper& operator=(const ToleranceKeeper&) = delete;
++  } aKeeper(aBody);
+   try
+   {
+     OCC_CATCH_SIGNALS
+@@ -371,7 +441,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       aCut.SetArguments(aArgs);
+       aCut.SetTools(aBoxes);
+       aCut.SetRunParallel(true);
+-      aCut.Build();
++      aCut.Build(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+     }
+     if (!aCut.IsDone() || aCut.HasErrors())
+     {
+@@ -462,6 +532,10 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+     NCollection_DataMap<occ::handle<Standard_Transient>, TopoDS_Shape> aToolOrigin;
+     for (int im = 0; im < aMouths.Length(); im++)
+     {
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return false;
++      }
+       const SlotMouth& aM  = aMouths[im];
+       const gp_Dir     aY  = aM.Up.Crossed(aM.Axis);
+       const gp_Pnt     aPV = BRep_Tool::Pnt(aM.Vertex);
+@@ -606,7 +680,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+         aTools.Append(BRepBuilderAPI_MakeFace(gp_Pln(aPV, aM.Up), -1.e3, 1.e3, -1.e3, 1.e3).Face());
+         aSplit.SetArguments(aArgs);
+         aSplit.SetTools(aTools);
+-        aSplit.Build();
++        aSplit.Build(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+         if (!aSplit.IsDone() || aSplit.HasErrors())
+         {
+           return false;
+@@ -638,7 +712,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       const TopoDS_Shape aBar =
+         BRepPrimAPI_MakeCylinder(gp_Ax2(aM.Origin.Translated(gp_Vec(aM.Axis) * -aL), aM.Axis), aM.Rho, 2. * aL)
+           .Shape();
+-      BRepAlgoAPI_Fuse aEndOp(aUnder, aBar);
++      BRepAlgoAPI_Fuse aEndOp(aUnder,
++                              aBar,
++                              Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+       if (!aEndOp.IsDone() || aEndOp.HasErrors())
+       {
+         return false;
+@@ -655,7 +731,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       theOp.SetArguments(aArgs);
+       theOp.SetTools(theTools);
+       theOp.SetRunParallel(true);
+-      theOp.Build();
++      theOp.Build(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+       return theOp.IsDone() && !theOp.HasErrors();
+     };
+     BRepAlgoAPI_Common aSlabsOp;
+@@ -672,7 +748,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       NCollection_List<TopoDS_Shape>::Iterator aItP(aPasts);
+       for (int aK = 0; aItP.More(); aItP.Next(), aK++)
+       {
+-        BRepAlgoAPI_Cut aPastOp(aItP.Value(), aEndOf[aK / 2]);
++        BRepAlgoAPI_Cut aPastOp(aItP.Value(),
++                                aEndOf[aK / 2],
++                                Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+         if (!aPastOp.IsDone() || aPastOp.HasErrors())
+         {
+           return false;
+@@ -694,7 +772,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       aFuse.SetArguments(aArgs);
+       aFuse.SetTools(aPieces);
+       aFuse.SetRunParallel(true);
+-      aFuse.Build();
++      aFuse.Build(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+     }
+     if (!aFuse.IsDone() || aFuse.HasErrors())
+     {
+@@ -706,7 +784,8 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+     {
+       aNbSolids++;
+     }
+-    if (aNbSolids != 1 || !BRepCheck_Analyzer(aResult).IsValid())
++    if (aNbSolids != 1 || Message_ThreadUserBreak::UserBreak() || !BRepCheck_Analyzer(aResult).IsValid()
++        || Message_ThreadUserBreak::UserBreak())
+     {
+       return false;
+     }
+@@ -816,6 +895,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       myMap.Add(aEx.Current());
+     }
+     mySlotMouthHistory = aHistory;
++    aKeeper.myBuilt    = true;
+     Done();
+     return true;
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 246cb040..79839acd 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -12255,6 +12255,11 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+   {
+     // Blends of two ends meeting over a notch of their face's rim.
+     ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d, &myEVIMap);
++    // (The joins stop between their ends at a user break, mitcad#5376.)
++    if (aStopped())
++    {
++      return;
++    }
+     // The corners of contours split at a wall's corner tighter than their
+     // radius (SplitAtTightCorners).
+     bool aTight = false;
+@@ -12307,6 +12312,10 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       myFailure = Failure_Corner;
+     }
+   }
++  if (aStopped())
++  {
++    return;
++  }
+   // (Obstacle edges of rolling blends that start at a point of the edge
+   // where another blend's contact on the consumed face was cut down to it,
+   // with that point: the edge goes whole, its part up to that point taken
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 2f8c244d..9b42438e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -118,6 +118,7 @@
+ #include <gp_Vec.hxx>
+ #include <gp_XYZ.hxx>
+ #include <math_Vector.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_Failure.hxx>
+@@ -33925,6 +33926,15 @@ void ChFi3d_JoinAcrossNotches(
+     }
+     for (int ea = 0; ea < 2; ea++)
+     {
++      // A user break of the build's scope (Message_ThreadUserBreak,
++      // mitcad#5376) stops the joins before each end and each candidate
++      // for its other end: the ends joined so far stay joined, and the
++      // build stops after this (ChFi3d_Builder::Compute). The joins of a
++      // lip's rim cut into pieces by eight slabs took a third of a second.
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        return;
++      }
+       const bool aFirst = ea == 0;
+       if (joined(SA, aFirst) || spA->Status(aFirst) == ChFiDS_FreeBoundary || spA->Status(aFirst) == ChFiDS_Closed)
+       {
+@@ -33949,6 +33959,10 @@ void ChFi3d_JoinAcrossNotches(
+         }
+         for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(Stripes); itB.More() && !done; itB.Next())
+         {
++          if (Message_ThreadUserBreak::UserBreak())
++          {
++            return;
++          }
+           const occ::handle<ChFiDS_Stripe>& SB  = itB.Value();
+           const occ::handle<ChFiDS_Spine>&  spB = SB->Spine();
+           if (spB.IsNull() || spB->IsPeriodic() || SB->SetOfSurfData().IsNull() || SB->SetOfSurfData()->IsEmpty())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 2c19c6b9..53da1d94 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -100,6 +100,8 @@
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <math_Matrix.hxx>
++#include <Message_ProgressIndicator.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <PLib.hxx>
+ #include <Precision.hxx>
+ #include <GCPnts_AbscissaPoint.hxx>
+@@ -4842,7 +4844,9 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   ChFi3d_InitChron(ch); // init performances for plate
+ #endif
+ 
+-  PSurf.Perform();
++  // (In a range asking the build's scope, mitcad#5376: a user break stops
++  // the plate's solving, and the plate is not done, as one that failed.)
++  PSurf.Perform(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+ 
+ #ifdef OCCT_DEBUG
+   ChFi3d_ResultChron(ch, t_plate); // result performances for plate
+diff --git a/src/ModelingData/TKG3d/AdvApprox/AdvApprox_ApproxAFunction.cxx b/src/ModelingData/TKG3d/AdvApprox/AdvApprox_ApproxAFunction.cxx
+index 2c21a289..1e858e00 100644
+--- a/src/ModelingData/TKG3d/AdvApprox/AdvApprox_ApproxAFunction.cxx
++++ b/src/ModelingData/TKG3d/AdvApprox/AdvApprox_ApproxAFunction.cxx
+@@ -31,6 +31,7 @@
+ #include <gp_Vec.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <math_Vector.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <PLib.hxx>
+ #include <PLib_JacobiPolynomial.hxx>
+ #include <Standard_ConstructionError.hxx>
+@@ -483,6 +484,15 @@ void AdvApprox_ApproxAFunction::Approximation(
+     // HP port: the compiler refuses branching
+     goto_fin_de_boucle = false;
+ 
++    // A user break of this thread's scope (a fillet build's, mitcad#5376)
++    // stops the approximation before its next piece: not done, as one that
++    // failed (Message_ThreadUserBreak; no scope, no question answered yes).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      ErrorCode = 1;
++      return;
++    }
++
+     //---- Compute the approximation curve in the Jacobi basis -----
+ 
+     Approx.Perform(LocalDimension,

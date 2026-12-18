@@ -11,10 +11,12 @@
 // Mesh and Insert DXF, and Insert Component in the ASSEMBLE group; files
 // dropped on the window.
 #include "../MainWindow.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/ModelMessages.hpp"
 #include "../WindowManager.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -25,6 +27,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
@@ -476,6 +479,20 @@ void MainWindow::registerFileCommands() {
                                QStringLiteral("document properties")};
   designProperties.enabled = [this] { return m_controller != nullptr; };
   m_registry->add(designProperties);
+  // Optimize Design… (mitcad#5143, browser/OptimizeDesignDialog.cpp): the
+  // design's unused resources with their sizes, the checked ones removed as
+  // one undo step; beside Design Properties in Manage › Design and the File
+  // menu.
+  CommandDef optimizeDesign =
+      def("file.optimize_design", tr("Optimize Design…"), "optimize-design",
+          tr("Lists what nothing in the design uses, with sizes, to remove it"),
+          [this] { m_controller->openOptimizeDesign(); });
+  optimizeDesign.keywords = {QStringLiteral("unused"),       QStringLiteral("purge"),
+                             QStringLiteral("clean up"),     QStringLiteral("file size"),
+                             QStringLiteral("smaller file"), QStringLiteral("textures"),
+                             QStringLiteral("materials"),    QStringLiteral("appearances")};
+  optimizeDesign.enabled = [this] { return m_controller != nullptr && !windowReadOnly(); };
+  m_registry->add(optimizeDesign);
   // Manage › Design and Manage › Rules (mitcad#1982). Recompute All: every
   // feature evaluated again from the start, without the cached results
   // (`recompute` with `all`), as a job with its progress and Cancel; what
@@ -556,6 +573,7 @@ void MainWindow::prepareFileMenuActions() {
       {"file.save_version", tr("Save &with Description…")},
       {"file.version_history", tr("Version &History…")},
       {"file.design_properties", tr("Design Proper&ties…")},
+      {"file.optimize_design", tr("Optimi&ze Design…")},
       {"file.open_project", tr("&Open Project…")},
       {"file.open_remote", tr("Open from &Git…")},
       {"file.sync", tr("&Sync")},
@@ -701,6 +719,10 @@ void MainWindow::updateRecentMenu() {
 // Opening
 
 bool MainWindow::openFile(const QString& path, QString& error) {
+  // Busy until the design or import is shown (mitcad#5211): every way a
+  // file opens comes here (the Projects panel, a file given to MitCad, a
+  // link); joined to the guard of Open… or the window manager's open.
+  const WaitCursor busy(QStringLiteral("open %1").arg(QFileInfo(path).fileName()), WaitCursor::Nesting::Join);
   const QFileInfo info(path);
   const FileKind kind = fileKind(path);
   if (kind != FileKind::Design && !info.isFile()) {
@@ -799,6 +821,14 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
   const QString name = QFileInfo(path).fileName();
   const QString file = QFileInfo(path).absoluteFilePath();
   const FileKind kind = fileKind(path);
+  // With MITCAD_LOG_TIMING, when the open starts on the clock UI tests
+  // read (mitcad#4966): the open of a file passed at the start is timed
+  // from here, not from the application's own start.
+  if (timingLogged()) {
+    qDebug().noquote() << QStringLiteral("Open of %1 started at %2 ms since the epoch")
+                              .arg(name)
+                              .arg(QDateTime::currentMSecsSinceEpoch());
+  }
   // A STEP assembly's choice, asked when the user opens it (mitcad#1274).
   QString structure;
   bool repeatedParts = false;
@@ -894,6 +924,14 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
                              .arg(result.value(QStringLiteral("text_count")).toInt())
                              .arg(model.value(QStringLiteral("regions")).toArray().size())
                              .arg(result.value(QStringLiteral("warnings")).toArray().size());
+    // With MITCAD_LOG_TIMING, when the open ended on the same clock as its
+    // start above (mitcad#5257): UI tests time the open to here, not to
+    // when their own waits for the window let them look.
+    if (timingLogged()) {
+      qDebug().noquote() << QStringLiteral("Open of %1 ended at %2 ms since the epoch")
+                                .arg(name)
+                                .arg(QDateTime::currentMSecsSinceEpoch());
+    }
     showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
   } else if (kind == FileKind::Board) {
     logBoardInserted(name, result);
@@ -1105,25 +1143,39 @@ bool MainWindow::viewTakesProjectDesign(const QPoint& global) const {
                       [&covers](const QDockWidget* dock) { return dock->isFloating() && covers(dock); });
 }
 
-void MainWindow::dropProjectDesign(const QString& path, const QPoint& global) {
-  const QString file = QFileInfo(path).fileName();
+void MainWindow::dropProjectDesigns(const QStringList& paths, const QPoint& global) {
+  if (paths.isEmpty()) {
+    return;
+  }
+  QStringList files;
+  for (const QString& path : paths) {
+    files << QFileInfo(path).fileName();
+  }
   const QPointF at = m_viewer->mapFromGlobal(QPointF(global));
   qInfo().noquote() << QStringLiteral("Projects panel: %1 dropped on the 3D view at %2,%3")
-                           .arg(file)
+                           .arg(files.join(QStringLiteral(", ")))
                            .arg(qRound(at.x()))
                            .arg(qRound(at.y()));
   // Refused at once, whatever is open: waiting would not change it. The
   // check reads the document, so not while a job computes it (mitcad#2527):
-  // then Insert Component checks when the design comes in.
+  // then Insert Component checks when the design comes in. Of several
+  // designs (mitcad#5418) only when none can go in: else Insert Component
+  // skips those and says why.
   if (!modelBusy()) {
-    const QString refusal = insertRefusal(path);
-    if (!refusal.isEmpty()) {
-      showStatus(refusal, NoticeLevel::Warning);
+    QStringList refusals;
+    for (const QString& path : paths) {
+      const QString refusal = insertRefusal(path);
+      if (!refusal.isEmpty()) {
+        refusals << refusal;
+      }
+    }
+    if (refusals.size() == paths.size()) {
+      showStatus(refusals.join(QLatin1Char(' ')), NoticeLevel::Warning);
       return;
     }
   }
   Arrival arrival;
-  arrival.paths = {path};
+  arrival.paths = paths;
   arrival.drop = ViewDrop{at, std::nullopt};
   arrival.project = true;
   // Its place worked out now, before the camera can move; while a job
@@ -1138,22 +1190,31 @@ void MainWindow::dropProjectDesign(const QString& path, const QPoint& global) {
   });
 }
 
-void MainWindow::insertDroppedDesign(const QString& path, const std::optional<ViewDrop>& drop) {
+void MainWindow::insertDroppedDesigns(const QStringList& paths, const std::optional<ViewDrop>& drop) {
+  if (paths.isEmpty()) {
+    return;
+  }
   leaveStartPage();
-  // Worked out at the drop (dropProjectDesign).
+  // Worked out at the drop (dropProjectDesigns).
   const QJsonValue at = drop ? drop->at.value_or(QJsonValue()) : QJsonValue();
+  const QString file = QFileInfo(paths.first()).fileName();
   if (at.isObject()) {
     const QJsonArray point = at.toObject().value(QStringLiteral("translation")).toArray();
     qInfo().noquote() << QStringLiteral("Projects panel: %1 goes in at the face under the drop, at %2, %3, %4 mm")
-                             .arg(QFileInfo(path).fileName())
+                             .arg(file)
                              .arg(point.at(0).toDouble(), 0, 'f', 3)
                              .arg(point.at(1).toDouble(), 0, 'f', 3)
                              .arg(point.at(2).toDouble(), 0, 'f', 3);
   } else {
-    qInfo().noquote() << QStringLiteral("Projects panel: %1 goes in at the origin (no face under the drop)")
-                             .arg(QFileInfo(path).fileName());
+    qInfo().noquote() << QStringLiteral("Projects panel: %1 goes in at the origin (no face under the drop)").arg(file);
   }
-  insertComponent(path, at);
+  if (paths.size() == 1) {
+    insertComponent(paths.first(), at);
+    return;
+  }
+  // Several designs (mitcad#5418): as Insert from a Project inserts them,
+  // the first at the drop, the others beside it.
+  insertComponents(paths, at);
 }
 
 QString MainWindow::insertRefusal(const QString& path) {
@@ -1360,7 +1421,14 @@ bool MainWindow::importPath(const QString& path, bool interactive, QString* erro
     }
     const int depth = undoDepth();
     QJsonObject imported;
-    ok = importCad(path, choice.unitMillimetres, &reason, &imported);
+    // Move to origin (mitcad#5435): the model's Move in the import's undo
+    // step, before any conversion, so that the solid and its kept mesh
+    // body stay together.
+    ok = importCad(path, choice.unitMillimetres, &reason, &imported, QString(), false, std::nullopt,
+                   choice.toOrigin);
+    if (ok && choice.toOrigin) {
+      logMovedToOrigin(path, imported);
+    }
     if (ok && choice.convert) {
       convertInsertedMeshes(path, imported, choice, depth);
     }
@@ -1413,7 +1481,8 @@ std::optional<QString> MainWindow::askImportStructure(const QString& path, bool*
 }
 
 bool MainWindow::importCad(const QString& path, double unitMillimetres, QString* error, QJsonObject* imported,
-                           const QString& structure, bool repeatedParts, std::optional<bool> wrap) {
+                           const QString& structure, bool repeatedParts, std::optional<bool> wrap,
+                           bool toOrigin) {
   if (!canChangeModel()) {
     *error = changeBlockedReason();
     return false;
@@ -1434,6 +1503,10 @@ bool MainWindow::importCad(const QString& path, double unitMillimetres, QString*
   if (wrap) {
     command.insert(QStringLiteral("wrap"), *wrap);
   }
+  // Moved to the origin in the same undo step (mitcad#5435).
+  if (toOrigin) {
+    command.insert(QStringLiteral("to_origin"), true);
+  }
   QJsonObject result;
   if (!runModelCommand(command, &result)) {
     *error = m_lastError;
@@ -1446,6 +1519,70 @@ bool MainWindow::importCad(const QString& path, double unitMillimetres, QString*
   showImported(*this, QFileInfo(path).fileName(), result);
   m_viewer->fitAll();
   return true;
+}
+
+void MainWindow::logMovedToOrigin(const QString& path, const QJsonObject& imported) {
+  const QString file = QFileInfo(path).fileName();
+  // A coordinate in mm to a micrometre's millionth, without "-0".
+  const auto number = [](double value) {
+    const double rounded = std::round(value * 1e6) / 1e6;
+    return QString::number(rounded == 0.0 ? 0.0 : rounded, 'g', 12);
+  };
+  const auto point = [&number](const QJsonArray& p) {
+    return QStringLiteral("(%1, %2, %3)").arg(number(p.at(0).toDouble()), number(p.at(1).toDouble()),
+                                              number(p.at(2).toDouble()));
+  };
+  const QJsonObject moved = imported.value(QStringLiteral("to_origin")).toObject();
+  QStringList names;
+  for (const QJsonValue& feature : moved.value(QStringLiteral("features")).toArray()) {
+    names << feature.toObject().value(QStringLiteral("name")).toString();
+  }
+  if (names.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Insert Mesh: %1 is at the origin already").arg(file);
+  } else {
+    qInfo().noquote() << QStringLiteral("Insert Mesh moved %1 to the origin by %2: offset %3 mm")
+                             .arg(file, names.join(QStringLiteral(", ")),
+                                  point(moved.value(QStringLiteral("offset")).toArray()));
+  }
+  // The box of the bodies the import made in the component it went into
+  // (those of a component it made are in that component's coordinates),
+  // as the model measures them after the move (UI tests).
+  QSet<QString> uids;
+  for (const QJsonValue& body : imported.value(QStringLiteral("bodies")).toArray()) {
+    uids.insert(body.toObject().value(QStringLiteral("uid")).toString());
+  }
+  const QJsonArray bodies =
+      queryOrError({{QStringLiteral("query"), QStringLiteral("bodies")}, {QStringLiteral("bbox"), true}}).toArray();
+  std::optional<QString> component;
+  double low[3] = {0.0, 0.0, 0.0};
+  double high[3] = {0.0, 0.0, 0.0};
+  bool found = false;
+  for (const QJsonValue& value : bodies) {
+    const QJsonObject body = value.toObject();
+    if (!uids.contains(body.value(QStringLiteral("uid")).toString())) {
+      continue;
+    }
+    const QString in = body.value(QStringLiteral("component")).toString();
+    if (!component) {
+      component = in;
+    }
+    const QJsonObject box = body.value(QStringLiteral("bbox")).toObject();
+    const QJsonArray min = box.value(QStringLiteral("min")).toArray();
+    const QJsonArray max = box.value(QStringLiteral("max")).toArray();
+    if (in != *component || min.size() != 3 || max.size() != 3) {
+      continue;
+    }
+    for (int i = 0; i < 3; ++i) {
+      low[i] = found ? std::min(low[i], min.at(i).toDouble()) : min.at(i).toDouble();
+      high[i] = found ? std::max(high[i], max.at(i).toDouble()) : max.at(i).toDouble();
+    }
+    found = true;
+  }
+  if (found) {
+    qInfo().noquote() << QStringLiteral("Insert Mesh box of %1: %2 to %3 mm")
+                             .arg(file, point(QJsonArray{low[0], low[1], low[2]}),
+                                  point(QJsonArray{high[0], high[1], high[2]}));
+  }
 }
 
 void MainWindow::convertInsertedMeshes(const QString& path, const QJsonObject& imported,
@@ -2126,7 +2263,7 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
   }
 }
 
-void MainWindow::insertComponents(const QStringList& paths) {
+void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at) {
   if (!canChangeModel()) {
     return;
   }
@@ -2151,7 +2288,7 @@ void MainWindow::insertComponents(const QStringList& paths) {
   if (designs.size() < 2) {
     // One left: inserted as one design is, with Choose parts….
     if (!designs.isEmpty()) {
-      insertComponent(designs.first());
+      insertComponent(designs.first(), at);
     }
     tellRefused();
     return;
@@ -2280,8 +2417,9 @@ void MainWindow::insertComponents(const QStringList& paths) {
     }
     plan.row = how->row;
   }
-  // One after another, the first at the origin of the active component,
-  // each after it beside the ones before; one undo step.
+  // One after another, the first at the origin of the active component (at
+  // a drop's place, mitcad#5418), each after it beside the ones before; one
+  // undo step.
   const int depth = undoDepth();
   std::optional<double> right;
   QStringList inserted;
@@ -2307,6 +2445,11 @@ void MainWindow::insertComponents(const QStringList& paths) {
     }
     if (plan.copyIntoProject) {
       command.insert(QStringLiteral("copy_into_project"), true);
+    }
+    // Dropped from the Projects panel (mitcad#5418): the first that goes
+    // in at the drop, the others beside it.
+    if (at.isObject() && inserted.isEmpty()) {
+      command.insert(QStringLiteral("transform"), at);
     }
     QJsonObject result;
     if (!runModelCommand(command, &result)) {
@@ -2349,7 +2492,8 @@ void MainWindow::insertComponents(const QStringList& paths) {
                                 failed.isEmpty() ? QString()
                                                  : QStringLiteral("; not in: %1").arg(failed.join(QStringLiteral(", "))),
                                 stopped ? QStringLiteral("; stopped") : QString());
-  if (count > 0) {
+  // Dropped at a face, the view stays as a single drop leaves it.
+  if (count > 0 && !at.isObject()) {
     m_viewer->fitAll();
   }
   if (copied.size() == 1) {

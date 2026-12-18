@@ -3,7 +3,7 @@
 //! `document/cam.rs`): setups, their operations, the machines with their
 //! tool libraries kept with the design, the machine library's files, the
 //! toolpaths computed through the crate `mitcad-cam` and the G-code of a
-//! setup. See `commands.md`, "CAM: setups, operations and machines".
+//! setup. See `reference/manufacturing.md`, "CAM: setups, operations and machines".
 
 use std::path::Path;
 

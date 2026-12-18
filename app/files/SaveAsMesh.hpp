@@ -3,9 +3,9 @@
 
 // Save As Mesh (mitcad#734): the bodies of what was chosen in a body's or
 // a component's context menu (the browser's or the view's) to mesh files,
-// written by the model's `export` (core/model-api/src/commands.md, "Save As
-// Mesh"). This is what is saved and how the files are named, in plain Qt
-// Core; MainWindowSaveAsMesh.cpp asks and writes.
+// written by the model's `export` (core/model-api/src/reference/import-export.md, "Mesh
+// files in a unit with a longest edge"). This is what is saved and how the
+// files are named, in plain Qt Core; MainWindowSaveAsMesh.cpp asks and writes.
 
 #include <QHash>
 #include <QJsonArray>
@@ -42,6 +42,9 @@ struct MeshPlan {
   QStringList bodies;   // the solid and mesh bodies, each once, in the items' order
   QStringList names;    // their names
   QStringList skipped;  // the names of surface and empty bodies left out
+  // The names of the bodies left out as hidden (mitcad#5366): placed in a
+  // component picked only where they are hidden, and not picked otherwise.
+  QStringList hidden;
   // The occurrence every item shares ("O1/O4"), which `export` writes only
   // the placements of; empty: the bodies where the design shows them.
   QString occurrence;
@@ -59,9 +62,15 @@ struct MeshPlan {
 };
 
 // The plan for `items`: bodies by the `instances` query (with hidden ones:
-// `body`, `path`; a component's bodies are those placed in its occurrence
-// and the occurrences in it, the root's every body), `bodies` by uid,
-// `components` the components' names by uid, `design` the design's name.
+// `body`, `path`, `visible`; a component's bodies are those placed in its
+// occurrence and the occurrences in it, the root's every body), `bodies`
+// by uid, `components` the components' names by uid, `design` the
+// design's name. A component picked stands for what is shown in it
+// (mitcad#5366): a body placed in it only where it is hidden (its light
+// bulb, or an occurrence on the way, off) is left out (`hidden`), unless
+// nothing in the component is shown, when it stands for all its bodies; a
+// body picked is saved even when it is hidden. meshItemsBodies and
+// meshItemsOccurrences follow the same rule.
 MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instances,
                         const QHash<QString, MeshBody>& bodies, const QHash<QString, QString>& components,
                         const QString& design);
@@ -70,15 +79,18 @@ MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instan
 // planSaveAsMesh finds them (a body of any kind: surface and empty ones
 // too): File › Export's and the context menus' Export… "Selected bodies"
 // (mitcad#2298), where a component stands for the bodies placed in its
-// occurrence and the occurrences in it, the root for every body.
+// occurrence and the occurrences in it, the root for every body (those
+// shown in it, all of them when none is: mitcad#5366).
 QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& instances);
 
 // The placements of meshItemsBodies' bodies that Selected bodies writes
 // (mitcad#4107), as `export`'s `occurrences` takes them ({"F2.b0": ["O1"]},
 // paths of occurrence uids): a body picked in an occurrence its placement
 // there; a component's bodies their placements in its occurrence and the
-// occurrences in it (the shown ones, all of them when none is, by the
-// `instances`' `visible`); a body picked in several, each of them. A body
+// occurrences in it (the shown ones, all of them when nothing in the
+// component is shown, by the `instances`' `visible`; a body shown nowhere
+// in it is left out, as meshItemsBodies leaves it out, mitcad#5366); a
+// body picked in several, each of them. A body
 // picked in the root (a body of the root, or the root component's) is left
 // out, written as the design shows it; empty when every body is.
 QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArray& instances);

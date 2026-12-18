@@ -294,19 +294,19 @@ QString JointHolderQuestion::text() const {
   } else {
     why = QCoreApplication::translate("JointHolder", "%1 made in %2 can move only %2's own parts.").arg(made, active);
   }
-  QString offer;
+  QString holderOffer;
   if (relation == QLatin1String("inside") && !whole.isEmpty()) {
-    offer = two ? QCoreApplication::translate("JointHolder", "Make it in %1, which holds both, so that %2 moves as a "
-                                                             "whole?")
-                      .arg(holder, whole)
-                : QCoreApplication::translate("JointHolder", "Make it in %1, which holds them all, so that %2 moves "
-                                                             "as a whole?")
-                      .arg(holder, whole);
+    holderOffer = two ? QCoreApplication::translate("JointHolder", "Make it in %1, which holds both, so that %2 moves "
+                                                                   "as a whole?")
+                            .arg(holder, whole)
+                      : QCoreApplication::translate("JointHolder", "Make it in %1, which holds them all, so that %2 "
+                                                                   "moves as a whole?")
+                            .arg(holder, whole);
   } else {
-    offer = two ? QCoreApplication::translate("JointHolder", "Make it in %1, which holds both?").arg(holder)
-                : QCoreApplication::translate("JointHolder", "Make it in %1, which holds them all?").arg(holder);
+    holderOffer = two ? QCoreApplication::translate("JointHolder", "Make it in %1, which holds both?").arg(holder)
+                      : QCoreApplication::translate("JointHolder", "Make it in %1, which holds them all?").arg(holder);
   }
-  return where + QLatin1Char(' ') + why + QLatin1Char(' ') + offer;
+  return where + QLatin1Char(' ') + why + QLatin1Char(' ') + holderOffer;
 }
 
 QString JointHolderQuestion::makeButton() const {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The libraries' JSON commands (`core/model-api/src/commands.md`,
+//! The libraries' JSON commands (`core/model-api/src/reference/linked-designs.md`,
 //! "Component libraries"). They need no project: the application and
 //! `mitcad-cli` run them with the cache of fetched libraries. A fetch's
 //! failure (the network, signing in, a URL that is no library) is an

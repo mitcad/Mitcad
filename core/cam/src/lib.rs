@@ -76,6 +76,11 @@ pub mod timeline;
 // Edge cuts in the model (mitcad#2604).
 pub mod router;
 pub use router::{BitSegment, RouterBit, RouterProfile};
+// The area faces cover seen down the tool axis: a 3-axis operation's
+// Boundary of curved or sloped faces (mitcad#5415).
+pub mod covered;
+#[cfg(test)]
+mod covered_tests;
 
 /// Why an operation or a post run could not be made: `message` says it
 /// in words for the person using the app; `at`, when the refusal is about

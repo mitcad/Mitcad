@@ -66,11 +66,13 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 FOLDER = "github-1562"
 SAMPLES = "0da57012"  # the samples' archive
 BLANK_ARCHIVE = "7f29c94f"  # the flat blank's archive
 SKIP = "sheet convert formed 1562 reported: skipped"
-TIMEOUT = 1800
+TIMEOUT = test_time_scale.limit(1800)
 
 # Each part by its content id: its tag, thickness, inside radius, K-factor
 # (the rules the report's screenshots show; the leg's radius the thickness,

@@ -30,6 +30,7 @@
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -177,6 +178,23 @@ void test_weighted_roundings_meeting_past_the_tip() {
   CHECK(count_of(rounded->occt(), TopAbs_FACE) == count_of(body->occt(), TopAbs_FACE) + 2);
   // Less than the rolling ball's 170.8, about the design's 104.6.
   CHECK(added > 102.0 && added < 107.0);
+  // (mitcad#5042) Each blend's surface goes through its conics as they are
+  // (degree 2, so 6 and 7 poles across in the surface through them), the
+  // kernel's walked rails of degree 12 given at a lower degree: no surface
+  // of degree 15 x 15 with hundreds of poles each way (237 x 800 before),
+  // across which every later boolean takes seconds.
+  for (TopExp_Explorer it(rounded->occt(), TopAbs_FACE); it.More(); it.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
+    if (surface.GetType() != GeomAbs_BSplineSurface) {
+      continue;
+    }
+    const occ::handle<Geom_BSplineSurface> spline = surface.BSpline();
+    std::printf("a blend surface of %d x %d poles of degree %d x %d\n", spline->NbUPoles(), spline->NbVPoles(),
+                spline->UDegree(), spline->VDegree());
+    CHECK(spline->UDegree() <= 6 && spline->NbUPoles() <= 7);
+    CHECK(spline->VDegree() <= 24);
+    CHECK(spline->NbUPoles() * spline->NbVPoles() <= 20000);
+  }
 }
 
 } // namespace

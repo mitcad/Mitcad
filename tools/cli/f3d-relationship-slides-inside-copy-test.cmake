@@ -23,8 +23,37 @@
 # 288 such repeats, as measured in the bundle check of mitcad#5053. The
 # copies share the components the captured positions place occurrences in
 # alike on every path (mitcad#5174): the trace lists them, and those the
-# positions place differently, which stay copied; the count of repeats it
-# then shows is printed (the cap to be lowered to it).
+# positions place differently, which stay copied. The bundle checks after
+# it (bundle-dev-995 and -996) still showed 288 repeats, 155 of them kept by
+# a rule of the copies above, so the caps are those: 288 repeats in all
+# and 155 by those rules (exact since mitcad#5363, below). The trace now names which rule of the
+# copies above keeps each one (the positions inside placing occurrences
+# differently along a component's paths, occurrences hidden inside, a copy
+# made for a reference's context, a body named without a context), and the
+# test prints the repeats by that rule, the components each rule keeps and
+# the copies made (by a second arrangement's fill, inside a copy, for a
+# reference's context), so the bundle check's log says why they stay.
+# The copies made for a reference's context share the components placed
+# alike too (mitcad#5339): a repeat counted for a reference's context is one
+# whose copy the reference itself needs (it is in an occurrence of the
+# component, an earlier reference of the item in another), and the trace
+# then names the reference and the occurrence; without such a line none is
+# counted for a context. The kept log of bundle-dev-1000 shows that each of
+# the five copies for a context copied only the referenced level (4 to 10
+# features): the components placed alike that were counted for a context
+# were not copied by them, the 25 repeats came from a second arrangement's
+# fill and are now named with the rule that keeps that fill's copy.
+# The caps are the breakdown itself (mitcad#5363): 288 repeats in all, 155
+# of them kept by a rule of the copies above, none counted for a
+# reference's context. A count above a cap fails as before; a count below
+# it fails too, saying to lower the cap to the printed number, so that the
+# caps keep equal to what the import does. (A copy for a context copies
+# nothing more than before here: only the referenced level, so mitcad#5339
+# moves the 25 repeats from "for a reference's context" to the rule of the
+# components inside them and leaves both numbers as they were.)
+# Dev's checks from bundle-dev-1028 on (dev after publish-dev-1027) print
+# 286 repeats, 154 of them placed differently along a component's paths, so
+# the caps are lowered to those (mitcad#5439).
 # Skipped when the design is not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-relationship-slides-inside-copy-test.cmake
@@ -36,6 +65,11 @@ endif()
 set(design_id "65f86476")
 set(bytes 577615)
 set(label "f3d relationship slides inside copy")
+# The breakdown the bundle checks print (mitcad#5363): the repeated
+# evaluations in all and those a rule of the copies above keeps (lowered
+# from 288 and 155 by mitcad#5439).
+set(cap_again 286)
+set(cap_by_rule 154)
 
 # The design under the folders of MITCAD_F3D_BACKUP (one folder or several
 # separated by ':' or ';').
@@ -49,6 +83,11 @@ foreach(folder IN LISTS folders)
   file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
   list(SORT files)
   foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized; mitcad#5201.)
+    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
     # (Only files of the design's size are hashed.)
     file(SIZE "${f}" size)
     if(NOT size EQUAL bytes)
@@ -137,15 +176,21 @@ foreach(line IN LISTS repeats)
     string(APPEND failed "\n  a repeat without its rule: ${line}")
   endif()
 endforeach()
-# At most as many repeats as measured with the sharing of mitcad#5053.
+# As many repeats as the bundle checks print (mitcad#5053, mitcad#5174 and
+# after mitcad#5339: 288; 286 since mitcad#5439); fewer fail too, to lower
+# the cap.
 set(again 0)
 foreach(line IN LISTS documents)
   if(line MATCHES ", ([0-9]+) of them evaluated more than once$")
     math(EXPR again "${again} + ${CMAKE_MATCH_1}")
   endif()
 endforeach()
-if(again GREATER 288)
-  string(APPEND failed "\n  features evaluated more than once: ${again}, more than 288:")
+if(again LESS cap_again)
+  string(APPEND failed "\n  features evaluated more than once: ${again}, fewer than the cap of "
+         "${cap_again}: lower cap_again in this test to ${again}")
+endif()
+if(again GREATER cap_again)
+  string(APPEND failed "\n  features evaluated more than once: ${again}, more than ${cap_again}:")
   foreach(line IN LISTS documents)
     if(NOT line MATCHES ", 0 of them evaluated more than once$")
       string(APPEND failed "\n    ${line}")
@@ -156,17 +201,99 @@ if(again GREATER 288)
     string(APPEND failed "\n    ${line}")
   endforeach()
 endif()
+# The repeats a rule of the copies above keeps (the positions inside, what is
+# hidden inside and the bodies named without a context), by that rule
+# (mitcad#5174), with the components each rule keeps.
+set(by_rule 0)
+set(apart 0)
+set(hidden 0)
+set(context 0)
+set(body 0)
+set(kept_by "")
+foreach(line IN LISTS repeats)
+  if(line MATCHES "because (.*) must differ \\(a rule of copy_also: ([^)]*)\\)$")
+    math(EXPR by_rule "${by_rule} + 1")
+    set(component "${CMAKE_MATCH_1}")
+    set(rule "${CMAKE_MATCH_2}")
+    list(APPEND kept_by "${component}: ${rule}")
+    if(rule MATCHES "^the positions inside place")
+      math(EXPR apart "${apart} + 1")
+    elseif(rule MATCHES "^the design hides")
+      math(EXPR hidden "${hidden} + 1")
+    elseif(rule MATCHES "^a copy for a reference")
+      math(EXPR context "${context} + 1")
+    else()
+      math(EXPR body "${body} + 1")
+    endif()
+  elseif(line MATCHES "must differ \\(a rule of copy_also")
+    string(APPEND failed "\n  a repeat a rule of the copies above keeps without the rule's words: ${line}")
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES kept_by)
+string(REGEX MATCHALL "import: copies keep a component of their own as [^\n]*" kept_rules "${trace}")
+if(kept_rules STREQUAL "")
+  string(APPEND failed "\n  the trace: no line of the components each rule of the positions inside keeps")
+endif()
+# As many repeats by those rules as the bundle checks print (155 since the
+# first round of mitcad#5174, 154 since mitcad#5439); fewer fail too, to
+# lower the cap.
+if(by_rule LESS cap_by_rule)
+  string(APPEND failed "\n  repeats a rule of the copies above keeps: ${by_rule}, fewer than the cap of "
+         "${cap_by_rule}: lower cap_by_rule in this test to ${by_rule} "
+         "(${apart} placed differently, ${hidden} hidden inside, ${context} for a reference's context, "
+         "${body} a body named without a context)")
+endif()
+if(by_rule GREATER cap_by_rule)
+  string(APPEND failed "\n  repeats a rule of the copies above keeps: ${by_rule}, more than ${cap_by_rule} "
+         "(${apart} placed differently, ${hidden} hidden inside, ${context} for a reference's context, "
+         "${body} a body named without a context):")
+  foreach(line IN LISTS kept_rules kept_by)
+    string(APPEND failed "\n    ${line}")
+  endforeach()
+endif()
+# A repeat counted for a reference's context only where the trace names the
+# reference that needs the copy (mitcad#5339; the trace says "of its own"
+# there, mitcad#5363).
+string(REGEX MATCHALL "import: [^\n]* keeps a component of (its|their) own for reference [^\n]*"
+       needed "${trace}")
+if(context GREATER 0 AND needed STREQUAL "")
+  string(APPEND failed "\n  repeats counted for a reference's context: ${context}, "
+         "with no reference named that needs the copy:")
+  foreach(line IN LISTS kept_rules kept_by)
+    string(APPEND failed "\n    ${line}")
+  endforeach()
+endif()
 if(NOT failed STREQUAL "")
   message(FATAL_ERROR "${label}: ${design_id}:${failed}")
 endif()
-# The repeats a rule of the copies above keeps (the positions inside and the
-# bodies named without a context), for the cap of mitcad#5174.
-set(by_rule 0)
-foreach(line IN LISTS repeats)
-  if(line MATCHES "must differ \\(a rule of copy_also\\)")
-    math(EXPR by_rule "${by_rule} + 1")
-  endif()
+# The copies made: a second arrangement's fill from the first one's copy,
+# one inside a copy (`Linker::separate`), one for a reference's context.
+string(REGEX MATCHALL "import: [^\n]* filled from the copy in [^\n]*" fills "${trace}")
+string(REGEX MATCHALL "import: [^\n]* made unique inside a copy: [^\n]*" separated "${trace}")
+string(REGEX MATCHALL "import: [^\n]* made unique for reference [^\n]*" for_contexts "${trace}")
+list(LENGTH fills fill_count)
+list(LENGTH separated separated_count)
+list(LENGTH for_contexts context_count)
+set(detail "")
+foreach(line IN LISTS kept_rules)
+  string(APPEND detail "\n  ${line}")
+endforeach()
+string(APPEND detail "\n  ${alike}")
+string(APPEND detail "\n  the components the repeats are kept by, with the rule:")
+foreach(line IN LISTS kept_by)
+  string(APPEND detail "\n    ${line}")
+endforeach()
+string(APPEND detail "\n  copies made: ${fill_count} second arrangements filled from the first one's copy, "
+       "${separated_count} inside a copy, ${context_count} for a reference's context:")
+foreach(line IN LISTS fills separated for_contexts)
+  string(APPEND detail "\n    ${line}")
+endforeach()
+# (The components a reference itself needs copied, mitcad#5339.)
+foreach(line IN LISTS needed)
+  string(APPEND detail "\n  ${line}")
 endforeach()
 message("${label}: ${design_id}: every relationship row in, no item partial, "
         "the named documents shared, ${again} repeated evaluations each with its rule "
-        "(${by_rule} kept by a rule of the copies above)")
+        "(${by_rule} kept by a rule of the copies above: ${apart} placed differently, "
+        "${hidden} hidden inside, ${context} for a reference's context, ${body} a body named "
+        "without a context)${detail}")

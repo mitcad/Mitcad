@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! What a mount's timeline cell holds besides the features the mount made
-//! itself (mitcad#4578; `commands.md`, "Mount Component: a mount
-//! dissolved"). The timeline shows a mount as one cell, a container for
+//! itself (mitcad#4578; `reference/linked-designs.md`, "The mounts
+//! listed"). The timeline shows a mount as one cell, a container for
 //! what one Mount did: its joint, its points and holes and its hardware
 //! (the record's own, `build_mounts`' `joint`, `adds` and `hardware`), and
 //! besides them

@@ -50,6 +50,14 @@
 //! the same split and that face where exactly one such edge exists
 //! ([`piece_edge`], mitcad#3768, mitcad#3771).
 //!
+//! Where the split that made pieces of a face is made no more, so that its
+//! pieces are one face again (the face named without the last piece
+//! number), the edges a feature lists between two or more of those pieces
+//! and one other face are found as that face's one edge with the other
+//! face ([`joined_piece_edges`], mitcad#5129). A single piece's edge stays
+//! lost (mitcad#1794): the whole face's edge may run on along pieces the
+//! reference did not mean.
+//!
 //! An edge name that finds nothing by these rules still fails; its error
 //! lists a few existing edges that share one of its faces as suggestions
 //! (mitcad#1187, [`with_edge_suggestions`]), never taken in its place.
@@ -306,6 +314,86 @@ fn whole_again(faces: &[Vec<FaceName>], reference: &FaceName) -> Option<FaceName
         found += 1;
     }
     (found == 1).then_some(whole)
+}
+
+/// The face a piece of a split face (`…#k`) is part of again where that
+/// split is made no more (mitcad#5129): the name without its last piece
+/// number, when exactly one face of the body has it and no face is a piece
+/// of it. None otherwise, or for a name that is no piece.
+fn joined_again(faces: &[Vec<FaceName>], piece: &FaceName) -> Option<FaceName> {
+    let (_, outer) = piece.split.split_last()?;
+    let mut joined = piece.clone();
+    joined.split = outer.to_vec();
+    let mut found = 0usize;
+    for name in faces.iter().flatten() {
+        if !name.matches(&joined) {
+            continue;
+        }
+        if name.split.len() > joined.split.len() {
+            // Still in pieces.
+            return None;
+        }
+        found += 1;
+    }
+    (found == 1).then_some(joined)
+}
+
+/// The edge names of one feature's list that are found as the edge of a
+/// face whose pieces are one face again (mitcad#5129): a name between a
+/// piece of a split face that is no longer on the body and another face
+/// that is, where [`joined_again`] finds the face the piece is part of
+/// again and that face meets the other face in one edge (with the name's
+/// `#k`), is found as that edge, when the list names at least two pieces
+/// of that face meeting the same face. Port patch 5107 made an edge whole
+/// where OCCT left a vertex on it at a rounding's end, and the end face it
+/// bounded, in two pieces before, is one face again: a rounding that
+/// listed both pieces' edges with a side rounds that edge, which is both
+/// of them. A single piece is not taken (mitcad#1794: the whole face's edge
+/// may run on along pieces the reference did not mean), nor a piece of a
+/// modelled thread (its own rule, [`thread_edge`]).
+fn joined_piece_edges<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    edges: &[EdgeName],
+) -> Vec<(EdgeName, EdgeName)> {
+    let on_shape = |face: &FaceName| kernel.count_faces(shape, face).is_ok_and(|n| n > 0);
+    let mut listed: Option<Vec<Vec<FaceName>>> = None;
+    // Each name found so, with the piece it names.
+    let mut joined: Vec<(EdgeName, EdgeName, FaceName)> = Vec::new();
+    for edge in edges {
+        if kernel.count_edges(shape, edge) > 0 {
+            continue;
+        }
+        let [a, b] = edge.faces();
+        for (piece, other) in [(a, b), (b, a)] {
+            if piece.split.is_empty()
+                || thread_piece(piece)
+                || !matches!(kernel.count_faces(shape, piece), Ok(0))
+                || !on_shape(other)
+            {
+                continue;
+            }
+            let listed = listed.get_or_insert_with(|| face_names(kernel, shape));
+            let Some(face) = joined_again(listed, piece) else {
+                continue;
+            };
+            let mut found = EdgeName::new(face, other.clone());
+            found.index = edge.index;
+            if kernel.count_edges(shape, &found) == 1 {
+                joined.push((edge.clone(), found, piece.clone()));
+                break;
+            }
+        }
+    }
+    joined
+        .iter()
+        .filter(|(_, found, piece)| {
+            joined
+                .iter()
+                .any(|(_, other, sibling)| other == found && sibling != piece)
+        })
+        .map(|(edge, found, _)| (edge.clone(), found.clone()))
+        .collect()
 }
 
 /// The names of the shape's faces, each face's together; none when the
@@ -1266,16 +1354,27 @@ impl<K: Kernel> EvalContext<'_, K> {
         with_edge_suggestions(self.kernel, shape, body, edge, message)
     }
 
-    /// [`EvalContext::edge_on`] for each edge.
+    /// [`EvalContext::edge_on`] for each edge; the edges the list names
+    /// between pieces of a face that is one face again are found as that
+    /// face's edge ([`joined_piece_edges`], mitcad#5129), without a
+    /// warning: the list still means the same edge, all of it. Such a name
+    /// gives the same edge as its sibling's.
     pub fn edges_on(
         &mut self,
         body: BodyUid,
         shape: &K::Shape,
         edges: &[EdgeName],
     ) -> Result<Vec<EdgeName>, String> {
+        let joined = joined_piece_edges(self.kernel, shape, edges);
         edges
             .iter()
-            .map(|edge| self.edge_on(body, shape, edge))
+            .map(|edge| match joined.iter().find(|(name, _)| name == edge) {
+                Some((_, found)) => {
+                    self.found_edges.push(edge.clone());
+                    Ok(found.clone())
+                }
+                None => self.edge_on(body, shape, edge),
+            })
             .collect()
     }
 
@@ -1683,6 +1782,61 @@ mod tests {
         );
         // The edges the pieces have do not move.
         assert_eq!(found_edge(&shape, &between(&island, letter)), Ok(None));
+    }
+
+    /// The edges `names` of one feature's list found as the edge of a face
+    /// whose pieces are one face again ([`joined_piece_edges`]), by text.
+    fn joined_edges(shape: &MockShape, names: &[&str]) -> Vec<(String, String)> {
+        let edges: Vec<EdgeName> = names.iter().map(|n| n.parse().unwrap()).collect();
+        joined_piece_edges(&MockKernel::default(), shape, &edges)
+            .into_iter()
+            .map(|(edge, found)| (edge.to_string(), found.to_string()))
+            .collect()
+    }
+
+    /// The reported case of mitcad#5129: a rounding listed the edges of an
+    /// end face's piece `#0`, split in two (`#0#0`, `#0#1`) where OCCT left
+    /// a vertex on an edge at another rounding's end, with a side. Port
+    /// patch 5107 makes that edge whole, the piece is one face `#0` again,
+    /// and both names find its one edge with the side. One piece's name
+    /// alone finds nothing (mitcad#1794), nor do the names while the piece
+    /// is still split or where the face meets the side twice.
+    #[test]
+    fn edges_of_pieces_of_a_face_that_is_one_face_again_find_its_edge() {
+        let end = "F2:end(r{c21[c24,c22],c22[c21,c23],c23[c22,c24],c24[c23,c21]})";
+        let side = "F2:side(c21[c24,c22])";
+        let piece = |split: &str| format!("{end}{split}");
+        let (p0, p1) = (piece("#0"), piece("#1"));
+        let (p00, p01) = (piece("#0#0"), piece("#0#1"));
+        let names = [between(&p00, side), between(&p01, side)];
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let joined = body(&[&p0, &p1, side], &[(&p0, side), (&p1, side)]);
+        let whole = between(&p0, side);
+        assert_eq!(
+            joined_edges(&joined, &names),
+            vec![
+                (names[0].to_owned(), whole.clone()),
+                (names[1].to_owned(), whole.clone())
+            ]
+        );
+        assert_eq!(
+            joined_again(&[vec![face(&p0)], vec![face(&p1)]], &face(&p01)),
+            Some(face(&p0))
+        );
+        // One piece's edge alone: the face's edge may run on along pieces
+        // the reference did not mean.
+        assert!(joined_edges(&joined, &names[1..]).is_empty());
+        // Still split (the pieces renumbered): the piece rules decide.
+        let p02 = piece("#0#2");
+        let split = body(&[&p00, &p02, side], &[(&p00, side), (&p02, side)]);
+        assert!(joined_edges(&split, &names).is_empty());
+        assert_eq!(joined_again(&[vec![face(&p00)]], &face(&p01)), None);
+        // The face meets the side twice: which edge is not told.
+        let twice = body(&[&p0, side], &[(&p0, side), (&p0, side)]);
+        assert!(joined_edges(&twice, &names).is_empty());
+        // A name that finds its edge is left as it is.
+        let kept = body(&[&p00, &p01, side], &[(&p00, side), (&p01, side)]);
+        assert!(joined_edges(&kept, &names).is_empty());
     }
 
     /// Where several pieces of the face meet the other face, the piece

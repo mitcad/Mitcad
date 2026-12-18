@@ -45,7 +45,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPoint>
-#include <QProcess>
 #include <QUrl>
 #include <QtLogging>
 #include <QtMath>
@@ -54,6 +53,7 @@
 #include "../framework/Appearances.hpp"
 #include "../framework/CommandSession.hpp"
 #include "../framework/DocumentSession.hpp"
+#include "../framework/OutsideProgram.hpp"
 #include "../framework/PickerComboBox.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -2911,9 +2911,12 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
     if (takesFile) {
       const QStringList arguments =
           slicerArguments(slicer, files, handOver == SlicerHandOver::SingleInstanceSwitch);
-      if (QProcess::startDetached(slicer.program, arguments, folder)) {
-        qInfo().noquote() << QStringLiteral("3D Print: handed over with %1 %2")
-                                 .arg(QDir::toNativeSeparators(slicer.program), arguments.join(QLatin1Char(' ')));
+      // The user's environment, not MitCad's (mitcad#4099).
+      QString environment;
+      if (startOutsideProgram(slicer.program, arguments, folder, nullptr, &environment)) {
+        qInfo().noquote() << QStringLiteral("3D Print: handed over with %1 %2; environment: %3")
+                                 .arg(QDir::toNativeSeparators(slicer.program), arguments.join(QLatin1Char(' ')),
+                                      environment);
         // The slicer comes forward itself; Windows lets the foreground
         // application give it away.
         raiseSlicerWindow(pid);
@@ -2954,7 +2957,11 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
                          slicerProcessesOf(slicer.location(), -1) == 0;
   const QStringList arguments = slicerArguments(slicer, files, listening);
   qint64 pid = 0;
-  if (!QProcess::startDetached(slicer.program, arguments, folder, &pid)) {
+  // The user's environment, not MitCad's (mitcad#4099): a Qt slicer
+  // started at Interface size 125 % took MitCad's QT_SCALE_FACTOR and
+  // opened 1.25 times too large. The line names what differs from MitCad's.
+  QString environment;
+  if (!startOutsideProgram(slicer.program, arguments, folder, &pid, &environment)) {
     qWarning().noquote() << QStringLiteral("3D Print: %1 did not start").arg(slicer.describe());
     report(tr("%1 did not start; the files are in %2.")
                .arg(slicer.name.isEmpty() ? slicer.program : slicer.name, QDir::toNativeSeparators(folder)),
@@ -2962,8 +2969,9 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
     openFolder();
     return true;
   }
-  qInfo().noquote() << QStringLiteral("3D Print: started %1 %2")
-                           .arg(QDir::toNativeSeparators(slicer.program), arguments.join(QLatin1Char(' ')));
+  qInfo().noquote() << QStringLiteral("3D Print: started %1 %2; environment: %3")
+                           .arg(QDir::toNativeSeparators(slicer.program), arguments.join(QLatin1Char(' ')),
+                                environment);
   qInfo().noquote() << QStringLiteral("Send to Slicer: started %1 (pid %2) for %3").arg(to).arg(pid).arg(design);
   // Remembered with the box off too: the newest window of the design.
   windows.insert(windowKey, SlicerWindow{slicerProcess(pid), listening});

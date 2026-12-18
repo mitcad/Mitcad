@@ -486,7 +486,9 @@ int modelMessageTests() {
     // Italian, Portuguese and Spanish share ordinary words, such
     // as "a", "file", "do", "no", "Spline" and "error", with English;
     // German shares "an", "Spline", "Name"; French "a", "face", "point",
-    // "distance", "direction".
+    // "distance", "direction". Korean, as Japanese and Chinese, writes
+    // none (mitcad#4011: the errors and warnings Message History lists are
+    // its explanations in Korean).
     bool noEnglishWords;
   } languages[] = {{"mitcad_fi.qm", false, true}, {"mitcad_it.qm", false, false},
                    {"mitcad_ja.qm", false, true}, {"mitcad_zh_CN.qm", false, true},
@@ -494,7 +496,7 @@ int modelMessageTests() {
                    {"mitcad_es.qm", false, false}, {"mitcad_de.qm", false, false},
                    {"mitcad_fr.qm", false, false}, {"mitcad_pl.qm", false, false},
                    {"mitcad_hu.qm", false, false}, {"mitcad_cs.qm", false, false},
-                   {"mitcad_ko.qm", false, false}, {"mitcad_pt_PT.qm", false, false},
+                   {"mitcad_ko.qm", false, true}, {"mitcad_pt_PT.qm", false, false},
                    {"mitcad_bg.qm", false, false}, {"mitcad_ro.qm", false, false},
                    {"mitcad_hr.qm", false, false}, {"mitcad_el.qm", false, false},
                    {"mitcad_nl.qm", false, false},

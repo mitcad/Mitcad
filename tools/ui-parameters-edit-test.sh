@@ -72,7 +72,7 @@ expect_change() {
 # edit_cell "name column" text: double-click a cell of the table, replace
 # its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
   ui_key ctrl+a
@@ -83,7 +83,7 @@ edit_cell() {
 # close_table "what": OK of the table, back to what stayed open.
 close_table() {
   ui_mark
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_step "OK (the table)"               ui_click_logged "Parameters OK"
   ui_expect_new "Parameters closed: back to $1" "back to $1"
   ui_focus_main
@@ -106,7 +106,7 @@ ui_expect_new "Parameters during sketch Sketch1" "beside the sketch"
 # The named dimension width is a model parameter: on Model Parameters
 # (mitcad#4492).
 ui_sync
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_log "Parameters width expression at" "the named dimension's cells are logged"
 ui_mark
@@ -157,14 +157,14 @@ ui_step "Edit Parameters (the panel)"  ui_click_logged "Panel Extrude parameters
 ui_expect_new "Parameters dialog opened" "the table opened beside the panel"
 ui_expect_new "Parameters during command Extrude editing Extrude1" "during the edit"
 ui_sync
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 # d3 is a model parameter: on Model Parameters (mitcad#4492).
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d3 expression at" "d3's cells are logged"
 ui_mark
 ui_step "d3's expression (held)"         ui_double_click_logged "Parameters d3 expression"
 ui_expect_new "Parameter d3 is held by the open panel of Extrude1" "Extrude1's own value is left to its panel"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "User Parameters"
 ui_expect_new "Parameters depth expression at" "depth's cells are logged"
 ui_mark

@@ -17,3 +17,7 @@
 face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14
 volume tolerance: 1e-4
+# Check time (mitcad#4837): the median of its five runs in the bundle
+# checks of 15.-16.12.2026 (6 to 9 s); the row had none and counted the
+# default 30 s.
+check time: 8

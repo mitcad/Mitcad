@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The Motion Study panel (mitcad#454; commands.md, "Motion studies and
+// The Motion Study panel (mitcad#454; reference/assemblies.md, "Motion studies and
 // contact sets"): a study of the document with a step slider, its keys per
 // joint motion, Add Key and Remove Key at the current step, and Play,
 // Pause, Loop and the speed. Playing previews the study frame by frame

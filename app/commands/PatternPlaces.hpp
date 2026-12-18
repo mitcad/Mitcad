@@ -2,7 +2,7 @@
 #pragma once
 
 // Where a pattern's elements are, as the model reports them in its preview
-// (`element_points`, core/model-api/src/commands.md "Where a pattern's
+// (`element_points`, core/model-api/src/reference/solid-features.md "Where a pattern's
 // elements are"): the Suppressed dots at the copies (mitcad#3050), and the
 // place the Direction arrows and the Total Angle ring start from, the
 // original's (mitcad#3144).
@@ -31,8 +31,8 @@ std::vector<std::optional<gp_Pnt>> elementPointsOf(const QJsonObject& preview);
 std::optional<gp_Pnt> patternSeedOf(const QJsonObject& preview, const std::optional<gp_Pnt>& picked);
 
 // Where a path pattern's copies run along its path (mitcad#3419), from its
-// preview's `path_run` (core/model-api/src/commands.md "Where a path
-// pattern's run starts and bends"): every copy is the original carried as
+// preview's `path_run` (core/model-api/src/reference/solid-features.md "path_pattern",
+// "Its run in the preview"): every copy is the original carried as
 // the path's point at Start Point moves along the path, so these show where
 // that point is, the way the copies go, where the run ends and where the
 // path first bends.

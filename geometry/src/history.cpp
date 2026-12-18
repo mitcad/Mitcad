@@ -253,8 +253,11 @@ TopoDS_Shape InputCopy::copied(const TopoDS_Shape& shape) {
   return found->second.Located(shape.Location()).Oriented(shape.Orientation());
 }
 
-ShapePtr working_copy(const Shape& shape) {
+ShapePtr working_copy(const Shape& shape, bool own_curves) {
   const InputCopy copy(shape.occt());
+  if (own_curves) {
+    own_pcurves(copy.shape());
+  }
   std::vector<Shape::NamedFace> faces;
   for (int i = 0; i < shape.face_count(); ++i) {
     if (!shape.face_names(i).empty()) {

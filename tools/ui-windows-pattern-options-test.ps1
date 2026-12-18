@@ -153,11 +153,11 @@ Write-Host '--- 0. The SOLID CREATE menu (mitcad#579)'
 # Mirror after it, the machine elements in theirs (later ones may follow
 # Bearing there). Session 0 closes the popup at once (ui-windows-lib.ps1),
 # after it logged its entries.
-$solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss' +
+$solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Helix | Rib | Web | Emboss' +
   ' | - | Hole | Cell Grid | Thread' +
   ' | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
-  ' | - | Curves > [Helix | Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points]' +
+  ' | - | Curves > [Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +
   ' | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing'
 Ui-Mark

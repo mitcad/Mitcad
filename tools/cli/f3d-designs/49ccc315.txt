@@ -18,15 +18,96 @@
 # The checks of 15.12.2026 (mitcad#4936): 272 faces against 228 and 230
 # against 227; the second body's big cylinder stays in pieces from the
 # extrusion #23 on, four of them left apart by the merge.
-face difference: 47
+# From bundle-dev-943 on (publish-dev-947 on dev) the rounding #30 at a
+# fin's crest lay 0.31 mm off its history state just below the top, the
+# circular pattern #31 carried it to every fin, #34 came in parametric
+# only after a retry on the file's exact state and #35 fell back: the
+# conversion of walked faces onto analytic surfaces, which runs on every
+# way of the outermost fillet since mitcad#4927, is the one change of
+# those bundles to roundings; along #30's narrow faces it can move a
+# boundary with their area and the solid's volume all but kept. A
+# conversion that moves a face's boundary farther than its fits explain
+# is refused now (mitcad#5202), and the faces keep the kernel's surfaces.
+# With it, bundle-dev-987 and -997 had every item parametric and none
+# retried on the file's exact state (the row names none `retried:`, so a
+# retry fails the test). #30 still lay up to 0.31 mm off its state at the
+# crest in bundle-dev-987: a conversion fitted within the walk's 1e-6 to
+# 1e-4 mm moves no boundary that far past the guard, so the departure is
+# most likely #30's own rounding, not its conversion. The deviation trace
+# prints the first item off its state with its own part of the trace,
+# its walked faces' conversions among it (mitcad#5202), to tell which.
+# The trace of the checks after publish-dev-1002 (mitcad#5353): #30 is
+# the first item off its state, 0.3107 mm, every item before it 0.0000 mm
+# both ways with the volumes equal, so #30 ran on the file's state before
+# it. None of its walked faces was converted (each one "left"), and its
+# faces were the same in the traces of 13.12.2026, before the conversion
+# ran on every way of the fillet: the departure is #30's own rounding.
+# 0.3107 mm is 0.75 mm (the rounding's radius, half the fin's 1.5 mm)
+# times (sqrt 2 - 1): the replay keeps a square corner where the file has
+# a round of that radius. The replay's point lies at the fin's side where
+# the fin's top meets the ring's outer cylinder and top (x -0.75, radius
+# 90, the top at z 307.46); the file's point 0.2197 mm off lies at 45° on
+# a round of the ring's top outer edge there. The replay ends the fin's
+# full round on the outer cylinder with two corners left on it (0.24 mm²
+# more cylinder, 0.88 mm² more top), the file has a torus of 1.005 mm² and
+# a plane of 0.413 mm² instead, and at the fin's foot the replay's two
+# spline corners of 0.34 mm² stand where the file's rounding of the slope
+# is 0.33 mm² larger. The replay builds #30 one tangent chain at a time
+# (its two sides one after the other, as the circular pattern #31 that
+# repeats it on its copies asks, features.rs), the file in one rounding.
+# Since mitcad#5353 the trace names the faces only one side has at the
+# first departure (their boxes and surfaces) before its line, to place
+# the file's torus and plane.
+# bundle-dev-1018 tried the whole rounding first (mitcad#5353, the row
+# then said `departure fails: Fillet2`, which keeps #30's bodies): the
+# geometry kernel's rounding of all six edges at once is no closed solid,
+# and no way past narrow faces applies, so the chains are taken as before
+# (the order went back; the whole rounding only cost the item 20 s). The
+# chains run, by tangency, on over the crest's top rounding and along the
+# fin's top edges to the ring, a full round of the fin's top too. Where
+# that full round reaches the ring's top at the fin's root the file's
+# ball swings about the root's corner line on one side (x -0.75): a torus
+# of 1.005 mm², axis vertical on that line, both radii 0.75, its tube's
+# centres at the top less 0.75, through 135° from the fin's middle into
+# the ring. The kernel ends the full round flat on the ring's outer
+# cylinder. At the foot the slope's full round (a cylinder of 0.75 along
+# the slope) runs down 0.33 mm² farther in the file, the replay's two
+# spline corners of 0.34 mm² ending it sooner. Volumes 291016.100 against
+# 291016.038 mm³. Neither end is the kernel's rounding with other inputs:
+# the ends need the geometry made (mitcad#5400).
+# Face difference 58 (bundle-dev-987, every item parametric): 283 faces
+# against the file's 228 and 230 against 227, as in the checks of
+# 14.12.2026 (905 to 916) with #6 and #7 parametric. The 47 of 15.12 was
+# read while #6 and #7 fell back and their stored bodies came in whole;
+# with #7 replayed, the circular pattern's cylinder stays in pieces
+# (mitcad#4831), and the merge leaves pieces of the big cylinder apart
+# from #23 on (mitcad#5044). The groove #6 keeps (mitcad#4868) is the
+# file's own.
+# mitcad#5044: the big cylinder's pieces from #23 on are the big face,
+# closed round the cylinder, and three strips of the pattern's copies in
+# notches of it; each strip had its own curves on the cylinder a turn from
+# the big face's, so the edges between them had two curves a period apart,
+# which the merge took for the seam. Brought onto one turn, they are
+# joined: in the check of 15.12.2026 (with #6 and #7 falling back) the
+# second body had the file's 227 faces. With every item parametric this
+# should leave 55, all the first body's; the row keeps 58 until a bundle
+# check names the smaller difference.
+face difference: 58
 surface deviation: 0.046
 parametric: #30,#31,#34,#35,#36
 check time: 36
-# Out of the test (mitcad#5073, 15.12.2026): in every bundle check from
-# bundle-dev-917 on (and in -900 and -911) the extrusion #6 up to the ring's
-# face, its volume the file's, has its new faces in five where the file
-# has seven, one of the file's 0.625 mm off them; it falls back, the
-# circular pattern #7 of it falls back with it, and the final body lies
-# 1.85 mm off the stored one (the first departure from the file is #6).
-# It returns with mitcad#4868, whose branch takes the line below out.
-out of the test: items #6 and #7 fall back until mitcad#4868
+# From bundle-dev-917 on (and in -911) the extrusion #6 fell back and the
+# circular pattern #7 of it with it, the final body 1.85 mm off the stored
+# one (out of the test for mitcad#5073 until mitcad#4868): #6's fin ends
+# at a chord 6.3 µm inside the circle that #4's fin ends on, and the file
+# keeps the groove between them; the join took the chord's plane and the
+# circle's cylinder for a contact along a line (mitcad#4392) and filled the
+# groove with a fuzzy join. The join now leaves a groove that lies in
+# neither body (mitcad#4868, geometry.chord_groove_join).
+# The import traces each modelling item's bodies against its history state
+# and the test prints those lines (mitcad#4868): the first item departing
+# where the final body lies 0.045 mm off.
+deviation trace: yes
+# The trace of bundle-dev-977 (with #6 parametric) named the rounding #30
+# as the first item off its history state, every item before it 0.0000 mm
+# (the paragraph on mitcad#5202 above).

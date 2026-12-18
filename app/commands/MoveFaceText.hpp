@@ -19,7 +19,7 @@ namespace mitcad::cmd {
 // millimetres or radians; none when it cannot be told.
 using SlotValue = std::function<std::optional<double>(const QJsonValue&)>;
 
-// A move's motion (commands.md, "move, align, scale"): "translate (5, 0, 0)
+// A move's motion (reference/solid-features.md, "Motions of a move"): "translate (5, 0, 0)
 // mm", "translate 5 mm along x", "rotate 5 deg about an edge", "turn 5
 // deg, translate (0, -1.74, 0.08) mm" (a free move's matrix), "point to
 // point", "point to (10, 0, 0) mm". A slot `value` cannot tell shows as

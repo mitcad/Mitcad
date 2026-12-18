@@ -2,7 +2,7 @@
 //! Gears (mitcad#472): the `gear_values` query (the derived values a Gear
 //! panel shows: diameters, pitch, the mesh's centre distance) and the
 //! `link_gears` command (the motion link between two meshed gears'
-//! joints). See `commands.md`, "Gears".
+//! joints). See `reference/holes-machine-elements.md`, "Gears".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

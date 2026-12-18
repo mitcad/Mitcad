@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The commands and queries of Flex items (mitcad#1713; `commands.md`,
+//! The commands and queries of Flex items (mitcad#1713; `reference/assemblies.md`,
 //! "Flex"; the feature is `mitcad_model::features::flex`). An item is made
 //! with `add_feature` and a `flex` definition; the `flex.*` commands here
 //! change one thing of it each, as one undo step

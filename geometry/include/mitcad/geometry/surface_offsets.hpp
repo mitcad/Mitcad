@@ -24,7 +24,11 @@ namespace mitcad::geometry {
 // with `chain` also the faces joined to them through smooth edges) offset
 // `distance` along their normals, the faces' orientations applied
 // (against them when negative; 0 copies them). Faces
-// "<feature>:offset(<face>)" after the face each comes from.
+// "<feature>:offset(<face>)" after the face each comes from. Refused in
+// words (placed_error, the face painted; mitcad#5408): a distance that
+// closes a face (nothing of it is left, its width said where it is
+// planar), an offset face reaching far past the faces' box (left
+// untrimmed), a result that is not a valid shape.
 ShapePtr offset_surface(const std::string& feature, const Shape& body, const std::vector<std::string>& faces,
                         double distance, bool chain);
 

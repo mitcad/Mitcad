@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# Project's list of picks and its check box at a wide panel (mitcad#5437,
+# GitHub mitcad/Mitcad#1735), Docked, on sketch-project-settings.json (see
+# sketch-project-pick-list.mitcad-ui, which checks the narrowest width):
+#   1. The panel's edge dragged 250 px to the left.
+#   2. Project in Sketch3: the box centred on its text's first line; the
+#      line picked and the list opened: its top level with its ✕.
+# Run by tools/ui-sketch-project-pick-list-test.sh in the Docked layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1500 950
+wait-idle
+
+# 1. A wide panel.
+expect-ever '^Command edge at ' 10
+mark
+drag-from '^Command edge at ' -250 0
+wait-log '^Command panel: dock width [0-9]+ remembered$' 10
+wait-idle
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F4 ' 20
+key F6
+wait-idle
+
+# 2. The box and the list level with what they belong to.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Panel Project inputs: none clipped$' 10
+wait-idle
+expect-widgets-level box_project_face text_project_face first-line
+mark
+sketch-click 100 0
+wait-log '^Project Geometry: sketch curve c3 of F3 applied$' 30
+wait-idle
+mark
+button '^▸$' picks_geometry
+wait-log '^Panel Project picks geometry shown: 1[.] ' 10
+wait-idle
+expect-widgets-level order_geometry remove_pick_geometry top
+expect-widget-property remove_pick_geometry enabled false
+screenshot '${MITCAD_TEST_WORK}/project-pick-list-wide.png'
+mark
+focus-main
+key Escape
+wait-idle

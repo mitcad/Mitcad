@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `midsurface_patches` query (mitcad#2643, see `commands.md`,
+//! The `midsurface_patches` query (mitcad#2643, see `reference/sweeps-surfaces.md`,
 //! "Midsurface"): a Midsurface's patches as its last build kept them, each
 //! with its faces, its wall's faces on either side and the wall's
 //! thickness, for analysis. It reads the stored result only: no geometry

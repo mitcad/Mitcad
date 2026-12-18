@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Sketches: the file's points, curves, constraints, dimensions and texts as
-//! one Mitcad sketch definition (`commands.md`, *sketch*).
+//! one Mitcad sketch definition (`reference/sketch-geometry.md`, *sketch*).
 //!
 //! - Ids: the dump numbers points (`p<i>`) and curves (`c<i>`) separately,
 //!   Mitcad shares one number space, so points come first and curves
@@ -489,11 +489,18 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     let positions: HashMap<u32, [f64; 2]> = parts.positions.iter().copied().collect();
     for (i, t) in detail.texts.as_deref().unwrap_or(&[]).iter().enumerate() {
         let n = ids.next + i as u32;
-        if let Some(text) = text(t, n, &ids, &parts.entities, &positions) {
-            start_path_circle(&text, t, &mut parts.entities);
-            let string = text["text"].as_str().unwrap_or_default().to_owned();
-            parts.text_ids.push((i, format!("t{n}"), string));
-            parts.texts.push(text);
+        match text(t, n, &ids, &parts.entities, &positions) {
+            Ok(text) => {
+                start_path_circle(&text, t, &mut parts.entities);
+                let string = text["text"].as_str().unwrap_or_default().to_owned();
+                parts.text_ids.push((i, format!("t{n}"), string));
+                parts.texts.push(text);
+            }
+            // A text that cannot be placed is named among the items left
+            // out, never gone without a word (mitcad#5379).
+            Err(reason) => parts
+                .dropped
+                .push(format!("{}: {reason}", t["id"].as_str().unwrap_or("?"))),
         }
     }
     parts.ids = ids
@@ -2206,25 +2213,45 @@ pub(crate) fn without_text_values(def: &Value) -> Value {
 /// font; `textStyle` bits bold (1) and italic (2) (underline, 4, has no
 /// outline); the flips; and from its `definition` a multi-line text's
 /// frame (its rectangle's corners), alignment and character spacing, or a
-/// text along or fitted on a sketch curve.
+/// text along or fitted on a sketch curve. A text nothing places is an
+/// error that says why (mitcad#5379): a text along a path whose path did
+/// not come in, without a stored position, would stand at the sketch's
+/// origin.
 fn text(
     t: &Value,
     n: u32,
     ids: &Ids,
     entities: &[Value],
     positions: &HashMap<u32, [f64; 2]>,
-) -> Option<Value> {
-    let text = t["text"].as_str()?;
-    let height = t["height"].as_f64()?;
-    // A text in a box or on a path needs no position of its own (the API
-    // gives none: the box or the path places it).
-    let placed_by = matches!(
+) -> Result<Value, String> {
+    let text = t["text"].as_str().ok_or("text not decoded")?;
+    let height = t["height"].as_f64().ok_or("text height not decoded")?;
+    let on_path = matches!(
         t["definition"]["_type"].as_str(),
         Some("AlongPathTextDefinition" | "FitOnPathTextDefinition")
-    ) || t["definition"]["rectangleLines"].is_array();
+    );
+    // The path a text along a curve follows, where that curve came in.
+    let path_curve = on_path
+        .then(|| {
+            t["definition"]["path"]["id"]
+                .as_str()
+                .and_then(|id| ids.name(id))
+                .filter(|name| name.starts_with('c'))
+        })
+        .flatten();
+    // A text in a box or on a path needs no position of its own (the API
+    // gives none: the box or the path places it).
+    let placed_by = path_curve.is_some() || t["definition"]["rectangleLines"].is_array();
     let at: Option<Vec3> = serde_json::from_value(t["position"].clone()).ok();
     if at.is_none() && !placed_by {
-        return None;
+        // The `.f3d` decoder's kind 1 is a text on a path: one whose tie to
+        // its path is not read comes as a text without a box.
+        let along_path = on_path || t["_f3d"]["kind"] == 1;
+        return Err(if along_path {
+            "a text along a path whose path is not decoded".to_owned()
+        } else {
+            "a text without a position".to_owned()
+        });
     }
     let mut v = json!({
         "id": format!("t{n}"), "text": text,
@@ -2319,11 +2346,7 @@ fn text(
             }
         }
         Some(kind @ ("AlongPathTextDefinition" | "FitOnPathTextDefinition")) => {
-            let curve = definition["path"]["id"]
-                .as_str()
-                .and_then(|id| ids.name(id))
-                .filter(|name| name.starts_with('c'));
-            if let Some(curve) = curve {
+            if let Some(curve) = &path_curve {
                 let above = definition["isAbovePath"].as_bool().unwrap_or(true);
                 let mut path = json!({"curve": curve});
                 if !above {
@@ -2341,26 +2364,61 @@ fn text(
                 // A text below its path is the file's text above the path
                 // turned round, so its ends swap (mitcad#1177: the drill
                 // index's left-aligned text ends where its circle starts).
-                if !above {
-                    match v["align"].as_str() {
-                        None => v["align"] = json!("right"),
-                        Some("right") => {
-                            v.as_object_mut().map(|o| o.remove("align"));
-                        }
-                        _ => {}
+                let swap_ends = |v: &mut Value| match v["align"].as_str() {
+                    None => v["align"] = json!("right"),
+                    Some("right") => {
+                        v.as_object_mut().map(|o| o.remove("align"));
                     }
+                    _ => {}
+                };
+                let turn_round = |v: &mut Value| {
+                    for flip in ["flip_x", "flip_y"] {
+                        if v[flip] == true {
+                            v.as_object_mut().map(|o| o.remove(flip));
+                        } else {
+                            v[flip] = json!(true);
+                        }
+                    }
+                };
+                // A whole circle as the path (mitcad#1177, mitcad#5104):
+                // the file runs it from its start against its own turning
+                // (clockwise for a circle turning counter-clockwise about
+                // the sketch normal), its text on the left of that run. A
+                // text above reads along the run; one below is that text
+                // turned round, hanging from the circle, reading against
+                // the run. Mitcad's circle turns counter-clockwise from
+                // the same start, its text above on its left. So on a
+                // counter-clockwise circle a text above is turned half
+                // round on it (both flips: each character turned about its
+                // place, the order read from the other end) with its ends
+                // swapped, and one below hangs on Mitcad's right with its
+                // ends swapped (the drill index of mitcad#1177); on a
+                // clockwise circle a text above is Mitcad's own, and one
+                // below hangs on Mitcad's right turned half round.
+                let whole_circle = t["_f3d"]["pathStart"].is_number();
+                let clockwise = t["_f3d"]["pathClockwise"] == true;
+                match (whole_circle, clockwise, above) {
+                    (true, false, true) => {
+                        turn_round(&mut v);
+                        swap_ends(&mut v);
+                    }
+                    (true, true, false) => turn_round(&mut v),
+                    (_, _, true) => {}
+                    (_, _, false) => swap_ends(&mut v),
                 }
             }
         }
         _ => {}
     }
-    Some(v)
+    Ok(v)
 }
 
-/// A whole construction circle that a text runs along starts where the
-/// file's circle starts as a path (`_f3d.pathStart`, mitcad#1177): the
-/// model lays the text out from the circle's start. A circle that makes
-/// faces keeps its start where the stored bodies have their seam.
+/// A whole circle that a text runs along starts where the file's circle
+/// starts as a path (`_f3d.pathStart`, mitcad#1177): the model lays the
+/// text out from the circle's start. A circle that makes faces keeps its
+/// start where the stored bodies have their seam; one without a seam of
+/// its own (mitcad#5104: a profile circle that no feature extrudes, the
+/// path of a text) starts where the file's does.
 fn start_path_circle(text: &Value, t: &Value, entities: &mut [Value]) {
     let (Some(curve), Some(start)) = (
         text["path"]["curve"].as_str(),
@@ -2368,10 +2426,11 @@ fn start_path_circle(text: &Value, t: &Value, entities: &mut [Value]) {
     ) else {
         return;
     };
-    let Some(circle) = entities
-        .iter_mut()
-        .find(|e| e["id"] == curve && e["type"] == "circle" && e["construction"] == true)
-    else {
+    let Some(circle) = entities.iter_mut().find(|e| {
+        e["id"] == curve
+            && e["type"] == "circle"
+            && (e["construction"] == true || e.get("start_angle").is_none())
+    }) else {
         return;
     };
     if start.abs() > 1e-9 {

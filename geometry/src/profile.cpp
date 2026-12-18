@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -280,6 +281,9 @@ const Segment* touching_circle(const Frame& frame, const Loop& hole, const gp_Pn
 std::optional<TopoDS_Wire> touching_hole_wire(const Frame& frame, const Loop& hole,
                                               const TopoDS_Wire& outer,
                                               std::vector<std::pair<TopoDS_Edge, std::string>>& names) {
+  if (hole.segments.size() != 1) {
+    return std::nullopt; // not one circle or arc (touching_circle's first test, once per hole)
+  }
   for (TopExp_Explorer it(outer, TopAbs_VERTEX); it.More(); it.Next()) {
     const TopoDS_Vertex vertex = TopoDS::Vertex(it.Current());
     const gp_Pnt point = BRep_Tool::Pnt(vertex);
@@ -312,16 +316,45 @@ std::optional<TopoDS_Wire> touching_hole_wire(const Frame& frame, const Loop& ho
 // circles of 5 and 8 mm).
 constexpr double kTouchTolerance = 1e-4;
 
+// The box round a wire's vertices, wider on every side than kTouchGap: a
+// vertex within kTouchGap of one of them lies inside it, and the boxes of
+// two wires with such a pair of vertices meet (mitcad#4966).
+Bnd_Box touch_box(const TopoDS_Wire& wire) {
+  Bnd_Box box;
+  for (TopExp_Explorer it(wire, TopAbs_VERTEX); it.More(); it.Next()) {
+    box.Add(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())));
+  }
+  box.Enlarge(2.0 * kTouchGap);
+  return box;
+}
+
 // The hole's wire with its vertices that lie on vertices of the outer wire
 // (within kTouchGap) replaced by those (a hole of arcs whose vertex is where
 // it touches the outer circle inside, mitcad#235): wires meeting at
 // separate vertices at one place make a face with intersecting wires. The
-// names follow the edges. False when no vertex is shared.
-bool share_touching_vertices(TopoDS_Wire& hole, const TopoDS_Wire& outer,
+// names follow the edges. False when no vertex is shared. `outer_box` is
+// touch_box(outer): only the outer wire's vertices near the hole are
+// compared, none when the boxes are apart, so that a region of hundreds of
+// holes does not compare every vertex of every hole with every vertex of
+// each wire before it (mitcad#4966: a drawing of 202 rings of 100 vertices
+// in a frame of 2371 took some 20 s); the vertices shared are the same.
+bool share_touching_vertices(TopoDS_Wire& hole, const TopoDS_Wire& outer, const Bnd_Box& outer_box,
                              std::vector<std::pair<TopoDS_Edge, std::string>>& names) {
+  const Bnd_Box near = touch_box(hole);
+  if (near.IsOut(outer_box)) {
+    return false;
+  }
+  // In the outer wire's order, so that the first match is the one taken
+  // before.
   std::vector<TopoDS_Vertex> targets;
   for (TopExp_Explorer it(outer, TopAbs_VERTEX); it.More(); it.Next()) {
-    targets.push_back(TopoDS::Vertex(it.Current()));
+    const TopoDS_Vertex& target = TopoDS::Vertex(it.Current());
+    if (!near.IsOut(BRep_Tool::Pnt(target))) {
+      targets.push_back(target);
+    }
+  }
+  if (targets.empty()) {
+    return false;
   }
   occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
   bool shared = false;
@@ -536,6 +569,8 @@ ProfileFace exact_profile(const Frame& frame, const Region& region) {
   const gp_Pln plane = plane_of(frame);
   std::vector<std::pair<TopoDS_Edge, std::string>> names;
   std::vector<TopoDS_Wire> wires;
+  // touch_box of each wire in `wires`, made once (mitcad#4966).
+  std::vector<Bnd_Box> boxes;
   bool pinched = false;
   for (std::size_t i = 0; i < region.loops.size(); ++i) {
     std::optional<TopoDS_Wire> touching;
@@ -548,8 +583,8 @@ ProfileFace exact_profile(const Frame& frame, const Region& region) {
       // touch each other at corners too (a QR code's light modules,
       // mitcad#473).
       bool shares = false;
-      for (const TopoDS_Wire& earlier : wires) {
-        shares = share_touching_vertices(wire, earlier, names) || shares;
+      for (std::size_t k = 0; k < wires.size(); ++k) {
+        shares = share_touching_vertices(wire, wires[k], boxes[k], names) || shares;
       }
       if (shares) {
         touching = wire;
@@ -561,6 +596,7 @@ ProfileFace exact_profile(const Frame& frame, const Region& region) {
       wire = TopoDS::Wire(wire.Reversed());
     }
     wires.push_back(wire);
+    boxes.push_back(touch_box(wire));
   }
   if (pinched) {
     widen_touching_vertices(wires);

@@ -156,7 +156,7 @@ fn point3(description: &str) -> Value {
 fn reference(description: &str) -> Value {
     json!({
         "type": ["string", "object"],
-        "description": format!("{description}: an origin datum (\"xy\", \"xz\", \"yz\", \"x\", \"y\", \"z\"), a construction feature \"F5\", or an object such as {{\"body\", \"face\"}}, {{\"body\", \"edge\"}} or {{\"sketch\", \"curve\"}} (model_reference {{\"section\": \"Geometric references\"}})")
+        "description": format!("{description}: an origin datum (\"xy\", \"xz\", \"yz\", \"x\", \"y\", \"z\"), a construction feature \"F5\", or an object such as {{\"body\", \"face\"}}, {{\"body\", \"edge\"}} or {{\"sketch\", \"curve\"}} (model_reference {{\"section\": \"References to geometry\"}})")
     })
 }
 
@@ -223,7 +223,7 @@ fn analysis_def() -> Value {
         "properties": {
             "type": {"const": "draft"},
             "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The bodies (uids, F2.b0)"},
-            "pull": json!({"type": ["string", "object", "null"], "description": "The pull direction: a plane's normal (an origin or construction plane, a planar face) or a line's direction (an origin or construction axis, a straight edge, a sketch line); null: the design's +Z (model_reference {\"section\": \"Geometric references\"})"}),
+            "pull": json!({"type": ["string", "object", "null"], "description": "The pull direction: a plane's normal (an origin or construction plane, a planar face) or a line's direction (an origin or construction axis, a straight edge, a sketch line); null: the design's +Z (model_reference {\"section\": \"References to geometry\"})"}),
             "occurrence": text("The pull reference's occurrence, a path from the root (O1/O4)"),
             "flip": flag(false, "The pull direction reversed"),
             "angle": json!({"type": "number", "minimum": 0, "exclusiveMaximum": 90, "default": 1, "description": "The least draft a face needs, degrees"})
@@ -782,7 +782,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                     "slot": {"type": "integer", "minimum": 0, "description": "The panel's number in it"}
                 }, "required": ["feature", "slot"], "description": "The panel that stays fixed and gives the 2D frame (as the sheet query names panels)"},
                 "x_axis": {"type": "object", "properties": {"type": {"const": "panel_x"}}, "required": ["type"], "additionalProperties": false, "description": "The 2D x axis: the fixed panel's own material x axis"},
-                "reference_side": {"type": "string", "enum": ["front", "back"], "default": "front", "description": "The material side the drawing looks at; back mirrors it"},
+                "reference_side": {"type": "string", "enum": ["front", "back"], "default": "front", "description": "The material side the drawing looks at, from outside the sheet; the other side mirrors it"},
                 "shown": {"type": "boolean", "description": "The view shows the developed solid in place of the body"}
             },
             "required": ["body"],

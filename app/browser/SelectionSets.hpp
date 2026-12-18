@@ -12,7 +12,7 @@
 
 namespace mitcad {
 
-// Selection sets (mitcad#2192, core/model-api/src/commands.md "Selection
+// Selection sets (mitcad#2192, core/model-api/src/reference/construction-measure.md "Selection
 // sets", app/COMMANDS.md "Selection Sets"): what of a selection or of
 // Browser rows a set takes, as the model's members (`{"body": "F2.b0"}`,
 // `{"feature": "F5", "occurrence": "O1"}`, `{"occurrence": "O1/O4"}`).

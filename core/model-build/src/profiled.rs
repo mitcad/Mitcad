@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Profiled boards (mitcad#477; `commands.md`, "BUILD: timber
+//! Profiled boards (mitcad#477; `reference/build.md`, "BUILD: timber
 //! construction", *Profiled boards*): tongue and groove, shiplap,
 //! feather-edge and deck boards. Their `board` block ([`crate::BoardMeta`])
 //! gives the width they cover; a row of boards that join is laid edge to

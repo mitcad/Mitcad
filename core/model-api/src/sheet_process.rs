@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sheet parts by material and process (mitcad#1939; commands.md "Flat
+//! Sheet parts by material and process (mitcad#1939; reference/sheet-metal.md "Flat
 //! Pack", "Standard boxes", "Die lines"): the commands that make several
 //! things at once or write a die line.
 //!
@@ -1326,7 +1326,9 @@ pub(super) fn export_die_line<K: Kernel>(
         origin: pattern.frame.origin,
         x: pattern.frame.x_axis,
         y: pattern.frame.y_axis,
-        mirror: pattern.def.reference_side == mitcad_model::sheet::SheetReferenceSide::Back,
+        // The frame lies as the outline's coordinates, mirrored with them
+        // where they are (mitcad#4967): nothing to turn over again.
+        mirror: false,
     };
     for mark in &c.marks {
         let lines = doc

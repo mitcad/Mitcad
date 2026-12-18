@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Split for Print Bed (mitcad#2691; commands.md "Split for the print bed"):
+// Split for Print Bed (mitcad#2691; reference/solid-features.md "Split for the print bed"):
 // a body larger than the printer's bed cut into pieces that each fit it,
 // joined by pins or dovetails. The bed's fields left empty are the
 // printer's (the build_volume query, shown as their Auto values); the
@@ -380,7 +380,7 @@ CommandDef splitForBedCommand(const CommandContext& context) {
     }
   };
 
-  // Cuts given by position (the model's `cuts`, commands.md) are not
+  // Cuts given by position (the model's `cuts`, reference/printing.md) are not
   // fields of the panel, which would drop them; nor are a plane or points
   // the panel cannot show (fixed geometry, mitcad#3779).
   def.canEdit = [&context](const QJsonObject& feature) {

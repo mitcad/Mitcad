@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 
+#include <QColor>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QList>
+#include <QPair>
 #include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QWidget>
 
 #include "framework/EventFilterGuard.hpp"
+#include "render/RenderBatch.hpp"
 #include "render/LastRender.hpp"
 
 class QBoxLayout;
@@ -55,8 +61,10 @@ class RenderViewPreview;
 // preview of its own; the Render workspace's Output stage (setInView) shows
 // it in the view itself, in the image's frame, and adds Render All Shots'
 // folder, its "running · waiting" count and its results (renderAllShots,
-// run by the workspace's Output group: each shot rendered one after the
-// other and saved into the output folder).
+// renderRows, run by the workspace's Output group: each checked shot or
+// standard view rendered one after the other, through its own camera off
+// the view, and saved into the output folder; also with the workspace left,
+// mitcad#5432).
 //
 // Both panels of a design window share its newest finished render
 // (render::LastRender, mitcad#4089): Save… in either writes the newest
@@ -94,6 +102,24 @@ public:
   // Asked before Render All Shots starts (the workspace's Ready to
   // Render); false stops it.
   std::function<bool()> beforeRenderAll;
+  // A row of Render All Shots (mitcad#5432): a shot (`id` its id) or a
+  // standard view (`standard`, `id` one of standardViews' keys) fitted to
+  // the shown bodies; "home" is the design's Home view, else the default
+  // view fitted.
+  struct BatchRow {
+    bool standard = false;
+    QString id;
+  };
+  // The standard views Render All Shots offers, in the list's order: the
+  // key ("front", …, "home") and the shown name ("Front", …, "Home"), which
+  // is the image's name too.
+  static QList<QPair<QString, QString>> standardViews();
+  // Render All Shots is running: between its renders too.
+  bool isBatchRunning() const { return m_batchRunning; }
+  // The Render workspace shown (true) or left (mitcad#5432): while it is
+  // left a running Render All Shots goes on, its images not over the view,
+  // and the status line says "Render All Shots: N of M done" after each.
+  void setWorkspaceShown(bool shown);
   // Render, Cancel and Save…, for a window that adds its own buttons.
   QDialogButtonBox* buttons() const { return m_buttons; }
   QPushButton* renderButton() const { return m_render; }
@@ -105,6 +131,14 @@ public slots:
   // Every shot rendered one after the other (mitcad#2013) and saved into
   // the output folder as "<design>-<shot>.<extension>".
   void renderAllShots();
+  // The rows in their order (the Output stage's checked rows, mitcad#5432),
+  // each saved as "<design>-<shot or view>.<extension>"; with `sheet` and
+  // exactly four rows also "<design>-4 views.<extension>", the four images
+  // two by two in that order. Each row is rendered by the render worker
+  // through its own camera, taken when it starts, off the view; the scene
+  // is written once at the start, so that navigating, leaving the Render
+  // workspace or editing the design changes none of its images.
+  void renderRows(const QList<BatchRow>& rows, bool sheet);
   void setOutputFolder(const QString& folder);
 
 signals:
@@ -112,6 +146,8 @@ signals:
   void renderingChanged(bool rendering);
   // The image shows in the view (setInView), or no longer does.
   void viewImageShown(bool shown);
+  // Render All Shots started (true) or ended (mitcad#5432).
+  void batchChanged(bool running);
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -139,10 +175,25 @@ private:
   // The design's newest render shown, unless this panel renders.
   void showFinished();
   void updateSave();
-  // Render All Shots: the next shot of the queue, or the end.
+  // The render of `camera` at `size` with `settings` of the scene at
+  // `scenePath` into this render's folder m_dir (made by the caller); false
+  // (with the message shown) when the worker cannot start.
+  void startJob(const render::Camera& camera, const QSize& size, const QJsonObject& settings,
+                const QString& scenePath, const QString& cameraName, std::size_t bodies);
+  // The background behind the bodies of `settings`: its colour, or the
+  // view's.
+  void backgroundOf(const QJsonObject& settings, QColor& top, QColor& bottom) const;
+  // Render All Shots: the scene written once the model is idle, then the
+  // rows; the next row of the queue, or the end.
+  void startBatch();
   void renderNextShot();
   void finishShot(const QString& outcome);
+  void finishBatch();
+  // The 2×2 image of the four images written (mitcad#5432).
+  void writeSheet();
   void showBatch();
+  // While the Render workspace is left: its count in the status line.
+  void showBatchStatus();
   QString shotName(const QString& id) const;
 
   DocumentHost& m_host;
@@ -180,8 +231,25 @@ private:
   QPushButton* m_browseFolder = nullptr;
   QLabel* m_batchCount = nullptr;
   QListWidget* m_results = nullptr;
-  QStringList m_queue;   // the shots still waiting
-  QString m_batchShot;   // the shot rendering now
+  // A row of Render All Shots with its camera, taken when the batch starts.
+  struct BatchItem {
+    QString id;   // the shot's id or the standard view's key, for the log
+    QString name; // the shot's or the view's name: the list's and the file's
+    render::Camera camera;
+  };
+  QList<BatchItem> m_queue; // the rows still waiting
+  BatchItem m_batchItem;    // the row rendering now
+  bool m_batchActive = false; // a row renders (m_batchItem)
+  bool m_batchRunning = false; // Render All Shots runs, between its rows too
+  bool m_batchSheet = false;   // the 2×2 image at the end
+  QJsonObject m_batchSettings; // the render settings at its start
+  QSize m_batchSize;
+  QString m_batchFolder;
+  std::shared_ptr<QTemporaryDir> m_batchScene; // the scene, written once
+  std::size_t m_batchBodies = 0;
+  QStringList m_batchWritten; // the images saved, in the rows' order
+  bool m_workspaceShown = true;
+  bool m_renderCurrentView = false; // the running render's camera is the view's own
   int m_batchTotal = 0;
   int m_batchDone = 0;
   QPointer<RenderFrameOverlay> m_frame;

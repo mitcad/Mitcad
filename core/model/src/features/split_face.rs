@@ -5,15 +5,18 @@
 //! with `extend`, the default), a body or sketch curves swept along
 //! `direction` (the sketch normal by default). The body's shape does not
 //! change; the pieces of each face keep its name with `#k`. Every face must
-//! be split. A closest point split is not supported.
+//! be split. A closest point split is not supported. The tool may also be a
+//! curve feature's curve lying on the faces (mitcad#5358, `cut_tool.rs`), which
+//! splits them where it lies, an open one lengthened along the faces'
+//! surface with `extend`.
 
 use serde::{Deserialize, Serialize};
 
+use super::cut_tool::{CutTool, curve_chains};
 use super::face_refs::{
-    add_faces, check_faces, check_tool, extended_tools, kernel_error, map_offset, require_faces,
-    resolve_tool,
+    add_faces, check_faces, extended_tools, kernel_error, map_offset, require_faces, resolve_tool,
 };
-use super::geom_ref::{GeomRef, Want};
+use super::geom_ref::GeomRef;
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
@@ -30,7 +33,8 @@ use crate::topo::FaceName;
 pub struct SplitFaceDef<P = ParamId> {
     pub body: BodyUid,
     pub faces: Vec<FaceName>,
-    pub tool: GeomRef,
+    /// A face operation's tool or a curve feature's curve on the faces.
+    pub tool: CutTool,
     /// Moves a plane tool along its normal.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub offset: Option<P>,
@@ -77,16 +81,14 @@ impl FeatureInfo for SplitFaceDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
         check_faces(ctx, &self.faces, "faces to split")?;
-        check_tool(
+        self.tool.check(
             ctx,
-            &self.tool,
-            Want::Tool,
             self.offset.is_some(),
             self.direction,
             "the splitting tool",
         )?;
         match &self.tool {
-            GeomRef::Body(body) if *body == self.body => {
+            CutTool::Tool(GeomRef::Body(body)) if *body == self.body => {
                 Err("a body cannot split its own faces".to_owned())
             }
             _ => Ok(()),
@@ -98,18 +100,29 @@ impl<K: Kernel> Evaluate<K> for SplitFaceDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
-        let tool = resolve_tool(
-            ctx,
-            &self.tool,
-            self.offset,
-            self.direction,
-            &[&shape],
-            self.extend,
-        )?;
-        let split = ctx
-            .kernel
-            .split_faces(ctx.uid, &shape, &faces, &tool.input(), self.extend)
-            .map_err(kernel_error)?;
+        let split = match &self.tool {
+            // A curve feature's curve splits the faces where it lies on
+            // them (mitcad#5358).
+            CutTool::Curve(curve) => {
+                let chains = curve_chains(ctx, curve)?;
+                ctx.kernel
+                    .split_faces_along_curves(ctx.uid, &shape, &faces, &chains, self.extend)
+                    .map_err(kernel_error)?
+            }
+            CutTool::Tool(tool) => {
+                let tool = resolve_tool(
+                    ctx,
+                    tool,
+                    self.offset,
+                    self.direction,
+                    &[&shape],
+                    self.extend,
+                )?;
+                ctx.kernel
+                    .split_faces(ctx.uid, &shape, &faces, &tool.input(), self.extend)
+                    .map_err(kernel_error)?
+            }
+        };
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, split)],
             ..FeatureOutput::default()
@@ -117,15 +130,17 @@ impl<K: Kernel> Evaluate<K> for SplitFaceDef {
     }
 
     /// The tool as the split extends it, for the open command's preview
-    /// only (mitcad#712).
+    /// only (mitcad#712); none for a curve feature's curve, which is not
+    /// swept (mitcad#5358).
     fn preview_tool(&self, ctx: &mut EvalContext<'_, K>) -> Option<K::Shape> {
         if !self.extend {
             return None;
         }
+        let tool = self.tool.geom()?;
         let shape = ctx.surface_body(self.body).ok()?;
         let tool = resolve_tool(
             ctx,
-            &self.tool,
+            tool,
             self.offset,
             self.direction,
             &[&shape],

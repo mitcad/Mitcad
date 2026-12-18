@@ -234,10 +234,7 @@ impl CurveOnFaceEnd {
     /// meets, which `datum_links` may link (mitcad#4183).
     fn datum(&self) -> Option<FeatureUid> {
         match (&self.curve, &self.point) {
-            (Some(curve), _) => curve_sketch(curve).or(match curve {
-                CurvePath::Path(PathRef::FeatureCurve(feature)) => Some(*feature),
-                _ => None,
-            }),
+            (Some(curve), _) => curve.linkable_feature(),
             (_, Some(GeomRef::SketchPoint { sketch, .. })) => Some(*sketch),
             (_, Some(GeomRef::Datum(datum))) => Some(*datum),
             _ => None,
@@ -397,18 +394,6 @@ impl CurveOnFaceEnd {
     }
 }
 
-/// The planar or 3D sketch whose curves a path runs along, if any.
-fn curve_sketch(curve: &CurvePath) -> Option<FeatureUid> {
-    match curve {
-        CurvePath::Sketch(curves) => Some(curves.sketch),
-        CurvePath::Path(
-            PathRef::SketchCurve { sketch, .. } | PathRef::SketchCurves { sketch, .. },
-        ) => Some(*sketch),
-        CurvePath::Spatial(path) | CurvePath::Path(PathRef::Spatial(path)) => Some(path.sketch),
-        CurvePath::Path(_) => None,
-    }
-}
-
 /// The curve an end meets, its pieces in order along it, in the feature's
 /// coordinates. One of another component (mitcad#4183) by the feature's
 /// links: an edge's body read there and moved, as the face's is (the
@@ -430,20 +415,7 @@ fn end_curve<K: Kernel>(
         let shape = Resolver::shape(&mut *ctx, *body)?;
         return super::path::resolve_edges_on(ctx, *body, &shape, edges, openings);
     }
-    let pieces = curve.resolve(ctx)?;
-    let Some(sketch) = curve_sketch(curve) else {
-        return Ok(pieces);
-    };
-    Ok(match ctx.datum_placement(sketch)? {
-        Some(transform) => pieces
-            .into_iter()
-            .map(|piece| PathCurve {
-                curve: crate::sketch::project::transform_curve(&transform, &piece.curve),
-                name: piece.name,
-            })
-            .collect(),
-        None => pieces,
-    })
+    curve.resolve_linked(ctx)
 }
 
 /// Where a curve on a face's held ends lie (mitcad#4413, GitHub

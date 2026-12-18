@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Edges behind a thin plate in the reporter's design of MitCad Cloud report
+# 2009 (mitcad#5393; mitcad#5232 and mitcad#5209 fixed the drawing and the
+# picking on a test design of their own). The design is a box of 4 mm wall
+# plates; on the outside of its side wall F9.b0 (its inner face at
+# x = -1367.5, its outer face at x = -1371.5, from y = -5660 to -438 and
+# z = 2565 to 5547) flat stiffeners are welded: vertical ones (F79.b0, its
+# edges on the wall at y = -3202.1 and -3208.1, z from 2571 up) and
+# horizontal ones (their edges on the wall at z = 3048 and 3054, 3528 and
+# 3534, 4153 and 4159). The design's home view looks from the right, back
+# and above (along -1,-1,-1), over the open top of the box at the wall's
+# inner face, turned about 55 degrees to the view, so that the stiffeners'
+# edges lie about 7 mm behind it along the line of sight. The reporter's
+# screenshots, in that direction and centred on the wall, show those edges
+# through the wall at about 6.7 mm per device pixel (OCCT's fill offset
+# was a pixel's slope, about 9.5 mm there), and a click took them. The
+# edges' second pass meets the other bodies' faces brought nearer by 0.3
+# of a pixel's slope, so the edges stay hidden while they lie deeper than
+# about 0.3 of a pixel's slope behind the wall: up to more than twice the
+# screenshots' zoom here. At the screenshots' zoom and centred on the wall as they are (at
+# the home view's own centre the wall lies in the view's top right corner,
+# under the orientation cube), in Shaded with Visible Edges Only,
+# orthographic: the view's pixels on those edges are the wall's face,
+# within 40 of the wall 40 mm to either side of each of them (a dark edge
+# is off by about 100 and more), and a click on a vertical stiffener's
+# edges takes a face of the wall, not the stiffener. Every probe and the
+# view's picture are logged before the checks.
+# Run by tools/ui-edges-behind-plate-reported-test.sh.
+expect-ever 'View area' 300
+wait-idle 120
+expect-viewport
+expect-ever '^View: opened at the design.s home view$' 120
+
+# The style and the projection are settings the app keeps: set each run;
+# the home view again after the projection's change, then centred on the
+# wall's inner face between the probes below.
+command view.style.visible_edges
+wait-idle 60
+command view.orthographic
+wait-idle 60
+expect-view-projection orthographic
+command view.home
+wait-idle 60
+view-scale 6.7 -1367.5,-3400,3600
+wait-idle 60
+expect-ever '^View body edges against other bodies: at the faces. own depth$' 60
+
+# The wall's inner face between the stiffeners, and on their edges behind
+# it: a vertical stiffener's, and the three horizontal ones'.
+capture-view-point-pixel wall -1367.5,-3400,3300
+capture-view-point-pixel vertical -1371.5,-3205.1,3300
+capture-view-point-pixel vertical2 -1371.5,-3205.1,3900
+capture-view-point-pixel lower -1371.5,-3600,3051
+capture-view-point-pixel middle -1371.5,-3600,3531
+capture-view-point-pixel upper -1371.5,-3600,4156
+# The wall's inner face beside each of them, 40 mm to either side.
+capture-view-point-pixel verticalA -1367.5,-3245,3300
+capture-view-point-pixel verticalB -1367.5,-3165,3300
+capture-view-point-pixel vertical2A -1367.5,-3245,3900
+capture-view-point-pixel vertical2B -1367.5,-3165,3900
+capture-view-point-pixel lowerA -1367.5,-3600,3011
+capture-view-point-pixel lowerB -1367.5,-3600,3091
+capture-view-point-pixel middleA -1367.5,-3600,3491
+capture-view-point-pixel middleB -1367.5,-3600,3571
+capture-view-point-pixel upperA -1367.5,-3600,4116
+capture-view-point-pixel upperB -1367.5,-3600,4196
+screenshot-view '${MITCAD_TEST_WORK}/edges-behind-plate-reported.png'
+
+# A click on the vertical stiffener's edges behind the wall takes the wall.
+mark
+click-view-point -1371.5,-3205.1,3300
+wait-log '^Selected: 1 face \[face [^ ]+ of F9[.]b0 in ' 20
+wait-idle
+expect-no-log '^Selected: .* of F79[.]b0'
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+
+# Each edge's pixel against the wall beside it.
+expect-colors-near '${verticalA}' '${vertical}' 40
+expect-colors-near '${verticalB}' '${vertical}' 40
+expect-colors-near '${vertical2A}' '${vertical2}' 40
+expect-colors-near '${vertical2B}' '${vertical2}' 40
+expect-colors-near '${lowerA}' '${lower}' 40
+expect-colors-near '${lowerB}' '${lower}' 40
+expect-colors-near '${middleA}' '${middle}' 40
+expect-colors-near '${middleB}' '${middle}' 40
+expect-colors-near '${upperA}' '${upper}' 40
+expect-colors-near '${upperB}' '${upper}' 40

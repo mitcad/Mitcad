@@ -142,7 +142,8 @@ fn every_dialect_is_listed_once_by_its_id() {
             "carvera",
             "carvera_air",
             "estlcam",
-            "haas_pre_ngc"
+            "haas_pre_ngc",
+            "masso"
         ]
     );
     assert!(dialect("fanuc").is_none());
@@ -916,6 +917,10 @@ fn golden(id: &str) -> (&'static str, &'static str) {
         "haas_pre_ngc" => (
             include_str!("golden/haas_pre_ngc-inch.nc"),
             include_str!("golden/haas_pre_ngc-peck.nc"),
+        ),
+        "masso" => (
+            include_str!("golden/masso-inch.nc"),
+            include_str!("golden/masso-peck.nc"),
         ),
         _ => panic!("no golden files for {id}"),
     }

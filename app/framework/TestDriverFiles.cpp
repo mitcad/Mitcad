@@ -69,6 +69,7 @@
 #include <QPointingDevice>
 #include <QRegion>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSettings>
@@ -127,6 +128,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-session-log", 1, 2, TestDriver::kPlain},
     {"expect-file", 1, 2, TestDriver::kPlain},
     {"expect-files", 3, 4, TestDriver::kPlain},
+    // A file written over as another program's save does, and two files'
+    // bytes compared (mitcad#5170: a design changed outside its window).
+    {"replace-file", 2, 2, TestDriver::kPlain},
+    {"expect-same-bytes", 3, 4, TestDriver::kPlain},
     // The clipboard's text, and a saved file holding the same text
     // (mitcad#1641: the BUILD lists' Copy as Text and Save as Text…).
     {"expect-clipboard", 1, 2, TestDriver::kPlain},
@@ -266,6 +271,48 @@ void TestDriver::runFileStep(const QString& name, const QStringList& a, int line
           return names.size() == count;
         },
         limit, QStringLiteral("not %1 files '%2' in %3").arg(count).arg(glob, dir));
+  } else if (name == QLatin1String("replace-file")) {
+    // `replace-file <path> <from>`: the bytes of <from> in a temporary
+    // file renamed over <path> (made when it is missing).
+    QFile from(a.at(1));
+    if (!from.open(QIODevice::ReadOnly)) {
+      fail(line, QStringLiteral("cannot read %1: %2").arg(a.at(1), from.errorString()));
+      return;
+    }
+    const QByteArray bytes = from.readAll();
+    QSaveFile to(a.at(0));
+    if (!to.open(QIODevice::WriteOnly) || to.write(bytes) != bytes.size() || !to.commit()) {
+      fail(line, QStringLiteral("cannot write %1: %2").arg(a.at(0), to.errorString()));
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 replaced with the %2 bytes of %3")
+                              .arg(a.at(0), QString::number(bytes.size()), a.at(1));
+  } else if (name == QLatin1String("expect-same-bytes")) {
+    // `expect-same-bytes <path> <other> yes|no [seconds]`.
+    double limit = 6;
+    const bool same = a.at(2) == QLatin1String("yes");
+    if (!same && a.at(2) != QLatin1String("no")) {
+      fail(line, QStringLiteral("expect-same-bytes <path> <other> yes|no [seconds]"));
+      return;
+    }
+    if (!seconds(3, 6, limit)) {
+      return;
+    }
+    const QString path = a.at(0);
+    const QString other = a.at(1);
+    whenReady(
+        [this, path, other, same] {
+          QFile first(path);
+          QFile second(other);
+          if (!first.open(QIODevice::ReadOnly) || !second.open(QIODevice::ReadOnly)) {
+            m_waitDetail = QStringLiteral("one of them cannot be read");
+            return false;
+          }
+          m_waitDetail = QStringLiteral("%1 and %2 bytes").arg(first.size()).arg(second.size());
+          return (first.readAll() == second.readAll()) == same;
+        },
+        limit,
+        QStringLiteral("%1 %2 the bytes of %3").arg(path, same ? QStringLiteral("has not") : QStringLiteral("has"), other));
   } else if (name == QLatin1String("expect-clipboard")) {
     // The clipboard's whole text matches (mitcad#1641); line ends are as
     // the application put them (\r\n in a regular expression).

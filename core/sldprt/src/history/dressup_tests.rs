@@ -1660,3 +1660,47 @@ fn a_wrap_of_a_sketch_without_texts_takes_its_closed_curves() {
     assert!(d["_f3d_profile_loops"].is_array(), "{d}");
     assert!(d.get("_f3d_text_profiles").is_none(), "{d}");
 }
+
+/// A thin extrusion an older save declares as `moBossThin_c` (its wall's
+/// dimensions as `moExtruThin_c`'s) comes in as a thin wall, not as a
+/// solid extrusion of its profile (mitcad#2930).
+#[test]
+fn a_thin_extrusion_of_the_older_class_is_a_wall() {
+    let mut s = Stream::new(true);
+    s.declare("moProfileFeature_c");
+    s.name("Sketch1", 0x4000_0000);
+    s.sketch(
+        &[(0.0, 0.0), (0.04, -0.1), (0.0, -0.1), (0.04, 0.0)],
+        &[
+            Segment::Line(0, 3),
+            Segment::Line(0, 2),
+            Segment::Line(2, 1),
+            Segment::Line(3, 1),
+        ],
+        Some(TOP),
+        [0.0, 0.0, 0.0],
+    );
+    s.declare("moBossThin_c");
+    s.name("Extrude-Thin1", 0x4000_0140);
+    s.end_condition(0, false);
+    s.declare("moLengthParameter_c");
+    s.dimension("D1", 0.02);
+    s.reference(0x30);
+    s.dimension("D5", 0.002);
+    s.reference(0x30);
+    s.dimension("D6", 0.01);
+    let design = design_with(&s.bytes, "test", &walls(-0.002));
+    let f = design
+        .features
+        .iter()
+        .find(|f| f.name == "Extrude-Thin1")
+        .unwrap();
+    assert_eq!(f.kind, Kind::Other("thin extrusion"));
+    assert!(f.translated, "{:?}", f.notes);
+    let items = items(&design);
+    let d = &items.iter().find(|i| i["name"] == "Extrude-Thin1").unwrap()["detail"];
+    assert_eq!(d["isThinExtrude"], true, "{d}");
+    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1", "{d}");
+    let t = d["thinExtrudeWallThicknessOne"]["value"].as_f64().unwrap();
+    assert!((t - 0.2).abs() < 1e-12, "{d}");
+}

@@ -1,0 +1,470 @@
+# SPDX-License-Identifier: MIT
+# Edges of a body behind a thin plate, drawn zoomed far out (mitcad#5232),
+# on edges-behind-plate.json: the plate Body1 (F2.b0) from (0, 0, 0) to
+# (2000, 1500, 5) and the stiffener Body2 (F4.b0) from (0, 700, -100) to
+# (2000, 710, 0) under it, its top edges on the plate's back face, 5 mm
+# behind the plate's top face. In the isometric view zoomed to 10 mm per
+# device pixel (view-scale) the plate is half a pixel thick, the
+# stiffener one pixel wide, and the plate's top face is turned about 55
+# degrees to the view. The faces' offset (a pixel's slope, about 14 mm
+# along the line of sight there) let the stiffener's top edges show
+# through the plate as a dark line in every style that draws the edges in
+# sight against the faces. Now the view's pixels on the stiffener's top
+# face, under the plate, are the plate's face: in Shaded with Visible
+# Edges Only (orthographic and perspective) and Wireframe with Visible
+# Edges Only within 40 of the plate's colour beside them; in Shaded with
+# Hidden Edges and Wireframe with Hidden Edges, which draw those edges
+# dashed in the lighter Hidden Edge colour, within 120 (a dark edge in
+# sight is off by about 300). The plate's own front edges are still drawn
+# solid in the Edge colour (its own faces' offset, orthographic and
+# perspective): at this zoom its top and bottom front edges are 0.4 of a
+# pixel apart, one dark band about one and a half pixels tall, probed
+# along its middle (z 2.5; along the top edge the probe falls on the
+# band's partly covered upper pixels at some steps of its staircase),
+# and the view says that the edges meet the other bodies'
+# faces at the faces' own depth. Then the same with the stiffener selected
+# (mitcad#5393, step 5): its selection's shadows show nothing through the
+# plate either; nor do the highlights drawn as objects of their own
+# (mitcad#5399): a selected top edge of the stiffener (step 6), a selected
+# side face of it (step 7, its highlight still shown in sight in the Front
+# view) and its faces in the timeline's hover (step 8, logged; the plate's
+# faces in the hover still shown in sight).
+# Run by tools/ui-edges-behind-plate-test.sh, Floating and Docked.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 17000000
+
+# 1. Shaded with Visible Edges Only, orthographic. The style and the
+# projection are settings the app keeps: set each run.
+command view.style.visible_edges
+wait-idle
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+expect-ever '^View body edges against other bodies: at the faces. own depth$' 20
+capture-view-point-pixel plate 1000,400,5
+capture-view-point-pixel behindLeft 600,705,0
+capture-view-point-pixel behindMiddle 1000,705,0
+capture-view-point-pixel behindRight 1400,705,0
+expect-colors-near '${plate}' '${behindLeft}' 40
+expect-colors-near '${plate}' '${behindMiddle}' 40
+expect-colors-near '${plate}' '${behindRight}' 40
+expect-view-line-solid 100,0,2.5 1900,0,2.5 Edge ${plate}
+
+# 2. The same in perspective.
+command view.perspective
+wait-idle
+expect-view-projection perspective
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel plateFar 1000,400,5
+capture-view-point-pixel behindFar 1000,705,0
+expect-colors-near '${plateFar}' '${behindFar}' 40
+expect-view-line-solid 100,0,2.5 1900,0,2.5 Edge ${plateFar}
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+
+# 3. Wireframe with Visible Edges Only: the faces in the paper's colour.
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel paper 1000,400,5
+capture-view-point-pixel paperBehind 1000,705,0
+expect-colors-near '${paper}' '${paperBehind}' 40
+
+# 4. Shaded with Hidden Edges and Wireframe with Hidden Edges: the
+# stiffener's edges dashed, not in sight.
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hiddenPlate 1000,400,5
+capture-view-point-pixel hiddenLeft 600,705,0
+capture-view-point-pixel hiddenMiddle 1000,705,0
+capture-view-point-pixel hiddenRight 1400,705,0
+expect-colors-near '${hiddenPlate}' '${hiddenLeft}' 120
+expect-colors-near '${hiddenPlate}' '${hiddenMiddle}' 120
+expect-colors-near '${hiddenPlate}' '${hiddenRight}' 120
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hiddenPaper 1000,400,5
+capture-view-point-pixel hiddenPaperLeft 600,705,0
+capture-view-point-pixel hiddenPaperMiddle 1000,705,0
+capture-view-point-pixel hiddenPaperRight 1400,705,0
+expect-colors-near '${hiddenPaper}' '${hiddenPaperLeft}' 120
+expect-colors-near '${hiddenPaper}' '${hiddenPaperMiddle}' 120
+expect-colors-near '${hiddenPaper}' '${hiddenPaperRight}' 120
+
+# Back to the default style.
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+
+# 5. The stiffener selected (mitcad#5393): its Browser row clicked selects
+# the body, drawn whole in the selection's look by shadows of its faces
+# and of its edges in sight (OcctViewer::drawHighlightShadows). The shadow
+# of its edges takes part in the body stencil as its edges
+# (BodyStencilShadow, logged), the shadow of its faces lies at its faces'
+# depth: the pixels on the stiffener's top face under the plate are still
+# the plate's face, in the same four styles, orthographic and (Shaded
+# with Visible Edges Only) perspective. Shown through the plate on
+# purpose, and so left out here: a body selected from the timeline (a
+# feature's inspection, dashed where solids hide it), the Browser's hover
+# of its row (the pointer leaves the tree after the click), and Selection
+# Through Bodies' faint copy (mitcad#1956; off for this step, on again at
+# the end, as the setting is saved).
+mark
+command view.selection_through
+wait-log '^View selection through bodies: off$'
+wait-idle
+expect-ever '^Browser Root/Bodies/Body2 at '
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Browser selected: Root/Bodies/Body2$' 20
+leave-widget modelBrowserTree
+wait-idle
+expect-selection 1 0
+wait-log '^View body highlights: F4\.b0$' 20
+wait-log '^View selected body edges against other bodies: at the faces. own depth$' 20
+wait-idle
+capture-view-point-pixel selPlate 1000,400,5
+capture-view-point-pixel selLeft 600,705,0
+capture-view-point-pixel selMiddle 1000,705,0
+capture-view-point-pixel selRight 1400,705,0
+expect-colors-near '${selPlate}' '${selLeft}' 40
+expect-colors-near '${selPlate}' '${selMiddle}' 40
+expect-colors-near '${selPlate}' '${selRight}' 40
+
+command view.perspective
+wait-idle
+expect-view-projection perspective
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel selPlateFar 1000,400,5
+capture-view-point-pixel selBehindFar 1000,705,0
+expect-colors-near '${selPlateFar}' '${selBehindFar}' 40
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel selPaper 1000,400,5
+capture-view-point-pixel selPaperBehind 1000,705,0
+expect-colors-near '${selPaper}' '${selPaperBehind}' 40
+
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel selHiddenPlate 1000,400,5
+capture-view-point-pixel selHiddenLeft 600,705,0
+capture-view-point-pixel selHiddenMiddle 1000,705,0
+capture-view-point-pixel selHiddenRight 1400,705,0
+expect-colors-near '${selHiddenPlate}' '${selHiddenLeft}' 120
+expect-colors-near '${selHiddenPlate}' '${selHiddenMiddle}' 120
+expect-colors-near '${selHiddenPlate}' '${selHiddenRight}' 120
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel selHiddenPaper 1000,400,5
+capture-view-point-pixel selHiddenPaperLeft 600,705,0
+capture-view-point-pixel selHiddenPaperMiddle 1000,705,0
+capture-view-point-pixel selHiddenPaperRight 1400,705,0
+expect-colors-near '${selHiddenPaper}' '${selHiddenPaperLeft}' 120
+expect-colors-near '${selHiddenPaper}' '${selHiddenPaperMiddle}' 120
+expect-colors-near '${selHiddenPaper}' '${selHiddenPaperRight}' 120
+
+# 6. A selected top edge of the stiffener (mitcad#5399): a highlight drawn
+# as an object of its own in the top layer, its lines by the stiffener's
+# number in the immediate layers (view/BodyStencil.hpp, both logged),
+# against the faces brought nearer for its line 4 pixels wide (logged: its
+# far side reaches 2.3 of a pixel's slope from its centre, the plate is
+# 0.61 of it in front). Picked in Wireframe, which draws no faces (the
+# plate hides it in the other styles); then the pixels on the stiffener's
+# top face under the plate are still the plate's face at 10 mm per pixel,
+# in the same four styles, orthographic and (Shaded with Visible Edges
+# Only) perspective.
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+mark
+click-view-point 1000,700,0
+wait-log '^Selected: 1 edge \[edge [^ ]+ of F4[.]b0\]$' 20
+wait-idle
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+view-scale 10
+wait-idle
+wait-log '^View highlights on bodies: F4[.]b0$' 20
+wait-log '^View highlight lines. depth: 4 px wide, the faces 2[.]43 of a pixel.s slope nearer$' 20
+wait-log '^View highlight lines against other bodies: at the faces. own depth$' 20
+wait-idle
+capture-view-point-pixel edgePlate 1000,400,5
+capture-view-point-pixel edgeLeft 600,705,0
+capture-view-point-pixel edgeMiddle 1000,705,0
+capture-view-point-pixel edgeRight 1400,705,0
+expect-colors-near '${edgePlate}' '${edgeLeft}' 40
+expect-colors-near '${edgePlate}' '${edgeMiddle}' 40
+expect-colors-near '${edgePlate}' '${edgeRight}' 40
+
+command view.perspective
+wait-idle
+expect-view-projection perspective
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel edgePlateFar 1000,400,5
+capture-view-point-pixel edgeBehindFar 1000,705,0
+expect-colors-near '${edgePlateFar}' '${edgeBehindFar}' 40
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel edgePaper 1000,400,5
+capture-view-point-pixel edgePaperBehind 1000,705,0
+expect-colors-near '${edgePaper}' '${edgePaperBehind}' 40
+
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel edgeHiddenPlate 1000,400,5
+capture-view-point-pixel edgeHiddenLeft 600,705,0
+capture-view-point-pixel edgeHiddenMiddle 1000,705,0
+capture-view-point-pixel edgeHiddenRight 1400,705,0
+expect-colors-near '${edgeHiddenPlate}' '${edgeHiddenLeft}' 120
+expect-colors-near '${edgeHiddenPlate}' '${edgeHiddenMiddle}' 120
+expect-colors-near '${edgeHiddenPlate}' '${edgeHiddenRight}' 120
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel edgeHiddenPaper 1000,400,5
+capture-view-point-pixel edgeHiddenPaperLeft 600,705,0
+capture-view-point-pixel edgeHiddenPaperMiddle 1000,705,0
+capture-view-point-pixel edgeHiddenPaperRight 1400,705,0
+expect-colors-near '${edgeHiddenPaper}' '${edgeHiddenPaperLeft}' 120
+expect-colors-near '${edgeHiddenPaper}' '${edgeHiddenPaperMiddle}' 120
+expect-colors-near '${edgeHiddenPaper}' '${edgeHiddenPaperRight}' 120
+
+# 7. A selected side face of the stiffener (mitcad#5399): its fill at the
+# stiffener's own fill offset less a tenth of a pixel's slope, its
+# boundaries by the stiffener's number. Picked in the Front view, where
+# the face is in sight below the plate; at 10 mm per pixel its
+# highlight shows: the face's pixel nearer the selected fill's blend over
+# the face than the face's own colour (the fill is see-through, 0.35:
+# 0.65 of Select #1f7aff over the face's #c6cbd3 is about #5a96f0; seen
+# #7c97e1, 50 from it and 140 from the face's colour, which only just
+# misses "nearer Select"; a hidden highlight leaves the face's colour);
+# then in the isometric view the pixels on the stiffener's top face under
+# the plate are the plate's face, in the four styles as above.
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel faceFront 1000,700,-50
+# Picked fitted (about 2.7 mm per pixel: the face's middle 19 pixels from
+# the plate's bottom edge and from its own; at 10 mm per pixel the plate's
+# edge 5 pixels away takes the click), checked at 10 mm per pixel again.
+command view.fit
+wait-idle
+mark
+click-view-point 1000,700,-50
+wait-log '^Selected: 1 face \[face [^ ]*F4:side[^ ]* of F4[.]b0\]$' 20
+wait-log '^View highlights on bodies: F4[.]b0$' 20
+wait-log '^View highlight lines against other bodies: at the faces. own depth$' 20
+wait-idle
+view-scale 10
+wait-idle
+expect-view-point-pixel 1000,700,-50 nearer '#5a96f0' '${faceFront}'
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel facePlate 1000,400,5
+capture-view-point-pixel faceLeft 600,705,0
+capture-view-point-pixel faceMiddle 1000,705,0
+capture-view-point-pixel faceRight 1400,705,0
+expect-colors-near '${facePlate}' '${faceLeft}' 40
+expect-colors-near '${facePlate}' '${faceMiddle}' 40
+expect-colors-near '${facePlate}' '${faceRight}' 40
+
+command view.perspective
+wait-idle
+expect-view-projection perspective
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel facePlateFar 1000,400,5
+capture-view-point-pixel faceBehindFar 1000,705,0
+expect-colors-near '${facePlateFar}' '${faceBehindFar}' 40
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel facePaper 1000,400,5
+capture-view-point-pixel facePaperBehind 1000,705,0
+expect-colors-near '${facePaper}' '${facePaperBehind}' 40
+
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel faceHiddenPlate 1000,400,5
+capture-view-point-pixel faceHiddenLeft 600,705,0
+capture-view-point-pixel faceHiddenMiddle 1000,705,0
+capture-view-point-pixel faceHiddenRight 1400,705,0
+expect-colors-near '${faceHiddenPlate}' '${faceHiddenLeft}' 120
+expect-colors-near '${faceHiddenPlate}' '${faceHiddenMiddle}' 120
+expect-colors-near '${faceHiddenPlate}' '${faceHiddenRight}' 120
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel faceHiddenPaper 1000,400,5
+capture-view-point-pixel faceHiddenPaperLeft 600,705,0
+capture-view-point-pixel faceHiddenPaperMiddle 1000,705,0
+capture-view-point-pixel faceHiddenPaperRight 1400,705,0
+expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperLeft}' 120
+expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperMiddle}' 120
+expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperRight}' 120
+
+# 8. The timeline's hover (mitcad#5399): Extrude2's faces drawn in the
+# hover's look take part on the stiffener as a selected face does
+# (logged). Its outline through the other bodies (the faint copy in the
+# Browser hover's layer, without depth) shows through the plate on
+# purpose, so the pixels there are not the plate's: the log says how the
+# faces in sight meet it. Extrude1's faces, in sight, still show: the
+# plate's pixel is nearer the Hover colour than before.
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+capture-view-point-pixel hoverPlateBefore 1000,400,5
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View highlights on bodies: F4[.]b0$' 20
+wait-log '^View highlight lines against other bodies: at the faces. own depth$' 20
+wait-idle
+timeline-leave
+expect-timeline-hover none
+wait-log '^View highlights on bodies: none$' 20
+wait-idle
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline hover highlighted: F2 ' 20
+wait-log '^View highlights on bodies: F2[.]b0$' 20
+wait-idle
+expect-view-point-pixel 1000,400,5 nearer Hover '${hoverPlateBefore}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# Selection Through Bodies on again and the default style back for the
+# next run (the selection was cleared in step 8).
+mark
+command view.selection_through
+wait-log '^View selection through bodies: on$'
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-model-bodies 2 17000000

@@ -43,9 +43,14 @@
 #include <GeomAbs_CurveType.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomConvert.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_State.hxx>
@@ -500,10 +505,90 @@ std::vector<gp_Pnt> patchPoles(const Handle(Geom_Surface)& surface, const Cell& 
 // face spans its surface's whole parameter rectangle, or when the two
 // faces' boundary curves match the same way.
 
+// A face on a linear extrusion of a B-spline or Bezier curve (mitcad#5459:
+// the curved sides of an extruded sketch, lettering among them) as the
+// B-spline of the part of the extrusion over the face's parameter box, not
+// periodic: exact, a row of the curve's poles at each end of the box's V
+// range. Its parameters are those of the face's own surface, so that the
+// face's boundary curves stay valid on it: the conversion keeps a B-spline
+// curve's and the box's V range, and starts a Bezier curve's piece at 0,
+// so the U knots are scaled back onto the box (a linear change). None for
+// any other surface or a box without extent.
+Handle(Geom_BSplineSurface) extrusionSpline(const TopoDS_Face& face) {
+  Handle(Geom_Surface) surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return {};
+  }
+  if (const Handle(Geom_RectangularTrimmedSurface) trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+      !trimmed.IsNull()) {
+    surface = trimmed->BasisSurface();
+  }
+  const Handle(Geom_SurfaceOfLinearExtrusion) extrusion = occ::down_cast<Geom_SurfaceOfLinearExtrusion>(surface);
+  if (extrusion.IsNull()) {
+    return {};
+  }
+  Handle(Geom_Curve) curve = extrusion->BasisCurve();
+  if (const Handle(Geom_TrimmedCurve) trimmedCurve = occ::down_cast<Geom_TrimmedCurve>(curve);
+      !trimmedCurve.IsNull()) {
+    curve = trimmedCurve->BasisCurve();
+  }
+  if (occ::down_cast<Geom_BSplineCurve>(curve).IsNull() && occ::down_cast<Geom_BezierCurve>(curve).IsNull()) {
+    return {};
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  if (!std::isfinite(u0) || !std::isfinite(u1) || !std::isfinite(v0) || !std::isfinite(v1)) {
+    return {};
+  }
+  if (!extrusion->IsUPeriodic()) {
+    double su0 = 0.0;
+    double su1 = 0.0;
+    double sv0 = 0.0;
+    double sv1 = 0.0;
+    extrusion->Bounds(su0, su1, sv0, sv1);
+    u0 = std::max(u0, su0);
+    u1 = std::min(u1, su1);
+  }
+  if (!(u1 > u0) || !(v1 > v0)) {
+    return {};
+  }
+  const Handle(Geom_BSplineSurface) converted =
+      GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(extrusion, u0, u1, v0, v1));
+  if (converted.IsNull()) {
+    return {};
+  }
+  // A copy of its own: the face's surface is never modified.
+  const Handle(Geom_BSplineSurface) spline = occ::down_cast<Geom_BSplineSurface>(converted->Copy());
+  if (spline.IsNull()) {
+    return {};
+  }
+  if (spline->IsUPeriodic()) {
+    spline->SetUNotPeriodic();
+  }
+  if (spline->IsVPeriodic()) {
+    spline->SetVNotPeriodic();
+  }
+  NCollection_Array1<double> uKnots(spline->UKnots());
+  BSplCLib::Reparametrize(u0, u1, uKnots);
+  spline->SetUKnots(uKnots);
+  NCollection_Array1<double> vKnots(spline->VKnots());
+  BSplCLib::Reparametrize(v0, v1, vKnots);
+  spline->SetVKnots(vKnots);
+  return spline;
+}
+
 // A face's surface as a B-spline that is not periodic, when that is exact
-// (B-spline and Bezier surfaces); none for any other surface.
+// (B-spline and Bezier surfaces, and over the face's parameter box a linear
+// extrusion of a B-spline or Bezier curve, extrusionSpline); none for any
+// other surface.
 Handle(Geom_BSplineSurface) exactSpline(const TopoDS_Face& face) {
   const GeomAbs_SurfaceType type = BRepAdaptor_Surface(face, false).GetType();
+  if (type == GeomAbs_SurfaceOfExtrusion) {
+    return extrusionSpline(face);
+  }
   if (type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface) {
     return {};
   }
@@ -949,8 +1034,11 @@ SymmetryClass Checker::classify(int f) {
   // A free-form image on a body face of the same control net (mitcad#3950):
   // the Boolean of coincident faces cannot be relied on for these surfaces,
   // and cells of a coincident image would have to be as small as the
-  // tolerance.
-  if ((imageSurface.GetType() == GeomAbs_BSplineSurface || imageSurface.GetType() == GeomAbs_BezierSurface) &&
+  // tolerance. The same for an image on a linear extrusion of a free-form
+  // curve (mitcad#5459, an extruded sketch's curved sides), by the net of
+  // the extrusion over its face.
+  if ((imageSurface.GetType() == GeomAbs_BSplineSurface || imageSurface.GetType() == GeomAbs_BezierSurface ||
+       imageSurface.GetType() == GeomAbs_SurfaceOfExtrusion) &&
       coveredByMatch(image, imageBox)) {
     return SymmetryClass::Symmetric;
   }

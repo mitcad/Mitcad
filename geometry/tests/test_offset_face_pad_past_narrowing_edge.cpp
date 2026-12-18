@@ -26,15 +26,20 @@
 // - A frustum 6 across at Z = 0 and 1 across at its top (Z = 1000), a
 //   0.12 mm pad turned 45 degrees with its outer corner 0.00002 inside the
 //   top's edge, the top moved out 0.06 mm: its edge comes in 0.00015 mm.
-// - A half ring (S2163's geometry), still refused (see the test).
+// - A half ring (S2163's geometry), its pad turned 45 degrees: the pad's
+//   sides continued end within 0.00002 of the quarter turns where the
+//   second division split the ring in halves, and the division dropped
+//   most of the flat; the halves now part away from such points.
 // Wanted: the top flat at its new height, the pads on it and their sides
 // running on down to the cone; the body is the frustum up to the new
 // height with the pads joined.
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <vector>
 
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -44,6 +49,7 @@
 #include <TopExp_Explorer.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../src/shell_cavity.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
@@ -437,9 +443,28 @@ void test_turned_pad_past_the_moved_flat_of_a_half_ring() {
   if (flat.empty()) {
     return;
   }
-  const ShapePtr moved = offset_or_null(*body, flat, 48.0);
+  // The offset's shell trace (MITCAD_SHELL_TRACE) kept, and printed when it
+  // is refused or comes out invalid, so that the check's log shows the
+  // region's cells and the first face the checker finds wrong.
+  ShapePtr moved;
+  {
+    const mitcad::geometry::detail::ShellTraceCapture trace;
+    moved = offset_or_null(*body, flat, 48.0);
+    if (!moved || !BRepCheck_Analyzer(moved->occt()).IsValid() || solids_in(moved->occt()) != 1) {
+      // Every line: the first wrong cell or face may come late in it.
+      const std::vector<std::string> lines = trace.lines();
+      std::printf("half ring with a turned pad: its shell trace (%zu lines)\n", lines.size());
+      for (const std::string& line : lines) {
+        std::printf("half ring trace: %s\n", line.c_str());
+      }
+      std::fflush(stdout);
+    }
+  }
+  // Wanted since the torus's halves part away from where the pad's sides,
+  // continued, cross the flat's edges (they came 0.00002 from a quarter
+  // turn; mitcad#4427).
+  CHECK(moved != nullptr);
   if (!moved) {
-    std::printf("half ring with a turned pad: the offset is refused (still open, mitcad#4427)\n");
     return;
   }
   const TopoDS_Shape& solid = moved->occt();

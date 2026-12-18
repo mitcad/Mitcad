@@ -18,8 +18,22 @@
 //! letters, digits and drawing symbols too, so a mixed text (`M10 볼트`)
 //! reads in one style. A drawing without such texts has `Standard` alone,
 //! as before.
+//!
+//! A bold or an italic text without full-width characters (a table's
+//! styled header, mitcad#5247) names a style of its face, in Arial's
+//! TrueType file of that face, which every Windows system has and other
+//! programs map to their Helvetica: a shape font has no bold face.
+//!
+//! | Style | Font file | For a Latin text that is |
+//! |-------|-----------|--------------------------|
+//! | `Bold` | `arialbd.ttf` | bold |
+//! | `Italic` | `ariali.ttf` | italic |
+//! | `BoldItalic` | `arialbi.ttf` | bold and italic |
+//!
+//! A full-width text keeps its script's style whatever its face: those
+//! fonts have no bold or italic file of their own.
 
-use crate::types::{Drawing, Geometry};
+use crate::types::{Drawing, Geometry, Text, TextFace};
 
 /// A text style of a written file: its name and its font file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,9 +67,53 @@ impl TextStyle {
         name: "Chinese",
         font: "simsun.ttc",
     };
+    /// Bold Latin texts (mitcad#5247): Arial Bold.
+    pub const BOLD: Self = Self {
+        name: "Bold",
+        font: "arialbd.ttf",
+    };
+    /// Italic Latin texts (mitcad#5247): Arial Italic.
+    pub const ITALIC: Self = Self {
+        name: "Italic",
+        font: "ariali.ttf",
+    };
+    /// Bold italic Latin texts (mitcad#5247): Arial Bold Italic.
+    pub const BOLD_ITALIC: Self = Self {
+        name: "BoldItalic",
+        font: "arialbi.ttf",
+    };
     /// Every style a file can have, in the order the style table lists
     /// them.
-    pub const ALL: [Self; 4] = [Self::STANDARD, Self::KOREAN, Self::JAPANESE, Self::CHINESE];
+    pub const ALL: [Self; 7] = [
+        Self::STANDARD,
+        Self::KOREAN,
+        Self::JAPANESE,
+        Self::CHINESE,
+        Self::BOLD,
+        Self::ITALIC,
+        Self::BOLD_ITALIC,
+    ];
+
+    /// The style a text is written in, by its characters and its face
+    /// (see the module's tables): a full-width text in its script's style,
+    /// a bold or italic Latin text in its face's.
+    pub fn of_text(text: &Text) -> Self {
+        let style = Self::of(&text.content);
+        if style != Self::STANDARD {
+            return style;
+        }
+        Self::of_face(text.face)
+    }
+
+    /// The style of a Latin text in this face (mitcad#5247).
+    pub fn of_face(face: TextFace) -> Self {
+        match (face.bold, face.italic) {
+            (false, false) => Self::STANDARD,
+            (true, false) => Self::BOLD,
+            (false, true) => Self::ITALIC,
+            (true, true) => Self::BOLD_ITALIC,
+        }
+    }
 
     /// The style a text is written in (see the module's table).
     pub fn of(text: &str) -> Self {
@@ -85,7 +143,7 @@ impl TextStyle {
             .entities
             .iter()
             .filter_map(|e| match &e.geometry {
-                Geometry::Text(t) => Some(Self::of(&t.content)),
+                Geometry::Text(t) => Some(Self::of_text(t)),
                 _ => None,
             })
             .collect();
@@ -178,6 +236,7 @@ mod tests {
                 height: 3.5,
                 rotation: 0.0,
                 content: content.into(),
+                ..Default::default()
             })
         };
         assert_eq!(TextStyle::of_drawing(&d), [TextStyle::STANDARD]);
@@ -189,6 +248,46 @@ mod tests {
         assert_eq!(
             TextStyle::of_drawing(&d),
             [TextStyle::STANDARD, TextStyle::KOREAN, TextStyle::CHINESE]
+        );
+    }
+
+    #[test]
+    fn bold_and_italic_latin_texts_take_a_style_of_their_face() {
+        let text = |content: &str, bold: bool, italic: bool| Text {
+            content: content.into(),
+            height: 2.5,
+            face: TextFace { bold, italic },
+            ..Default::default()
+        };
+        assert_eq!(
+            TextStyle::of_text(&text("ITEM", false, false)),
+            TextStyle::STANDARD
+        );
+        assert_eq!(
+            TextStyle::of_text(&text("ITEM", true, false)),
+            TextStyle::BOLD
+        );
+        assert_eq!(
+            TextStyle::of_text(&text("ITEM", false, true)),
+            TextStyle::ITALIC
+        );
+        assert_eq!(
+            TextStyle::of_text(&text("ITEM", true, true)),
+            TextStyle::BOLD_ITALIC
+        );
+        // A full-width text keeps its script's font.
+        assert_eq!(
+            TextStyle::of_text(&text("품번", true, true)),
+            TextStyle::KOREAN
+        );
+        assert_eq!(TextStyle::BOLD.font, "arialbd.ttf");
+        let mut d = Drawing::new(Units::Millimeters);
+        d.push("0", Geometry::Text(text("QTY", false, false)));
+        d.push("0", Geometry::Text(text("ITEM", true, true)));
+        d.push("0", Geometry::Text(text("NAME", true, false)));
+        assert_eq!(
+            TextStyle::of_drawing(&d),
+            [TextStyle::STANDARD, TextStyle::BOLD, TextStyle::BOLD_ITALIC]
         );
     }
 }

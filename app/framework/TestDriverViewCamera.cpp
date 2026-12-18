@@ -143,6 +143,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Wheel events sent back to back in one action, before any frame
     // (mitcad#3367: the notches of one smooth zoom glide).
     {"wheel-notches", 3, -1, TestDriver::kInputOfMain},
+    // The 3DxWare runtime's stand-in on Windows (MITCAD_TEST_3DXWARE=1):
+    // its driver stopped, its device closed or gone, or back (mitcad#5138).
+    {"space-mouse-test-driver", 1, 1, TestDriver::kPlain},
+    // The view zoomed to a scale, mm per device pixel (mitcad#5232), and
+    // centred on a model point (mitcad#5393).
+    {"view-scale", 1, 2, TestDriver::kIdle},
 };
 
 } // namespace
@@ -472,6 +478,55 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
     }, 6, QStringLiteral("the fitted model is not centred inside the free part of the view"), [] {
       qInfo().noquote() << QStringLiteral("TestDriver: the model is framed in the free part of the view");
     });
+  } else if (name == QLatin1String("space-mouse-test-driver")) {
+    // The driver going away while MitCad is idle and coming back
+    // (mitcad#5138): the stand-in's sessions are lost, and it logs a call
+    // the backend makes on one after it was told.
+    if (!setSpaceMouseTestDriverState(a.at(0))) {
+      fail(line, QStringLiteral("space-mouse-test-driver driver-stopped|device-closed|device-gone|back needs the "
+                                "test 3DxWare runtime (MITCAD_TEST_3DXWARE=1, Windows)"));
+      return;
+    }
+  } else if (name == QLatin1String("view-scale")) {
+    // view-scale <mm> [x,y,z] (mitcad#5232): the camera as it is, zoomed at
+    // once so that a device pixel of the view covers <mm> at the camera's
+    // target; with a model point (mitcad#5393), the eye and the target moved
+    // first by the same step so that the point is the target, at the view's
+    // centre (the direction and the distance kept).
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    double millimetres = 0;
+    double centre[3] = {0.0, 0.0, 0.0};
+    const bool centred = a.size() > 1;
+    bool parsed = toNumber(a.at(0), millimetres) && millimetres > 0;
+    if (parsed && centred) {
+      const QStringList coordinates = a.at(1).split(QLatin1Char(','));
+      parsed = coordinates.size() == 3;
+      for (int i = 0; parsed && i < 3; ++i) {
+        parsed = toNumber(coordinates.at(i).trimmed(), centre[i]);
+      }
+    }
+    if (!parsed) {
+      fail(line, QStringLiteral("view-scale <mm per device pixel> [<x,y,z>]"));
+      return;
+    }
+    if (!view || view->height() <= 0) {
+      fail(line, QStringLiteral("view-scale requires an initialized OCCT view"));
+      return;
+    }
+    view->settleCamera();
+    CameraState camera = view->camera();
+    if (centred) {
+      const gp_Pnt point(centre[0], centre[1], centre[2]);
+      camera.eye.Translate(gp_Vec(camera.target, point));
+      camera.target = point;
+    }
+    camera.height = millimetres * view->height() * view->devicePixelRatioF();
+    view->setCamera(camera);
+    view->settleCamera();
+    qInfo().noquote() << QStringLiteral("TestDriver: view height %1 mm, %2 mm per device pixel%3")
+                             .arg(camera.height, 0, 'f', 1)
+                             .arg(millimetres, 0, 'g', 6)
+                             .arg(centred ? QStringLiteral(", centred on %1").arg(a.at(1)) : QString());
   }
 }
 

@@ -11,7 +11,7 @@
 //! place is the category whose path it is, or a new category named by the
 //! path. The manifest stays the publisher's own: nothing here sends it.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "Library Manager
+//! The JSON commands (`core/model-api/src/reference/linked-designs.md`, "Library Manager
 //! and the Community library"): `library_manifest`, `library_edit` and
 //! `library_placement_apply`.
 

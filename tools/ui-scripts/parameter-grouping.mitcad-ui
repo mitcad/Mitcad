@@ -46,7 +46,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters grouping of the design: none user$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Pegs[]] width, base [[]User Parameters[]] depth, gap, free [[]Model Parameters[]] '
 wait-log '^Parameters grouping at '
 wait-idle
@@ -191,7 +191,7 @@ click-logged '^Timeline group Peg body at '
 wait-log '^Timeline group Peg body collapsed$'
 wait-idle
 mark
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 dialog-context-menu-logged '^Parameters heading ${peg2:re} name Extrude1 at ' 'Find in Timeline'
 wait-log '^Timeline group Peg body expanded$'
 wait-log '^Found F2 in the timeline$'
@@ -209,7 +209,7 @@ wait-idle
 expect-no-qt-popup
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 
 # 7. Sketch2 open, then Edit Parameters, grouped by model location as it
 # was left.
@@ -223,7 +223,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters during sketch Sketch2'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
 wait-idle
 # The shared value edited under its first heading: its other rows, depth
@@ -253,7 +253,7 @@ wait-log '^Dimension k5 = base [*] 16 [(]d[0-9]+[)]$'
 wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width, base; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
 wait-idle
 mark
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersGrouping
 key Down
 wait-log '^Parameters grouping: name user [(]from the grouping list[)]$'
@@ -276,7 +276,7 @@ wait-log '^Dimension k5 = 80 mm [(]d[0-9]+[)]$'
 wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
 wait-idle
 mark
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 focus-widget parametersGrouping
 key Down
 wait-log '^Parameters grouping: name user [(]from the grouping list[)]$'
@@ -298,7 +298,7 @@ wait-idle
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters grouped by model location [(]user parameters[)]: '
 wait-log '^Parameters add parameter at '
 wait-idle
@@ -314,7 +314,7 @@ wait-log '^Created user parameter extra = 7 mm [(]mm[)] in the new row$'
 wait-log '^Parameters grouped by model location [(]user parameters[)]: .*; [[]Not Used[]] depth, gap, free, extra$'
 wait-idle
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 
 # 9. Standard view again: the user's own group as it was.
@@ -337,5 +337,5 @@ wait-log '^Parameters grouping: location all [(]from the scope list[)]$'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

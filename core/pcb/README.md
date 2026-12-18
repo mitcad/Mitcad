@@ -1,8 +1,8 @@
 # mitcad-pcb
 
 Printed circuit boards from `.kicad_pcb` files (mitcad#2648), for the
-linked board import (`insert_board`, `core/model-api/src/commands.md`,
-"Circuit boards from .kicad_pcb files"). No geometry kernel and no other
+linked board import (`insert_board`, `core/model-api/src/reference/manufacturing.md`,
+"Circuit boards"). No geometry kernel and no other
 crate of MitCad's (only `serde_json`, for the board editor's settings, and
 `ruzstd`, for the fonts a board embeds): the
 model builds the board's design from what this reads

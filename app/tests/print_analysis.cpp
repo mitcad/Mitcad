@@ -124,7 +124,7 @@ void definitionTests() {
         mitcad::printEstimateQuery(none).isEmpty());
 }
 
-// Answers as the model gives them (commands.md, "Print analysis").
+// Answers as the model gives them (reference/printing.md, "Print analysis").
 QJsonObject overhangAnswer() {
   const QJsonArray triangle{0, 0, 20, 15, 0, 20, 15, 20, 20};
   const QJsonObject body{{QStringLiteral("body"), QStringLiteral("F2.b0")},

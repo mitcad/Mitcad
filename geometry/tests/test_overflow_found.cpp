@@ -116,6 +116,8 @@ void test_search_reports() {
     CHECK(found.narrow);
     CHECK(!found.nothing_past);
     CHECK(found.regions);
+    // (The edge stays whole in the body filled: nothing to tell.)
+    CHECK(!found.edges_split);
   }
 
   // With the walls, the spaces past the far edges known empty: only walls

@@ -111,6 +111,8 @@ impl SketchEdit<'_> {
         // Offsets' curves are first freed from their sources (mitcad#1755),
         // patterns' from their patterns (mitcad#2007).
         self.free_offsets_of(&[a, b])?;
+        // A linked Convert to Curve spline from its record (mitcad#4153).
+        self.free_curve_fits_of(&[a, b], false)?;
         self.free_patterns_of(&[a, b]);
         // A projected pick is named by its order in words (mitcad#2840,
         // GitHub mitcad/Mitcad#906): an ordinary curve drawn over a

@@ -17,10 +17,10 @@
 #      test-server --scenario feedback), its limit 50 MB, the issue's still
 #      lowered: checked against MitCad Cloud's limit (mitcad#5115) and sent
 #      as a private attachment of the design's part.
-#   6. The same without an account (mitcad#5149): the preview checks it
-#      against MitCad Cloud's own default limit (200 MiB), Send registers
-#      this computer and then holds the stand-in's stated 50 MB; sent as a
-#      private attachment of the design's part.
+#   6. The same without an account (mitcad#5194): the preview checks it
+#      against the stand-in's public 50 MB limit. Send registers this
+#      computer, reads its policy and sends the file as a private
+#      attachment of the design's part.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-feedback-imported-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-TestExchange build\dev\core\test_exchange.exe] [-Out dir] [-QtBin dir]
 param(

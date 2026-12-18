@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `sketch_curve_ends` query (mitcad#3116, see `commands.md`, "Blend
+//! The `sketch_curve_ends` query (mitcad#3116, see `reference/sketch-geometry.md`, "Blend
 //! Curve between sketch curve ends"): where a sketch curve starts and ends
 //! in space, as a Blend Curve takes its ends, so that the panel picks the
 //! end nearest a click and marks it.

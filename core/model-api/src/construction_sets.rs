@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Construction sets (mitcad#2514, `mitcad_model::ConstructionSet`; see
-//! `commands.md`, "Construction sets"): the commands
+//! `reference/construction-measure.md`, "Construction sets"): the commands
 //! `add_construction_set`, `activate_construction_set`,
 //! `deactivate_construction_set`, `set_construction_set_members`,
 //! `rename_construction_set` and `delete_construction_set`, and the

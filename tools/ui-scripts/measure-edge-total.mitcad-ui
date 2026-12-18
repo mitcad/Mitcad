@@ -35,7 +35,7 @@ mark
 click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at' ctrl
 wait-log '^Measure Selection 1: 3 edges'
 wait-log '^Panel Measure result Selection 1: 3 edges: Total length = 100 mm$'
-wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick: Total length = 100 mm[)]'
+wait-log '^Measure readout: 0 lines [(][)], 1 callouts [(]pick1: Total length = 100 mm[)]'
 wait-log '^Measure history row [0-9]+: 3 edges of [^:]+: Total length 100 mm$'
 expect-no-log '^Measure Selection 2: 1'
 expect-no-log '^Panel Measure result values: '

@@ -11,7 +11,8 @@
 # in the Docked and the Floating layout, as tools/ui-solid-menus-test.sh
 # does on Linux: SOLID's MODIFY, ASSEMBLE (mitcad#2859), CONSTRUCT, INSPECT
 # and INSERT, SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE,
-# MODIFY, RULES and CONSTRUCT (mitcad#3955), ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
+# MODIFY, RULES and CONSTRUCT (mitcad#3955), MESH's INSERT, REPAIR, MODIFY,
+# CONVERT and CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
 # (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry
 # in its place and a separator ("-") between two sections
@@ -58,13 +59,13 @@ $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
   ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +
   ' | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position' +
-  ' | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
+  ' | - | Let It Hang | - | Animate Joint | Motion Study... | Explode... | - | Mode').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
   'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft' +
     ' | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face' +
-    ' | - | Combine | Split Body | Panelize | Scale | Wrap Body | Convert Mesh' +
-    ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
+    ' | - | Combine | Split Body | Panelize | Scale | Wrap Body' +
+    ' | Mesh > [Convert Mesh | Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
     ' | - | Move/Copy | Clone Body | Align' +
     ' | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]' +
@@ -81,6 +82,11 @@ $menus = [ordered]@{
   'SURFACE/MODIFY' = 'Trim | Untrim | Extend | - | Stitch | Unstitch | Reverse Normal | - | Match Surface | Fair Surface' +
     ' | - | Thicken | Boundary Fill'
   'SURFACE/CONSTRUCT' = $construct + ' | - | New Construction Set | Deactivate Construction Set'
+  'MESH/INSERT' = 'Insert Mesh'
+  'MESH/REPAIR' = 'Repair Mesh | Decimate Mesh | Smooth Mesh | Remove Region'
+  'MESH/MODIFY' = 'Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh'
+  'MESH/CONVERT' = 'Convert Mesh | Fit Surface | Mesh Section'
+  'MESH/CONSTRUCT' = $construct
   'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Lofted Flange | Contour Roll | - | Bend | Fold'
   'SHEET PARTS/MODIFY' = ('Sheet Cut | Perforate | Bead | Extend | Punch' +
     ' | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip' +
@@ -95,23 +101,28 @@ $menus = [ordered]@{
   'MANAGE/LIBRARIES' = 'Components in This Design... | Publish to Library... | Library Manager...'.Replace('...', $e)
   'MANAGE/SHARE' = 'Publish Design to MitCad Cloud... | Web Viewer... | Update Web Viewer'.Replace('...', $e)
   'MANAGE/RULES' = $rules + ' | - | Plastic Rules'
-  'MANAGE/DESIGN' = 'Recompute All | Units... | - | Design Properties...'.Replace('...', $e)
+  'MANAGE/DESIGN' = 'Recompute All | Units... | - | Design Properties... | Optimize Design...'.Replace('...', $e)
 }
 # The groups' own buttons, in the menus' order.
 $buttons = [ordered]@{
   'SOLID/MODIFY' = 'solid.press_pull, solid.fillet, solid.chamfer, solid.shell, solid.knurl'
-  'SOLID/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one'
+  'SOLID/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one, assemble.mode'
   'SOLID/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
   'SOLID/INSPECT' = 'inspect.measure, inspect.section'
   'SOLID/INSERT' = 'insert.library_component'
   'SURFACE/CREATE' = 'sketch.create, surface.extrude, surface.patch'
   'SURFACE/MODIFY' = 'surface.trim, surface.thicken'
   'SURFACE/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
+  'MESH/INSERT' = 'insert.mesh'
+  'MESH/REPAIR' = 'solid.mesh_repair, solid.mesh_decimate, solid.mesh_smooth, solid.mesh_remove'
+  'MESH/MODIFY' = 'solid.mesh_combine, solid.mesh_offset, solid.mesh_align, solid.mesh_plane_cut, solid.mesh_segment'
+  'MESH/CONVERT' = 'solid.convert_mesh, solid.mesh_fit_surface, solid.mesh_section'
+  'MESH/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
   'SHEET PARTS/CREATE' = 'sketch.create, sheet.face, sheet.flange, sheet.bend'
   'SHEET PARTS/MODIFY' = 'sheet.unfold, sheet.flat_pattern'
   'SHEET PARTS/RULES' = 'sheet.rules'
   'ASSEMBLY/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin' +
-    ', assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode'
+    ', assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode, assemble.mode'
   'ASSEMBLY/INSERT' = 'insert.library_component, insert.component'
   'MANAGE/PARAMETERS' = 'solid.parameters, manage.favorite_parameters'
   'MANAGE/CONFIGURATIONS' = 'solid.configurations'
@@ -119,7 +130,7 @@ $buttons = [ordered]@{
   'MANAGE/LIBRARIES' = 'tools.library_parts, tools.publish_library, tools.library_manager'
   'MANAGE/SHARE' = 'cloud.publish_design'
   'MANAGE/RULES' = 'sheet.rules, manage.plastic_rules'
-  'MANAGE/DESIGN' = 'manage.recompute_all, manage.units, file.design_properties'
+  'MANAGE/DESIGN' = 'manage.recompute_all, manage.units, file.design_properties, file.optimize_design'
 }
 
 function Round([string]$Layout, [string]$Chrome) {

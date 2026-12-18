@@ -63,7 +63,9 @@
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPixmap>
+#include <QPointF>
 #include <QPointingDevice>
+#include <QRectF>
 #include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
@@ -230,6 +232,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"view-point-size", 1, 1, TestDriver::kIdle},
     {"view-point-footprint", 2, 3, TestDriver::kIdle},
     {"view-image-difference", 1, 1, TestDriver::kIdle},
+    // The mean luminance of a part of the view's frame, captured or
+    // compared with a captured one (Anaglyph 3D's brightness, mitcad#5172).
+    {"capture-view-luminance", 2, 2, TestDriver::kIdle},
+    {"expect-view-luminance", 3, 3, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -265,6 +271,55 @@ bool modelPoint(const QString& text, gp_Pnt& point) {
 // A colour's brightness, 0 to 255.
 double brightnessOf(const QColor& color) {
   return 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue();
+}
+
+// A rectangle written x0,y0,x1,y1 in fractions of a frame, from its top
+// left (capture-view-luminance, mitcad#5172). False when the text is not
+// four numbers from 0 to 1 with x0 < x1 and y0 < y1.
+bool fractionRect(const QString& text, QRectF& rect) {
+  const QStringList parts = text.split(QLatin1Char(','));
+  if (parts.size() != 4) {
+    return false;
+  }
+  std::array<double, 4> v{};
+  for (std::size_t i = 0; i < v.size(); ++i) {
+    if (!toNumber(parts.at(static_cast<int>(i)).trimmed(), v[i]) || v[i] < 0.0 || v[i] > 1.0) {
+      return false;
+    }
+  }
+  if (!(v[0] < v[2]) || !(v[1] < v[3])) {
+    return false;
+  }
+  rect = QRectF(QPointF(v[0], v[1]), QPointF(v[2], v[3]));
+  return true;
+}
+
+// The mean relative luminance (0 to 1, in linear light: the sRGB pixels
+// decoded, Rec. 709's weights) of a frame's pixels inside a rectangle in
+// fractions of the frame (capture-view-luminance, mitcad#5172); -1 when
+// the rectangle holds no pixel of the frame.
+double meanLuminance(const QImage& frame, const QRectF& area, int& pixels) {
+  std::array<double, 256> linear{};
+  for (std::size_t i = 0; i < linear.size(); ++i) {
+    const double c = static_cast<double>(i) / 255.0;
+    linear[i] = c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+  }
+  const int x0 = std::clamp(static_cast<int>(std::floor(area.left() * frame.width())), 0, frame.width());
+  const int x1 = std::clamp(static_cast<int>(std::ceil(area.right() * frame.width())), 0, frame.width());
+  const int y0 = std::clamp(static_cast<int>(std::floor(area.top() * frame.height())), 0, frame.height());
+  const int y1 = std::clamp(static_cast<int>(std::ceil(area.bottom() * frame.height())), 0, frame.height());
+  pixels = 0;
+  double sum = 0.0;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      const QRgb p = frame.pixel(x, y);
+      sum += 0.2126 * linear[static_cast<std::size_t>(qRed(p))] +
+             0.7152 * linear[static_cast<std::size_t>(qGreen(p))] +
+             0.0722 * linear[static_cast<std::size_t>(qBlue(p))];
+      ++pixels;
+    }
+  }
+  return pixels > 0 ? sum / pixels : -1.0;
 }
 
 } // namespace
@@ -495,7 +550,8 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     // (mitcad#2069): its colour into a variable, or a test of its look:
     // blue-over-red (its blue channel above its red), or nearer <a> <b>
     // (nearer colour a than colour b, each #rrggbb or a view colour role's
-    // name on a light background, e.g. PreviewRemove).
+    // name on a light background, e.g. PreviewRemove, or with ":dark" on a
+    // dark one, e.g. Interference:dark, mitcad#5423).
     const bool capture = name == QLatin1String("capture-view-point-pixel");
     const QStringList coordinates = a.at(capture ? 1 : 0).split(QLatin1Char(','));
     double xyz[3] = {0.0, 0.0, 0.0};
@@ -504,9 +560,12 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
       parsed = toNumber(coordinates.at(i).trimmed(), xyz[i]);
     }
     const auto colorOf = [](const QString& text) {
+      const QString darkSuffix = QStringLiteral(":dark");
+      const bool dark = text.endsWith(darkSuffix);
+      const QString roleName = dark ? text.chopped(darkSuffix.size()) : text;
       for (const ColorRole role : allColorRoles()) {
-        if (colorRoleName(role) == text) {
-          return viewColor(role, false);
+        if (colorRoleName(role) == roleName) {
+          return viewColor(role, dark);
         }
       }
       return QColor(text);
@@ -1211,6 +1270,58 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
         },
         6, QStringLiteral("the view's frame cannot be compared with %1").arg(file),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: view image difference %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("capture-view-luminance") || name == QLatin1String("expect-view-luminance")) {
+    // capture-view-luminance <var> <x0,y0,x1,y1> and expect-view-luminance
+    // <luminance> <x0,y0,x1,y1> <percent> (mitcad#5172): the mean relative
+    // luminance of the view's own frame inside a rectangle in fractions of
+    // it, into a variable, or waited for until it is within that percentage
+    // of a captured one (Anaglyph 3D as bright as the mono picture).
+    const bool capture = name == QLatin1String("capture-view-luminance");
+    QRectF area;
+    double wanted = 0.0;
+    double percent = 0.0;
+    if (!fractionRect(a.at(1), area) ||
+        (!capture && (!toNumber(a.at(0), wanted) || !(wanted > 0.0) || !toNumber(a.at(2), percent) ||
+                      !(percent >= 0.0)))) {
+      fail(line, capture ? QStringLiteral("capture-view-luminance <var> <x0,y0,x1,y1> (fractions of the view)")
+                         : QStringLiteral("expect-view-luminance <luminance> <x0,y0,x1,y1> <percent>"));
+      return;
+    }
+    const QString variable = capture ? a.at(0) : QString();
+    const QString where = a.at(1);
+    const auto seen = std::make_shared<double>(-1.0);
+    whenReady(
+        [this, area, where, seen, capture, wanted, percent] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          int pixels = 0;
+          *seen = frame.isNull() ? -1.0 : meanLuminance(frame, area, pixels);
+          if (*seen < 0.0) {
+            m_waitDetail = QStringLiteral("no pixels at %1").arg(where);
+            return false;
+          }
+          m_waitDetail = QStringLiteral("%1 over %2 pixels at %3").arg(*seen, 0, 'f', 4).arg(pixels).arg(where);
+          if (capture) {
+            return true;
+          }
+          const double off = 100.0 * (*seen - wanted) / wanted;
+          m_waitDetail += QStringLiteral(", wanted %1, off by %2 %").arg(wanted, 0, 'f', 4).arg(off, 0, 'f', 1);
+          return std::abs(off) <= percent;
+        },
+        6,
+        capture ? QStringLiteral("no view luminance at %1").arg(where)
+                : QStringLiteral("the view's luminance at %1 is not within %2 % of %3").arg(where, a.at(2), a.at(0)),
+        [this, variable, seen, capture] {
+          if (capture) {
+            m_vars.insert(variable, QString::number(*seen, 'g', 9));
+          }
+          qDebug().noquote() << QStringLiteral("TestDriver: view luminance %1").arg(m_waitDetail);
+        });
   }
 }
 

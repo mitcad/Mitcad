@@ -29,7 +29,7 @@ wait-idle
 # once clicked), so it is waited for since this mark.
 mark
 click-logged '^Ribbon SOLID/CREATE at '
-wait-log '^Ribbon menu SOLID/CREATE: .*Curves > [[]Helix [|] Intersection Curve [|] Projected Curve [|] ' 20
+wait-log '^Ribbon menu SOLID/CREATE: .*Curves > [[]Intersection Curve [|] Projected Curve [|] ' 20
 popup 'Curves/Projected Curve'
 wait-log '^Command Projected Curve started' 30
 wait-idle 30

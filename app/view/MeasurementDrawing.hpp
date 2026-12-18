@@ -68,7 +68,7 @@ class QPainter;
 namespace mitcad {
 
 // An annotation as the model measured it at the marker, in the design's
-// coordinates (commands.md, "Measurement objects" and "Annotations").
+// coordinates (reference/construction-measure.md, "Measurement objects" and "Annotations").
 struct MeasurementDisplay {
   QString name;
   // distance, angle, offset, axis_distance, center_distance, radius,

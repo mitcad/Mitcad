@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Sheet metal (SolidCraft's `crates/doc/src/sheet.rs`) as Mitcad's native
-//! sheet features (`commands.md`, *Sheet rules and base Face*, *Folded
+//! sheet features (`reference/sheet-metal.md`, *Sheet rules and base Face*, *Folded
 //! sheet features*).
 //!
 //! - A rule (the feature's, the design's active one, else SolidCraft's

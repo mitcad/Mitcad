@@ -11,6 +11,16 @@
 //! itself is refused when it is set, and one that does so anyway (an
 //! older file) stays as written where it closes the circle. A parameter
 //! renamed takes its references in properties along, as in drawings.
+//!
+//! A parameter's number filled in is grouped by three when the design's
+//! Thousands separator is on, as the other numbers of property values are
+//! (mitcad#5434); drawings' texts and title block fields take the same
+//! text ([`Document::parameter_shown_text`]). A property of a number or
+//! quantity type may be exactly one parameter reference
+//! (`{param:Length}`, mitcad#5434): kept as written, it reads as the
+//! parameter's value with the property's own decimals and unit, as a
+//! number typed in would; a parameter whose unit does not fit the type is
+//! refused when it is set.
 
 use super::physical_decimals::ValueStyle;
 use super::{DocState, Document, ModelError, invalid};
@@ -21,7 +31,7 @@ use crate::expr::{DEFAULT_DECIMALS, Dims};
 use crate::kernel::Kernel;
 use crate::properties::{
     BaseType, COMPUTED_SET, DisplayUnit, Property, PropertyOwner, PropertyValue, fixed_decimals,
-    same_name,
+    parameter_reference, same_name, takes_own_decimals,
 };
 
 /// A referring value filled in: its text and the names in its braces
@@ -30,6 +40,66 @@ use crate::properties::{
 pub(crate) struct FilledText {
     pub text: String,
     pub missing: Vec<String>,
+    /// Why a number's parameter reference is shown as written although
+    /// the parameter is there (mitcad#5434: its unit no longer fits).
+    pub unfit: Option<String>,
+}
+
+/// What a number's or quantity's value that is one parameter reference
+/// stands for (mitcad#5434).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum NumberReference {
+    /// The parameter's value as the property keeps a number (mm, mm²,
+    /// mm³, radians, a plain number as it is).
+    Value(f64),
+    /// The design has no such parameter.
+    Missing,
+    /// The parameter's unit does not fit the type: why, in words.
+    Unfit(String),
+}
+
+/// The dimensions a property type's numbers have (mitcad#5434): none for
+/// a mass, which no parameter has.
+fn type_dims(base: BaseType) -> Option<Dims> {
+    match base {
+        BaseType::Number => Some(Dims::NONE),
+        BaseType::Length => Some(Dims::LENGTH),
+        BaseType::Area => Some(Dims::AREA),
+        BaseType::Volume => Some(Dims::VOLUME),
+        BaseType::Angle => Some(Dims::ANGLE),
+        _ => None,
+    }
+}
+
+/// A property type's numbers in words (`a length`, `a plain number`).
+fn type_words(base: BaseType) -> &'static str {
+    match base {
+        BaseType::Number => "a plain number",
+        BaseType::Length => "a length",
+        BaseType::Area => "an area",
+        BaseType::Volume => "a volume",
+        BaseType::Angle => "an angle",
+        BaseType::Mass => "a mass",
+        _ => "a number",
+    }
+}
+
+/// A parameter's dimensions in words.
+fn dims_words(dims: Dims) -> &'static str {
+    match dims {
+        Dims::NONE => "a plain number",
+        Dims::LENGTH => "a length",
+        Dims::AREA => "an area",
+        Dims::VOLUME => "a volume",
+        Dims::ANGLE => "an angle",
+        _ => "another quantity",
+    }
+}
+
+/// The warning a person reads about a number's parameter reference whose
+/// parameter does not fit its type (mitcad#5434).
+fn unfit_warning(why: &str) -> String {
+    format!("The parameter it refers to is {why}; shown as written")
 }
 
 /// A stored property found by a reference: its owner, set and key.
@@ -87,7 +157,11 @@ fn fill_with(text: &str, value: &mut dyn FnMut(&str) -> Option<String>) -> Fille
             }
         }
     });
-    FilledText { text, missing }
+    FilledText {
+        text,
+        missing,
+        unfit: None,
+    }
 }
 
 impl DocState {
@@ -118,6 +192,20 @@ impl DocState {
     /// volume with the design's decimals of physical quantities; a number
     /// with `style`'s separator and grouping, a text as written.
     pub(super) fn reference_value_text(&self, property: &Property, style: ValueStyle) -> String {
+        if let Some(filled) = self.number_reference_text(property, style) {
+            return filled.text;
+        }
+        self.property_value_text(property, &property.value, style)
+    }
+
+    /// `value` as `property` shows it: with its own decimals or the
+    /// design's, in its type's unit, with `style`'s separator and grouping.
+    fn property_value_text(
+        &self,
+        property: &Property,
+        value: &PropertyValue,
+        style: ValueStyle,
+    ) -> String {
         let store = &self.properties;
         let base = store.base_of(&property.ty).unwrap_or(BaseType::Text);
         let own = store.own_type(&property.ty).and_then(|t| t.unit.as_deref());
@@ -125,19 +213,18 @@ impl DocState {
             .ok()
             .flatten();
         let label = property.unit.as_deref().or(own);
-        self.value_text(base, &property.value, property.decimals, unit, label, style)
+        self.value_text(base, value, property.decimals, unit, label, style)
     }
 
     /// A parameter's value as a property's reference fills it in, as a
     /// title block shows it: a text parameter's text; an area or a volume
-    /// with the design's decimals of physical quantities when it has them;
-    /// an angle in degrees with `°`; a number with `separator`. None when
-    /// the design has no such parameter.
-    pub(super) fn parameter_value_text(
-        &self,
-        name: &str,
-        separator: DecimalSeparator,
-    ) -> Option<String> {
+    /// with the design's decimals of physical quantities when it has them,
+    /// every other number with its automatic text (mitcad#5434: a length's
+    /// or an angle's decimals never the design's); an angle in degrees
+    /// with `°`; a number with `style`'s separator, its digits grouped by
+    /// three when the style and the design's Thousands separator say so
+    /// (mitcad#5434). None when the design has no such parameter.
+    pub(super) fn parameter_value_text(&self, name: &str, style: ValueStyle) -> Option<String> {
         let parameters = &self.parameters;
         let parameter = parameters.get(parameters.find(name)?)?;
         if parameter.is_text() {
@@ -157,7 +244,97 @@ impl DocState {
                 }
             }
         };
-        Some(separator.write(&text))
+        let text = style.separator.write(&text);
+        Some(if style.grouped && self.thousands_separator {
+            style.separator.group(&text)
+        } else {
+            text
+        })
+    }
+
+    /// The parameter a number's or quantity's value refers to as its whole
+    /// value (mitcad#5434): its name as written; none for another value
+    /// or type.
+    pub(crate) fn number_reference_name<'a>(&self, property: &'a Property) -> Option<&'a str> {
+        let base = self.properties.base_of(&property.ty).ok()?;
+        match &property.value {
+            PropertyValue::Text(text) if takes_own_decimals(base) => parameter_reference(text),
+            _ => None,
+        }
+    }
+
+    /// The design's parameter `name` as a value of type `base` keeps it
+    /// (mitcad#5434): None when the design has no such parameter; why in
+    /// words (`a length, not an area`) when its unit does not fit the
+    /// type: a text parameter never, a mass never (no parameter is one).
+    pub(crate) fn parameter_as_value(
+        &self,
+        base: BaseType,
+        name: &str,
+    ) -> Result<Option<f64>, String> {
+        let parameters = &self.parameters;
+        let Some(parameter) = parameters.find(name).and_then(|id| parameters.get(id)) else {
+            return Ok(None);
+        };
+        let kind = type_words(base);
+        if parameter.is_text() {
+            return Err(format!("a text, not {kind}"));
+        }
+        let dims = parameter.unit().dims();
+        if type_dims(base) != Some(dims) {
+            return Err(format!("{}, not {kind}", dims_words(dims)));
+        }
+        Ok(Some(parameter.value()))
+    }
+
+    /// What a number's or quantity's value that is one parameter
+    /// reference stands for (mitcad#5434); none for another value.
+    pub(crate) fn number_reference(&self, property: &Property) -> Option<NumberReference> {
+        let name = self.number_reference_name(property)?;
+        let base = self.properties.base_of(&property.ty).ok()?;
+        Some(match self.parameter_as_value(base, name) {
+            Ok(Some(value)) => NumberReference::Value(value),
+            Ok(None) => NumberReference::Missing,
+            Err(why) => NumberReference::Unfit(why),
+        })
+    }
+
+    /// A number's or quantity's value that is one parameter reference
+    /// filled in (mitcad#5434): the parameter's value as a number of the
+    /// property reads, with its own decimals (else the design's for a
+    /// mass, area or volume), its unit and `style`'s separator and
+    /// grouping; a parameter the design lacks or whose unit does not fit
+    /// leaves the reference as written. None for another value.
+    pub(crate) fn number_reference_text(
+        &self,
+        property: &Property,
+        style: ValueStyle,
+    ) -> Option<FilledText> {
+        let written = || match &property.value {
+            PropertyValue::Text(text) => text.clone(),
+            _ => String::new(),
+        };
+        Some(match self.number_reference(property)? {
+            NumberReference::Value(value) => FilledText {
+                text: self.property_value_text(property, &PropertyValue::Number(value), style),
+                ..FilledText::default()
+            },
+            // As a text's missing name: as written inside its braces.
+            NumberReference::Missing => {
+                let text = written();
+                let inner = text.trim().trim_start_matches('{').trim_end_matches('}');
+                FilledText {
+                    missing: vec![inner.trim().to_owned()],
+                    text,
+                    unfit: None,
+                }
+            }
+            NumberReference::Unfit(why) => FilledText {
+                text: written(),
+                missing: Vec::new(),
+                unfit: Some(unfit_warning(&why)),
+            },
+        })
     }
 
     /// A text of `owner` with its references filled in from this design's
@@ -175,13 +352,19 @@ impl DocState {
         let owners = reading_owners(self, owner);
         fill_with(text, &mut |key| {
             if let Some(name) = parameter_text::referenced(key) {
-                return self.parameter_value_text(name, style.separator);
+                return self.parameter_value_text(name, style);
             }
             let (set, name) = set_and_key(key);
             if name.is_empty() {
                 return None;
             }
             if let Some((found, property)) = self.stored_reference(&owners, set, name) {
+                // A number's parameter reference (mitcad#5434) as the
+                // property shows it (one that cannot be filled in as
+                // written, as a text's is).
+                if let Some(filled) = self.number_reference_text(property, style) {
+                    return Some(filled.text);
+                }
                 return match &property.value {
                     PropertyValue::Text(inner) if has_references(inner) => {
                         if visiting.contains(&found) {
@@ -348,6 +531,56 @@ impl<K: Kernel> Document<K> {
             .fill_stored(owner, text, style, &mut computed, &mut Vec::new())
     }
 
+    /// A stored property's value of `owner` filled in, in `style`: a
+    /// number's parameter reference (mitcad#5434) with the property's own
+    /// decimals and unit, a text's references (mitcad#4504) with theirs;
+    /// none for a value that refers to nothing.
+    pub(crate) fn filled_property(
+        &self,
+        owner: PropertyOwner,
+        property: &Property,
+        style: ValueStyle,
+    ) -> Option<FilledText> {
+        if let Some(filled) = self.state.number_reference_text(property, style) {
+            return Some(filled);
+        }
+        match &property.value {
+            PropertyValue::Text(text) if has_references(text) => {
+                Some(self.fill_property_text_styled(owner, text, style))
+            }
+            _ => None,
+        }
+    }
+
+    /// What a drawing's text, a note or a title block field shows for the
+    /// design's parameter `name` (mitcad#2483, mitcad#5434), as a
+    /// property's reference fills it in: a text parameter's text as typed;
+    /// an area or a volume with the design's decimals of physical
+    /// quantities when it has them (mitcad#3370), every other number with
+    /// its automatic text (an angle's degrees as `°`); a number with the
+    /// drawing's decimal `separator` (mitcad#4118) and its digits grouped
+    /// by three when the design's Thousands separator is on. None when the
+    /// design has no such parameter.
+    pub fn parameter_shown_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
+        self.state
+            .parameter_value_text(name, ValueStyle::shown(separator))
+    }
+
+    /// The parameter `name` a value of type `base` written as one
+    /// parameter reference (mitcad#5434) stands for: its value (none when
+    /// the design has no such parameter: the reference then shows as
+    /// written, with a warning), refused in words when the parameter's
+    /// unit does not fit the type.
+    pub(super) fn check_parameter_reference(
+        &self,
+        base: BaseType,
+        name: &str,
+    ) -> Result<Option<f64>, ModelError> {
+        self.state
+            .parameter_as_value(base, name)
+            .map_err(|why| invalid(format!("the parameter is {why}")))
+    }
+
     /// Refuses a value that would refer back to itself (mitcad#4504).
     pub(super) fn check_reference_circle(
         &self,
@@ -369,22 +602,28 @@ impl<K: Kernel> Document<K> {
 
     /// A stored property's value filled in (mitcad#4504): its text and the
     /// names it refers to that name nothing, each once as written inside
-    /// its braces, with the warning a person reads about them; none for a
-    /// value that refers to nothing.
+    /// its braces, with the warning a person reads about them (also about
+    /// a number's parameter whose unit does not fit, mitcad#5434); none
+    /// for a value that refers to nothing.
     pub fn property_reference_text(
         &self,
         owner: PropertyOwner,
         property: &Property,
     ) -> Option<(String, Vec<String>, Option<String>)> {
-        match &property.value {
-            PropertyValue::Text(text) if has_references(text) => {
-                let filled = self.fill_property_text(owner, text, DecimalSeparator::Point);
-                let warning =
-                    (!filled.missing.is_empty()).then(|| missing_warning(&filled.missing));
-                Some((filled.text, filled.missing, warning))
-            }
-            _ => None,
-        }
+        let filled = self.filled_property(owner, property, ValueStyle::SHOWN)?;
+        let warning = filled_warning(&filled);
+        Some((filled.text, filled.missing, warning))
+    }
+}
+
+/// What a person reads about a value filled in: about the references that
+/// name nothing (mitcad#4504), else about a number's parameter that does
+/// not fit its type (mitcad#5434); none when everything was filled in.
+pub(crate) fn filled_warning(filled: &FilledText) -> Option<String> {
+    if filled.missing.is_empty() {
+        filled.unfit.clone()
+    } else {
+        Some(missing_warning(&filled.missing))
     }
 }
 

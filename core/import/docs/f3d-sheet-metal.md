@@ -9,7 +9,7 @@ documents](../README.md#documents) list the other topics.
 Sheet-metal items (mitcad#211) of the `.f3d` and the `.ipt` import
 (`core/import-sheet/src/sheet.rs`) come from the decoders as the dump's sheet items
 (`SCHEMA.md`, *Sheet metal*) and replay as MitCad's native sheet
-features (`commands.md`, *Sheet rules and base Face*, *Folded sheet
+features (`reference/sheet-metal.md`, *Sheet rules and base Face*, *Folded sheet
 features*), each checked against its own history state as any other item:
 
 - **A face** (the `.f3d` base flange, the `.ipt` face that makes a new
@@ -85,7 +85,7 @@ features*), each checked against its own history state as any other item:
   item, except a flange whose edges meet end to end in the file's order
   with the miter option (mitcad#3807), or without it and with the rule's
   trim to bend (mitcad#4385, below): that is one `sheet_flange` on all of
-  them (`boundaries`, `commands.md`, *A flange on several edges*), its
+  them (`boundaries`, `reference/sheet-metal.md`, *A flange on several edges*), its
   walls mitred on the plane bisecting each corner with a gap of the
   thickness, followed in the same item by a `sheet_corner_relief` of the
   two bends at each corner when the rule's corner relief shape is square
@@ -201,7 +201,7 @@ features*), each checked against its own history state as any other item:
 - **Ordinary items on a sheet** (mitcad#242): an extrusion, hole, mirror,
   library feature or fallback whose result is the sheet's material changed
   through its thickness keeps the sheet valid (the model's sheet-domain
-  adapter, `commands.md`), so the sheet items after it replay natively.
+  adapter, `reference/sheet-metal.md`), so the sheet items after it replay natively.
 - **Corner rounds and chamfers** (`.ipt`): each edge set's edges read by
   their names (mitcad#242) and found in the replay as an external dump's
   fingerprints are, each a corner of a panel's contour by
@@ -239,7 +239,7 @@ features*), each checked against its own history state as any other item:
   onto the sheet (its bend part's items not decoded) falls back with that
   reason. No pairs of edges are offered as candidates.
 - **Holes** through a sheet: MitCad's simple hole through a planar panel
-  cuts the sheet's material domain (`commands.md`, *hole*), so the body
+  cuts the sheet's material domain (`reference/holes-machine-elements.md`, *hole*), so the body
   stays a sheet for the items after it.
 - **An Unfold and its Refold** (`.f3d`, mitcad#2117): the Unfold's
   stationary face and its bends' faces are read by their names, found in
@@ -257,7 +257,7 @@ features*), each checked against its own history state as any other item:
   feature changed it) is not translated: it falls back, its note naming
   the item that first took the sheet meaning away (`its sheet body … is no
   longer a valid sheet: <item> took its sheet meaning away`; the sheet
-  state keeps that first item, `commands.md`, *sheet_state*). It is never
+  state keeps that first item, `reference/sheet-metal.md`, *sheet_state*). It is never
   replayed as an ordinary cut, rounding or chamfer instead. An `.f3d`
   edge flange or hem, which names no body, is checked before its edges
   are looked for (mitcad#2117): its body is the only valid sheet body,
@@ -268,13 +268,13 @@ features*), each checked against its own history state as any other item:
   line, MitCad's face a wall per line, so no one edge of the replay is the
   file's. The edge is then found as the replay's edges end to end (the
   lookup of edges the replay splits, as a thread's), and the flange is a
-  `sheet_flange` on the first with `run` (`commands.md`, *A flange along a
+  `sheet_flange` on the first with `run` (`reference/sheet-metal.md`, *A flange along a
   straight run*): one bend and one wall along the whole run *(seen: the
   reported design's first edge flange, its 250 mm edge two walls of
   125 mm in the replay)*.
 - An `.f3d` edge flange's ends where the panel goes on along the bend line
   (a concave corner) carry the rule's bend relief inside the flange's span:
-  each such `sheet_flange` has `relieve_ends` (`commands.md`, *A flange
+  each such `sheet_flange` has `relieve_ends` (`reference/sheet-metal.md`, *A flange
   along a straight run*) *(verified: the reported design's first edge
   flange, whose four such ends each lose a relief of the rule's width,
   through the setback and the relief's depth past it: 827.4 mm³ in all)*.
@@ -292,7 +292,7 @@ features*), each checked against its own history state as any other item:
   Join's own face names): `sheet_reference` names the edge by where it
   runs, the boundary along it and the surface (front or back) it lies on,
   which turns the flange as a sheet face's name would (mitcad#2117,
-  `commands.md`, *sheet_reference*). An Unfold's stationary face named
+  `reference/sheet-metal.md`, *sheet_reference*). An Unfold's stationary face named
   after such a Join is the panel whose surface holds its point.
 
 The stream's records ([*From the descriptions to the decoder*](f3d-undecoded.md#from-the-descriptions-to-the-decoder), cadmpeg's
@@ -315,7 +315,7 @@ unchanged).
 
 A flange whose trim reaches an earlier bend's seam (flanges on adjacent
 edges, a flange on the side edge of a wall) trims that bend too, developed
-(`commands.md`, *Folded sheet features*) *(verified: the `.f3d` designs'
+(`reference/sheet-metal.md`, *Folded sheet features*) *(verified: the `.f3d` designs'
 two-edge flange on the walls' side edges and the `.ipt` multi-edge
 flanges below give their states)*. An `.ipt` flange on several edges is
 one `sheet_flange` per edge read by its name, in the file's order, with

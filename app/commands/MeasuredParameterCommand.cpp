@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Measured Parameter (mitcad#4708, GitHub mitcad/Mitcad#1590; commands.md
+// Measured Parameter (mitcad#4708, GitHub mitcad/Mitcad#1590; reference/parameters.md
 // and app/COMMANDS.md, "Measured Parameter"): the panel Edit Feature opens
 // on the feature Measure's Make Parameter… adds. It shows the picks as
 // Measure takes them (Selection 1: one pick, or several edges or faces for

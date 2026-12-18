@@ -195,18 +195,15 @@ bool narrower_than(const TopoDS_Face& face, double area, double width) {
   return area <= width * diagonal;
 }
 
-// Whether every face `owners` names is one of `slivers` (false for a
-// vertex or an edge of no face).
-bool only_on(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slivers) {
-  if (owners.IsEmpty()) {
-    return false;
-  }
+// Whether a face `owners` names is one of `slivers` (false for a vertex or
+// an edge of no face).
+bool touches(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slivers) {
   for (const TopoDS_Shape& face : owners) {
-    if (!slivers.Contains(face)) {
-      return false;
+    if (slivers.Contains(face)) {
+      return true;
     }
   }
-  return true;
+  return false;
 }
 
 // Points on the faces of a shape: a grid in each face's parameter range
@@ -219,12 +216,18 @@ bool only_on(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slive
 // off read as within 0.00001 mm.)
 //
 // Faces narrower than `sliver_width` (narrower_than; 0: none) give no
-// points, nor do the vertices and edges that lie on such faces only: the
-// points of a sliver measure its length, not its width. A body stored in
-// an .f3d file kept a needle of four planes under a micrometre wide, 2.5 mm
-// long, standing on a rounded tooth's tip where the file's rounding ended
-// on the tip's edges, and its top vertex measured 2.1 mm from the replay's
-// body, whose volume was the file's within 5e-7 (mitcad#5063).
+// points, nor do the vertices and edges that bound such a face, also
+// where they bound another face too: the points of a sliver measure its
+// length, not its width. A body stored in an .f3d file kept a needle of
+// four planes under a micrometre wide, 2.5 mm long, standing on a rounded
+// tooth's tip where the file's rounding ended on the tip's edges, and its
+// top vertex measured 2.1 mm from the replay's body, whose volume was the
+// file's within 5e-7 (mitcad#5063). Another stored body's rounding stopped
+// 0.16 mm short of its edge's end, keeping a piece of the sharp edge and a
+// sliver of the face beside it; that edge piece and its inner end bound
+// the neighbouring face as well, and measure how far the sliver reaches,
+// 0.024 mm from the kernel's rounding on the same body (mitcad#5097). The
+// neighbours' interior points are sampled as before.
 Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nullptr, double sliver_width = 0.0) {
   std::vector<std::pair<TopoDS_Face, double>> faces;
   double total = 0.0;
@@ -287,15 +290,15 @@ Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nul
     TopExp::MapShapesAndAncestors(shape, TopAbs_VERTEX, TopAbs_FACE, vertex_faces);
     TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
   }
-  const auto on_slivers_only = [&slivers](const Ancestors& owners, const TopoDS_Shape& item) {
+  const auto on_slivers = [&slivers](const Ancestors& owners, const TopoDS_Shape& item) {
     const NCollection_List<TopoDS_Shape>* found = owners.Seek(item);
-    return found != nullptr && only_on(*found, slivers);
+    return found != nullptr && touches(*found, slivers);
   };
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   for (int i = 1; i <= edges.Extent(); ++i) {
     const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
-    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge) || on_slivers_only(edge_faces, edge)) {
+    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge) || on_slivers(edge_faces, edge)) {
       continue;
     }
     const BRepAdaptor_Curve curve(edge);
@@ -311,7 +314,7 @@ Samples sample(const TopoDS_Shape& shape, std::size_t target, double* area = nul
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
   for (int i = 1; i <= vertices.Extent(); ++i) {
-    if (on_slivers_only(vertex_faces, vertices(i))) {
+    if (on_slivers(vertex_faces, vertices(i))) {
       continue;
     }
     out.points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))));

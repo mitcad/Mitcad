@@ -156,7 +156,9 @@ struct DrawingViewSpec {
   // the polygonal algorithm on a triangulation within a 2000th of the shapes' size (the diagonal of
   // their box) and within two thirds of quick_deviation, its lines joined
   // and drawn as lines and arcs where they follow them within one and a
-  // half times that, as polylines elsewhere (DrawnView::polygonal). It takes only the
+  // half times that, as polylines elsewhere (DrawnView::polygonal), a round
+  // edge's runs as the edge's own projected curve (an arc, or a B-spline
+  // for a circle seen at an angle and any other round edge; mitcad#4961). It takes only the
   // shapes that need it (mitcad#1671): those slow alone, and with them
   // every shape whose outline in the view overlaps theirs (so hidden
   // lines between them stay right); the others keep the exact algorithm

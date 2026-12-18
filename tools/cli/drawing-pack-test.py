@@ -44,8 +44,10 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 AUTHOR = "Mitcad Test <test@example.invalid>"
 PREFIX = "DP-7"
 STAMP = "20261205-1430"

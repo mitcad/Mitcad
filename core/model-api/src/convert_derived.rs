@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Convert to Features (mitcad#1815, see `commands.md`, "Convert to
+//! Convert to Features (mitcad#1815, see `reference/linked-designs.md`, "Convert to
 //! Features"): a placed library part (`derived_part`) replaced by its
 //! source's own features, every reference to it rewritten in place.
 

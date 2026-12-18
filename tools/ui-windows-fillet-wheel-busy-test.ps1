@@ -25,6 +25,13 @@ $design = Join-Path $work 'fillet-wheel-busy.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
+# The held preview stands for a quick one that the notches outrun
+# (mitcad#1407), not for a slow one that a typed value drops after two
+# seconds (mitcad#1788, mitcad#5452): the drop waits longer than the run
+# (10 minutes; not 60 s, which is how long the driver's steps that need the
+# idle model wait for the held preview before they run anyway, so that the
+# drop raced them).
+$env:MITCAD_TEST_DROP_PREVIEW_MS = '600000'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/fillet-wheel-busy.mitcad-ui'
 Ui-StartApp 'fillet-wheel-busy' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

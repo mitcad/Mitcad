@@ -1425,6 +1425,11 @@ impl CopyReferences<'_> {
             *to = Some(self.cut_scope(from, component)?);
         }
         self.profile_links(copy, original, component)?;
+        // The curves of other components a path runs along (mitcad#5438),
+        // as a construction feature's datums.
+        if let (Some(to), Some(from)) = (copy.path_links_mut(), original.path_links()) {
+            self.datum_links(to, from, component)?;
+        }
         match (copy, original) {
             (FeatureDef::PatternAtPoints(copy), FeatureDef::PatternAtPoints(original)) => {
                 for (to, from) in copy
@@ -1718,6 +1723,50 @@ impl CopyReferences<'_> {
                     copy.links.insert(mapped, link);
                 }
                 self.datum_links(&mut copy.datum_links, &original.datum_links, component)?;
+            }
+            // A 3D sketch's points attached to construction points, sketch
+            // entities, curves and body geometry (mitcad#5436): the
+            // references name the copies when the copy has them, and a
+            // source seen through an occurrence keeps its link, mapped as
+            // other links are. The source is a definition field named like
+            // the text fields the copy leaves alone, so it is mapped here.
+            (FeatureDef::SpatialSketch(copy), FeatureDef::SpatialSketch(original)) => {
+                let text: HashMap<String, String> = self
+                    .uids
+                    .iter()
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .collect();
+                for (copy, original) in copy.constraints.iter_mut().zip(&original.constraints) {
+                    let (
+                        crate::sketch::spatial::SpatialConstraintKind::Attach { source, .. },
+                        crate::sketch::spatial::SpatialConstraintKind::Attach {
+                            source: from, ..
+                        },
+                    ) = (&mut copy.kind, &original.kind)
+                    else {
+                        continue;
+                    };
+                    let (link, internal) = match from.link() {
+                        Some(link) => {
+                            let (link, internal) = self.link(link, component)?;
+                            (Some(link), internal)
+                        }
+                        None => (None, true),
+                    };
+                    let mut value =
+                        serde_json::to_value(from).map_err(|e| invalid(e.to_string()))?;
+                    if internal {
+                        remap_value(&mut value, &text);
+                    }
+                    if let (Some(link), Value::Object(fields)) = (link, &mut value) {
+                        fields.insert(
+                            "link".to_owned(),
+                            serde_json::to_value(link).map_err(|e| invalid(e.to_string()))?,
+                        );
+                    }
+                    *source =
+                        serde_json::from_value(value).map_err(|e| invalid(format!("copy: {e}")))?;
+                }
             }
             // A primitive on another component's face (mitcad#4306): as a
             // Blend Curve's.

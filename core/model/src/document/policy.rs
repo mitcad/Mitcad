@@ -42,6 +42,10 @@ pub struct PolicyReport {
     pub policy: Policy,
     /// Each setting in [`Setting::ALL`] order with its offending objects.
     pub settings: Vec<(Setting, Vec<PolicyItem>)>,
+    /// The Moves of components and Captured Positions that move a
+    /// component placed in it while its `movement` is not free
+    /// (mitcad#5279): listed and counted as violations, never removed.
+    pub movement: Vec<PolicyItem>,
 }
 
 impl DocState {
@@ -386,10 +390,16 @@ impl<K: Kernel> Document<K> {
                 (setting, items)
             })
             .collect();
+        let movement =
+            policy::movement_violations(a, &self.state.features, component, policy.movement)
+                .into_iter()
+                .map(|uid| self.policy_item(PolicyObject::Feature(uid), Vec::new()))
+                .collect();
         Ok(PolicyReport {
             component,
             policy,
             settings,
+            movement,
         })
     }
 
@@ -520,6 +530,9 @@ impl<K: Kernel> Document<K> {
         {
             return Err(invalid(message));
         }
+        // A Move of components or a Captured Position beyond the window's
+        // movement level or the holder's policy (mitcad#5279).
+        self.check_movement_of(next)?;
         if !self.policy_checks {
             return Ok(());
         }
@@ -533,8 +546,37 @@ impl<K: Kernel> Document<K> {
     /// outside a project (mitcad#4973). Runtime context: not saved, not an
     /// undo step, and nothing in the design changes; a design whose root
     /// does not match an enforced policy stays as it is.
+    ///
+    /// The root's policy now is what undo and redo may take the design back
+    /// to (mitcad#5176, [`Document::project_history_refusal`]); the same
+    /// policy given again (the application follows its project) keeps the
+    /// one it had.
     pub fn set_project_policy(&mut self, policy: Option<crate::project_policy::ProjectPolicy>) {
+        if policy.is_none() {
+            self.project_origin = None;
+        } else if policy != self.project_policy || self.project_origin.is_none() {
+            self.project_origin = Some(self.state.assembly.root_policy);
+        }
         self.project_policy = policy;
+    }
+
+    /// Why the project's enforced design policy refuses an undo (`back`) or
+    /// redo step that brings back `next` (mitcad#5176): a step that would
+    /// loosen the root beyond every allowed preset, or take a design that
+    /// does not match yet further from them, unless it takes the root back
+    /// to how it was when the design came under the policy. None for a step
+    /// that does not change the root's policy, without a policy, when it is
+    /// soft, and for an importer replaying a file.
+    pub(crate) fn project_history_refusal(&self, next: &DocState, back: bool) -> Option<String> {
+        if self.policy_suspended {
+            return None;
+        }
+        self.project_policy.as_ref()?.history_refusal(
+            &self.state.assembly.root_policy,
+            &next.assembly.root_policy,
+            self.project_origin.as_ref(),
+            back,
+        )
     }
 
     /// The design policy of the project the design is in, if it has one.

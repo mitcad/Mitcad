@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: hu [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Kezdőlap Test Felület Lemezek Összeállítás Építés '3D nyomtatás' Lézer CNC Kezelés
+expect-ribbon-labels Kezdőlap Test Felület Háló Lemezek Összeállítás Építés '3D nyomtatás' Lézer CNC Kezelés
 
 command tools.search
 focus-widget commandSearchInput

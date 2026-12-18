@@ -608,6 +608,11 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         if let Some(warning) = solved.status.not_parallel_warning() {
             ctx.warn(warning);
         }
+        // Linked Convert to Curve splines that could not be fitted again
+        // (mitcad#4153): kept as they were, warned as a stale projection is.
+        for (_, warning) in solved.status.out_of_date_warnings() {
+            ctx.warn(warning);
+        }
         // Symmetries a Mirror wrote before mitcad#3491 that hold some
         // points twice: Auto Fix holds each once.
         if let Some(warning) = crate::sketch::mirror_holds::repeats_warning(def, &solved.status) {

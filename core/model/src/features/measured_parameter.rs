@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Measured Parameter (mitcad#4708, GitHub #1590; `commands.md`,
+//! Measured Parameter (mitcad#4708, GitHub #1590; `reference/construction-measure.md`,
 //! "Measured Parameter"): one value of what Measure measures, kept at its
 //! place in the timeline in the feature's own read-only parameter (kind
 //! reference), which the features after it use by name. The picks are as

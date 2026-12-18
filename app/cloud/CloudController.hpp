@@ -229,7 +229,7 @@ public:
   bool isReadOnly() const { return !m_readOnlyReason.isEmpty(); }
   const QString& readOnlyReason() const { return m_readOnlyReason; }
 
-  // A core command (commands.md "MitCad Cloud") on a thread of its own,
+  // A core command (reference/documents.md "MitCad Cloud") on a thread of its own,
   // the sign-in kept: its rotated refresh token stored, an ended sign-in
   // shown. `done` gets its answer on the UI thread; the task is returned
   // for its progress and Cancel (Help › Send Feedback, mitcad#1961).

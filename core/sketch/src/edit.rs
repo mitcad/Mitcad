@@ -998,6 +998,12 @@ impl<'a> SketchEdit<'a> {
             } else {
                 self.refit_solved(fitted, solved)?
             };
+            // Linked Convert to Curve splines stored as fitted again from
+            // their pieces, or their records marked out of date
+            // (mitcad#4153).
+            if !self.def.curve_fits.is_empty() {
+                self.settle_curve_fits(&solved);
+            }
             // Guided copies stay within their guide line or arc
             // (mitcad#3525).
             self.check_guides()?;

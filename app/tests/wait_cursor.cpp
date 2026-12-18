@@ -3,6 +3,9 @@
 // MainWindow::waitForJob makes them (a guard, released when the progress
 // dialog shows, else at the end), nested, left early; no override cursor
 // remains and the log lines pair up; the idle recovery of a cursor left on.
+// A busy step longer than a job (mitcad#5211, an open until its design is
+// shown): joined guards, the arrow over a modal dialog shown inside it,
+// released once at its end, also under a dialog or by an exception.
 #include "UnitTests.hpp"
 #include "framework/WaitCursor.hpp"
 
@@ -12,10 +15,12 @@
 #include <stdexcept>
 
 #include <QCursor>
+#include <QDialog>
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 #include <QtLogging>
 
 namespace {
@@ -82,6 +87,17 @@ bool balanced(const QStringList& lines) {
     }
   }
   return true;
+}
+
+// The override cursor in effect now.
+bool waitShown() {
+  const QCursor* cursor = QGuiApplication::overrideCursor();
+  return cursor != nullptr && cursor->shape() == Qt::WaitCursor;
+}
+
+bool arrowShown() {
+  const QCursor* cursor = QGuiApplication::overrideCursor();
+  return cursor != nullptr && cursor->shape() == Qt::ArrowCursor;
 }
 
 int count(const QStringList& lines, const QString& text) {
@@ -169,6 +185,121 @@ int waitCursorTests() {
     CHECK(QGuiApplication::overrideCursor() != nullptr);
   }
   CHECK(QGuiApplication::overrideCursor() == nullptr);
+  CHECK(balanced(g_lines));
+
+  // A busy step longer than a job (mitcad#5211: an open, until its design
+  // is shown): its parts join its guard, and a modal dialog shown inside it
+  // (the job's progress dialog, a question) gets the arrow while it shows.
+  {
+    WaitCursor open(QStringLiteral("open step"));
+    {
+      WaitCursor part(QStringLiteral("open part"), WaitCursor::Nesting::Join);
+      CHECK(!part.holds());
+      CHECK(WaitCursor::depth() == 1);
+    }
+    CHECK(waitShown());
+    // A job's wait inside it whose progress dialog shows: the job's cursor
+    // goes first, the dialog gets the arrow, the step's cursor is back once
+    // it hides.
+    {
+      WaitCursor job(QStringLiteral("open job"));
+      CHECK(WaitCursor::depth() == 2);
+      job.release();
+      QDialog progress;
+      progress.setWindowModality(Qt::WindowModal);
+      progress.show();
+      CHECK(WaitCursor::dialogsOver() == 1);
+      CHECK(arrowShown());
+      progress.hide();
+      CHECK(WaitCursor::dialogsOver() == 0);
+      CHECK(waitShown());
+    }
+    CHECK(WaitCursor::depth() == 1);
+    // A window that is not modal: no arrow (it waits as the rest).
+    {
+      QWidget window;
+      window.show();
+      CHECK(WaitCursor::dialogsOver() == 0);
+      CHECK(waitShown());
+    }
+    // A question deleted while it shows: its arrow goes with it.
+    {
+      auto* question = new QDialog;
+      question->setModal(true);
+      question->show();
+      CHECK(WaitCursor::dialogsOver() == 1);
+      CHECK(arrowShown());
+      delete question;
+      CHECK(WaitCursor::dialogsOver() == 0);
+      CHECK(waitShown());
+    }
+    // A wait inside a dialog shown in the step (a job a question runs):
+    // the wait cursor over the dialog meanwhile, the arrow after it.
+    {
+      QDialog question;
+      question.setModal(true);
+      question.show();
+      CHECK(arrowShown());
+      {
+        WaitCursor job(QStringLiteral("job of a question"));
+        CHECK(waitShown());
+      }
+      CHECK(arrowShown());
+      question.hide();
+      CHECK(waitShown());
+    }
+    // The idle recovery leaves the step's cursor alone.
+    CHECK(WaitCursor::recoverIfIdle() == 0);
+    CHECK(waitShown());
+  }
+  CHECK(QGuiApplication::overrideCursor() == nullptr);
+  CHECK(WaitCursor::depth() == 0);
+  // Joined with no guard holding: a cursor of its own.
+  {
+    WaitCursor alone(QStringLiteral("joined alone"), WaitCursor::Nesting::Join);
+    CHECK(alone.holds());
+    CHECK(WaitCursor::depth() == 1);
+  }
+  CHECK(QGuiApplication::overrideCursor() == nullptr);
+  // The step ends (a failure, a cancel) while a dialog it showed is still
+  // up: the arrow stays over the dialog until it hides; nothing is left.
+  {
+    QDialog dialog;
+    dialog.setModal(true);
+    {
+      WaitCursor step(QStringLiteral("step ended under a dialog"));
+      dialog.show();
+      CHECK(WaitCursor::dialogsOver() == 1);
+    }
+    CHECK(WaitCursor::depth() == 0);
+    CHECK(arrowShown());
+    dialog.hide();
+    CHECK(WaitCursor::dialogsOver() == 0);
+    CHECK(QGuiApplication::overrideCursor() == nullptr);
+  }
+  // A step left early by an exception: released once, nothing left.
+  try {
+    WaitCursor step(QStringLiteral("step thrown"));
+    WaitCursor part(QStringLiteral("part thrown"), WaitCursor::Nesting::Join);
+    throw std::runtime_error("a failed open");
+  } catch (const std::runtime_error&) {
+  }
+  CHECK(QGuiApplication::overrideCursor() == nullptr);
+  CHECK(WaitCursor::depth() == 0);
+  // No guard: a modal dialog gets no arrow.
+  {
+    QDialog dialog;
+    dialog.setModal(true);
+    dialog.show();
+    CHECK(WaitCursor::dialogsOver() == 0);
+    CHECK(QGuiApplication::overrideCursor() == nullptr);
+  }
+  CHECK(count(g_lines, QStringLiteral("Wait cursor on: open step (depth 1)")) == 1);
+  CHECK(count(g_lines, QStringLiteral("Wait cursor off: open step (depth 1)")) == 1);
+  CHECK(!g_lines.contains(QStringLiteral("Wait cursor on: open part (depth 2)")));
+  CHECK(count(g_lines, QStringLiteral("Wait cursor yields to a dialog: QDialog (depth 1)")) == 4);
+  CHECK(count(g_lines, QStringLiteral("Wait cursor back after a dialog (depth 1)")) == 3);
+  CHECK(count(g_lines, QStringLiteral("Wait cursor back after a dialog (depth 0)")) == 1);
   CHECK(balanced(g_lines));
 
   qInstallMessageHandler(g_previous);

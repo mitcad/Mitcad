@@ -7,7 +7,9 @@
 #include <TopoDS.hxx>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 #include "check.hpp"
@@ -377,6 +379,69 @@ void test_a_loop_that_tapers_to_a_cusp() {
   CHECK(tangent_widest < 1e-6);
 }
 
+// A dense drawing's outer region (mitcad#4966): a frame of 600 segments
+// round 200 holes of 100 segments each, none touching. Its face has every
+// loop and every segment's edge, and is built in well under the 20 s that
+// comparing every vertex of every hole with every vertex of each loop
+// before it took.
+void test_a_region_of_hundreds_of_holes() {
+  int next = 1;
+  const auto name = [&next] { return "c" + std::to_string(next++); };
+  // The frame: 200 x 100 mm, its sides cut into 1 mm segments.
+  Loop frame;
+  const double corners[5][2] = {{0, 0}, {200, 0}, {200, 100}, {0, 100}, {0, 0}};
+  for (int side = 0; side < 4; ++side) {
+    const double x0 = corners[side][0];
+    const double y0 = corners[side][1];
+    const double x1 = corners[side + 1][0];
+    const double y1 = corners[side + 1][1];
+    const int pieces = static_cast<int>(std::lround(std::hypot(x1 - x0, y1 - y0)));
+    for (int k = 0; k < pieces; ++k) {
+      const double a = static_cast<double>(k) / pieces;
+      const double b = static_cast<double>(k + 1) / pieces;
+      frame.segments.push_back(line(name().c_str(), x0 + a * (x1 - x0), y0 + a * (y1 - y0), x0 + b * (x1 - x0),
+                                    y0 + b * (y1 - y0)));
+    }
+  }
+  Region region{"r", {frame}};
+  // The holes: 100-gons of radius 3.5 mm at a 10 mm pitch.
+  constexpr int kSides = 100;
+  constexpr double kRadius = 3.5;
+  for (int i = 0; i < 20; ++i) {
+    for (int j = 0; j < 10; ++j) {
+      const double cx = 5.0 + 10.0 * i;
+      const double cy = 5.0 + 10.0 * j;
+      Loop hole;
+      for (int k = 0; k < kSides; ++k) {
+        const double a = 2.0 * kPi * k / kSides;
+        const double b = 2.0 * kPi * (k + 1) / kSides;
+        hole.segments.push_back(line(name().c_str(), cx + kRadius * std::cos(a), cy + kRadius * std::sin(a),
+                                     cx + kRadius * std::cos(b), cy + kRadius * std::sin(b)));
+      }
+      region.loops.push_back(hole);
+    }
+  }
+  const auto start = std::chrono::steady_clock::now();
+  const ProfileFace profile = make_profile(Frame(), region);
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  if (seconds >= 1.0) {
+    std::printf("a region of 200 holes: %.1f s\n", seconds);
+    std::fflush(stdout);
+  }
+  int wires = 0;
+  for (TopExp_Explorer it(profile.face, TopAbs_WIRE); it.More(); it.Next()) {
+    ++wires;
+  }
+  CHECK(wires == 201);
+  CHECK(profile.edges.size() == 600 + 200 * kSides);
+  CHECK(!profile.pinched);
+  const double hole_area = 0.5 * kSides * kRadius * kRadius * std::sin(2.0 * kPi / kSides);
+  CHECK(near(std::abs(mass_properties(Shape(profile.face)).area), 200.0 * 100.0 - 200.0 * hole_area));
+  // Generous for a loaded machine and a debug build; the comparison of
+  // every vertex pair took tens of seconds.
+  CHECK(seconds < 10.0);
+}
+
 } // namespace
 
 void profile_tests() {
@@ -391,6 +456,7 @@ void profile_tests() {
   test_invalid_profiles();
   test_a_circle_starts_where_its_rotation_says();
   test_a_loop_that_tapers_to_a_cusp();
+  test_a_region_of_hundreds_of_holes();
 }
 
 } // namespace test

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Shell, Draft, Offset Face, Replace Face, Split Face, Split Body and
-// Delete (U4; commands.md, "Face features (F2)").
+// Delete (U4; reference/face-features.md, "Face features in common").
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -667,21 +667,21 @@ CommandDef splitFaceCommand(const CommandContext& context) {
   def.id = QStringLiteral("solid.split_face");
   def.name = QObject::tr("Split Face");
   def.icon = QStringLiteral("split-face");
-  def.tooltip = QObject::tr("Splits faces along a plane, a face, a body or sketch curves");
+  def.tooltip = QObject::tr("Splits faces along a plane, a face, a body, sketch curves or a curve on them");
   def.featureType = QStringLiteral("split_face");
   def.extendedToolPreview = true; // the splitting tool as it is extended (mitcad#712)
   def.inputs = {
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces to Split"), SelectKind::Face, 1, 0)
           .withTooltip(QObject::tr("Faces of one body the splitting tool cuts"))
           .withoutMeshes(),
-      toolInput(),
+      toolInput(QString(), true), // a curve feature's curve too (mitcad#5358)
       checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true)
-          .withTooltip(QObject::tr("Extends a face or sketch curves of the tool so that they cut through the body")),
+          .withTooltip(QObject::tr("Extends a face, sketch curves or a curve on the faces so that the tool cuts through them")),
       toolOffsetInput(),
   };
   def.inputs += directionInputs();
   def.enabled = [&context] { return hasBodies(context); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& faces = state.items(QStringLiteral("faces"));
     const QString body = oneBody(faces, result, QStringLiteral("faces"));
@@ -691,7 +691,7 @@ CommandDef splitFaceCommand(const CommandContext& context) {
     QJsonObject def{{QStringLiteral("type"), QStringLiteral("split_face")},
                     {QStringLiteral("body"), body},
                     {QStringLiteral("faces"), names(faces, SelectKind::Face)}};
-    if (!addTool(def, state, result)) {
+    if (!addTool(def, state, result, model)) {
       return result;
     }
     result.def = def;
@@ -1074,7 +1074,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
                                         "body holds apart, set Type to Separate Pieces."),
                             QStringLiteral("tool"));
     }
-    if (!addTool(def, state, result)) {
+    if (!addTool(def, state, result, context)) {
       return result;
     }
     if (keepsSelected(state)) {

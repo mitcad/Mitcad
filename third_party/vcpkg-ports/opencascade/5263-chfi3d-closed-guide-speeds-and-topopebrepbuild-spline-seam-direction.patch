@@ -1,0 +1,231 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ChFi3d: a closed guide whose ends meet at different speeds is built from the
+edges' approximations, and TopOpeBRepBuild: a seam whose curves on its face are
+not lines closes the face in the direction of their offset.
+
+A rounding round a closed loop of edges where a spline face of revolution,
+closed in both directions, meets a plane (a cut across the face's tube: two
+loops round the tube, one of five edges straddling the seam of revolution, the
+shortest 0.53 mm) came out invalid: a twisted surface after 14.7 s on one loop,
+and the spline face rebuilt without the cut's side of its outline.
+
+ChFi3d_PerformElSpine joins the edges' curves with
+GeomConvert_CompCurveToBSplineCurve, which matches each curve's speed to the one
+before it, so the ratios of each edge's speeds at its two ends multiply round
+the loop and the closure is left with all of them: 24 times the speed at one
+end over the other (one edge 42 times as fast at its end as at its start). The
+closure's knot, taken out within a tenth of the guide's length, bent the guide
+into a turn back 0.1 mm long on the 0.53 mm edge after the closure; the
+sections stopped moving along the guide there, the walk dragged, and the walk
+run again without its controls left a twisted surface. A periodic guide whose
+speeds at the closure differ more than its longest edge is longer than its
+shortest (and more than twice) is now joined again from the edges' C2
+approximations of chord length (ChFi3d_ApproxByC2, as an edge that is not C2
+already is) with the same joining tolerances, and kept where its speeds at the
+closure meet closer; the closure's knot is then removed as for any
+approximated guide. Beyond that bound the guide's parameter can give the
+shortest edge a larger share than the longest; a loop within it keeps its
+guide (a lofted cup's rim of lines 23.3 mm and blends 5.0 mm long, its speeds
+2.3 times apart, rounds as before). No handler is added: ChFi3d_ApproxByC2 and
+the join are the calls the loop above already makes for an edge that is not
+C2, and a join that fails keeps the guide as it was.
+
+TopOpeBRepBuild_WireEdgeSet::IsUClosed and IsVClosed tell the direction a seam
+closes its face from IsUVISO, which knows lines only; a seam whose two curves on
+the face are splines was taken for neither. Where it met a seam of the other
+direction at a vertex, MakeNeighboursList found no edge to go on with and the
+loop round the cut was left out of the rebuilt face (one loop's face came out
+not closed, the other a face of -25 mm²). When IsUVISO tells neither, a closed
+edge's direction is now that of the offset between its two curves at their
+middle: a seam's curves lie a period apart in the direction it closes.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+index 17773c57..9725c888 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+@@ -16,6 +16,8 @@
+ 
+ #include <BRepAdaptor_Curve.hxx>
+ #include <BRepAdaptor_Surface.hxx>
++#include <BRep_Tool.hxx>
++#include <Geom2d_Curve.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+@@ -489,6 +491,51 @@ void TopOpeBRepBuild_WireEdgeSet::IsUVISO(const TopoDS_Edge& E,
+   }
+ }
+ 
++//=======================================================================
++// function : FUN_ClosingDirection
++// purpose  : Whether the closed edge E of F closes it in U or in V, by
++//            the offset between its two curves on F where these are not
++//            lines (mitcad#5263): a seam's two curves lie a period apart
++//            in the direction it closes. IsUVISO tells it from the
++//            direction of a line only; a seam whose curves are splines
++//            was taken for neither, and where it met a seam of the other
++//            direction at a vertex, the wire on F found no edge to go on
++//            with there (a spline face of revolution closed in both
++//            directions, its outline round a cut across its tube running
++//            over the seam of revolution: the cut's side of the outline
++//            was left out of the face rebuilt round a rounding).
++//=======================================================================
++
++static void FUN_ClosingDirection(const TopoDS_Edge& E, const TopoDS_Face& F, bool& theUClosed, bool& theVClosed)
++{
++  theUClosed = theVClosed = false;
++  if (!BRep_Tool::IsClosed(E, F))
++  {
++    return;
++  }
++  TopoDS_Edge EF = E, ER = E;
++  EF.Orientation(TopAbs_FORWARD);
++  ER.Orientation(TopAbs_REVERSED);
++  double                          f1 = 0., l1 = 0., f2 = 0., l2 = 0.;
++  const occ::handle<Geom2d_Curve> PC1 = BRep_Tool::CurveOnSurface(EF, F, f1, l1);
++  const occ::handle<Geom2d_Curve> PC2 = BRep_Tool::CurveOnSurface(ER, F, f2, l2);
++  if (PC1.IsNull() || PC2.IsNull())
++  {
++    return;
++  }
++  const gp_Pnt2d P1 = PC1->Value(0.5 * (f1 + l1));
++  const gp_Pnt2d P2 = PC2->Value(0.5 * (f2 + l2));
++  const double   du = std::abs(P1.X() - P2.X()), dv = std::abs(P1.Y() - P2.Y());
++  if (du > dv && du > Precision::PConfusion())
++  {
++    theUClosed = true;
++  }
++  else if (dv > du && dv > Precision::PConfusion())
++  {
++    theVClosed = true;
++  }
++}
++
+ //=================================================================================================
+ 
+ bool TopOpeBRepBuild_WireEdgeSet::IsUClosed(const TopoDS_Shape& E) const
+@@ -496,6 +543,10 @@ bool TopOpeBRepBuild_WireEdgeSet::IsUClosed(const TopoDS_Shape& E) const
+   const TopoDS_Edge& EE = TopoDS::Edge(E);
+   bool               bid, closed;
+   IsUVISO(EE, myFace, closed, bid);
++  if (!closed && !bid)
++  {
++    FUN_ClosingDirection(EE, myFace, closed, bid);
++  }
+   return closed;
+ }
+ 
+@@ -506,6 +557,10 @@ bool TopOpeBRepBuild_WireEdgeSet::IsVClosed(const TopoDS_Shape& E) const
+   const TopoDS_Edge& EE = TopoDS::Edge(E);
+   bool               bid, closed;
+   IsUVISO(EE, myFace, bid, closed);
++  if (!closed && !bid)
++  {
++    FUN_ClosingDirection(EE, myFace, bid, closed);
++  }
+   return closed;
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 896e03d9..2921bd28 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -9313,6 +9313,13 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   }
+   //
+   TC = new (Geom_TrimmedCurve)(Cv, First, Last);
++  // (The edges' curves as the guide runs along them, and the tolerances of
++  // the vertices between them, for a closed guide built again from their
++  // approximations, mitcad#5263.)
++  NCollection_Sequence<occ::handle<Geom_Curve>> aGuidePieces;
++  NCollection_Sequence<double>                  aGuideJoinTols;
++  aGuidePieces.Append(TC);
++  aGuideJoinTols.Append(tol);
+   // (The end edges' own curves as the spine runs and the edges' ends on
+   // them, for extensions past open ends of the spine.)
+   occ::handle<Geom_Curve> CvDeb = Cv, CvFin = Cv;
+@@ -9421,6 +9428,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       WeFin = Last;
+       EFin  = E;
+     }
++    aGuidePieces.Append(TC);
++    aGuideJoinTols.Append(epsV);
+     BS = GeomConvert::CurveToBSplineCurve(TC);
+     CurveCleaner(BS, std::abs(WL - WF) * 1.e-4, 0);
+     //
+@@ -9455,6 +9464,73 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   // On a la portion d elspine calculee sans prolongements sur la partie
+   // valide des aretes du chemin.
+   BSpline = Concat.BSplineCurve();
++  // A closed guide whose ends meet at different speeds is built again from
++  // the edges' approximations of chord length (mitcad#5263). The
++  // concatenation matches each edge's speed to the edge before it, so the
++  // ratios of each edge's speeds at its ends multiply round the loop, and
++  // the closure is left with all of them (an approximated edge's own
++  // ratio is about 1): 24 times the speed at one end of the closure over
++  // the other, round a loop of five edges where a spline face of
++  // revolution meets a plane (one edge's curve 42 times as fast at its end
++  // as at its start). The closure's knot, taken out below within a tenth
++  // of the guide's length, then bent the guide into a turn back 0.1 mm
++  // long on the 0.53 mm edge after the closure, where the sections stopped
++  // moving along the guide and the walk dragged; the walk run again
++  // without its controls left a twisted surface. Where no edge was
++  // approximated the closure keeps its knot and the guide jumps in speed
++  // there: round a loop of five cubic edges each eight times as fast at
++  // its end as at its start, the rounding started from one of them came
++  // out a face short and invalid. The approximations run at about the same
++  // speed everywhere (their parameter is the chord length), as edges that
++  // are not C2 already do.
++  // Only where the speeds at the closure differ more than the loop's
++  // longest edge is longer than its shortest (and more than twice: the
++  // approximations' own speeds vary by less): beyond that the guide's
++  // parameter can give the shortest edge a larger share than the longest.
++  // A loop whose speeds differ less keeps its guide (a lofted cup's rim
++  // of six lines 23.3 mm long and six blends 5.0 mm long, its speeds 2.3
++  // times apart, rounds as before). The rebuilt guide is kept only where
++  // its speeds at the closure meet closer.
++  if (ES.IsPeriodic() && aGuidePieces.Length() > 1)
++  {
++    const auto aSpeedRatio = [](const occ::handle<Geom_BSplineCurve>& theC) {
++      const double aD0 = theC->DN(theC->FirstParameter(), 1).Magnitude();
++      const double aD1 = theC->DN(theC->LastParameter(), 1).Magnitude();
++      return (aD0 > gp::Resolution() && aD1 > gp::Resolution()) ? std::max(aD0 / aD1, aD1 / aD0) : 1.;
++    };
++    const double aRatio = aSpeedRatio(BSpline);
++    double       aLongest = 0., aShortest = RealLast();
++    for (int i = 1; i <= aGuidePieces.Length(); i++)
++    {
++      GeomAdaptor_Curve aPieceCurve(aGuidePieces.Value(i));
++      const double      aLength = GCPnts_AbscissaPoint::Length(aPieceCurve);
++      aLongest                  = std::max(aLongest, aLength);
++      aShortest                 = std::min(aShortest, aLength);
++    }
++    if (aShortest > Precision::Confusion() && aRatio > std::max(2., aLongest / aShortest))
++    {
++      // (Joined as the loop above joins the edges, with its tolerances.)
++      GeomConvert_CompCurveToBSplineCurve aConcat(ChFi3d_ApproxByC2(aGuidePieces.First(), aC2Tol),
++                                                  Convert_QuasiAngular);
++      bool                                anOk = true;
++      for (int i = 2; anOk && i <= aGuidePieces.Length(); i++)
++      {
++        const occ::handle<Geom_BSplineCurve> aPiece = ChFi3d_ApproxByC2(aGuidePieces.Value(i), aC2Tol);
++        const double                         anEpsV = aGuideJoinTols.Value(i);
++        anOk = aConcat.Add(aPiece, 2. * std::min(tol, anEpsV), true) || aConcat.Add(aPiece, 2. * anEpsV, true)
++               || aConcat.Add(aPiece, 200. * anEpsV, true);
++      }
++      if (anOk)
++      {
++        const occ::handle<Geom_BSplineCurve> aRebuilt = aConcat.BSplineCurve();
++        if (aSpeedRatio(aRebuilt) < aRatio)
++        {
++          BSpline       = aRebuilt;
++          iToApproxByC2 = aGuidePieces.Length();
++        }
++      }
++    }
++  }
+   // There is a reparametrisation to maximally connect the abscissas of edges.
+   NCollection_Array1<double> BSNoeuds(BSpline->Knots());
+   if ((aPreDeb == 0. && aPreFin == 0.) || aWhollyOff)

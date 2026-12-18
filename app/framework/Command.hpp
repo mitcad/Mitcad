@@ -54,7 +54,7 @@ class CommandContext {
 public:
   virtual ~CommandContext() = default;
 
-  // A JSON query (commands.md); throws rust::Error when it is rejected.
+  // A JSON query (reference/core.md); throws rust::Error when it is rejected.
   virtual QJsonValue query(const QJsonObject& query) const = 0;
   QJsonArray queryArray(const QString& name) const;
   QJsonObject queryObject(const QJsonObject& query) const;
@@ -64,8 +64,8 @@ public:
   // The shape that stands for an item in the view (placed by its
   // occurrence); null when there is none.
   virtual TopoDS_Shape itemShape(const SelectionItem& item) const = 0;
-  // A shape of the model's analyses (commands.md, "Analysis queries":
-  // sections, clips, overlaps); null when there is none.
+  // A shape of the model's analyses (reference/construction-measure.md, "The section query
+  // and the shapes": sections, clips, overlaps); null when there is none.
   virtual TopoDS_Shape analysisShape(const QJsonObject& request) const = 0;
   QString bodyName(const QString& uid) const;
   QString featureName(const QString& uid) const;
@@ -126,6 +126,11 @@ public:
     static const Selection none;
     return none;
   }
+  // Whether the view draws a sketch by the model's light bulb and View ›
+  // Show, not counting a command's showing of it (mitcad#5378): the profile
+  // commands' start takes the areas of a drawn sketch before a hidden
+  // one's. Without a view every sketch counts as drawn.
+  virtual bool sketchDrawn(const QString& /*sketch*/) const { return true; }
 };
 
 enum class ValueKind { Length, Angle, Unitless };
@@ -647,6 +652,15 @@ struct InputDef {
   // chain of the command (CommandDef::ctrlClickChains, mitcad#5069) whose
   // second input holds a pick takes the Ctrl + click first.
   SelectFilter ctrlAddsKinds;
+  // Selection with ctrlAddsKinds: what a Ctrl + click (Cmd + click on
+  // macOS) on an item of those kinds makes of the picks while the input
+  // holds items of another kind (mitcad#5421: Measure's Selection 1
+  // holding faces, an edge of their boundary clicked, becomes the edges of
+  // that edge's boundary loop). Called with the item clicked, the state
+  // and the model; the picks it gives replace the input's, and none leaves
+  // the click a plain click, as without it. withCtrlClickTurns().
+  std::function<std::optional<Selection>(const SelectionItem&, const CommandState&, const CommandContext&)>
+      ctrlClickTurns;
   // Selection: the picks by name, which the panel shows instead of their
   // count (Combine's tools in occurrences: "Screw:1, Screw:2", mitcad#544);
   // empty: the count. Called with the picks, the state and the model
@@ -695,6 +709,20 @@ struct InputDef {
   // Profiles) picks the letter or counter under the cursor before the
   // outline around it; the outline is picked from outside the letters.
   bool textOutlinesBehindLetters = false;
+  // Selection of one whole sketch that the command shows for its time
+  // (mitcad#5378: Extrude's Sketch): the sketch it holds as the command
+  // starts is shown with those of the other inputs' picks (view/
+  // CommandSketches.hpp), and when it comes to hold another sketch the one
+  // before, shown only for the command, hides again (unless another
+  // input's picks are of it) and the new one shows; the view's picks then
+  // come from the sketches shown, as always (CommandHost::picksChanged).
+  bool showsSketch = false;
+  // Selection: while it takes picks, the regions of the sketch this names
+  // in the state come before other sketches' regions under the cursor
+  // (OcctViewer::setProfilesOfFirst, mitcad#5378: Extrude's Profiles and
+  // the Sketch's sketch, where sketches made of the same curves lie on top
+  // of each other); empty: no sketch first.
+  std::function<QString(const CommandState&)> profilesFirstOf;
   // Selection: also the x and y axes of the sketch that sketch mode edits
   // (mitcad#876: Mirror's line), which the view does not show: sketch mode
   // picks them where no entity of the sketch is nearer, as their pick ids
@@ -1336,6 +1364,14 @@ struct InputDef {
     textOutlinesBehindLetters = true;
     return *this;
   }
+  InputDef& withShowsSketch() {
+    showsSketch = true;
+    return *this;
+  }
+  InputDef& withProfilesFirstOf(std::function<QString(const CommandState&)> sketch) {
+    profilesFirstOf = std::move(sketch);
+    return *this;
+  }
   InputDef& withVisible(std::function<bool(const CommandState&)> shown) {
     visible = std::move(shown);
     return *this;
@@ -1391,6 +1427,12 @@ struct InputDef {
   }
   InputDef& withCtrlAdds(SelectFilter kinds) { // mitcad#4419
     ctrlAddsKinds = kinds;
+    return *this;
+  }
+  InputDef& withCtrlClickTurns( // mitcad#5421
+      std::function<std::optional<Selection>(const SelectionItem&, const CommandState&, const CommandContext&)>
+          turn) {
+    ctrlClickTurns = std::move(turn);
     return *this;
   }
   InputDef& withOnPickPreselected() {
@@ -1745,6 +1787,22 @@ struct InputDef {
   std::function<Selection(const CommandState&)> hoverPicks;
   InputDef& withHoverPicks(std::function<Selection(const CommandState&)> items) {
     hoverPicks = std::move(items);
+    return *this;
+  }
+  // Selection: what a double click's second click on `item` takes, the
+  // item its first click picked (mitcad#5278: Project's Geometry on
+  // another sketch's curve takes the curve's loop or chain). The item
+  // stays picked and `items` are added to it (CommandSession::picked);
+  // `words` name them in the log ("loop c3, c6, c8, c10 of F1"). Nullopt:
+  // the second click is a click as any other (it takes the item out).
+  struct DoubleClickPicks {
+    Selection items;
+    QString words;
+  };
+  std::function<std::optional<DoubleClickPicks>(const SelectionItem& item, const CommandContext&)> doubleClickPicks;
+  InputDef& withDoubleClickPicks(
+      std::function<std::optional<DoubleClickPicks>(const SelectionItem&, const CommandContext&)> picks) {
+    doubleClickPicks = std::move(picks);
     return *this;
   }
 
@@ -2103,6 +2161,17 @@ struct Inspection {
     // ("total_length"), and "measured", the value with its unit
     // ("389.149 mm"). Empty: the row offers none.
     QJsonObject parameter;
+    // A part of the inspection's `shape` drawn stronger while the pointer
+    // is over the row and while the row is chosen by a click, the rest of
+    // the shape fainter meanwhile (OcctViewer::setPreviewEmphasis;
+    // Interference's pair overlap, mitcad#5423); none when null.
+    TopoDS_Shape emphasis;
+    // Items drawn as the selection is while the row is chosen by a click
+    // (Interference's two bodies, mitcad#5423); the inputs keep their
+    // picks. A row with an emphasis or marks is chosen by a click and
+    // unchosen by a second one; a new answer keeps the row of the same key
+    // chosen.
+    Selection marks;
   };
   struct Group {
     QString title;
@@ -2115,6 +2184,23 @@ struct Inspection {
   };
   std::vector<Value> values;
   std::vector<Group> groups;
+  // Titles of the rows' two columns, shown in a header line above
+  // `values` (Interference: Pair, Volume, mitcad#5423); none when empty.
+  // With `sortable` a click on the second title reverses the order of the
+  // rows, kept for the next answers while the panel is open: `values` come
+  // largest first, the reversed order is smallest first.
+  QStringList columns;
+  bool sortable = false;
+  // Buttons under the rows (Interference's Isolate, mitcad#5423), each
+  // isolating its items in the view as the Browser's Isolate does
+  // (CommandHost::isolateFromCommand), outside the command's undo range;
+  // none when empty.
+  struct Action {
+    QString label;
+    QString tooltip;
+    Selection isolates;
+  };
+  std::vector<Action> actions;
   // Measure's live readout over the view (mitcad#3551,
   // framework/MeasureReadout.hpp): the components' lines, the marks and the
   // callouts, made from these rows' texts; none when empty.

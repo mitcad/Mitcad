@@ -52,7 +52,7 @@ Q_DECLARE_OPERATORS_FOR_FLAGS(SelectFilter)
 constexpr SelectFilter kConstructionGeometry =
     SelectKind::Plane | SelectKind::Axis | SelectKind::Point;
 
-// A picked entity, named as the model names it (core/model-api/src/commands.md).
+// A picked entity, named as the model names it (core/model-api/src/reference/core.md).
 struct SelectionItem {
   SelectKind kind = SelectKind::None;
   // Body uid (F2.b0) of faces, edges, vertices and bodies; sketch uid of
@@ -121,7 +121,7 @@ SelectionItem featureCurveItem(const QString& feature, const QString& occurrence
 bool isFeatureCurve(const SelectionItem& item);
 
 // A fixed plane of a definition (`{"origin", "normal"[, "x_axis"]}`,
-// core/model-api/src/commands.md "References to geometry") as an item
+// core/model-api/src/reference/core.md "References to geometry") as an item
 // (mitcad#1137): a plane owned by "fixed" whose name is its reference as
 // compact JSON, so that `reference()` gives it back unchanged. Nothing in
 // the view picks one; a placement row shows a definition's fixed plane so.
@@ -146,7 +146,7 @@ QString mountFramePart(const SelectionItem& item);
 // (mitcad#1927): an edge item of the body whose name is the opening as a
 // definition refers to it, `{"faces": [...], "index": k}` (the faces its
 // edges bound and its place among the openings along the same faces,
-// core/model-api/src/commands.md "patch"), as compact JSON. Free edges
+// core/model-api/src/reference/sweeps-surfaces.md "patch"), as compact JSON. Free edges
 // (edges of one face only) have no names of their own: the view names a
 // picked one so while an input takes openings (InputDef::takesOpenings),
 // and the item stands for the whole loop of free edges.

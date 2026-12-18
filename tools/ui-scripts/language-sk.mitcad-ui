@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: sk [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Úvod Telesá Plochy 'Plechové diely' Zostava Výstavba '3D tlač' Laser CNC Správa
+expect-ribbon-labels Úvod Telesá Plochy Sieť 'Plechové diely' Zostava Výstavba '3D tlač' Laser CNC Správa
 
 command tools.search
 focus-widget commandSearchInput

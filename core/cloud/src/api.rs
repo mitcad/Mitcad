@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The JSON commands of MitCad Cloud for the application and mitcad-cli
-//! (`core/model-api/src/commands.md`, "MitCad Cloud"). Every answer has
+//! (`core/model-api/src/reference/documents.md`, "MitCad Cloud"). Every answer has
 //! `error` (null, or `class`, `message` and `detail`) and `session` (null,
 //! or the rotated refresh token the application stores, with its
 //! `generation`); its other fields are the command's.
@@ -73,7 +73,15 @@ pub fn run(json: &str, control: Option<&Control>) -> String {
     };
     let service = service_of(&command).ok();
     let answer = dispatch(&command, control);
-    let session = service.as_ref().map_or(Value::Null, session::take_rotated);
+    // A public feedback limit read has no session. Leave any rotated
+    // credentials for authenticated commands to return.
+    let session = if optional(&command, "cmd") == Some("feedback_policy")
+        && flag(&command, "without_account")
+    {
+        Value::Null
+    } else {
+        service.as_ref().map_or(Value::Null, session::take_rotated)
+    };
     match answer {
         Ok(mut value) => {
             if !value.is_object() {
@@ -241,6 +249,9 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         "activity" | "activity_read" => crate::activity::command(name, command),
         // Insert from Community: a part in the cache (mitcad#2360).
         "publication_part" => crate::community_parts::command(command, control),
+        // Open from the Community: the same cache, without a fork or an
+        // account (mitcad#2983).
+        "publication_open" => crate::community_open::command(command, control),
         // MitCad links (mitcad#2403): read strictly, then what they open.
         "link_parse" | "link_target" | "link_file" | "link_version" => {
             crate::link::command(name, command, control)

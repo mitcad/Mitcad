@@ -33,11 +33,25 @@ namespace mitcad::geometry::detail {
 // not be valid; the shape unchanged where nothing is to be joined.
 // `rational`: pieces of one rational B-spline surface are joined too (a
 // rounded thread's arcs; same_surface's `rational`, mitcad#4964).
+// `pieces_checked`: OCCT's checker has found every piece valid, its
+// outline included (the modelled thread checks its pieces before it joins
+// them, mitcad#5395). The faces that change are then checked as OCCT's
+// checker does but for one step: whether each outline crosses itself
+// (BRepCheck_Wire::SelfIntersect), which on a face over all the turns
+// intersects its long curves with each other at 1e-10 (a tapped hole's
+// crest of 14 turns, the cylinder it was bored to: 2 s, its pieces 0.03 s).
+// The outlines of the joined faces are the pieces' own curves (moved by
+// whole periods, joined end to end where they run along one curve): two
+// of them that crossed would be two pieces' outlines crossing, which the
+// pieces' check and the body they bound rule out. The edges' curves on
+// the faces, the vertices, each outline's closure and orientation and
+// how the outlines lie in each other are checked as before.
 // Under MITCAD_IMPORT_TRACE each call gives `geometry: whole faces:` lines:
 // each joined face's surface (its poles and the joints it keeps not
 // smooth), the runs of edges joined and kept (rational, past their
 // tolerance, on a seam), and the time of the faces, the edges and the check.
-ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational = false);
+ShapePtr join_surface_pieces(const Shape& body, const std::vector<int>& faces, bool rational = false,
+                             bool pieces_checked = false);
 
 // The result of an operation on join_surface_pieces' body (of `body` with
 // its faces `faces` joined) with its faces split again where the pieces
@@ -75,7 +89,10 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // (exact without a fuzzy value) leaves apart, and the rim it goes on from.
 // OCCT's face merge (ShapeUpgrade_UnifySameDomain) joins them, on a copy
 // of the body and only across the edges between such faces, with that
-// tolerance, each piece first put on its group's first piece's surface. A
+// tolerance, each piece first put on its group's first piece's surface;
+// pieces of a cylinder or cone that do not go round it together and end on
+// its seam (within 1e-3 rad) on that surface turned so that its seam lies
+// in the middle of the angle none covers (mitcad#5207). A
 // face closed round its axis whose seam is in pieces (pieces joined with
 // their seams at other angles) is made anew with one seam. The faces of a
 // group whose joined faces would not be valid stay apart, each such group
@@ -114,6 +131,9 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // per piece, mitcad#4702). Only pieces of one rounding feature
 // (the same feature before `:fillet(` on both faces) stay apart; roundings
 // of two features that continue one another on one surface are joined.
+// Two faces the body marks as kept apart (Shape::kept_apart: pieces of one
+// chamfer the walked faces' conversion put on one cone, mitcad#4927) stay
+// apart; the result carries the mark on (copy_notes).
 ShapePtr join_same_surfaces(const ShapePtr& body);
 
 // What join_same_surfaces_near found (traces and tests, mitcad#3628).
@@ -137,5 +157,35 @@ struct JoinNearCounts {
 // join over the whole body took 18 to 24 s after every hole of a pattern).
 // `body` itself where nothing near the change is to be joined.
 ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, JoinNearCounts* counts = nullptr);
+
+// (mitcad#5334) How far (mm) the outer edges of a band or patch of pieces on
+// one cylinder that join_same_surfaces makes one face (mitcad#4611,
+// mitcad#4692) may lie from where the pieces have them: the import's
+// geometric tolerance (mitcad#224).
+inline constexpr double kBandAreaReach = 0.01;
+
+// (mitcad#5334) Whether the one face made from such pieces' outer edges has
+// their area: within 1e-6 of it, or within the strip kBandAreaReach wide
+// along the outer edges (`outer_length`, mm). The face is made on the first
+// piece's surface with the edges' curves on it found anew, which may lie a
+// little off the curves the pieces had (a tube's wall of 3807.75 mm2 in
+// two pieces, made one face of 0.016 mm2 less, 0.0004 %, the area the file
+// stores for the face); a face that covers another part of the cylinder
+// than the pieces (the healing taking the other side of a loop) is off by
+// far more.
+inline bool band_area_matches(double face_area, double pieces_area, double outer_length) {
+  const double gap = face_area > pieces_area ? face_area - pieces_area : pieces_area - face_area;
+  const double relative = 1.0e-6 * pieces_area;
+  const double strip = kBandAreaReach * outer_length;
+  return gap <= (relative > strip ? relative : strip);
+}
+
+// (mitcad#5334) How far apart (rad) the normals of two faces may be at a
+// vertex for them to meet tangentially there: two pieces of a rounding
+// whose contact passes at an end of their edge from a face of the body
+// onto a tangent face of the same rounding feature are joined
+// (join_same_surfaces, the rule of mitcad#4542). Faces a rounding makes
+// tangent meet within 1e-11 rad; a corner is far past it.
+inline constexpr double kTangentAtVertex = 1.0e-6;
 
 } // namespace mitcad::geometry::detail

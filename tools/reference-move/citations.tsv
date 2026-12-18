@@ -1,0 +1,60 @@
+path	line text	topic
+app/COMMANDS-2.md	"The web viewer"	documents
+app/COMMANDS-3.md	(*Plastic part features*, *boss*	holes-machine-elements
+app/COMMANDS.md	, "Profiles of curves")	sketch-projections
+app/COMMANDS.md	, *path*); one curve stays	sweeps-surfaces
+app/COMMANDS.md	has a control in the Thread panel	holes-machine-elements
+app/COMMANDS.md	walls not mitered;	build
+app/commands/BuildMountCommand.cpp	"Editing a mount from its features"	build
+app/commands/CaseworkCommand.cpp	// Casework (mitcad#2604, step 3;	build
+app/commands/CaseworkCommand.cpp	// The woods and wood-based panels of the material library	build
+app/commands/FaceCommands.cpp	"Face features (F2)"	face-features
+app/commands/MeasuredParameterCommand.cpp	// Measured Parameter (mitcad#4708	parameters
+app/commands/MeasuredParameterCommand.hpp	// Measured Parameter (mitcad#4708	parameters
+app/commands/MidsurfaceCommands.cpp	// Midsurface (mitcad#2643;	sweeps-surfaces
+app/commands/MoveDragMotion.hpp	// translation,	solid-features
+app/commands/MoveDragMotion.hpp	: Rotate turns right-handed	solid-features
+app/commands/RouterEdgeCommand.cpp	// Router Edge (mitcad#2604, step 6;	manufacturing
+app/commands/SheetCommands.cpp	(commands.md, "Hem	sheet-metal
+app/commands/Sketch3dPatternCommands.cpp	// The pattern types of the model's query	sketch-3d
+app/commands/SplitForBedCommands.cpp	// Cuts given by position	printing
+app/commands/WeldCommands.cpp	// Weld (mitcad#2644;	build
+app/configurations/RuleBlocks.hpp	"Where a rule problem is"	parameters
+app/browser/ConfigurationsData.cpp	// A list of that one entry is read as the column too	parameters
+app/tests/rule_blocks.cpp	commands.md	parameters
+app/framework/CommandSession.hpp	("auto_operation",	solid-features
+app/framework/PreviewBodies.hpp	model's preview report	core
+app/framework/SectionPreview.hpp	same clip (the clips request's	construction-measure
+app/framework/Selection.hpp	// A picked entity, named as the model names it	core
+app/framework/Command.hpp	// A JSON query	core
+app/render/GrainProjection.hpp	// The `grain` projection of a texture	app-and-agents
+app/sketch/FontFiles.hpp	(the model's `font_file`,	sketch-geometry
+app/sketch/SketchController.cpp	of sketch.clean_up_stale_projections	sketch-projections
+core/ffi/src/lib.rs	overlap of two bodies	assemblies
+core/ffi/src/lib.rs	each, worked out together on all cores	assemblies
+core/ffi/src/lib.rs	options in commands.md	import-export
+core/ffi/src/lib.rs	commands.md, `import_	import-export
+core/import-replay/src/sweeps.rs	//! Sweeps, pipes and lofts (F3)	sweeps-surfaces
+core/ipt/README.md	the helix section of the model's	sweeps-surfaces
+core/model-api/src/analysis.rs	overlap of two bodies	assemblies
+core/model-api/src/analysis.rs	`clip` would give it	construction-measure
+core/model-api/src/components.rs	commands.md	assemblies
+core/model-api/src/drawing.rs	The `export_drawing` command	drawing-views
+core/model-base/src/sweeps.rs	describes their	sweeps-surfaces
+core/model-build/src/wood_list.rs	//! Sheets in the cut list	build
+core/model-tests/build-frames/src/parallel_tests.rs	joints put them	build
+core/model/src/features/fillet.rs	own shape,	dress-ups
+core/model/src/features/wood_joint/shapes.rs	section says what each kind makes	build
+core/model/src/sheet/folded/flange_refs.rs	A flange's sizes taken from picked geometry	sheet-metal
+core/tests/test_f3d_import.cpp	own loft rules	sweeps-surfaces
+geometry/include/mitcad/geometry/loft.hpp	loft_skin.cpp	sweeps-surfaces
+tools/cli/tests/p2_loft_conditions.json	with Mitcad's rules for them (commands.md, loft	sweeps-surfaces
+docs/libraries.md	[Standards and suppliers of library rows]	linked-designs
+docs/performance.md	when the projection cache had it	sketch-projections
+geometry/src/drawing.cpp	as the drawings take it	drawing-views
+tools/ui-length-units-readout-test.sh	JSON numbers are mm in every design	core
+tools/ui-measure-torus-test.sh	JSON numbers are mm in every design	core
+tools/ui-symmetry-check-test.sh	# check-all sources:	construction-measure
+tools/ui-windows-start-page-test.ps1	"The display name"	documents
+tools/cli/rectangular-pattern-two-sides-reported-test.py	which leaves each slot its parameter	solid-features
+tools/ui-scripts/sheet-flange-beside-partial.mitcad-ui	: `at` only where the piece number alone leaves	sheet-metal

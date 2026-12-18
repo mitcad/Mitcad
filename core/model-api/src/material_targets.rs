@@ -35,7 +35,7 @@ pub(crate) struct MaterialTargetsQuery {
 }
 
 /// `{"component", "default", "source_edits", "bodies": [...], "shared",
-/// "mixed", "bindings", "overrides", "source_link"}`, commands.md
+/// "mixed", "bindings", "overrides", "source_link"}`, reference/app-and-agents.md
 /// "Material targets".
 pub(crate) fn material_targets_json<K: Kernel>(
     doc: &Document<K>,

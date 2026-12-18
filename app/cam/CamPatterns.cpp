@@ -11,7 +11,7 @@
 namespace mitcad::cam {
 namespace {
 
-QString tr(const char* text) { return QCoreApplication::translate("CamPatterns", text); }
+QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
 // A length in mm as the tooltip shows it: at most 3 decimals, no trailing
 // zeros.

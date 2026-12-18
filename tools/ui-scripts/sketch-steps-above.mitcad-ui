@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# A sketch's work steps above the timeline (mitcad#5214, GitHub
+# mitcad/Mitcad#1705) in the Floating layout, on
+# tools/ui-scripts/sketch-steps-above.json (Sketch1 with the steps s1 Line,
+# s2 Circle and s3 Tangent; Base; Plane1):
+#   1. The default, In place of the timeline: editing Sketch1 shows its steps
+#      in the timeline's place, as always.
+#   2. Preferences › Display › Sketch steps: Above the timeline.
+#   3. Editing Sketch1: the timeline stays, Sketch1's cell marked, the
+#      timeline read-only (a click on Base is not taken); the steps over the
+#      view right above the strip, their hover list as before; the view's
+#      height unchanged.
+#   4. Timeline in Separate Window while editing: the steps at the top of the
+#      timeline's place in its window; back in the design window, over the
+#      view again. Finish Sketch: all of it undone.
+#   5. The pointer resting on Sketch1's cell: its steps in a card above it,
+#      read-only (a step marks its items in the view, a click enters no
+#      sketch mode); off the cell and the card, the card goes.
+#   6. Sketch1 selected in the timeline: its steps stay; Base selected, they
+#      go.
+#   7. The History list: a row's rest shows the card; editing Sketch1 puts
+#      the steps at the top of the timeline's place, above the rows.
+#   8. Strip and In place of the timeline again: the default behaviour.
+# Run by tools/ui-sketch-steps-above-test.sh, before
+# sketch-steps-above-docked.mitcad-ui (the Docked layout's steps).
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+expect-ever '^Timeline Plane1 at ' 30
+capture viewH '^View area -?[0-9]+ -?[0-9]+ [0-9]+ ([0-9]+)$'
+capture stripY '^Timeline Sketch1 at -?[0-9]+,(-?[0-9]+)$'
+
+# 1. The default: the steps in the timeline's place.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch item list in the timeline.s place$' 10
+wait-log '^Sketch steps: .*s1 add_line x4, s2 circle x2, s3 add_constraint x1' 10
+expect-no-log '^Timeline edited mark: '
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-log '^Timeline back in its place$' 10
+wait-idle
+
+# 2. Sketch steps: Above the timeline.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchStepsPlace 'Above the timeline'
+key Return
+wait-log '^Preferences: sketch steps above$'
+focus-main
+expect-setting timeline/sketchSteps above
+wait-idle
+
+# 3. Editing: the timeline in its place, the steps over the view above it.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Timeline edited mark: Sketch1$' 10
+wait-log '^Timeline read-only: on$' 10
+wait-log '^Sketch steps of Sketch1 above the timeline \(over the view\)$' 10
+wait-log '^Sketch steps: .*s1 add_line x4, s2 circle x2, s3 add_constraint x1' 10
+wait-log '^Sketch steps above at ' 10
+wait-log '^Sketch step s3 at ' 10
+wait-idle
+expect-no-log '^Sketch item list in the timeline.s place$'
+expect-no-log '^View area -?[0-9]+ -?[0-9]+ [0-9]+ (?!${viewH}$)[0-9]+$'
+capture aboveY '^Sketch steps above at -?[0-9]+,(-?[0-9]+) '
+expect-less ${aboveY} ${stripY}
+screenshot '${MITCAD_TEST_WORK}/sketch-steps-above-floating.png'
+# The steps' own behaviour: a step's hover list.
+mark
+hover-logged '^Sketch step s3 at '
+wait-log '^Sketch step s3 hover list: Tangent: k9 tangent$' 10
+leave-widget sketchItemList
+wait-log '^Sketch step hover list closed$' 10
+# Read-only: a click on Base selects and edits nothing.
+mark
+click-logged '^Timeline Base at '
+wait-log '^Timeline read-only: click not taken$' 10
+wait-idle
+expect-no-log '^Timeline selected: '
+expect-no-log '^Editing feature '
+
+# 4. Timeline in Separate Window while editing, and back.
+mark
+command view.timeline_window
+wait-log '^Sketch steps of Sketch1 above the timeline \(at the top of the timeline.s place\)$' 10
+wait-idle
+mark
+command view.timeline_window
+wait-log '^Sketch steps of Sketch1 above the timeline \(over the view\)$' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-log '^Timeline edited mark: none$' 10
+wait-log '^Timeline read-only: off$' 10
+wait-log '^Sketch steps above the timeline: none$' 10
+expect-no-log '^Timeline back in its place$'
+wait-idle
+
+# 5. The pointer resting on Sketch1's cell: its steps above it.
+mark
+hover-logged '^Timeline Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(hover\)$' 10
+wait-log '^Sketch preview steps: .*s1 add_line x4, s2 circle x2, s3 add_constraint x1' 10
+wait-log '^Sketch preview step s1 at ' 10
+capture previewY '^Sketch preview step s1 at -?[0-9]+,(-?[0-9]+)$'
+expect-less ${previewY} ${stripY}
+mark
+hover-logged '^Sketch preview step s1 at '
+wait-log '^Sketch preview step hovered: s1$' 10
+wait-log '^Notice hover highlighted: sketch steps: .*c5' 10
+mark
+click-logged '^Sketch preview step s1 at '
+wait-log '^Sketch preview step s1 clicked: nothing$' 10
+wait-idle
+expect-no-log '^Editing sketch '
+mark
+hover-logged '^Timeline Plane1 at '
+wait-log '^Sketch steps above the timeline hidden$' 10
+wait-idle
+
+# 6. Selected: its steps stay while it is the one selected. Base selected
+# first: Sketch1 is still the one selected since the double-click that
+# opened it, and a click on the only selected cell is the slow second click
+# that renames it (mitcad#4576).
+mark
+click-logged '^Timeline Base at '
+wait-idle
+expect-no-log '^Sketch steps of '
+mark
+click-logged '^Timeline Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(selected\)$' 10
+hover-logged '^Timeline Plane1 at '
+sleep 1000
+expect-no-log '^Sketch steps above the timeline hidden$'
+expect-no-log '^Timeline slow click renames '
+mark
+click-logged '^Timeline Base at '
+wait-log '^Sketch steps above the timeline hidden$' 10
+wait-idle
+
+# 7. The History list.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline panel: history list under the Browser$'
+wait-idle
+sleep 500
+mark
+hover-logged '^History row Sketch1 at '
+wait-log '^Sketch steps of Sketch1 above the timeline \(hover\)$' 10
+mark
+hover-logged '^History row Plane1 at '
+wait-log '^Sketch steps above the timeline hidden$' 10
+mark
+dblclick-logged '^History row Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Timeline edited mark: Sketch1$' 10
+wait-log '^Sketch steps of Sketch1 above the timeline \(at the top of the timeline.s place\)$' 10
+wait-log '^Sketch step s1 at ' 10
+wait-log '^History row Sketch1 at ' 10
+wait-idle
+capture stepY '^Sketch step s1 at -?[0-9]+,(-?[0-9]+)$'
+capture rowY '^History row Sketch1 at -?[0-9]+,(-?[0-9]+)$'
+expect-less ${stepY} ${rowY}
+screenshot '${MITCAD_TEST_WORK}/sketch-steps-above-floating-list.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-log '^Sketch steps above the timeline: none$' 10
+wait-idle
+
+# 8. The strip, and In place of the timeline again.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+qt-choice sketchStepsPlace 'In place of the timeline'
+key Return
+wait-log '^Preferences: sketch steps in place$'
+focus-main
+expect-setting timeline/sketchSteps in-place
+wait-log '^Timeline panel: strip at the bottom$'
+wait-idle
+sleep 500
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch item list in the timeline.s place$' 10
+expect-no-log '^Timeline edited mark: '
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

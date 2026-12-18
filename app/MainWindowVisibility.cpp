@@ -73,6 +73,12 @@ bool MainWindow::runVisibilityCommands(const QJsonArray& commands, const QString
   return done;
 }
 
+bool MainWindow::isolateFromCommand(const Selection& items) {
+  // As the Browser's Isolate (mitcad#5423): during the command outside its
+  // undo range, logged "Isolated … (during <command>)".
+  return m_controller != nullptr && m_controller->isolateItems(items);
+}
+
 // The Browser's eye swipe (mitcad#5167): outside a command's panel each
 // row's light bulb is an undo step of its own while the swipe goes on (the
 // view shows it at once); at the swipe's end they become one step, on Esc
@@ -106,9 +112,13 @@ void MainWindow::takeBackVisibilitySteps(int mark) {
   if (mark < 0) {
     return;
   }
+  // Taken back as if never made (mitcad#5186): the steps are dropped, not
+  // kept for Redo, which then offers none of the swipe's rows; the redo
+  // steps there before stay (the press's own step cleared them, as any
+  // new step does, unless it made none).
   int undone = 0;
   for (int guard = undoDepth() - mark + 4; undoDepth() > mark && guard > 0; --guard) {
-    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
+    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}, {QStringLiteral("keep_redo"), false}})) {
       break;
     }
     ++undone;
@@ -246,7 +256,7 @@ void MainWindow::refusePlanePick(const SelectionItem& item) {
 // state: showSketches, showProfiles and the parameter labels show them as
 // if their light bulbs were on; nothing goes to the model.
 void MainWindow::beginCommandSketches(const QString& editUid, const Selection& items,
-                                      const QString& command) {
+                                      const QString& command, const QString& chosen) {
   QStringList edited;
   QString label = command;
   if (!editUid.isEmpty()) {
@@ -256,9 +266,10 @@ void MainWindow::beginCommandSketches(const QString& editUid, const Selection& i
     }
     label = QStringLiteral("the edit of %1").arg(feature != nullptr ? feature->name : editUid);
   }
-  const QStringList used = CommandSketches::usedBy(edited, editUid.isEmpty() ? items : Selection());
+  const QStringList used = CommandSketches::usedBy(edited, editUid.isEmpty() ? items : Selection(), chosen);
   const QStringList shown = m_commandSketches.begin(
       used, [this](const QString& sketch) { return m_snapshot.isDrawn(sketch); }, label);
+  m_commandSketchesDrawn = false; // drawn by the next refresh (mitcad#5397)
   for (const QString& sketch : shown) {
     const DocumentSnapshot::Feature* feature = m_snapshot.feature(sketch);
     qDebug().noquote() << QStringLiteral("Sketch %1 shown for %2")
@@ -287,17 +298,94 @@ void MainWindow::showStartingSketches(const CommandSession& session) {
     // curves and points it starts with, a hidden sketch's free region taken
     // as the newest profile among them. Picks in the view come from shown
     // sketches only; what a pick adds later shows nothing more.
+    // An input that shows its sketch (mitcad#5378: Extrude's Sketch) adds
+    // it: with Manual Profile Selection on, Profiles are empty.
     Selection items;
     for (const InputDef& input : session.def().inputs) {
-      if (input.type == InputDef::Type::Selection) {
+      if (input.type == InputDef::Type::Selection && !input.showsSketch) {
         items += session.state().items(input.id);
       }
     }
-    beginCommandSketches(QString(), items, session.def().name);
+    beginCommandSketches(QString(), items, session.def().name, commandSketchOf(session));
   }
-  if (!m_commandSketches.used().isEmpty()) {
-    // Also when no roll-back refreshed the scene (a new command, a feature
-    // after the marker): before the panel's first input logs its picks.
+  if (!m_commandInSketch) {
+    // The sketch input's sketch now (an edit's, as loaded), which a change
+    // of it is compared with (mitcad#5378).
+    m_commandSketches.noteSketch(commandSketchOf(session));
+  }
+  // Also when no roll-back refreshed the scene (a new command, a feature
+  // after the marker): before the panel's first input logs its picks. Not
+  // again after an edit's roll-back, whose refresh drew them with the same
+  // sketches and the model as it is now (mitcad#5397: on a dense design
+  // its profiles and the sketch read again took 1.2 s of the edit's start).
+  if (!m_commandSketches.used().isEmpty() && !(session.isEditing() && m_commandSketchesDrawn)) {
+    showProfiles();
+    showSketches();
+  } else if (!m_commandSketches.used().isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Sketches for %1 drawn by its roll-back").arg(m_commandSketches.label());
+  }
+}
+
+QString MainWindow::commandSketchOf(const CommandSession& session, bool* has) {
+  for (const InputDef& input : session.def().inputs) {
+    if (input.type == InputDef::Type::Selection && input.showsSketch) {
+      if (has != nullptr) {
+        *has = true;
+      }
+      const Selection& held = session.state().items(input.id);
+      return held.isEmpty() ? QString() : held.first().owner;
+    }
+  }
+  if (has != nullptr) {
+    *has = false;
+  }
+  return QString();
+}
+
+// Extrude's Sketch drives the sketches shown for the command (mitcad#5378):
+// the sketch it held, shown only for the command, hides again and the new
+// one shows, so that the view's picks (a window over the part) come from
+// the Sketch's sketch, not from one lying on it that the command started
+// with.
+void MainWindow::picksChanged(const CommandSession& session) {
+  bool has = false;
+  const QString sketch = commandSketchOf(session, &has);
+  if (!has || m_commandInSketch || session.done() || m_session.data() != &session) {
+    return;
+  }
+  // The sketches of the other inputs' picks keep theirs.
+  QStringList kept;
+  for (const InputDef& input : session.def().inputs) {
+    if (input.type != InputDef::Type::Selection || input.showsSketch) {
+      continue;
+    }
+    for (const SelectionItem& item : session.state().items(input.id)) {
+      if ((item.kind == SelectKind::Profile || item.kind == SelectKind::SketchCurve ||
+           item.kind == SelectKind::SketchPoint || item.kind == SelectKind::Sketch) &&
+          !kept.contains(item.owner)) {
+        kept << item.owner;
+      }
+    }
+  }
+  const CommandSketches::Followed followed =
+      m_commandSketches.follow(sketch, kept, [this](const QString& uid) { return m_snapshot.isDrawn(uid); });
+  if (!followed.changed) {
+    return;
+  }
+  const QString label = m_commandSketches.label().isEmpty() ? session.def().name : m_commandSketches.label();
+  const auto nameOf = [this](const QString& uid) {
+    const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+    return feature != nullptr ? feature->name : uid;
+  };
+  for (const QString& hidden : followed.hidden) {
+    qDebug().noquote() << QStringLiteral("Sketch %1 hidden again: the Sketch of %2 is %3")
+                              .arg(nameOf(hidden), label,
+                                   sketch.isEmpty() ? QStringLiteral("none") : nameOf(sketch));
+  }
+  for (const QString& shown : followed.shown) {
+    qDebug().noquote() << QStringLiteral("Sketch %1 shown for %2").arg(nameOf(shown), label);
+  }
+  if (!followed.hidden.isEmpty() || !followed.shown.isEmpty()) {
     showProfiles();
     showSketches();
   }

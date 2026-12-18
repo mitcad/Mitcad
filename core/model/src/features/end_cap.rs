@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! End cap (mitcad#2243; `commands.md`, "BUILD: profile assemblies", *End
+//! End cap (mitcad#2243; `reference/build.md`, "BUILD: profile assemblies", *End
 //! caps*): a plate that closes an open end of a tube or a profile member,
 //! named `EndCap<n>`. Its outline is the member's outer section: a closed
 //! section's (mitcad#2270, mitcad#2287: a tube or a bar whose end face's

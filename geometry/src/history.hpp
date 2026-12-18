@@ -58,8 +58,11 @@ private:
 };
 
 // A copy of the shape (InputCopy) with the same face names, and so the same
-// face, edge and vertex numbers.
-ShapePtr working_copy(const Shape& shape);
+// face, edge and vertex numbers. With `own_curves`, its edges get curves on
+// surfaces of their own (own_pcurves) before the copy is a Shape: given so
+// after the Shape was read, the input check counts that as a change of it
+// outside operations (mitcad#5043).
+ShapePtr working_copy(const Shape& shape, bool own_curves = false);
 
 // Gives the edges of a copy (InputCopy) curves on surfaces of their own.
 // The copy shares its source's p-curves, and shape healing moves p-curves

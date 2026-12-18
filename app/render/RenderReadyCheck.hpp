@@ -27,6 +27,9 @@ struct ReadyInput {
   QString documentFolder; // relative environment images are in it
   QString folder;         // where Render All Shots saves (empty: none)
   bool allShots = false;  // the check is for Render All Shots
+  // The rows it renders (the shots and standard views checked in the
+  // Output stage's list, mitcad#5432); -1: every shot.
+  int rows = -1;
 };
 
 // The findings, the problems first; none: ready to render. Checks that no

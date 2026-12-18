@@ -2,7 +2,7 @@
 //! A project's design policy and the user's own design presets
 //! (mitcad#4973).
 //!
-//! - **Own presets**: a set of the nine settings of a design policy
+//! - **Own presets**: a set of the nine settings of a design policy and its movement
 //!   ([`Policy`]) saved under a name, used wherever a preset is chosen
 //!   besides the three built-in ones (`hybrid`, `assembly`, `part`). The
 //!   application keeps them (the user's own) and hands them to the model
@@ -29,7 +29,7 @@ use std::sync::RwLock;
 
 use serde_json::{Map, Value, json};
 
-use crate::policy::{DesignPreset, Policy, Setting};
+use crate::policy::{DesignPreset, Movement, Policy, Setting};
 
 /// The built-in presets' ids, in the order the application lists them.
 pub const BUILT_IN: [&str; 3] = ["hybrid", "assembly", "part"];
@@ -158,13 +158,21 @@ pub fn presets_from_json(value: &Value) -> Result<Vec<OwnPreset>, String> {
 }
 
 /// A policy from an object of settings (missing ones are their general
-/// default, true).
+/// default, true; `movement`, mitcad#5279, `free`, `joints` or `play`,
+/// free when missing).
 fn policy_from_json(value: &Value) -> Result<Policy, String> {
     let object = value
         .as_object()
         .ok_or("its \"policy\" must be an object of settings")?;
     let mut policy = Policy::GENERAL;
     for (key, value) in object {
+        if key == "movement" {
+            policy.movement = value
+                .as_str()
+                .and_then(Movement::from_key)
+                .ok_or("`movement` must be free, joints or play")?;
+            continue;
+        }
         let setting = Setting::ALL
             .into_iter()
             .find(|s| s.key() == key.as_str())
@@ -271,10 +279,39 @@ pub fn beyond(policy: &Policy, preset: &Policy) -> Vec<Setting> {
         .collect()
 }
 
+/// Whether `policy` moves components more freely than `preset`
+/// (mitcad#5279): `free` beyond `joints`, either beyond `play`.
+pub fn movement_beyond(policy: &Policy, preset: &Policy) -> bool {
+    policy.movement.looser_than(preset.movement)
+}
+
 /// Whether `policy` is within `preset`: it allows nothing the preset does
-/// not (it may be stricter).
+/// not (it may be stricter), its movement included (mitcad#5279).
 pub fn within(policy: &Policy, preset: &Policy) -> bool {
-    beyond(policy, preset).is_empty()
+    beyond(policy, preset).is_empty() && !movement_beyond(policy, preset)
+}
+
+/// What `policy` allows beyond `preset`, in words for a refusal: the
+/// settings ([`beyond`]) and a looser movement (mitcad#5279).
+fn beyond_words(policy: &Policy, preset: &Policy) -> Vec<String> {
+    let mut words: Vec<String> = beyond(policy, preset)
+        .iter()
+        .map(|s| allowance_text(*s).to_owned())
+        .collect();
+    if movement_beyond(policy, preset) {
+        words.push(movement_allowance_text(policy.movement).to_owned());
+    }
+    words
+}
+
+/// A movement allowed, in words, for a refusal: what the root would allow
+/// (mitcad#5279).
+fn movement_allowance_text(movement: Movement) -> &'static str {
+    match movement {
+        Movement::Free => "components in the root moved freely",
+        Movement::Joints => "components in the root moved along their joints",
+        Movement::Play => "components in the root only posed",
+    }
 }
 
 /// A setting allowed, in words, for a refusal: what the root would allow.
@@ -458,12 +495,13 @@ impl ProjectPolicy {
     }
 
     /// How far `root` is beyond the nearest allowed preset (the settings it
-    /// allows that the preset does not), and that preset.
-    fn nearest(&self, root: &Policy) -> Option<(usize, &str, Vec<Setting>)> {
+    /// allows that the preset does not, a looser movement counted as one
+    /// more, mitcad#5279), and that preset with what is beyond it in words.
+    fn nearest(&self, root: &Policy) -> Option<(usize, &str, Vec<String>)> {
         self.allowed_policies()
             .into_iter()
             .map(|(id, preset)| {
-                let beyond = beyond(root, &preset);
+                let beyond = beyond_words(root, &preset);
                 (beyond.len(), id, beyond)
             })
             .min_by_key(|(n, _, _)| *n)
@@ -482,28 +520,13 @@ impl ProjectPolicy {
     /// brought toward the policy); it refuses the rest: a root loosened
     /// beyond every allowed preset.
     pub fn refusal(&self, before: &Policy, after: &Policy) -> Option<String> {
-        if !self.enforced || before == after || self.fits(after) || within(after, before) {
-            return None;
-        }
-        let (distance, preset, settings) = self.nearest(after)?;
-        let was = self.nearest(before).map_or(usize::MAX, |(n, _, _)| n);
-        if distance < was {
-            return None;
-        }
-        let what: Vec<String> = settings
-            .iter()
-            .map(|s| allowance_text(*s).to_owned())
-            .collect();
+        let (preset, what) = self.refused(before, after)?;
         let mut message = format!(
             "The project's design policy allows only designs of the {} {}: this change would \
              allow {}, which the {} preset does not.",
             self.allowed_text(),
-            if self.allowed.len() == 1 {
-                "preset"
-            } else {
-                "presets"
-            },
-            listed(&what, "and"),
+            self.presets_word(),
+            what,
             preset_label(preset),
         );
         if !self.fits(before) {
@@ -513,6 +536,73 @@ impl ProjectPolicy {
             );
         }
         Some(message)
+    }
+
+    /// Why an undo (`back`) or a redo step that takes the root's policy from
+    /// `before` to `after` is refused, or None (mitcad#5176). The same rule
+    /// as [`Self::refusal`], and a step back to how the design was when it
+    /// came under the policy (`origin`, the root's policy then) is taken
+    /// whether it matches or not: a design that did not match from the
+    /// start may go back to how it was (mitcad#4973 D4). A root within
+    /// `origin` is no looser than it was.
+    pub fn history_refusal(
+        &self,
+        before: &Policy,
+        after: &Policy,
+        origin: Option<&Policy>,
+        back: bool,
+    ) -> Option<String> {
+        if origin.is_some_and(|origin| within(after, origin)) {
+            return None;
+        }
+        let (preset, what) = self.refused(before, after)?;
+        let allowed = self.allowed_text();
+        let word = self.presets_word();
+        let preset = preset_label(preset);
+        let mut message = if back {
+            format!(
+                "The project's design policy allows only designs of the {} {}: undoing this \
+                 step would allow {}, which the {} preset does not.",
+                allowed, word, what, preset,
+            )
+        } else {
+            format!(
+                "The project's design policy allows only designs of the {} {}: redoing this \
+                 step would allow {}, which the {} preset does not.",
+                allowed, word, what, preset,
+            )
+        };
+        if !self.fits(before) {
+            message.push_str(
+                " This design does not match the policy yet, so only steps toward it or back \
+                 to how it was are taken.",
+            );
+        }
+        Some(message)
+    }
+
+    /// `preset` or `presets`, as many as the policy allows.
+    fn presets_word(&self) -> &'static str {
+        if self.allowed.len() == 1 {
+            "preset"
+        } else {
+            "presets"
+        }
+    }
+
+    /// Whether a change of the root's policy from `before` to `after` is
+    /// refused ([`Self::refusal`]): the nearest allowed preset and what the
+    /// root would allow beyond it, in words.
+    fn refused(&self, before: &Policy, after: &Policy) -> Option<(&str, String)> {
+        if !self.enforced || before == after || self.fits(after) || within(after, before) {
+            return None;
+        }
+        let (distance, preset, what) = self.nearest(after)?;
+        let was = self.nearest(before).map_or(usize::MAX, |(n, _, _)| n);
+        if distance < was {
+            return None;
+        }
+        Some((preset, listed(&what, "and")))
     }
 
     /// The policy in words for a version's message and the settings'

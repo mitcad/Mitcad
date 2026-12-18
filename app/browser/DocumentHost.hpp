@@ -62,6 +62,12 @@ public:
   // Calls `call` once no job computes the model (soon when none does now),
   // unless `context` is gone by then.
   virtual void whenIdle(QObject* context, std::function<void()> call) = 0;
+  // Whether the model can be read now without waiting (mitcad#5273): no job
+  // computes it, not even one that gives way to reads (modelBusy does not
+  // count those; a read stops such a job and waits for it with the window's
+  // events running). A submenu that fills itself from the model as it opens
+  // reads then, else after it has opened (fillMenuWhenShown).
+  virtual bool modelReadsWithoutWaiting() const { return !modelBusy(); }
   // Whether the model can change now: no command panel open and no sketch
   // being edited. Visibility can also change while sketching.
   virtual bool canChangeModel(bool visibilityOnly = false) const = 0;
@@ -91,7 +97,8 @@ public:
   // The undo steps after `mark` made one step named `label` (one step keeps
   // its own name); false when there is none.
   virtual bool joinVisibilitySteps(int /*mark*/, const QString& /*label*/) { return false; }
-  // The undo steps after `mark` taken back, the view shown as before them.
+  // The undo steps after `mark` taken back, the view shown as before them;
+  // dropped, not kept for Redo (`undo` with `keep_redo: false`, mitcad#5186).
   virtual void takeBackVisibilitySteps(int /*mark*/) {}
   // A choice of the running command made outside its panel (mitcad#418:
   // BUILD's part picker): option `value` of its choice input `input`, as if
@@ -213,6 +220,9 @@ public:
   // Saves the view's camera as a named view of the document (the next free
   // NamedView<n> when `name` is empty); `replace` overwrites one (U5).
   virtual void saveNamedView(const QString& name, bool replace) = 0;
+  // Edit Named View… (mitcad#5476): opens the panel that sets the named
+  // view's Pitch, Yaw and Roll (view/EditNamedView.hpp).
+  virtual void editNamedView(const QString& /*name*/) {}
   // Save As DXF: a sketch to a DXF file the user chooses (U6), through the
   // Export dialog on that sketch (mitcad#1963).
   virtual void exportSketch(const QString& sketch) = 0;
@@ -569,6 +579,12 @@ public:
   // Appearances shows whether a look's is fetched and offers Fetch; null
   // where there are none (tests' hosts).
   virtual LibraryTextures* libraryTextures() { return nullptr; }
+  // Play's view-only joint motion (mitcad#5279, MainWindowMovement.cpp):
+  // whether components are shown moved along their joints, nothing kept,
+  // and the Browser's Reset Pose that shows them where they are built
+  // again.
+  virtual bool playMotionShown() const { return false; }
+  virtual void resetPlayMotion() {}
 };
 
 } // namespace mitcad

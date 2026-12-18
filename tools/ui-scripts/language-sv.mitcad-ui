@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: sv [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Solider Ytor Plåtdelar Sammanställning Bygg 3D-utskrift Laser CNC Hantera
+expect-ribbon-labels Start Solider Ytor Nät Plåtdelar Sammanställning Bygg 3D-utskrift Laser CNC Hantera
 
 command tools.search
 focus-widget commandSearchInput

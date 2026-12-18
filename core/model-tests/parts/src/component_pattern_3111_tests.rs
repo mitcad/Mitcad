@@ -955,3 +955,111 @@ fn a_mirror_of_components_saved_before_keeps_its_copy_until_edited() {
         .unwrap();
     assert!(mirror.get("about_centre").is_none(), "{mirror}");
 }
+
+// Mirror of Components in the component's own plane of symmetry
+// (mitcad#5446).
+
+/// An L of two 5 mm boxes, as a flat plate of the reported design's kind:
+/// x 10..20, y 14..16 and x 10..12, y 16..22, both z 0..5. Symmetric
+/// about its own Z mid-plane through the middle of its contents (z = 2.5)
+/// only, not about the planes across X or Y there.
+const ELL: [([f64; 2], [f64; 3]); 2] = [
+    ([10.0, 14.0], [10.0, 2.0, 5.0]),
+    ([10.0, 16.0], [2.0, 6.0, 5.0]),
+];
+
+/// A box of `ELL` in its component's coordinates.
+fn ell_box((corner, size): ([f64; 2], [f64; 3])) -> Bounds {
+    (
+        [corner[0], corner[1], 0.0],
+        [corner[0] + size[0], corner[1] + size[1], size[2]],
+    )
+}
+
+#[test]
+fn a_component_symmetric_about_one_own_plane_mirrors_to_its_exact_image() {
+    // Mirrored in XY, YZ and XZ, at the origin and moved and turned a
+    // quarter about Z: each box of the copy fills its own mirror image
+    // (the copy reflected in the L's Z mid-plane), not a half turn of it
+    // (reflected in its plane at right angles to the mirror plane, the
+    // rule before, which the L is not symmetric about).
+    let quarter = Transform::translation([30.0, -5.0, 2.0]).after(&turn(FRAC_PI_2));
+    for (at, plane, normal) in [
+        (Transform::IDENTITY, "xy", [0.0, 0.0, 1.0]),
+        (Transform::IDENTITY, "yz", [1.0, 0.0, 0.0]),
+        (Transform::IDENTITY, "xz", [0.0, 1.0, 0.0]),
+        (quarter, "xy", [0.0, 0.0, 1.0]),
+        (quarter, "yz", [1.0, 0.0, 0.0]),
+        (quarter, "xz", [0.0, 1.0, 0.0]),
+    ] {
+        let mut doc = Document::new(MockKernel::default());
+        let (_, source, features) = part_with_boxes(&mut doc, "Ell", at, &ELL);
+        let uid = add(&mut doc, mirror_of(source, plane, json!({})));
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{plane}");
+        let mirror = Transform::mirror([0.0; 3], normal).unwrap();
+        for (feature, part) in features.iter().zip(ELL) {
+            let body = BodyUid::new(*feature, 0);
+            let original = placed_box(&instance_of(&doc, body, source, false), ell_box(part));
+            let copy = instance_of(&doc, body, source, true);
+            assert!(copy.is_rigid(), "{plane}: {copy:?}");
+            assert_box(
+                placed_box(&copy, ell_box(part)),
+                placed_box(&mirror, original),
+                &format!("{plane} at {at:?}: {feature}"),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_plane_the_symmetry_test_cannot_decide_is_passed_over() {
+    // mitcad#5459: the kernel cannot class the L's faces about its own X
+    // and Y planes (lettering whose letters nearly match across them); the
+    // Z mid-plane, tested after them, is still found, and each box of the
+    // copy fills its own mirror image in XY, YZ and XZ.
+    for (plane, normal) in [
+        ("xy", [0.0, 0.0, 1.0]),
+        ("yz", [1.0, 0.0, 0.0]),
+        ("xz", [0.0, 1.0, 0.0]),
+    ] {
+        let mut doc = Document::new(MockKernel::default());
+        doc.kernel()
+            .symmetry_undecided
+            .borrow_mut()
+            .extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        let (_, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
+        let uid = add(&mut doc, mirror_of(source, plane, json!({})));
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{plane}");
+        let mirror = Transform::mirror([0.0; 3], normal).unwrap();
+        for (feature, part) in features.iter().zip(ELL) {
+            let body = BodyUid::new(*feature, 0);
+            let original = placed_box(&instance_of(&doc, body, source, false), ell_box(part));
+            let copy = instance_of(&doc, body, source, true);
+            assert!(copy.is_rigid(), "{plane}: {copy:?}");
+            assert_box(
+                placed_box(&copy, ell_box(part)),
+                placed_box(&mirror, original),
+                &format!("{plane}: {feature}"),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_symmetry_test_the_kernel_cannot_make_keeps_the_rule_before() {
+    // The kernel's symmetry test fails: the feature still builds, the L
+    // reflected in its plane at right angles to the mirror plane (in YZ
+    // its plane across Y through y = 18): its long box at y 20..22, x
+    // negated, a half turn of the mirror image.
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().fail.borrow_mut().insert("symmetry_faces");
+    let (_, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
+    let uid = add(&mut doc, mirror_of(source, "yz", json!({})));
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let body = BodyUid::new(features[0], 0);
+    assert_box(
+        placed_box(&instance_of(&doc, body, source, true), ell_box(ELL[0])),
+        ([-20.0, 20.0, 0.0], [-10.0, 22.0, 5.0]),
+        "the rule before",
+    );
+}

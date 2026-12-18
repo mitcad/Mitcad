@@ -3,7 +3,7 @@
 
 // Thickness Analysis (mitcad#2639, app/COMMANDS.md "Thickness Analysis"):
 // the analysis' definition, the model's `thickness_analysis` query
-// (commands.md, "Thickness analysis") and its answer in words, in the log's
+// (reference/construction-measure.md, "Thickness analysis") and its answer in words, in the log's
 // line and as what the view draws over the bodies: every face's pieces
 // colored by the wall behind them on a scale, the walls under the minimum
 // as Print Analysis' thin walls, those over the maximum in their own color,
@@ -29,7 +29,7 @@ namespace mitcad {
 // The thinnest wall a printer makes (mm): the minimum without Plastic Rules.
 constexpr double kDefaultThicknessMinimum = 0.8;
 
-// The definition (commands.md, "Analyses"): {"type": "thickness", "bodies"
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "thickness", "bodies"
 // (uids), "scale": "limits" when so}; with `rules` off "rules": false,
 // "minimum" and "maximum" (only when more than 0). With `rules` on the
 // limits are left out: the model takes the design's Plastic Rules', else

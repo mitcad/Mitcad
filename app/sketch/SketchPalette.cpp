@@ -52,6 +52,7 @@
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/PlaceWatcher.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/PreferenceLinks.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -413,6 +414,36 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   repairs->addWidget(m_cleanUp);
   repairs->addStretch(1);
   layout->addLayout(repairs);
+  // Under a warning about a curve that no longer follows its original
+  // pieces (mitcad#4153): its settings to change, or the link to drop.
+  const auto repairButton = [](const QString& text, const QString& name, const QString& tip) {
+    QAbstractButton* button = nullptr;
+    if (chromeStyle() == ChromeStyle::Floating) {
+      button = new CapsuleButton(text);
+    } else {
+      auto* push = new QPushButton(text);
+      push->setFocusPolicy(Qt::NoFocus);
+      button = push;
+    }
+    button->setObjectName(name);
+    button->setToolTip(tip);
+    button->hide();
+    return button;
+  };
+  m_editFit = repairButton(tr("Edit Convert to Curve"), QStringLiteral("paletteEditConvertToCurve"),
+                           tr("Changes the tolerance or the other settings so that the curve fits again"));
+  m_unlinkFit = repairButton(tr("Convert to Unlinked Sketch Geometry"), QStringLiteral("paletteUnlinkConvertToCurve"),
+                             tr("Keeps the curve as it is; it no longer follows its original pieces"));
+  auto* fitRepairs = new QHBoxLayout;
+  fitRepairs->setContentsMargins(0, 0, 0, 0);
+  fitRepairs->addWidget(m_editFit);
+  fitRepairs->addWidget(m_unlinkFit);
+  fitRepairs->addStretch(1);
+  layout->addLayout(fitRepairs);
+  connect(m_editFit, &QAbstractButton::clicked, this,
+          [this] { repairFit(QStringLiteral("sketch.edit_convert_to_curve")); });
+  connect(m_unlinkFit, &QAbstractButton::clicked, this,
+          [this] { repairFit(QStringLiteral("sketch.convert_projected")); });
   CommandRegistry* commands = &registry;
   connect(m_cleanUp, &QAbstractButton::clicked, this, [commands] {
     if (QAction* action = commands->action(QStringLiteral("sketch.clean_up_stale_projections"))) {
@@ -1506,6 +1537,8 @@ void SketchPalette::refreshTitle() {
 }
 
 void SketchPalette::refresh() {
+  // A part of "sketch reload changed" (mitcad#4966), with MITCAD_LOG_TIMING.
+  ScopedTiming timing("sketch palette refresh");
   const SketchModel& model = m_c.model();
   refreshTitle();
   QString status;
@@ -1615,6 +1648,21 @@ void SketchPalette::refresh() {
     m_projectAgain->setVisible(m_projectAgainOffered);
     if (m_cleanUpOffered) {
       // Once it is laid out.
+      TestSync::singleShot(50, this, [this] { logCleanUp(); });
+    }
+  }
+  // Edit Convert to Curve and Convert to Unlinked Sketch Geometry while a
+  // linked Convert to Curve is out of date (mitcad#4153).
+  const sketch::CurveFitData* stale = model.outOfDateFit();
+  const QString fitOffered = stale != nullptr ? stale->id : QString();
+  if (fitOffered != m_fitOffered) {
+    m_fitOffered = fitOffered;
+    m_editFit->setVisible(!fitOffered.isEmpty());
+    m_unlinkFit->setVisible(!fitOffered.isEmpty());
+    // "Sketch Palette out of date: k8" (or "none"), for UI tests.
+    qDebug().noquote() << QStringLiteral("Sketch Palette out of date: %1")
+                              .arg(fitOffered.isEmpty() ? QStringLiteral("none") : fitOffered);
+    if (!fitOffered.isEmpty()) {
       TestSync::singleShot(50, this, [this] { logCleanUp(); });
     }
   }
@@ -1992,7 +2040,31 @@ void SketchPalette::logConflictLink() {
   qDebug().noquote() << QStringLiteral("Palette conflict link at %1,%2").arg(center.x()).arg(center.y());
 }
 
+void SketchPalette::repairFit(const QString& command) {
+  const sketch::CurveFitData* stale = m_c.model().outOfDateFit();
+  if (stale == nullptr) {
+    return;
+  }
+  // "Palette: Edit Convert to Curve of k8 from the warning", for UI tests.
+  qDebug().noquote() << QStringLiteral("Palette: %1 of %2 from the warning").arg(command, stale->id);
+  const QStringList splines = stale->splines;
+  // The first spline alone opens Edit Convert to Curve with its record;
+  // Convert to Unlinked Sketch Geometry takes the whole record anyway.
+  m_c.selectEntities(command == QStringLiteral("sketch.edit_convert_to_curve") ? splines.mid(0, 1) : splines, true);
+  if (QAction* action = m_c.commandAction(command)) {
+    action->trigger();
+  }
+}
+
 void SketchPalette::logCleanUp() const {
+  // "Palette paletteEditConvertToCurve at x,y" and its neighbour while a
+  // linked Convert to Curve is out of date (mitcad#4153), for UI tests.
+  for (QAbstractButton* button : {m_editFit, m_unlinkFit}) {
+    if (button != nullptr && button->isVisible()) {
+      const QPoint center = GlassCard::mapToHost(button, button->rect().center());
+      qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(button->objectName()).arg(center.x()).arg(center.y());
+    }
+  }
   if (!m_cleanUp->isVisible()) {
     return;
   }

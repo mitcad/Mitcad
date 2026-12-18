@@ -14,7 +14,7 @@
 wait-idle
 expect-ever '^3D mouse: test 3DxWare runtime \(MITCAD_TEST_3DXWARE\) reports one device$' 15
 expect-ever '^3D mouse: 3DxWare connected \(Test 3D mouse via 3DxWare\)$' 15
-expect-ever '^3D mouse: test 3DxWare runtime opened its device$'
+expect-ever '^3D mouse: test 3DxWare runtime opened its device \(session 1\)$'
 expect-never '^3D mouse: test 3DxWare runtime got no window$'
 wait-idle
 expect-design-native no
@@ -46,3 +46,74 @@ space-mouse 0 0 0 0 0.8 0 600
 wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
 expect-view-orientation ${first} changed
 expect-never '^3D mouse: (off|.+ disconnected)$'
+expect-never '^3D mouse: test 3DxWare runtime opened its device \(session 2\)$'
+
+# The driver going away while MitCad is idle (mitcad#5138, cloud report
+# 1974: a crash in the driver's runtime from a queued call). The stand-in
+# logs a call on a closed or lost session (SiClose on a session the driver
+# dropped above all) and its SiTerminate and unloading: the runtime stays
+# loaded and initialized for the process, the runner counts one
+# initialization.
+#
+# 1. Rehome: a second design moved to a new window and made active, then
+# the first one again: the session closed for one window and opened for
+# the other, the runtime kept between.
+capture-document-window first
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window second
+mark
+document-tab-context 1
+popup 'Move to New Window'
+focus-document-window second
+wait-log '^3D mouse: 3DxWare follows the active design.s window$' 15
+wait-idle
+mark
+focus-document-window first
+wait-log '^3D mouse: 3DxWare follows the active design.s window$' 15
+wait-idle
+expect-never '^3D mouse: test 3DxWare runtime: .+ on a closed or lost session$'
+expect-never '^3D mouse: test 3DxWare runtime (terminated|unloaded)$'
+
+# 2. The driver stopped (SiGetEvent tells 8): disconnected, Raw Input, no
+# call on the lost session. Back, the driver opens again for the other
+# design's window as it becomes active (or by the 5 s retry first).
+mark
+space-mouse-test-driver driver-stopped
+wait-log '^3D mouse: 3DxWare disconnected$' 15
+wait-idle
+expect-never '^3D mouse: test 3DxWare runtime: .+ on a closed or lost session$'
+mark
+space-mouse-test-driver back
+focus-document-window second
+wait-log '^3D mouse: 3DxWare connected \(Test 3D mouse via 3DxWare\)$' 15
+wait-idle
+
+# 3. The device closed (SiGetEvent tells 17), then back, the same way.
+mark
+space-mouse-test-driver device-closed
+wait-log '^3D mouse: 3DxWare disconnected$' 15
+wait-idle
+expect-never '^3D mouse: test 3DxWare runtime: .+ on a closed or lost session$'
+mark
+space-mouse-test-driver back
+focus-document-window first
+wait-log '^3D mouse: 3DxWare connected \(Test 3D mouse via 3DxWare\)$' 15
+wait-idle
+
+# 4. No device left (a receiver asleep, the device unplugged): the 2.5 s
+# health check finds it. Back, the 5 s retry opens the driver again while
+# MitCad's window is active; the runner checks it where the system draws
+# the window (not in SSH's session 0, where the window is never active).
+mark
+space-mouse-test-driver device-gone
+wait-log '^3D mouse: 3DxWare disconnected$' 15
+wait-idle
+mark
+space-mouse-test-driver back
+sleep 7000
+wait-idle
+expect-never '^3D mouse: test 3DxWare runtime: .+ on a closed or lost session$'
+expect-never '^3D mouse: test 3DxWare runtime (terminated|unloaded)$'

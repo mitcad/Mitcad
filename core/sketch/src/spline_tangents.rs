@@ -27,6 +27,15 @@
 //!   the tangency's direction, and its handle changes only the tangent's
 //!   length ([`HandleDrag::Length`]); an end joined smoothly (curvature
 //!   too) is held by the join entirely ([`HandleDrag::Held`]).
+//! - A handle keeps to its own relations as a point keeps to a point's
+//!   (mitcad#4728): a driving handle length holds the tangent's length, so
+//!   a drag only turns it ([`HandleDrag::Turn`]); a driving handle angle,
+//!   or a handle made level, plumb, parallel or perpendicular to a line,
+//!   holds its direction, so a drag only changes its length
+//!   ([`HandleDrag::Length`]); both held, a drag is refused in words
+//!   ([`HandleDrag::Fixed`]). Relations to another handle (equal lengths,
+//!   an angle or parallel to it) leave the drag to the solve, which keeps
+//!   them as before.
 
 use serde::{Deserialize, Serialize};
 
@@ -117,11 +126,80 @@ pub enum HandleDrag {
     /// Its direction and length.
     Free,
     /// Its length only: a tangency with another curve holds the direction
-    /// at this end.
+    /// at this end, or a handle angle or a handle relation to a line does
+    /// (mitcad#4728).
     Length,
     /// Nothing: a smooth join with another curve holds this end's tangent
     /// and curvature.
     Held,
+    /// Its direction only: a driving handle length holds its length
+    /// (mitcad#4728).
+    Turn,
+    /// Nothing: its handle dimensions or relations hold its length and its
+    /// direction (mitcad#4728). Its tips are shown, and a drag of one is
+    /// refused in words.
+    Fixed,
+}
+
+/// What the relations of the fit point `point` of the fit point spline
+/// `curve` hold of its tangent (mitcad#4728): its length (a driving handle
+/// length on either side), its direction (a driving handle angle to a
+/// line, a handle made level, plumb, parallel or perpendicular to a
+/// line). Inactive ones and driven dimensions hold nothing; relations to
+/// another handle are left to the solve.
+fn relations_hold(def: &SketchDef, curve: EntityUid, point: EntityUid) -> (bool, bool) {
+    use crate::DimensionKind as D;
+    use crate::spline_handles::HandleTo;
+    let ours = |h: &crate::spline_handles::HandleRef| h.fit_point() == (curve, point);
+    let mut length = false;
+    let mut direction = false;
+    for d in def
+        .dimensions
+        .iter()
+        .filter(|d| d.active && d.value.is_some())
+    {
+        match &d.kind {
+            D::HandleLength { handle } if ours(handle) => length = true,
+            D::HandleAngle {
+                handle,
+                to: HandleTo::Line(_),
+                ..
+            } if ours(handle) => direction = true,
+            _ => {}
+        }
+    }
+    for c in def.constraints.iter().filter(|c| c.active) {
+        match &c.kind {
+            ConstraintKind::HandleHorizontal { handle }
+            | ConstraintKind::HandleVertical { handle }
+            | ConstraintKind::HandleParallel {
+                handle,
+                to: HandleTo::Line(_),
+            }
+            | ConstraintKind::HandlePerpendicular {
+                handle,
+                to: HandleTo::Line(_),
+            } if ours(handle) => direction = true,
+            _ => {}
+        }
+    }
+    (length, direction)
+}
+
+/// How a drag changes a fit point's tangent, its end held as `end`
+/// ([`held_ends`]) and its relations holding its length and direction as
+/// `held` ([`relations_hold`]).
+fn drag_of(end: HandleDrag, held: (bool, bool)) -> HandleDrag {
+    if end == HandleDrag::Held {
+        return HandleDrag::Held;
+    }
+    let direction = held.1 || end == HandleDrag::Length;
+    match (held.0, direction) {
+        (true, true) => HandleDrag::Fixed,
+        (true, false) => HandleDrag::Turn,
+        (false, true) => HandleDrag::Length,
+        (false, false) => HandleDrag::Free,
+    }
 }
 
 /// The handle of one fit point of a solved fit point spline.
@@ -276,7 +354,7 @@ pub fn tangent_handles(def: &SketchDef, solved: &Solved, curve: EntityUid) -> Ve
             };
             let after = (j + 1 < params.len()).then(|| params[j + 1] - params[j]);
             let after = if !closed && j + 1 == n { None } else { after };
-            let drag = if closed {
+            let end = if closed {
                 HandleDrag::Free
             } else if j == 0 {
                 ends[0]
@@ -285,6 +363,8 @@ pub fn tangent_handles(def: &SketchDef, solved: &Solved, curve: EntityUid) -> Ve
             } else {
                 HandleDrag::Free
             };
+            // Its own handle relations (mitcad#4728).
+            let drag = drag_of(end, relations_hold(def, curve, points[j]));
             TangentHandle {
                 point: points[j],
                 at,
@@ -302,7 +382,8 @@ pub fn tangent_handles(def: &SketchDef, solved: &Solved, curve: EntityUid) -> Ve
 /// entirely, a tangency the direction. A tangent or smooth constraint
 /// takes the spline's end at its `at`, at the point it shares with the
 /// other curve, or (as the solver does) its end nearer the other curve's.
-fn held_ends(
+/// Auto Constrain holds the other ends' tangents (mitcad#4728).
+pub(crate) fn held_ends(
     def: &SketchDef,
     solved: &Solved,
     curve: EntityUid,
@@ -391,7 +472,10 @@ impl SketchEdit<'_> {
     /// an open spline's start, after its end), a tangent of no length, and
     /// an end a smooth join holds; at an end a tangency holds only the
     /// tangent's length changes, so its handle stays on the side the curve
-    /// runs to.
+    /// runs to. A handle keeps to its own relations (mitcad#4728): one
+    /// whose length and direction they hold is refused, one whose length a
+    /// handle length holds only turns, one whose direction a handle angle
+    /// or relation holds only changes its length.
     pub fn set_spline_tangent(
         &mut self,
         curve: EntityUid,
@@ -440,18 +524,39 @@ impl SketchEdit<'_> {
                         ),
                     ));
                 }
+                if handle.drag == HandleDrag::Fixed {
+                    return Err(crate::said(
+                        "dimensions hold this handle's length and direction; \
+                         change their values to change the tangent",
+                        format!(
+                            "handle dimensions or relations hold the tangent of c{} at p{}",
+                            curve.0, point.0
+                        ),
+                    ));
+                }
                 let d = match change {
                     TangentChange::Set(d) => {
                         check_value(d)?;
-                        // Where a tangency holds the direction: its length.
-                        if handle.drag == HandleDrag::Length {
-                            scale(unit(handle.tangent), norm(d))
-                        } else {
-                            d
+                        match handle.drag {
+                            // Where a tangency or a relation holds the
+                            // direction: its length.
+                            HandleDrag::Length => scale(unit(handle.tangent), norm(d)),
+                            // Where a handle length holds the length: its
+                            // direction (mitcad#4728).
+                            HandleDrag::Turn => scale(unit(d), norm(handle.tangent)),
+                            _ => d,
                         }
                     }
                     TangentChange::Handle { side, to } => {
-                        handle_tangent(handle, &points[..], &solved, index, side, to)?
+                        let by_relation = relations_hold(&self.def, curve, point).1;
+                        handle_tangent(
+                            handle,
+                            &points[..],
+                            &solved,
+                            index,
+                            (side, to),
+                            by_relation,
+                        )?
                     }
                     TangentChange::Automatic => unreachable!("no tangent to set"),
                 };
@@ -517,15 +622,16 @@ impl SketchEdit<'_> {
 
 /// The tangent a handle dragged to `to` gives its fit point (the
 /// `index`th of `points`): its tip is a third of the stretch's chord on
-/// `side` along the tangent `dC/ds`; where a tangency holds the direction,
-/// the drag along it.
+/// `side` along the tangent `dC/ds`; where a tangency (or, `by_relation`,
+/// a handle relation) holds the direction, the drag along it; where a
+/// handle length holds the length, the drag's direction (mitcad#4728).
 fn handle_tangent(
     handle: &TangentHandle,
     points: &[EntityUid],
     solved: &Solved,
     index: usize,
-    side: HandleSide,
-    to: P2,
+    (side, to): (HandleSide, P2),
+    by_relation: bool,
 ) -> Result<P2, String> {
     if !to.iter().all(|v| v.is_finite()) {
         return Err(format!("the handle's place must be finite, got {to:?}"));
@@ -560,13 +666,28 @@ fn handle_tangent(
         // Along the direction the tangency holds.
         let along = dot(d, unit(handle.tangent));
         if along <= MIN_LENGTH {
-            return Err(
+            return Err(if by_relation {
+                "a dimension or relation holds the handle's direction here: drag its tip \
+                 along the handle, away from the point"
+                    .to_owned()
+            } else {
                 "a tangency holds the direction here: drag the handle along the curve, \
                  away from the point"
+                    .to_owned()
+            });
+        }
+        d = scale(unit(handle.tangent), along);
+    }
+    if handle.drag == HandleDrag::Turn {
+        // A handle length holds the length (mitcad#4728): the drag turns
+        // the tangent towards it.
+        if norm(d) <= MIN_LENGTH {
+            return Err(
+                "a dimension holds the handle's length here: drag its tip around the point"
                     .to_owned(),
             );
         }
-        d = scale(unit(handle.tangent), along);
+        d = scale(unit(d), norm(handle.tangent));
     }
     Ok(d)
 }

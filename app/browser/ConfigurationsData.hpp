@@ -6,7 +6,7 @@
 // (the `configurations` query, `set_configurations`), of the options'
 // reports (the `configure` query) and of the cascade's moves and
 // refusals (`configure`, `apply_configuration`, `set_parameter`).
-// core/model-api/src/commands.md, "Configurations: options, rows and
+// core/model-api/src/reference/parameters.md, "Configurations: options, rows and
 // rules", is the model's side. Plain Qt Core: the Configurations window,
 // the Configuration bar and Change Parameters read through it, and the
 // unit tests (app/tests/configurations_data.cpp) check it without a model.
@@ -179,7 +179,7 @@ QJsonObject rowChoice(const Table& table, const Row& row, const Report& report);
 // The moves as one notice: "Length 1500 mm → 1000 mm: Black is short; …".
 QString movesNotice(const QVector<Move>& moves);
 
-// Configurations and tables (mitcad#806, #849; commands.md "Configurations
+// Configurations and tables (mitcad#806, #849; reference/parameters.md "Configurations
 // and tables").
 
 // Rows generated from a table: `generate_configuration_rows`'s answer.

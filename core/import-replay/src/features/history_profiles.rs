@@ -30,6 +30,18 @@
 //! part below the pocket's floor, but starts where the file's extrusion
 //! starts), and the regions there are extruded by the file's own distance
 //! and operation; no other start is tried.
+//!
+//! And for an extrusion whose profile names only curves its sketch no
+//! longer has (mitcad#5091: the sketch is still there, but the curves the
+//! profile was made of were deleted from it after the item was made; the
+//! original application itself reports the profile reference as lost and
+//! keeps the item's cached result). No region of the sketch is the
+//! profile by the file's records, so the regions the history suggests are
+//! guesses only, and the profile read from the result, in the plane of
+//! that sketch, is tried after the decoded definitions and before those
+//! guesses (`extrude` in `features.rs`). A profile that lost only some of
+//! its curves keeps its regions alone (mitcad#4016: the loop's other
+//! pieces may close without the curve that is gone).
 
 use mitcad_dump::{ExtrudeDetail, TimelineItem};
 use mitcad_model::datum::SurfaceGeometry;
@@ -475,7 +487,8 @@ type CapPlane = (Value, SketchFrame, SketchFrame);
 
 /// The heights along `axis` the caps of the pieces `along` are moved to and
 /// which of their caps: for an extrusion whose profile plane is known
-/// (`plane`, the frame of the sketch whose texts the file no longer has),
+/// (`plane`, the frame of the sketch whose texts or curves the file no
+/// longer has, [`Gone::plane`]),
 /// that plane alone, with the caps nearer to it (the extrusion runs from
 /// it towards the pieces); else from the low caps' plane up and from the
 /// high caps' down, and where the pieces are shorter than the extent
@@ -510,19 +523,62 @@ pub(crate) fn cap_starts(
     Some(starts.into_iter().take(if short { 4 } else { 2 }).collect())
 }
 
+/// What of an extrusion's profile the file no longer has, where its
+/// profile is read from its result in the history: where the extrusion
+/// starts and what its note says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Gone {
+    /// Its sketch (mitcad#3359): no profile plane is known.
+    Sketch,
+    /// The sketch texts it was made of (mitcad#4030): it starts in the
+    /// plane of the sketch they were in (its frame).
+    Texts(SketchFrame),
+    /// Every curve its profile names, from a sketch the file still has
+    /// (mitcad#5091: the curves deleted after the item was made): it starts
+    /// in that sketch's plane (its frame).
+    Curves(SketchFrame),
+}
+
+impl Gone {
+    /// The plane the extrusion starts from, where the file has it.
+    pub(crate) fn plane(&self) -> Option<&SketchFrame> {
+        match self {
+            Gone::Sketch => None,
+            Gone::Texts(frame) | Gone::Curves(frame) => Some(frame),
+        }
+    }
+
+    /// The note of a definition whose profile is read so.
+    pub(crate) fn note(&self) -> &'static str {
+        match self {
+            Gone::Sketch => {
+                "the profile read from its result in the file's history (the file no longer \
+                 has its sketch)"
+            }
+            Gone::Texts(_) => {
+                "the profile read from its result in the file's history (the file no longer \
+                 has the sketch texts it was made of)"
+            }
+            Gone::Curves(_) => {
+                "the profile read from its result in the file's history (its sketch no longer \
+                 has the curves it was made of)"
+            }
+        }
+    }
+}
+
 impl<K: crate::ImportKernel> Importer<'_, K> {
     /// The extrusion's definitions with its profile read from its result
     /// in the file's history (see the module); none where the history does
-    /// not show a prism of the item's extent. `texts_plane`: the frame of
-    /// the sketch whose texts the profile names where the file no longer
-    /// has them (mitcad#4030), the plane the extrusion starts from; None
-    /// for an extrusion whose sketch the file no longer has.
+    /// not show a prism of the item's extent. `gone`: what of the profile
+    /// the file no longer has, which tells the plane the extrusion starts
+    /// from where the file still has it ([`Gone`]).
     pub(crate) fn history_profiles(
         &mut self,
         index: i64,
         item: &TimelineItem,
         d: &ExtrudeDetail,
-        texts_plane: Option<SketchFrame>,
+        gone: Gone,
     ) -> Vec<Candidate> {
         let name = crate::item_name(item);
         let raw = item.f3d.as_ref().and_then(|f| f.extrude.as_ref());
@@ -531,7 +587,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .as_deref()
                 .or(raw.and_then(|r| r.operation.clone().flatten()).as_deref()),
         );
-        match self.history_profiles_or(index, d, operation, texts_plane.as_ref()) {
+        match self.history_profiles_or(index, d, operation, &gone) {
             Ok(c) => {
                 if crate::tracing() {
                     eprintln!(
@@ -555,8 +611,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         index: i64,
         d: &ExtrudeDetail,
         operation: &str,
-        texts_plane: Option<&SketchFrame>,
+        gone: &Gone,
     ) -> Result<Vec<Candidate>, String> {
+        let start_plane = gone.plane();
         if !self.oracle.enabled {
             return Err("no history".to_owned());
         }
@@ -733,13 +790,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             options.push(Vec::new());
         }
         let sign = if operation == "cut" { -1.0 } else { 1.0 };
-        let note = if texts_plane.is_some() {
-            "the profile read from its result in the file's history (the file no longer has the \
-             sketch texts it was made of)"
-        } else {
-            "the profile read from its result in the file's history (the file no longer has its \
-             sketch)"
-        };
+        let note = gone.note();
         let mut first = Vec::new();
         let mut second = Vec::new();
         for (_, _, along) in &axes {
@@ -750,7 +801,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // profile lay off the material), also from where the distance
             // ends at the far caps; from the profile's plane alone where
             // the file still has it ([`cap_starts`]).
-            let Some(starts) = cap_starts(along, axis, length, texts_plane) else {
+            let Some(starts) = cap_starts(along, axis, length, start_plane) else {
                 continue;
             };
             for (low, h) in starts {
@@ -1192,6 +1243,75 @@ mod tests {
             x_axis: [1.0, 0.0, 0.0],
             y_axis: [0.0, -1.0, 0.0],
         }
+    }
+
+    #[test]
+    fn a_cut_whose_curves_are_gone_starts_in_its_sketchs_plane() {
+        // mitcad#5091: a 10 mm cut through a disk 10 mm thick, its profile
+        // a circle of radius 27.5 deleted from the sketch on the disk's top
+        // face afterwards (the sketch keeps only the disk's edge). The
+        // history shows the material removed: a cylinder of that radius
+        // from face to face, a prism along the disk's axis whose cap is the
+        // profile, read in the sketch's plane alone.
+        let circle = |z: f64| Curve3::Conic {
+            center: [0.0, 0.0, z],
+            normal: [0.0, 0.0, 1.0],
+            x_axis: [1.0, 0.0, 0.0],
+            major: 27.5,
+            minor: 27.5,
+            start: 0.0,
+            end: std::f64::consts::TAU,
+            closed: true,
+        };
+        let area = std::f64::consts::PI * 27.5 * 27.5;
+        let faces = vec![
+            plane(
+                [0.0, 0.0, -10.0],
+                [0.0, 0.0, -1.0],
+                area,
+                vec![circle(-10.0)],
+            ),
+            plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], area, vec![circle(0.0)]),
+            FaceRead {
+                surface: SurfaceGeometry::Cylinder {
+                    origin: [0.0, 0.0, -5.0],
+                    axis: [0.0, 0.0, 1.0],
+                    radius: 27.5,
+                },
+                area: std::f64::consts::TAU * 27.5 * 10.0,
+                curves: vec![circle(-10.0), circle(0.0)],
+            },
+        ];
+        let found = prisms(&faces, area * 10.0);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let cut = &found[0];
+        assert_eq!(cut.axis, [0.0, 0.0, 1.0]);
+        assert!((cut.length() - 10.0).abs() < 1e-12);
+        // The sketch on the top face, its normal out of the disk: the cut
+        // runs down from it, the high cap (the profile) where it lies.
+        let top = SketchFrame {
+            origin: [0.0, 0.0, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 1.0, 0.0],
+        };
+        let gone = Gone::Curves(top);
+        assert_eq!(gone.plane(), Some(&top));
+        assert_eq!(
+            cap_starts(&[cut], cut.axis, 10.0, gone.plane()).unwrap(),
+            vec![(false, 0.0)]
+        );
+        let entities = sketch_entities(&cut.high_curves, &top).unwrap();
+        assert!(
+            entities
+                .iter()
+                .any(|e| e["type"] == "circle" && e["radius"] == 27.5),
+            "{entities:?}"
+        );
+        // Its note says what the file no longer has; an extrusion whose
+        // sketch is gone has no plane to start from.
+        assert!(gone.note().contains("its sketch no longer has the curves"));
+        assert_eq!(Gone::Sketch.plane(), None);
+        assert!(Gone::Texts(top).note().contains("sketch texts"));
     }
 
     #[test]

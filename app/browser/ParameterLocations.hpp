@@ -14,7 +14,7 @@ namespace mitcad {
 // Edit Parameters grouped by model location or by parameter name
 // (mitcad#3255, GitHub mitcad/Mitcad#957): what the table shows in its
 // grouped views, worked out from the model's `parameter_locations` answer
-// (core/model-api/src/commands.md, "Parameters by model location"), apart
+// (core/model-api/src/reference/parameters.md, "Parameters by model location"), apart
 // from the window so that a unit test reads it.
 
 // How the table is grouped: Standard view (the default, the table as it

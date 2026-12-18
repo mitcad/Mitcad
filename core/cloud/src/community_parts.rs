@@ -14,7 +14,9 @@
 //! fork or a download while the designs it names are those of the project
 //! now, at the same versions (a publication is a fixed snapshot; a draft's
 //! newer save is fetched again). Parts come as MitCad projects only (owner
-//! 23.11.2026: no STEP, 3MF or STL).
+//! 23.11.2026: no STEP, 3MF or STL). Open from the Community looks at a
+//! publication without a fork and keeps it in the same cache
+//! ([`crate::community_open`], mitcad#2983).
 //!
 //! The cache: `<dir>/<service key>/<publication id>/` (a draft's
 //! `<dir>/<service key>/draft-<project id>/`) with the fork's files,
@@ -25,7 +27,7 @@
 //! an earlier fetch that did not finish, or of older versions, is left as
 //! it is and the next free name (`<name>-2`, …) is used.
 //!
-//! The JSON command (`core/model-api/src/commands.md`, "MitCad Cloud: the
+//! The JSON command (`core/model-api/src/reference/documents.md`, "MitCad Cloud: the
 //! community"): `publication_part`.
 
 use std::path::{Component, Path, PathBuf};
@@ -108,7 +110,8 @@ pub struct PartDesign {
     pub number: i64,
 }
 
-/// The fork the part was downloaded from.
+/// The fork the part was downloaded from; empty for one Open fetched
+/// without a fork ([`crate::community_open`], mitcad#2983).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PartFork {
     pub project_id: String,
@@ -168,18 +171,20 @@ struct DraftPage {
 }
 
 /// What is wanted of a source: its origin, its designs at their versions
-/// now, and its folder's name in the cache.
-struct Wanted {
-    origin: PartOrigin,
-    designs: Vec<PartDesign>,
-    folder: String,
+/// now, its folder's name in the cache, and the originals it is made from
+/// (a publication's attribution, the oldest first; none for a draft).
+pub(crate) struct Wanted {
+    pub(crate) origin: PartOrigin,
+    pub(crate) designs: Vec<PartDesign>,
+    pub(crate) folder: String,
+    pub(crate) chain: Vec<AttributionEntry>,
 }
 
 fn is_design(path: &str) -> bool {
     path.to_ascii_lowercase().ends_with(".mitcad") && design_path(Path::new("."), path).is_some()
 }
 
-fn wanted(service: &Service, source: PartSource<'_>) -> Result<Wanted> {
+pub(crate) fn wanted(service: &Service, source: PartSource<'_>) -> Result<Wanted> {
     match source {
         PartSource::Publication(reference) => {
             let p = community::publication(service, reference)?;
@@ -214,6 +219,7 @@ fn wanted(service: &Service, source: PartSource<'_>) -> Result<Wanted> {
                 },
                 designs,
                 folder: id,
+                chain: p.attribution,
             })
         }
         PartSource::Draft(project) => {
@@ -261,6 +267,7 @@ fn wanted(service: &Service, source: PartSource<'_>) -> Result<Wanted> {
                     })
                     .collect(),
                 folder: format!("draft-{id}"),
+                chain: Vec::new(),
             })
         }
     }
@@ -343,6 +350,98 @@ fn now_text() -> String {
     mitcad_model::file::utc_text(seconds)
 }
 
+/// Where a part is or goes in the cache.
+pub(crate) enum Place {
+    /// It is there: its folder and its record.
+    Kept(PathBuf, Box<PartRecord>),
+    /// The first free folder for it (not there yet, or empty).
+    Free(PathBuf),
+}
+
+/// The place of `wanted` in the cache under `dir`. With `needs_fork` only a
+/// part a fork brought counts as kept: Insert from Community is a fork, so
+/// one Open fetched without it (mitcad#2983) is not taken for it.
+pub(crate) fn place(
+    service: &Service,
+    dir: &Path,
+    wanted: &Wanted,
+    needs_fork: bool,
+) -> Result<Place> {
+    let base = dir.join(service_key(service));
+    let mut folder = base.join(&wanted.folder);
+    let mut next = 2;
+    loop {
+        if let Some(record) = cached(&folder, &wanted.origin, &wanted.designs)
+            && (!needs_fork || !record.fork.project_id.is_empty())
+        {
+            return Ok(Place::Kept(folder, Box::new(record)));
+        }
+        if !non_empty(&folder) {
+            return Ok(Place::Free(folder));
+        }
+        if next > MAX_FOLDERS {
+            return Err(CloudError::new(
+                ErrorClass::Other,
+                "the cache of Community parts holds too many unfinished copies of this part",
+            ));
+        }
+        folder = base.join(format!("{}-{next}", wanted.folder));
+        next += 1;
+    }
+}
+
+/// Those of `designs` whose files came into `folder`; refused when none did.
+pub(crate) fn designs_in(folder: &Path, designs: Vec<PartDesign>) -> Result<Vec<PartDesign>> {
+    let there: Vec<PartDesign> = designs
+        .into_iter()
+        .filter(|design| design_path(folder, &design.path).is_some_and(|path| path.is_file()))
+        .collect();
+    if there.is_empty() {
+        return Err(CloudError::new(
+            ErrorClass::Other,
+            "the part's designs did not come with its files",
+        ));
+    }
+    Ok(there)
+}
+
+/// A part's record fetched now from `service`, its fork and attribution
+/// still empty.
+pub(crate) fn new_record(
+    service: &Service,
+    publication: PartOrigin,
+    designs: Vec<PartDesign>,
+) -> PartRecord {
+    PartRecord {
+        format: FORMAT.to_owned(),
+        version: VERSION,
+        service: service.address.clone(),
+        publication,
+        designs,
+        fetched_at: now_text(),
+        ..PartRecord::default()
+    }
+}
+
+/// Writes the attribution and the record beside the part's files in
+/// `folder`.
+pub(crate) fn keep_record(folder: &Path, record: &PartRecord) -> Result<()> {
+    let attribution = if record.attribution_text.trim().is_empty() {
+        format!("{}\n", record.publication.attribution_line)
+    } else {
+        record.attribution_text.clone()
+    };
+    let keep = |name: &str, data: &[u8]| {
+        mitcad_model::file::write_atomically(&folder.join(name), data)
+            .map_err(|e| CloudError::io("the part could not be kept", &e))
+    };
+    keep(ATTRIBUTION_FILE, attribution.as_bytes())?;
+    // The record last: a folder without it is an unfinished fetch.
+    let text = serde_json::to_string_pretty(record)
+        .map_err(|e| CloudError::invalid(format!("the part's record: {e}")))?;
+    keep(RECORD_FILE, text.as_bytes())
+}
+
 /// Insert from Community's fetch: the publication or draft `source` as a
 /// part in the cache under `dir` (see the module's text). `licence` is the
 /// fork's (one the original allows, "" the original's). A part not in the
@@ -361,25 +460,10 @@ pub fn fetch(
             "the project has no MitCad design to insert",
         ));
     }
-    let base = dir.join(service_key(service));
-    let mut folder = base.join(&wanted.folder);
-    let mut next = 2;
-    loop {
-        if let Some(record) = cached(&folder, &wanted.origin, &wanted.designs) {
-            return Ok(answer(&folder, &record, true));
-        }
-        if !non_empty(&folder) {
-            break;
-        }
-        if next > MAX_FOLDERS {
-            return Err(CloudError::new(
-                ErrorClass::Other,
-                "the cache of Community parts holds too many unfinished copies of this part",
-            ));
-        }
-        folder = base.join(format!("{}-{next}", wanted.folder));
-        next += 1;
-    }
+    let folder = match place(service, dir, &wanted, true)? {
+        Place::Kept(folder, record) => return Ok(answer(&folder, &record, true)),
+        Place::Free(folder) => folder,
+    };
     let request = ForkRequest {
         licence: licence.to_owned(),
         reuse: true,
@@ -392,21 +476,8 @@ pub fn fetch(
     let download = json!({"service": service.address, "id": fork.project.id,
                           "dir": folder.to_string_lossy()});
     crate::api::download_copy(&download, control)?;
-    let designs: Vec<PartDesign> = wanted
-        .designs
-        .into_iter()
-        .filter(|design| design_path(&folder, &design.path).is_some_and(|path| path.is_file()))
-        .collect();
-    if designs.is_empty() {
-        return Err(CloudError::new(
-            ErrorClass::Other,
-            "the part's designs did not come with its files",
-        ));
-    }
+    let designs = designs_in(&folder, wanted.designs)?;
     let record = PartRecord {
-        format: FORMAT.to_owned(),
-        version: VERSION,
-        service: service.address.clone(),
         fork: PartFork {
             project_id: fork.project.id.clone(),
             licence: fork
@@ -416,44 +487,33 @@ pub fn fetch(
                 .unwrap_or_else(|| licence.to_owned()),
             reused: fork.reused,
         },
-        attribution: fork.attribution.clone(),
-        attribution_text: fork.attribution_text.clone(),
-        designs,
-        fetched_at: now_text(),
-        publication: wanted.origin,
+        attribution: fork.attribution,
+        attribution_text: fork.attribution_text,
+        ..new_record(service, wanted.origin, designs)
     };
-    let attribution = if record.attribution_text.trim().is_empty() {
-        format!("{}\n", record.publication.attribution_line)
-    } else {
-        record.attribution_text.clone()
-    };
-    let keep = |name: &str, data: &[u8]| {
-        mitcad_model::file::write_atomically(&folder.join(name), data)
-            .map_err(|e| CloudError::io("the part could not be kept", &e))
-    };
-    keep(ATTRIBUTION_FILE, attribution.as_bytes())?;
-    // The record last: a folder without it is an unfinished fetch.
-    let text = serde_json::to_string_pretty(&record)
-        .map_err(|e| CloudError::invalid(format!("the part's record: {e}")))?;
-    keep(RECORD_FILE, text.as_bytes())?;
+    keep_record(&folder, &record)?;
     Ok(answer(&folder, &record, false))
+}
+
+/// A command's text field, refused when it is missing or empty.
+pub(crate) fn needed<'a>(command: &'a Value, field: &str) -> Result<&'a str> {
+    optional(command, field)
+        .ok_or_else(|| CloudError::invalid(format!("the command needs \"{field}\"")))
+}
+
+fn optional<'a>(command: &'a Value, field: &str) -> Option<&'a str> {
+    command
+        .get(field)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
 }
 
 /// `publication_part`: `service`, `ref` (a publication) or `project` (a
 /// draft's project id), `dir` (the cache of Community parts), `licence`
 /// (optional).
 pub(crate) fn command(command: &Value, control: Option<&Control>) -> Result<Value> {
-    let text = |field: &str| -> Option<&str> {
-        command
-            .get(field)
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-    };
-    let needed = |field: &str| {
-        text(field).ok_or_else(|| CloudError::invalid(format!("the command needs \"{field}\"")))
-    };
-    let service = Service::parse(needed("service")?)?;
-    let source = match (text("ref"), text("project")) {
+    let service = Service::parse(needed(command, "service")?)?;
+    let source = match (optional(command, "ref"), optional(command, "project")) {
         (Some(reference), _) => PartSource::Publication(reference),
         (None, Some(project)) => PartSource::Draft(project),
         (None, None) => {
@@ -465,8 +525,8 @@ pub(crate) fn command(command: &Value, control: Option<&Control>) -> Result<Valu
     fetch(
         &service,
         source,
-        text("licence").unwrap_or_default(),
-        Path::new(needed("dir")?),
+        optional(command, "licence").unwrap_or_default(),
+        Path::new(needed(command, "dir")?),
         control,
     )
 }

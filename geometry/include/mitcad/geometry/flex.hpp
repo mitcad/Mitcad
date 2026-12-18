@@ -8,7 +8,7 @@
 // pipe, path_sweep.hpp) and the end ports of pipes and Flex items
 // (end_port). Lengths are millimetres, angles radians; the Rust side
 // documents the semantics (core/model-base/src/flex.rs) and
-// core/model-api/src/commands.md, "Flex", what the user gets. Nothing here
+// core/model-api/src/reference/assemblies.md, "Flex items", what the user gets. Nothing here
 // changes the shapes it is given.
 //
 // Section coordinates: a section is drawn with its origin on the route, x

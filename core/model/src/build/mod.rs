@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The BUILD tab's assemblies of slot profiles (mitcad#375; `commands.md`,
+//! The BUILD tab's assemblies of slot profiles (mitcad#375; `reference/build.md`,
 //! "BUILD: profile assemblies"): what the design file keeps of them. The
 //! library parts a design keeps once as its **sources**, what a library's
 //! `build` block says about a part ([`BuildMeta`], `docs/libraries.md`,

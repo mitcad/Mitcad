@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# Measure's face sets with Tangent Chain and a sheet's Flat Pattern
+# (mitcad#5421, GitHub mitcad/Mitcad#1740) on
+# tools/ui-scripts/measure-face-set.json: a 2 mm bracket F3.b0 with two 90
+# degree bends and a 10 mm hole, its Flat Pattern item not shown. Run by
+# tools/ui-measure-face-set-test.sh, which also checks the logged values
+# against each other. From the top:
+#   1. Bodies, the bracket: the group Body 1: Flat Pattern with Total
+#      boundary length, Outer and Inner of the blank (414.035, 382.619 and
+#      31.416 mm), in the history too;
+#   2. Faces, Edges and Vertices with Tangent Chain on: the hover over the
+#      base's skin shows its chain of 5 faces (the base, both bends and both
+#      flanges), and one click takes them: Selection 1: 5 faces with Total
+#      area and Boundary length, the hole's 31.416 mm as Inner;
+#   3. a Ctrl + click on an outer edge of the base: Selection 1 becomes the
+#      edges of the outer loop with their Total length; a Ctrl + click on
+#      the same edge takes it out;
+#   4. the bracket shown flat: a face picked on it is refused in words.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Flat Pattern group under Bodies.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+qt-choice input_filter 'Bodies'
+wait-idle
+click-pick 'body F3[.]b0/ at '
+wait-log '^Measure Body 1: 1 body'
+wait-log '^Panel Measure result Body 1: Flat Pattern: Total boundary length = 414[.]035 mm, Outer = 382[.]619 mm, Inner = 31[.]416 mm$'
+wait-log '^Inspect Measure: .*flat pattern 1 outer [0-9.]+, inner [0-9.]+'
+wait-log '^Measure history row [0-9]+: [^:]+: .*Flat Pattern outer 382[.]619 mm, Flat Pattern inner 31[.]416 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 2. Tangent Chain: the base's skin with both bends and both flanges.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Panel Measure input tangent_chain at '
+wait-idle
+mark
+hover-logged '^Pick face F3[.]b0/F3:sheet_(front|back)[(]0[)] '
+wait-log '^Hover chain: 5 face[(]s[)] of F3[.]b0$' 30
+mark
+click-pick 'face F3[.]b0/F3:sheet_(front|back)[(]0[)] at '
+wait-log '^Measure Tangent Chain: face F3:sheet_(front|back)[(]0[)] of F3[.]b0 takes 5 faces [(]4 added[)]$'
+wait-log '^Measure Selection 1: 5 faces'
+wait-log '^Panel Measure result Selection 1: 5 faces: Total area = [0-9.]+ mm², Boundary length = [0-9.]+ mm, Outer = [0-9.]+ mm, Inner = 31[.]416 mm$'
+wait-log '^Inspect Measure: 5 faces, total area [0-9.]+, boundary length [0-9.]+, outer [0-9.]+, inner [0-9.]+$'
+wait-log '^Measure history row [0-9]+: 5 faces of [^:]+: Total area [0-9.]+ mm², Boundary length [0-9.]+ mm$'
+expect-no-log '^Measure Selection 2: 1'
+
+# 3. The outer loop's edges from an outer edge of the base, then one out.
+mark
+click-pick 'edge F3[.]b0/E[{]F3:sheet_(front|back)[(]0[)][|]F3:sheet_side0[(]F2:sheet_curve[(]c[13][[]c[24],c[24][]][)][)][}] at ' ctrl
+wait-log '^Measure Selection 1: Ctrl[+]click on edge .* turns 5 faces into [0-9]+ edges$'
+wait-log '^Panel Measure result Selection 1: [0-9]+ edges: Total length = [0-9.]+ mm$'
+wait-log '^Inspect Measure: [0-9]+ edges, total length [0-9.]+$'
+mark
+click-pick 'edge F3[.]b0/E[{]F3:sheet_(front|back)[(]0[)][|]F3:sheet_side0[(]F2:sheet_curve[(]c[13][[]c[24],c[24][]][)][)][}] at ' ctrl
+wait-log '^Measure Selection 1: Ctrl[+]click adds or takes out edge'
+wait-log '^Inspect Measure: [0-9]+ edges, total length [0-9.]+$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 4. Shown flat: a face of the blank is not measured as the folded one.
+mark
+command sheet.show_flat
+wait-idle
+command view.fit
+wait-idle
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'face F3[.]b0/[^ ]+ at '
+wait-log '^Inspect Measure: failed: This sheet is shown as its Flat Pattern'
+key Escape
+expect-log '^Command Measure cancelled$'

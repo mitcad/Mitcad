@@ -11,7 +11,7 @@
 //! `remove_comment_attachment` removes one, the `comments` query lists
 //! their fields and `comment_attachment` gives one's bytes. `edit_comment`
 //! changes a comment's or a reply's text and images in one step
-//! (mitcad#3549). See `commands.md`, "Comments".
+//! (mitcad#3549). See `reference/app-and-agents.md`, "Comments".
 
 use std::sync::{Mutex, PoisonError};
 

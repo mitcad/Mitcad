@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Purchased items of a design (mitcad#2913; `commands.md`, "Purchased
+//! Purchased items of a design (mitcad#2913; `reference/linked-designs.md`, "Purchased
 //! items of a design"): what is bought or cut beside the design's bodies
 //! (magnets, pins cut from filament, screws), each a row with a
 //! designation, a quantity and optionally a length, the quantity and the

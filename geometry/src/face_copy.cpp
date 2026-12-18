@@ -2,6 +2,7 @@
 #include "mitcad/geometry/face_copy.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <map>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,6 +29,7 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -50,7 +53,9 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "face_join.hpp"
 #include "face_select.hpp"
+#include "history.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/pattern.hpp"
 #include "mitcad/geometry/query.hpp"
@@ -516,20 +521,98 @@ std::optional<std::vector<ShapePtr>> of_own_faces(const Shape& before, const Sha
   return out;
 }
 
+// The name a piece's name "N#k" (k digits) is a piece of: N; empty for a
+// name that is no piece's.
+std::string piece_of(const std::string& name) {
+  const std::size_t mark = name.rfind('#');
+  if (mark == std::string::npos || mark == 0 || mark + 1 == name.size()) {
+    return std::string();
+  }
+  for (std::size_t k = mark + 1; k < name.size(); ++k) {
+    if (std::isdigit(static_cast<unsigned char>(name[k])) == 0) {
+      return std::string();
+    }
+  }
+  return name.substr(0, mark);
+}
+
+// The name of the face a face's name is (a piece's "N#k": N), whole.
+std::string whole_of(const std::string& name) {
+  const std::string whole = piece_of(name);
+  return whole.empty() ? name : whole;
+}
+
+// The names of the faces of the shapes.
+std::set<std::string> names_of(const Shape& a, const Shape& b) {
+  std::set<std::string> names;
+  for (const Shape* shape : {&a, &b}) {
+    for (int i = 0; i < shape->face_count(); ++i) {
+      names.insert(shape->face_names(i).begin(), shape->face_names(i).end());
+    }
+  }
+  return names;
+}
+
+// (mitcad#5153) A piece of the material with its faces named as the faces
+// of the bodies (`names`) they are pieces of: the cut that finds the
+// material numbers the pieces of one face over all its pieces ("N#0" in
+// one solid, "N#1" in another, a rounding running over a face of the body
+// before it in three pieces); a piece that holds the only piece of N in
+// its solid is named N, so that the copies of the pieces of one face carry
+// one name (join_copied_pieces). Names the bodies have themselves are kept.
+// The piece itself where no name changes.
+ShapePtr named_as_wholes(const ShapePtr& piece, const std::set<std::string>& names) {
+  // The whole names a face of the piece would take, and how many faces
+  // hold each (taken or held already).
+  std::map<std::string, int> holding;
+  bool any = false;
+  const auto whole_name = [&names](const std::string& name) {
+    const std::string whole = piece_of(name);
+    return !whole.empty() && names.count(name) == 0 && names.count(whole) != 0 ? whole : std::string();
+  };
+  for (int i = 0; i < piece->face_count(); ++i) {
+    std::set<std::string> wholes;
+    for (const std::string& name : piece->face_names(i)) {
+      const std::string whole = whole_name(name);
+      any = any || !whole.empty();
+      wholes.insert(whole.empty() ? name : whole);
+    }
+    for (const std::string& whole : wholes) {
+      ++holding[whole];
+    }
+  }
+  if (!any) {
+    return piece;
+  }
+  detail::FaceNamer namer(piece->occt());
+  for (int i = 0; i < piece->face_count(); ++i) {
+    for (const std::string& name : piece->face_names(i)) {
+      const std::string whole = whole_name(name);
+      namer.add(piece->face(i), !whole.empty() && holding[whole] == 1 ? whole : name);
+    }
+  }
+  namer.finish();
+  return namer.shape();
+}
+
 } // namespace
 
 FeatureChanges feature_changes(const Shape& before, const Shape& after) {
   return detail::run("feature faces", [&] {
     FeatureChanges changes;
     const std::vector<Planar> bottom = planar_faces(before);
+    const std::set<std::string> names = names_of(before, after);
     std::vector<ShapePtr> added = pieces_of(removed_material(after, before, kSlack));
     if (std::optional<std::vector<ShapePtr>> own = of_own_faces(before, after, added)) {
       added = std::move(*own);
     }
     for (const ShapePtr& solid : added) {
-      changes.added.push_back({solid, seam_of(*solid, bottom)});
+      const ShapePtr named = named_as_wholes(solid, names);
+      changes.added.push_back({named, seam_of(*named, bottom)});
     }
-    changes.removed = pieces_of(removed_material(before, after, kSlack));
+    for (const ShapePtr& solid : pieces_of(removed_material(before, after, kSlack))) {
+      changes.removed.push_back(named_as_wholes(solid, names));
+    }
     return changes;
   });
 }
@@ -631,6 +714,92 @@ std::vector<ShapePtr> supported_copies(const Shape& body, const std::vector<Shap
       }
     }
     return out;
+  });
+}
+
+ShapePtr join_copied_pieces(const Shape& body, const std::vector<ShapePtr>& tools) {
+  return detail::run("pieces of copied faces", [&]() -> ShapePtr {
+    // The faces the copies hold in more than one face, by their whole
+    // names: faces the features made that feature_changes gave a piece of
+    // to two solids (each piece "N", or "N#k" where one solid has two).
+    std::map<std::string, int> held;
+    for (const ShapePtr& tool : tools) {
+      if (!tool) {
+        continue;
+      }
+      for (int i = 0; i < tool->face_count(); ++i) {
+        std::set<std::string> wholes;
+        for (const std::string& name : tool->face_names(i)) {
+          wholes.insert(whole_of(name));
+        }
+        for (const std::string& whole : wholes) {
+          ++held[whole];
+        }
+      }
+    }
+    std::set<std::string> split;
+    for (const auto& [name, count] : held) {
+      if (count > 1) {
+        split.insert(name);
+      }
+    }
+    if (split.empty()) {
+      return nullptr;
+    }
+    // The faces of the body on B-spline surfaces that hold such a name or
+    // a piece of it, by the whole name.
+    std::map<std::string, std::vector<int>> pieces;
+    for (int i = 0; i < body.face_count(); ++i) {
+      TopLoc_Location location;
+      if (occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(body.face(i), location)).IsNull()) {
+        continue;
+      }
+      for (const std::string& name : body.face_names(i)) {
+        const std::string whole = whole_of(name);
+        if (split.count(whole) != 0) {
+          pieces[whole].push_back(i);
+        }
+      }
+    }
+    std::vector<int> faces;
+    for (const auto& group : pieces) {
+      if (group.second.size() > 1) {
+        faces.insert(faces.end(), group.second.begin(), group.second.end());
+      }
+    }
+    std::sort(faces.begin(), faces.end());
+    faces.erase(std::unique(faces.begin(), faces.end()), faces.end());
+    if (faces.size() < 2) {
+      return nullptr;
+    }
+    // (Rational surfaces too: the pieces are copies of one surface, which
+    // same_surface compares at a few points; no other face is offered.)
+    const ShapePtr joined = detail::join_surface_pieces(body, faces, true);
+    if (!joined || joined->face_count() == body.face_count()) {
+      return nullptr;
+    }
+    // A face that holds every piece of a name is named as the whole face.
+    std::map<std::string, std::vector<int>> holders;
+    for (int i = 0; i < joined->face_count(); ++i) {
+      for (const std::string& name : joined->face_names(i)) {
+        const std::string whole = whole_of(name);
+        if (split.count(whole) != 0) {
+          holders[whole].push_back(i);
+        }
+      }
+    }
+    detail::FaceNamer namer(joined->occt());
+    for (int i = 0; i < joined->face_count(); ++i) {
+      for (const std::string& name : joined->face_names(i)) {
+        const std::string whole = whole_of(name);
+        const auto found = holders.find(whole);
+        const bool all_here = found != holders.end() &&
+                              std::all_of(found->second.begin(), found->second.end(), [i](int f) { return f == i; });
+        namer.add(joined->face(i), all_here ? whole : name);
+      }
+    }
+    namer.finish();
+    return namer.shape();
   });
 }
 

@@ -2,7 +2,7 @@
 #pragma once
 
 // The plain logic of gravity in the view (mitcad#1713; app/COMMANDS.md
-// "Hanging cables"; core's commands.md "Gravity" and "Hanging cables"):
+// "Hanging cables"; core's reference/assemblies.md "Gravity" and "Hanging cables"):
 // the direction of gravity as the model gives it, a Flex item let hang as
 // the model answers (its chain, its nodes and pins), the commands both
 // take, what the Let It Hang panel wants, where a left press goes while an
@@ -56,7 +56,7 @@ struct Direction {
   static Direction read(const QJsonObject& gravityQuery);
 };
 
-// What a reference of the model's JSON is (commands.md, "References to
+// What a reference of the model's JSON is (reference/core.md, "References to
 // geometry"): face, plane (an origin or a fixed plane), axis (an origin or
 // a fixed axis), edge, line (a sketch line), construction (a construction
 // feature's datum), empty for anything else. The UI says it in words.
@@ -211,7 +211,7 @@ private:
   int m_skipped = 0;
 };
 
-// --- The model's commands of the direction (commands.md, "Gravity")
+// --- The model's commands of the direction (reference/assemblies.md, "Gravity")
 
 QJsonObject setCommand(const QJsonValue& geometry, const QString& occurrence, bool reverse);
 QJsonObject clearCommand();

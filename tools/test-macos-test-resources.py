@@ -47,7 +47,11 @@ def main():
             assert props.get("RUN_SERIAL", False), name
         else:
             assert not props.get("RUN_SERIAL", False), name
-    for name in ("app.unit", "app.render_devices"):
+    # app.unit runs in parts, app.unit-1 … app.unit-N (mitcad#5182).
+    unit = sorted(name for name in properties
+                  if name == "app.unit" or name.startswith("app.unit-"))
+    assert unit, "no app.unit tests configured"
+    for name in unit + ["app.render_devices"]:
         props = properties[name]
         assert "QT_QPA_PLATFORM=offscreen" in props.get("ENVIRONMENT", []), name
         assert not props.get("RUN_SERIAL", False), name

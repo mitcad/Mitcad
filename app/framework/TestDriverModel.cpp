@@ -289,7 +289,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     auto* session = window ? window->findChild<DocumentSession*>() : nullptr;
     if (!session || !session->busy() || !session->activeJob() ||
-        session->activeJob()->stage() != tr("Preview of %1").arg(a.at(0))) {
+        session->activeJob()->stage() != DocumentSession::tr("Preview of %1").arg(a.at(0))) {
       fail(line, QStringLiteral("cancel-model-job requires the named command's running preview")); return;
     }
     session->cancelJob();

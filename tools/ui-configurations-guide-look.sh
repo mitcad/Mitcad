@@ -213,9 +213,9 @@ echo "--- 1. The user parameters"
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters dialog opened" "the Parameters window opened"
-ui_focus_dialog '^Parameters$'
-window_shot '^Parameters$' shelf-1-parameters
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
+window_shot '^Parameters( |$)' shelf-1-parameters
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK (close it)"                  ui_click_logged "Parameters OK"
 ui_focus_main
 

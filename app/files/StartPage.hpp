@@ -363,6 +363,10 @@ private:
   void place();
   // place() once the event loop is back (the tabs or the band moved).
   void placeSoon();
+  // The "Start page geometry" line (mitcad#2975): where the page is in the
+  // window, over which view, at which scale; logged when it shows and when
+  // it follows the view to a new size.
+  void logGeometry() const;
   // The right side for the row shown, or the search's results.
   void rebuildList();
   // The row shown (a click on it, a crumb, a folder); remembered for the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `welds` query (mitcad#2644; commands.md "Weld"): the design's Weld
+//! The `welds` query (mitcad#2644; reference/solid-features.md "welds"): the design's Weld
 //! features with their joints, total length, filler volume and mass, as the
 //! Welds panel lists them; the parts list (`parts_list` with `welds`) and
 //! the cut list (`build_cut_list` with `welds`) add the same rows. It reads

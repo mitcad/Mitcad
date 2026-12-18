@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/PointerNotice.cpp app/framework/PointerNotice.hpp app/MainWindowPointerNotice.cpp
 # check-all sources: app/framework/MessageBand.cpp app/framework/MessageLog.cpp app/browser/BrowserController.cpp
-# check-all sources: app/view/ViewController.cpp app/MainWindow.cpp
+# check-all sources: app/view/ViewController.cpp app/MainWindow.cpp app/browser/BrowserPanel.cpp
 # check-all sources: tools/ui-scripts/pointer-warnings.mitcad-ui tools/ui-scripts/pointer-warnings.json tools/cli
 # Warnings at the pointer (mitcad#4510, GitHub mitcad/Mitcad#1576) through
 # the real UI, in the Floating and the Docked layout, with the shared input
@@ -16,6 +16,9 @@
 #     the timeline's place) is refused
 #     beside the pointer (Auto, then Close) for the time set, no rename
 #     editor opens, the band keeps the error;
+#   - the slow second click on the Browser row's name with the sketch open
+#     (mitcad#5426) is refused as the menu's Rename, once, off in the band
+#     only, on beside the pointer;
 #   - Show Warning History at the click lists the refusal, a click elsewhere
 #     closes it; View › Message History still lists every level.
 # Here each notice's place is checked: entirely clear of the pointer, with
@@ -79,6 +82,16 @@ for chrome in floating docked; do
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
   ui_expect_log 'Status error: Finish the command or the sketch first.' "$chrome: Rename refused while the sketch is open"
+  ui_expect_log 'Browser slow click rename of Root/Bodies/Body1 refused: Finish the command or the sketch first.' \
+    "$chrome: the slow second click refused while the sketch is open (mitcad#5426)"
+  # Each refusal said once: the five menu Renames' and each slow click's.
+  refusals=$(grep -cE '^Status error: Finish the command or the sketch first[.]$' "$UI_LOG")
+  slow=$(grep -cE '^Browser slow click rename of .* refused: ' "$UI_LOG")
+  if [ "$refusals" = $((5 + slow)) ] && [ "$slow" -ge 2 ]; then
+    echo "ok   $chrome: $refusals refusals in the band, $slow of them the slow clicks', each once"
+  else
+    ui_fail "$chrome: $refusals refusals in the band for 5 menu Renames and $slow slow clicks"
+  fi
   ui_expect_log 'Pointer notice: closed' "$chrome: the notice closed after its time"
   ui_expect_log 'Warning history row 1: error Finish the command or the sketch first.' \
     "$chrome: the warning history lists the refusal first"

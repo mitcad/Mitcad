@@ -91,6 +91,16 @@ namespace {
 constexpr int kPollMs = 3000;
 constexpr int kRenderMs = 60;
 
+// How often a missing agent is looked for: kPollMs, or a UI test's
+// MITCAD_TEST_CHAT_POLL_MS (50 ms at least). The chat panel's UI test waits
+// for an agent found meanwhile five times and would otherwise wait up to
+// kPollMs each time (mitcad#5330).
+int pollMs() {
+  bool ok = false;
+  const int test = qEnvironmentVariableIntValue("MITCAD_TEST_CHAT_POLL_MS", &ok);
+  return ok && test >= 50 ? test : kPollMs;
+}
+
 // A wrapped text in a scroll area of its own (mitcad#1590): as high as the
 // text needs at the area's width while the panel has the room, at least
 // `leastLines` lines when it has not, and the rest of the text scrolls. A
@@ -949,7 +959,7 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   }
 
   m_poll = new QTimer(this);
-  m_poll->setInterval(kPollMs);
+  m_poll->setInterval(pollMs());
   connect(m_poll, &QTimer::timeout, this, [this] { m_chat.refreshSetup(false); });
   m_render = new QTimer(this);
   m_render->setSingleShot(true);

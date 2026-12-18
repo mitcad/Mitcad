@@ -25,7 +25,10 @@
 #      outlined in #ffff00 ("View highlight fill: face #ffff00, boundaries
 #      #ffff00", read back from the aspects OCCT draws it with); with
 #      Selected face color #806000 it is filled in #806000 and outlined in
-#      #ffff00; a selected edge stays #ffff00.
+#      #ffff00; a selected edge stays #ffff00. The fill is lit without
+#      shine (mitcad#5422): a selected cylinder's side (F4.b0) differs in
+#      brightness round its curve about as much as the bare side does,
+#      where mitcad#149's flat fill kept a third of it.
 #   5. Sketch1 edited, its line selected: its highlight in the view and
 #      the overlay's in the chosen color (#ffff00) and width.
 # Run by tools/ui-selection-look-test.sh (at device pixel ratio 1 and 2)
@@ -117,8 +120,36 @@ wait-log '^Selected: 1 face' 30
 wait-log '^View highlight fill: face #ffff00, boundaries #ffff00$'
 wait-idle
 
+# 4a, a curved face (mitcad#5422): the selection's fill is lit without
+#     shine, so a selected cylinder's side keeps its light and shadow under
+#     it. Two points of its side 80° apart at mid height (one turned to the
+#     Main light, one away from it, both clear of its seam and its
+#     outline), their brightness apart (capture-view-point-tint) bare and
+#     then selected, the pointer each time on the background between the
+#     bodies (no hover): selected about as far apart as bare (about 27 of
+#     255 each with the balanced lights), where the flat fill before kept
+#     under a third of it.
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+move-view-point 90,-10,0
+wait-idle
+capture-view-point-tint bareCurve 116.527,0.304,15 138.794,13.16,15
+expect-less 10 ${bareCurve}
+mark
+click-pick-offset 'face F4[.]b0/F4:side0' 0 0 '^face F4:side0 of F4[.]b0$'
+wait-log '^Selected: 1 face' 30
+wait-log '^View highlight fill: face #ffff00, boundaries #ffff00$'
+wait-idle
+move-view-point 90,-10,0
+wait-idle
+capture-view-point-tint selectedCurve 116.527,0.304,15 138.794,13.16,15
+expect-near ${selectedCurve} ${bareCurve} 0.5
+
 # 4b. Selected face color #806000 (its color dialog's HTML field): the
-#     selected face filled in it, its outline still in Selection color.
+#     selected face (the cylinder's side) filled in it, its outline still
+#     in Selection color.
 mark
 command tools.preferences.display
 focus-dialog '^(Preferences|Settings)$'

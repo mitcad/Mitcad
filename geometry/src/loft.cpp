@@ -138,6 +138,8 @@ Prepared prepare(const std::string& feature, const LoftSection& section, std::si
     return prepared;
   case LoftSection::Kind::Region: {
     const ProfileFace profile = make_profile(section.frame, section.region);
+    // loft() takes the holes into a hollow loft or leaves them out
+    // (mitcad#3207, mitcad#5245) before the sections are prepared.
     if (wire_count(profile.face) > 1) {
       throw std::invalid_argument("unsupported: a loft " + which + " with holes");
     }
@@ -265,6 +267,28 @@ bool has_holes(const LoftSection& section) {
   return section.kind == LoftSection::Kind::Region && section.region.loops.size() > 1;
 }
 
+// Whether the sections can make a hollow loft (mitcad#3207): a solid whose
+// sections are all sketch regions of one hole each. Otherwise their holes
+// are left out (mitcad#5245).
+bool makes_hollow(const LoftSpec& spec) {
+  return spec.solid && std::all_of(spec.sections.begin(), spec.sections.end(), [](const LoftSection& s) {
+           return s.kind == LoftSection::Kind::Region && s.region.loops.size() == 2;
+         });
+}
+
+// The sections 1 to count in words: "sections 1 and 2", "sections 1, 2
+// and 3".
+std::string sections_listed(std::size_t count) {
+  if (count < 2) {
+    return "section 1";
+  }
+  std::string listed = "sections ";
+  for (std::size_t n = 1; n < count; ++n) {
+    listed += (n == 1 ? "" : ", ") + std::to_string(n);
+  }
+  return listed + " and " + std::to_string(count);
+}
+
 // A hollow loft (mitcad#3207): two sketch regions of one hole each. Their
 // outer loops are lofted into the outside, their holes into the opening, as
 // any loft of those loops (ruled or smooth, edges merged or kept), and the
@@ -272,35 +296,19 @@ bool has_holes(const LoftSection& section) {
 // section to the other. Faces: side(<segment>) of the outer loops' and of
 // the holes' segments, the caps start(<key>) and end(<key>) the rings the cut
 // leaves of the outside's caps. The opening must stay inside the outside
-// all the way between the sections.
+// all the way between the sections. Its own limits are refused naming the
+// sections, all of which have a hole (makes_hollow).
 ShapePtr hollow_loft(const LoftSpec& spec) {
-  for (std::size_t i = 0; i < spec.sections.size(); ++i) {
-    const LoftSection& section = spec.sections[i];
-    const std::string which = "section " + std::to_string(i + 1);
-    if (section.kind != LoftSection::Kind::Region) {
-      throw std::invalid_argument("unsupported: " + which +
-                                  " is not a sketch profile, and a hollow loft needs a profile with one hole "
-                                  "in every section");
-    }
-    if (section.region.loops.size() == 1) {
-      throw std::invalid_argument("unsupported: " + which +
-                                  " has no hole, and a hollow loft needs one in every section");
-    }
-    if (section.region.loops.size() > 2) {
-      throw std::invalid_argument("unsupported: a loft " + which + " with more than one hole");
-    }
-  }
+  const std::string sections = sections_listed(spec.sections.size());
   if (spec.sections.size() != 2) {
-    throw std::invalid_argument("unsupported: a hollow loft through more than two sections");
-  }
-  if (!spec.solid) {
-    throw std::invalid_argument("unsupported: a surface loft through sections with holes");
+    throw std::invalid_argument(sections + ": unsupported: a hollow loft through more than two sections");
   }
   if (spec.closed || !spec.centerline.empty() || !spec.rails.empty()) {
-    throw std::invalid_argument("unsupported: a hollow loft that is closed, along a centre line or through rails");
+    throw std::invalid_argument(sections +
+                                ": unsupported: a hollow loft that is closed, along a centre line or through rails");
   }
   if (spec.start.kind != LoftEnd::Kind::Free || spec.end.kind != LoftEnd::Kind::Free) {
-    throw std::invalid_argument("unsupported: end conditions of a hollow loft");
+    throw std::invalid_argument(sections + ": unsupported: end conditions of a hollow loft");
   }
   LoftSpec outside = spec;
   LoftSpec opening = spec;
@@ -333,9 +341,21 @@ ShapePtr loft(const LoftSpec& spec) {
   if (count < 2) {
     throw std::invalid_argument("a loft needs two or more sections");
   }
-  // Sketch profiles with holes (mitcad#3207): a hollow loft.
+  // Sketch profiles with holes (mitcad#3207): a hollow loft where they can
+  // make one; otherwise their holes are left out (mitcad#5245) and each
+  // profile lofts its outer outline, solid across its holes as a face with
+  // holes does (mitcad#1183). The model warns about the holes it leaves out.
   if (std::any_of(spec.sections.begin(), spec.sections.end(), has_holes)) {
-    return hollow_loft(spec);
+    if (makes_hollow(spec)) {
+      return hollow_loft(spec);
+    }
+    LoftSpec outlines = spec;
+    for (LoftSection& section : outlines.sections) {
+      if (section.kind == LoftSection::Kind::Region) {
+        section.region.loops.resize(1);
+      }
+    }
+    return loft(outlines);
   }
   for (std::size_t i = 1; i + 1 < count; ++i) {
     if (spec.sections[i].kind == LoftSection::Kind::Point) {

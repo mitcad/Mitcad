@@ -27,8 +27,10 @@
 //! values all parts share as the project's, the others per part, a
 //! filament slot per distinct material and appearance (mitcad#1055: two
 //! colours of one material are two slots of the same values) in the order
-//! of first use, its `filament_colour` the appearance's. The
-//! Bambu family gets `project_settings.config` with the application
+//! of first use, its `filament_colour` the appearance's; then a slot per
+//! colour of a part's faces coloured on their own, which the Bambu family
+//! and PrusaSlicer paint on their triangles (mitcad#4348,
+//! [`painting_attribute`]). The Bambu family gets `project_settings.config` with the application
 //! metadata its loader needs (see the key map's module documentation) and
 //! `model_settings.config` with each part's filament and overrides;
 //! PrusaSlicer `Slic3r_PE.config` and `Slic3r_PE_model.config` (each body
@@ -664,7 +666,44 @@ pub struct ExportOutput {
     pub layer_events: Vec<WrittenEvent>,
     /// Geometry only or a print project (mitcad#2008).
     pub delivery: Delivery,
+    /// The filament slot of each part's painted filaments
+    /// ([`ExportPart::paints`], mitcad#4348), in their order; empty when
+    /// the export paints none (geometry only, Cura).
+    pub paint_slots: Vec<Vec<usize>>,
+    /// The triangles' attribute of the slicer's painting (mitcad#4348):
+    /// [`painting_attribute`] of the dialect when the export paints.
+    pub paint_attribute: Option<&'static str>,
 }
+
+/// The triangles' attribute of a slicer's multi-filament painting
+/// (mitcad#4348): the Bambu Studio family's `paint_color`, PrusaSlicer's
+/// `slic3rpe:mmu_segmentation` (its MMU painting); Cura has none. Each
+/// painted triangle's value is [`mitcad_3mf::paint::whole_triangle`] of
+/// its filament slot (1 the first), beside the support painting
+/// (mitcad#4406).
+pub fn painting_attribute(dialect: Dialect) -> Option<&'static str> {
+    match dialect {
+        Dialect::BambuStudio | Dialect::OrcaSlicer | Dialect::QidiStudio => {
+            Some(mitcad_3mf::paint::BAMBU_COLORS)
+        }
+        Dialect::PrusaSlicer => Some(mitcad_3mf::paint::PRUSA_COLORS),
+        Dialect::Cura => None,
+    }
+}
+
+/// The export's warning when a face colour's filament slot is past the
+/// last one a slicer paints ([`mitcad_3mf::paint::MAX_STATE`],
+/// mitcad#4348): those faces print in the body's own filament.
+pub const PAINTED_BEYOND_STATES: &str = "some faces in colours of their own need more \
+     filaments than the slicer paints with, so they print in the body's own filament: use fewer \
+     colours or fewer materials";
+
+/// The export's warning when a body's faces coloured on their own go out
+/// as geometry only (mitcad#4348): no filament is sent, so they print in
+/// the slicer's one filament.
+pub const PAINTED_GEOMETRY_ONLY: &str = "the faces in colours of their own are sent as \
+     colours of the geometry only and print in one filament: choose a material for the body to \
+     send a print project that prints each colour with a filament of its own";
 
 /// A warning of a slicer's export about the slicer's keys (mitcad#4397,
 /// `docs/ui-conventions.md` "What a text says"): `text` is the warning as
@@ -712,6 +751,12 @@ pub struct ExportPart<'a> {
     pub settings: &'a EffectivePrint,
     pub triangles: usize,
     pub placements: usize,
+    /// The filaments of its faces coloured on their own (mitcad#4348):
+    /// its settings in each colour of such faces (that colour its
+    /// `filament_colour`), in the order of the triangles' first use; empty
+    /// for a part without them. The dialects that paint
+    /// ([`painting_attribute`]) give each a filament slot.
+    pub paints: &'a [EffectivePrint],
 }
 
 /// An object of an export's build (mitcad#856): its name and its parts
@@ -744,6 +789,9 @@ pub(crate) struct Shared<'a> {
     /// change to filaments of their own slots (mitcad#1596: the Bambu
     /// family's manual changes).
     pub layer_changes: bool,
+    /// Each part's slots of its painted filaments (mitcad#4348,
+    /// [`ExportPart::paints`]), in their order.
+    pub paint_slots: Vec<Vec<usize>>,
 }
 
 impl<'a> Shared<'a> {
@@ -775,6 +823,39 @@ impl<'a> Shared<'a> {
                         filaments.len() - 1
                     }
                 }
+            })
+            .collect();
+        // The painted filaments of faces coloured on their own
+        // (mitcad#4348), for the dialects that paint: the slot of the same
+        // material in the same colour (a split's piece of it, another
+        // body's painted face), else one of their own after the parts'.
+        let paints = painting_attribute(dialect).is_some();
+        let colour = |s: &EffectivePrint| s.filament.get("filament_colour").map(|(v, _)| v.clone());
+        let paint_slots = parts
+            .iter()
+            .map(|p| {
+                if !paints {
+                    return Vec::new();
+                }
+                p.paints
+                    .iter()
+                    .map(|settings| {
+                        let same = slot_settings.iter().position(|s| {
+                            s.material == settings.material && colour(s) == colour(settings)
+                        });
+                        match same {
+                            Some(slot) => slot,
+                            None => {
+                                filaments.push((
+                                    settings.material.as_str(),
+                                    settings.appearance.as_deref(),
+                                ));
+                                slot_settings.push(settings);
+                                slot_settings.len() - 1
+                            }
+                        }
+                    })
+                    .collect()
             })
             .collect();
         for &settings in extra {
@@ -817,7 +898,15 @@ impl<'a> Shared<'a> {
             purge,
             extruders: None,
             layer_changes: !extra.is_empty(),
+            paint_slots,
         }
+    }
+
+    /// The slots a part prints with: its own and its painted filaments'
+    /// (mitcad#4348).
+    pub(crate) fn part_slots(&self, part: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::once(self.slots[part])
+            .chain(self.paint_slots.get(part).into_iter().flatten().copied())
     }
 
     /// The slot of a filament (its material and appearance), when it has
@@ -986,9 +1075,11 @@ pub fn export_print(
     let events: usize = changes.plates.iter().map(|p| p.events.len()).sum();
     if delivery_of(parts, changes.filaments.len() + events) == Delivery::Geometry {
         let mut shared = Shared::new(dialect, parts, purge, &[]);
-        // Every part in slot 1: no filament is sent.
+        // Every part in slot 1: no filament is sent, and no face painted
+        // (mitcad#4348).
         shared.slots = vec![0; parts.len()];
         shared.slot_settings.truncate(1);
+        shared.paint_slots = vec![Vec::new(); parts.len()];
         let mut out = match dialect {
             Dialect::BambuStudio | Dialect::OrcaSlicer | Dialect::QidiStudio => {
                 delivery::bambu_geometry(&shared, model_name, objects, plates)
@@ -999,6 +1090,12 @@ pub fn export_print(
         out.delivery = Delivery::Geometry;
         out.slots = shared.slots.clone();
         out.own_values = vec![0; parts.len()];
+        out.paint_slots = shared.paint_slots.clone();
+        // A material makes faces coloured on their own a print project's
+        // painting (mitcad#4348).
+        if painting_attribute(dialect).is_some() && parts.iter().any(|p| !p.paints.is_empty()) {
+            out.warnings.push(PAINTED_GEOMETRY_ONLY.to_owned());
+        }
         return out;
     }
     let mut shared = Shared::new(dialect, parts, purge, &extra);
@@ -1037,6 +1134,11 @@ pub fn export_print(
         .collect();
     layer_events::write(&shared, changes, &mut out);
     out.delivery = Delivery::Project;
+    // The painted faces' slots (mitcad#4348).
+    out.paint_slots = shared.paint_slots.clone();
+    if shared.paint_slots.iter().any(|s| !s.is_empty()) {
+        out.paint_attribute = painting_attribute(dialect);
+    }
     out
 }
 

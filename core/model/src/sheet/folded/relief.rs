@@ -375,12 +375,60 @@ fn relieve<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     state: &SheetState,
     thickness: f64,
-    [first, second]: [BendId; 2],
+    bends: [BendId; 2],
     selected: Option<PanelId>,
     (relief, placement): (&Relief<f64>, Placement),
     slot: u32,
     what: &str,
 ) -> Result<CutOutcome, String> {
+    let found = relief_region(
+        ctx.uid,
+        state,
+        thickness,
+        bends,
+        selected,
+        (relief, placement),
+        slot,
+    )?;
+    match found {
+        Some(found) => developed_cut(
+            ctx,
+            state,
+            thickness,
+            found.panel,
+            &found.open,
+            &[found.tool],
+            what,
+        ),
+        None => Ok(CutOutcome {
+            state: state.clone(),
+            removed: BTreeSet::new(),
+            used_tools: false,
+        }),
+    }
+}
+
+/// A relief's region at a junction of two bends, as [`relieve`] cuts it:
+/// the panel held while the bends are developed, the bends developed, and
+/// the region in that panel's chart.
+struct ReliefRegion {
+    panel: PanelId,
+    open: Vec<BendId>,
+    tool: MaterialRegion,
+}
+
+/// The region [`relieve`] cuts (see there), none where a corner needs no
+/// relief (a reflex corner, a Tear at a flange's corner); its curves are
+/// generated curves of `uid` from `slot`.
+fn relief_region(
+    uid: FeatureUid,
+    state: &SheetState,
+    thickness: f64,
+    [first, second]: [BendId; 2],
+    selected: Option<PanelId>,
+    (relief, placement): (&Relief<f64>, Placement),
+    slot: u32,
+) -> Result<Option<ReliefRegion>, String> {
     for bend in [first, second] {
         bend_record(state, bend, thickness)?;
     }
@@ -414,12 +462,12 @@ fn relieve<K: Kernel>(
     let fixed = chart(&work, panel)?.embedding.clone();
     let a = strip(&work, first, entries[0], &fixed, thickness)?;
     let b = strip(&work, second, entries[1], &fixed, thickness)?;
+    let found = |tool: MaterialRegion| ReliefRegion {
+        panel,
+        open: open.clone(),
+        tool,
+    };
     if placement == Placement::Corner {
-        let untouched = || CutOutcome {
-            state: state.clone(),
-            removed: BTreeSet::new(),
-            used_tools: false,
-        };
         // At a reflex corner of the panel the bends run on past each
         // other's tangent lines (their middles on the far side): no corner
         // to relieve.
@@ -437,15 +485,15 @@ fn relieve<K: Kernel>(
         let across =
             |s: &Strip, p: V2| (p[0] - s.origin[0]) * s.into[0] + (p[1] - s.origin[1]) * s.into[1];
         if across(&b, middle(first)?) >= 0.0 || across(&a, middle(second)?) >= 0.0 {
-            return Ok(untouched());
+            return Ok(None);
         }
         let w = relief.width;
         let tool = match relief.kind {
             // The two bends meet at J0 already.
-            ReliefKind::Tear => return Ok(untouched()),
+            ReliefKind::Tear => return Ok(None),
             ReliefKind::Slit => return Err(crate::features::sheet::CORNER_SLIT.into()),
             ReliefKind::Round => region(
-                ctx.uid,
+                uid,
                 slot,
                 vec![SegmentGeometry::Circle {
                     center: junction(&a, &b, 0.0, 0.0)?,
@@ -453,14 +501,14 @@ fn relieve<K: Kernel>(
                     start: 0.0,
                 }],
             )?,
-            ReliefKind::Rectangular => polygon(ctx.uid, slot, &ccw(grown_zone(&a, &b, w)?))?,
+            ReliefKind::Rectangular => polygon(uid, slot, &ccw(grown_zone(&a, &b, w)?))?,
         };
-        return developed_cut(ctx, state, thickness, panel, &open, &[tool], what);
+        return Ok(Some(found(tool)));
     }
     let centre = junction(&a, &b, a.allowance / 2.0, b.allowance / 2.0)?;
     let tool = match relief.kind {
         ReliefKind::Round => region(
-            ctx.uid,
+            uid,
             slot,
             vec![SegmentGeometry::Circle {
                 center: centre,
@@ -468,14 +516,12 @@ fn relieve<K: Kernel>(
                 start: 0.0,
             }],
         )?,
-        ReliefKind::Rectangular => polygon(
-            ctx.uid,
-            slot,
-            &ccw(rectangular(&a, &b, centre, relief.width)),
-        )?,
+        ReliefKind::Rectangular => {
+            polygon(uid, slot, &ccw(rectangular(&a, &b, centre, relief.width)))?
+        }
         ReliefKind::Slit => return Err(crate::features::sheet::CORNER_SLIT.into()),
         ReliefKind::Tear => polygon(
-            ctx.uid,
+            uid,
             slot,
             &ccw(vec![
                 junction(&a, &b, 0.0, 0.0)?,
@@ -485,7 +531,7 @@ fn relieve<K: Kernel>(
             ]),
         )?,
     };
-    developed_cut(ctx, state, thickness, panel, &open, &[tool], what)
+    Ok(Some(found(tool)))
 }
 
 /// The generated curves of the rules' corner relief at a flange's `n`-th
@@ -613,7 +659,7 @@ pub(super) fn named_corners<K: Kernel>(ctx: &mut EvalContext<'_, K>) -> Vec<[Ben
 
 /// The rules' corner relief cut at the corners where the bends of the
 /// flange being evaluated meet other bends (mitcad#2342, its placement
-/// mitcad#2411; commands.md, "Corner relief at flange corners"): `corners`
+/// mitcad#2411; reference/sheet-metal.md, "Corner relief at flange corners"): `corners`
 /// the pairs, a bend of the flange first. Each is cut in the panel both
 /// bends leave, with the rules' relief measured from the inner corner of
 /// their tangent lines ([`Placement::Corner`]), when
@@ -690,6 +736,260 @@ fn too_wide(message: &str) -> String {
         "{message}. The Corner Relief of the sheet rules does not fit at this flange's corner: \
          make Corner Relief Width smaller, or give the flange a relief of its own"
     )
+}
+
+/// How many generated curves a relief's region of [`corner_relief_tools`]
+/// and [`bend_relief_tools`] may take: the next one starts this far on.
+const TOOL_SLOTS: u32 = 16;
+
+/// The rules' corner reliefs at the corners of `panel` (mitcad#5177): the
+/// region each cuts where a Flange's corner cuts it
+/// ([`flange_corner_reliefs`]: the rules relieve flange corners, neither
+/// bend's feature has a relief of its own, no Corner Relief feature names
+/// the two bends, the two bends leave `panel` and no other panel in common),
+/// at each two bends whose seams on `panel` end at one corner
+/// ([`meet_at_corner`]), in `panel`'s chart. Material an ordinary Join fills one with is cut
+/// again by it (`sheet/rederive_gaps.rs`). Each region's curves are
+/// generated curves of the feature being evaluated from `slot`, which moves
+/// on; a corner whose region cannot be found is left out.
+pub(crate) fn corner_relief_tools<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    state: &SheetState,
+    rules: &SheetRulesDef<f64>,
+    panel: PanelId,
+    slot: &mut u32,
+) -> Vec<MaterialRegion> {
+    let relief = &rules.corner_relief;
+    if !rules.relieves_flange_corners()
+        || matches!(relief.kind, ReliefKind::Tear | ReliefKind::Slit)
+    {
+        return Vec::new();
+    }
+    // The corners Corner Relief features before the feature name: they cut
+    // their own relief there.
+    let features = ctx.env.features;
+    let upto = features
+        .iter()
+        .position(|entry| entry.uid == ctx.uid)
+        .unwrap_or(features.len());
+    let named: Vec<[BendId; 2]> = features[..upto]
+        .iter()
+        .filter(|entry| !entry.suppressed)
+        .filter_map(|entry| match &entry.def {
+            FeatureDef::SheetCornerRelief(r) => match r.bends[..] {
+                [a, b] => Some([a.min(b), a.max(b)]),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let own: Vec<BendId> = state
+        .bends
+        .iter()
+        .map(|b| b.id)
+        .filter(|b| neighbours(state, *b).contains(&panel))
+        .collect();
+    let reach = relief.width + rules.thickness;
+    let mut tools = Vec::new();
+    for &a in &own {
+        for &b in &own {
+            if b <= a
+                || !meet_at_corner(
+                    &seams_on(state, panel, a),
+                    &seams_on(state, panel, b),
+                    reach,
+                )
+                || named.contains(&[a, b])
+                || own_relief(ctx, a)
+                || own_relief(ctx, b)
+                || bend_record(state, a, rules.thickness).is_err()
+                || bend_record(state, b, rules.thickness).is_err()
+            {
+                continue;
+            }
+            let common: Vec<PanelId> = neighbours(state, a)
+                .intersection(&neighbours(state, b))
+                .copied()
+                .collect();
+            if common[..] != [panel] {
+                continue;
+            }
+            let found = relief_region(
+                ctx.uid,
+                state,
+                rules.thickness,
+                [a, b],
+                Some(panel),
+                (relief, Placement::Corner),
+                *slot,
+            );
+            *slot += TOOL_SLOTS;
+            if let Ok(Some(found)) = found
+                && found.panel == panel
+            {
+                tools.push(found.tool);
+            }
+        }
+    }
+    tools
+}
+
+/// The seams of `bend` on `panel`: the ends of each, in the panel's chart.
+fn seams_on(state: &SheetState, panel: PanelId, bend: BendId) -> Vec<(V2, V2)> {
+    state
+        .joins
+        .iter()
+        .flat_map(|p| [(&p.first, &p.second), (&p.second, &p.first)])
+        .filter(|(here, there)| {
+            here.boundary.domain == SheetDomainRef::Panel(panel)
+                && there.boundary.domain == SheetDomainRef::Bend(bend)
+        })
+        .filter_map(|(here, _)| port_ends(state, here))
+        .collect()
+}
+
+/// Whether a seam of `a` and one of `b` end at one corner: their lines,
+/// not parallel, cross at most `reach` past an end of each and not inside
+/// either. A corner the relief cut keeps it so: the seams end short of the
+/// corner by the relief's size ([`corner_bends`] wants them to end at one
+/// point, as a Flange's corner has them before its relief).
+fn meet_at_corner(a: &[(V2, V2)], b: &[(V2, V2)], reach: f64) -> bool {
+    let ends_near = |(p, q): (V2, V2), x: V2| {
+        let d = [q[0] - p[0], q[1] - p[1]];
+        let length = d[0] * d[0] + d[1] * d[1];
+        if length <= 1e-18 {
+            return false;
+        }
+        let t = ((x[0] - p[0]) * d[0] + (x[1] - p[1]) * d[1]) / length;
+        let tolerance = 1e-6 / length.sqrt();
+        let near = |e: V2| (x[0] - e[0]).hypot(x[1] - e[1]) <= reach;
+        (t <= tolerance && near(p)) || (t >= 1.0 - tolerance && near(q))
+    };
+    a.iter().any(|&(p, q)| {
+        b.iter().any(|&(r, s)| {
+            let u = [q[0] - p[0], q[1] - p[1]];
+            let v = [s[0] - r[0], s[1] - r[1]];
+            let denominator = u[0] * v[1] - u[1] * v[0];
+            let lengths = u[0].hypot(u[1]) * v[0].hypot(v[1]);
+            if lengths <= 1e-12 || denominator.abs() / lengths <= 1e-6 {
+                return false;
+            }
+            let w = [r[0] - p[0], r[1] - p[1]];
+            let t = (w[0] * v[1] - w[1] * v[0]) / denominator;
+            let x = [p[0] + t * u[0], p[1] + t * u[1]];
+            ends_near((p, q), x) && ends_near((r, s), x)
+        })
+    })
+}
+
+/// The relief a bend's feature cuts at the bend's ends: its own (a
+/// Flange's, a Bend's, a Fold's, a Contour Flange's `relief`), else the
+/// rules' bend relief; none for a bend of another feature, which cuts no
+/// bend relief, or a relief whose sizes cannot be read.
+fn bend_relief_of<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    feature: FeatureUid,
+    rules: &SheetRulesDef<f64>,
+) -> Option<Relief<f64>> {
+    let own = match &ctx.feature_entry(feature).ok()?.def {
+        FeatureDef::SheetFlange(f) => f.relief.clone(),
+        FeatureDef::SheetBend(b) => b.relief.clone(),
+        FeatureDef::SheetFold(f) => f.relief.clone(),
+        FeatureDef::SheetContourFlange(f) => f.relief.clone(),
+        _ => return None,
+    };
+    match own {
+        Some(relief) => Some(Relief {
+            kind: relief.kind,
+            width: ctx.param(relief.width).ok()?,
+            depth: ctx.param(relief.depth).ok()?,
+        }),
+        None => Some(rules.bend_relief.clone()),
+    }
+}
+
+/// The bend reliefs at the ends of the bends that leave `panel`
+/// (mitcad#5177): at each end of a bend's seam on the panel, the region a
+/// Flange cuts beside its bend's end where the panel's material runs on
+/// past it (`relief_tool`: the relief's width beside the end, from its depth
+/// behind the seam out past the bend), in `panel`'s chart. Material an
+/// ordinary Join adds beside a bend's end, filling its relief or running on
+/// past the end, is cut again by it (`sheet/rederive_gaps.rs`). Each region's
+/// curves are generated curves of the feature being evaluated from `slot`,
+/// which moves on; a kerf bend (its slits relieve it) and an end whose region
+/// cannot be found are left out.
+pub(crate) fn bend_relief_tools<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: &SheetState,
+    rules: &SheetRulesDef<f64>,
+    panel: PanelId,
+    slot: &mut u32,
+) -> Vec<MaterialRegion> {
+    let Ok(patch) = chart(state, panel) else {
+        return Vec::new();
+    };
+    let here = SheetDomainRef::Panel(panel);
+    let mut tools = Vec::new();
+    for port in &state.joins {
+        for (side, other) in [(&port.first, &port.second), (&port.second, &port.first)] {
+            let SheetDomainRef::Bend(id) = other.boundary.domain else {
+                continue;
+            };
+            if side.boundary.domain != here {
+                continue;
+            }
+            let Some(bend) = state.bends.iter().find(|b| b.id == id) else {
+                continue;
+            };
+            if bend.stationary.domain != here || bend.lattice.is_some() {
+                continue;
+            }
+            let Some(relief) = bend_relief_of(ctx, id.feature, rules) else {
+                continue;
+            };
+            let Some((start, end)) = port_ends(state, side) else {
+                continue;
+            };
+            let d = [end[0] - start[0], end[1] - start[1]];
+            let length = d[0].hypot(d[1]);
+            if length <= TOLERANCE {
+                continue;
+            }
+            let along = [d[0] / length, d[1] / length];
+            // Out of the panel's material across the seam: towards the bend.
+            let middle = [(start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0];
+            let normal = [-along[1], along[0]];
+            let on = |s: f64| {
+                let p = [middle[0] + s * normal[0], middle[1] + s * normal[1]];
+                patch
+                    .regions
+                    .iter()
+                    .any(|r| crate::sheet::flat::contains(r, p))
+            };
+            let across = match (on(1e-2), on(-1e-2)) {
+                (false, true) => normal,
+                (true, false) => [-normal[0], -normal[1]],
+                _ => continue,
+            };
+            let far =
+                10.0 * (rules.thickness + bend.radius + relief.cut_width() + relief.cut_depth());
+            for (at, out) in [(start, [-along[0], -along[1]]), (end, along)] {
+                // The relief beside the end: the local x across the seam
+                // towards the bend, y along it out past the end.
+                let local = Isometry2 {
+                    origin: at,
+                    x_axis: across,
+                    y_axis: out,
+                };
+                let tool = super::bends::relief_tool(ctx.uid, *slot, &relief, 0.0, 0.0, true, far);
+                *slot += TOOL_SLOTS;
+                if let Ok(tool) = tool {
+                    tools.extend(mapped_regions(&[tool], local));
+                }
+            }
+        }
+    }
+    tools
 }
 
 #[cfg(test)]

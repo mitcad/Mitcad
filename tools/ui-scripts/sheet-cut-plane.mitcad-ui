@@ -87,10 +87,10 @@ expect-near ${bottom} 29.65797985667433 0 0.0001
 # The wall on x = 100 alike.
 capture-model-number side '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0.3420201433256688,0,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
 expect-near ${side} 30 0 0.0001
-# The Flat Pattern holds the four cuts.
+# The Flat Pattern holds the four cuts (seen from the front, from outside the sheet: x from -131.92 to 31.92, mitcad#4967).
 expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
 capture-model-number flat '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.min.0'
-expect-near ${flat} -31.92023974960203 0 0.0001
+expect-near ${flat} -131.92023974960203 0 0.0001
 capture-model-number flatTop '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.max.1'
 expect-near ${flatTop} 111.92023974960203 0 0.0001
 
@@ -116,7 +116,7 @@ capture-model-number side '{"query":"faces","body":"F3.b0","geometry":true,"norm
 expect-near ${side} 25 0 0.0001
 expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
 capture-model-number flat '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.min.0'
-expect-near ${flat} -26.599350887222467 0 0.0001
+expect-near ${flat} -126.59935088722247 0 0.0001
 capture-model-number flatTop '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.max.1'
 expect-near ${flatTop} 106.59935088722247 0 0.0001
 

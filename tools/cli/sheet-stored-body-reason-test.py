@@ -42,7 +42,9 @@ import os
 import subprocess
 import sys
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 
 RULES = {"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
          "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back",

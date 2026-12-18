@@ -47,7 +47,7 @@
 //!   the design's current release the one marked last.
 //!
 //! The JSON commands for the application and `mitcad-cli` are in [`api`]
-//! (`core/model-api/src/commands.md`, "Version history" and "Remote
+//! (`core/model-api/src/reference/documents.md`, "Version history" and "Remote
 //! repositories").
 
 use std::cell::RefCell;

@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -47,7 +48,8 @@ namespace {
 // The slicers 3D Print knows by name.
 struct KnownSlicer {
   const char* name;
-  // In the registry's DisplayName and a desktop file's Name.
+  // In the registry's DisplayName and a desktop file's Name,
+  // comma-separated: Creality Print writes the two differently.
   const char* label;
   // Windows: the folder under Program Files ('*' ends a folder name that
   // goes on with a version) and the program in it.
@@ -74,6 +76,13 @@ const KnownSlicer kKnownSlicers[] = {
      "com.prusa3d.PrusaSlicer", "PrusaSlicer.app,Original Prusa Drivers/PrusaSlicer.app"},
     {"UltiMaker Cura", "Cura", "UltiMaker Cura*", "UltiMaker-Cura.exe", "cura,UltiMaker-Cura,ultimaker-cura",
      "com.ultimaker.cura", "UltiMaker Cura.app,Ultimaker Cura.app"},
+    // Creality Print (mitcad#4347), last so that the first one found stays
+    // what it was. The names are those of its sources' packaging (v7.3.3:
+    // package/package.cmake, package/macx.cmake, src/platform/unix, flatpak):
+    // "Creality\Creality Print 7.3" under Program Files, "Creality Print
+    // 7.3" in the registry, "CrealityPrint" in its desktop files.
+    {"Creality Print", "Creality Print,CrealityPrint", "Creality/Creality Print*", "CrealityPrint.exe", "CrealityPrint",
+     "io.github.crealityofficial.CrealityPrint", "CrealityPrint.app"},
 };
 
 const QString kGroup = QStringLiteral("print");
@@ -96,24 +105,75 @@ void addSlicer(QVector<Slicer>& found, Slicer slicer) {
   }
 }
 
+// Whether folder name `a` comes before `b` with their numbers compared as
+// numbers, so that "Cura 5.10" comes after "Cura 5.9" and "Creality Print
+// 7.10" after "Creality Print 7.3" (by name alone they would not).
+bool versionNameLess(const QString& a, const QString& b) {
+  qsizetype i = 0;
+  qsizetype j = 0;
+  while (i < a.size() && j < b.size()) {
+    if (a.at(i).isDigit() && b.at(j).isDigit()) {
+      qsizetype endA = i;
+      qsizetype endB = j;
+      while (endA < a.size() && a.at(endA).isDigit()) {
+        ++endA;
+      }
+      while (endB < b.size() && b.at(endB).isDigit()) {
+        ++endB;
+      }
+      while (i < endA - 1 && a.at(i) == QLatin1Char('0')) {
+        ++i;
+      }
+      while (j < endB - 1 && b.at(j) == QLatin1Char('0')) {
+        ++j;
+      }
+      if (endA - i != endB - j) {
+        return endA - i < endB - j;
+      }
+      const int order = a.mid(i, endA - i).compare(b.mid(j, endB - j));
+      if (order != 0) {
+        return order < 0;
+      }
+      i = endA;
+      j = endB;
+      continue;
+    }
+    const QChar x = a.at(i).toLower();
+    const QChar y = b.at(j).toLower();
+    if (x != y) {
+      return x < y;
+    }
+    ++i;
+    ++j;
+  }
+  return a.size() - i < b.size() - j;
+}
+
 // A program file in `dir`, following a '*' at the end of the folder's last
-// name (the newest version: the last name in order).
+// name (the newest version: the highest version number in the name).
 QString programIn(const QString& base, const KnownSlicer& known) {
   QString folder = QString::fromLatin1(known.folder);
   QString dir = base;
   if (folder.endsWith(QLatin1Char('*'))) {
     const QString parent = QFileInfo(base + QLatin1Char('/') + folder).path();
     const QString pattern = QFileInfo(folder).fileName();
-    QStringList versions = QDir(parent).entryList({pattern}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    const QStringList versions = QDir(parent).entryList({pattern}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
     if (versions.isEmpty()) {
       return QString();
     }
-    dir = parent + QLatin1Char('/') + versions.last();
+    dir = parent + QLatin1Char('/') + *std::max_element(versions.cbegin(), versions.cend(), versionNameLess);
   } else {
     dir = base + QLatin1Char('/') + folder;
   }
   const QString program = dir + QLatin1Char('/') + QString::fromLatin1(known.windowsProgram);
   return QFileInfo(program).isFile() ? QDir::toNativeSeparators(program) : QString();
+}
+
+// Whether an installed program's or a desktop file's name is the slicer's.
+bool hasLabel(const KnownSlicer& known, const QString& name) {
+  const QStringList labels = QString::fromLatin1(known.label).split(QLatin1Char(','));
+  return std::any_of(labels.cbegin(), labels.cend(),
+                     [&name](const QString& label) { return name.contains(label, Qt::CaseInsensitive); });
 }
 
 #ifdef _WIN32
@@ -131,7 +191,7 @@ void searchRegistry(QVector<Slicer>& found) {
     for (const QString& entry : registry.childGroups()) {
       const QString name = registry.value(entry + QStringLiteral("/DisplayName")).toString();
       for (const KnownSlicer& known : kKnownSlicers) {
-        if (!name.contains(QString::fromLatin1(known.label), Qt::CaseInsensitive)) {
+        if (!hasLabel(known, name)) {
           continue;
         }
         QString program;
@@ -257,6 +317,42 @@ QString placementOf(const QJsonObject& instance) {
   return path.join(QLatin1Char('/'));
 }
 
+// What a slicer is recognized by, in lower case: its name, then its
+// program's file name (a program chosen by hand).
+QString slicerNames(const Slicer& slicer) {
+  return (slicer.name + QLatin1Char(' ') + QFileInfo(slicer.location()).fileName()).toLower();
+}
+
+// Creality Print (mitcad#4347), found or chosen by hand: a fork of
+// OrcaSlicer, whose print settings have no dialect here.
+bool isCrealityPrint(const Slicer& slicer) {
+  const QString names = slicerNames(slicer);
+  return slicerDialect(slicer).isEmpty() &&
+         (names.contains(QStringLiteral("creality print")) || names.contains(QStringLiteral("crealityprint")));
+}
+
+// Creality Print's settings files in the configuration folder `config`:
+// Creality/Creality Print/<version>/Creality.conf, a folder per version of
+// its data ("6.0", "7.0", "7.3"); the one written last, that of the version
+// used last, first.
+QStringList crealitySettingsFiles(const QString& config) {
+  QFileInfoList files;
+  const QDir root(config + QStringLiteral("/Creality/Creality Print"));
+  for (const QString& version : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    const QFileInfo file(root.filePath(version + QStringLiteral("/Creality.conf")));
+    if (file.isFile()) {
+      files << file;
+    }
+  }
+  std::stable_sort(files.begin(), files.end(),
+                   [](const QFileInfo& a, const QFileInfo& b) { return a.lastModified() > b.lastModified(); });
+  QStringList paths;
+  for (const QFileInfo& file : std::as_const(files)) {
+    paths << file.filePath();
+  }
+  return paths;
+}
+
 } // namespace
 
 QString Slicer::describe() const {
@@ -277,9 +373,7 @@ QString Slicer::location() const {
 }
 
 QString slicerDialect(const Slicer& slicer) {
-  // By its name, else its program's file name (a program chosen by hand).
-  const QString name = slicer.name + QLatin1Char(' ') + QFileInfo(slicer.location()).fileName();
-  const QString lower = name.toLower();
+  const QString lower = slicerNames(slicer);
   if (lower.contains(QStringLiteral("bambu"))) {
     return QStringLiteral("bambu_studio");
   }
@@ -382,7 +476,7 @@ SlicerHandOver slicerHandOver(const Slicer& slicer) {
     return SlicerHandOver::SingleInstanceSwitch;
   }
   if (dialect == QStringLiteral("bambu_studio") || dialect == QStringLiteral("orcaslicer") ||
-      dialect == QStringLiteral("qidi_studio")) {
+      dialect == QStringLiteral("qidi_studio") || isCrealityPrint(slicer)) {
     return SlicerHandOver::OwnPreference;
   }
   return SlicerHandOver::BringForward;
@@ -425,30 +519,38 @@ QStringList slicerSettingsFiles(const Slicer& slicer) {
   if (slicerHandOver(slicer) != SlicerHandOver::OwnPreference) {
     return {};
   }
-  // The slicer's folder and file: BambuStudio/BambuStudio.conf, ….
-  const QString dialect = slicerDialect(slicer);
-  const QString name = dialect == QStringLiteral("bambu_studio") ? QStringLiteral("BambuStudio")
-                       : dialect == QStringLiteral("orcaslicer") ? QStringLiteral("OrcaSlicer")
-                                                                 : QStringLiteral("QIDIStudio");
-  const QString file = QStringLiteral("/%1/%1.conf").arg(name);
-  QStringList files;
-  // A Flatpak keeps its own: ~/.var/app/<id>/config.
+  // The configuration folders. A Flatpak keeps its own:
+  // ~/.var/app/<id>/config.
+  QStringList configs;
   const qsizetype forwarding = slicer.arguments.indexOf(QStringLiteral("--file-forwarding"));
   if (forwarding >= 0 && forwarding + 1 < slicer.arguments.size()) {
-    files << QDir::homePath() + QStringLiteral("/.var/app/") + slicer.arguments.at(forwarding + 1) +
-                 QStringLiteral("/config") + file;
+    configs << QDir::homePath() + QStringLiteral("/.var/app/") + slicer.arguments.at(forwarding + 1) +
+                   QStringLiteral("/config");
   }
 #ifdef _WIN32
   const QString appData = qEnvironmentVariable("APPDATA");
   if (!appData.isEmpty()) {
-    files << QDir::fromNativeSeparators(appData) + file;
+    configs << QDir::fromNativeSeparators(appData);
   }
 #elif defined(__APPLE__)
-  files << QDir::homePath() + QStringLiteral("/Library/Application Support") + file;
+  configs << QDir::homePath() + QStringLiteral("/Library/Application Support");
 #else
   const QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
-  files << (config.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : config) + file;
+  configs << (config.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : config);
 #endif
+  const QString dialect = slicerDialect(slicer);
+  QStringList files;
+  for (const QString& folder : std::as_const(configs)) {
+    if (dialect.isEmpty()) {
+      files << crealitySettingsFiles(folder);
+      continue;
+    }
+    // The slicer's folder and file: BambuStudio/BambuStudio.conf, ….
+    const QString name = dialect == QStringLiteral("bambu_studio") ? QStringLiteral("BambuStudio")
+                         : dialect == QStringLiteral("orcaslicer") ? QStringLiteral("OrcaSlicer")
+                                                                   : QStringLiteral("QIDIStudio");
+    files << folder + QStringLiteral("/%1/%1.conf").arg(name);
+  }
   return files;
 }
 
@@ -533,7 +635,7 @@ QVector<Slicer> findSlicers(const SlicerSearch& search) {
     while (files.hasNext()) {
       const DesktopEntry entry = readDesktopEntry(files.next());
       for (const KnownSlicer& known : kKnownSlicers) {
-        if (!entry.name.contains(QString::fromLatin1(known.label), Qt::CaseInsensitive)) {
+        if (!hasLabel(known, entry.name)) {
           continue;
         }
         QStringList command = QProcess::splitCommand(entry.exec);

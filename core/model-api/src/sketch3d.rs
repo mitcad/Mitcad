@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The JSON commands and the query of 3D sketches (mitcad#1522;
-//! `commands.md`, "3D sketches"): the `sketch3d.*` namespace beside the
+//! `reference/sketch-3d.md`, "3D sketches"): the `sketch3d.*` namespace beside the
 //! planar `sketch.*` commands, whose two-coordinate points keep their
 //! meaning. Points are `[x, y, z]` in the sketch's frame, or an existing
 //! point's id.

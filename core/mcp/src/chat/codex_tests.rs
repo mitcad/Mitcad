@@ -615,14 +615,154 @@ fn bridge_status_after_init() {
         cancelled,
         vec![json!({"kind": "bridge", "bridge": "failed", "bridge_error": null})]
     );
-    // Another server: only for the log (the thread should have none).
+    // Another server: said with its name and state, for the log and the
+    // panel (mitcad#5208).
     let other = feed(
         &mut stream,
         json!({"method": "mcpServer/startupStatus/updated", "params": {"name": "other", "status": "ready"}}),
     );
     assert_eq!(
         other,
-        vec![json!({"kind": "status", "subtype": "other_mcp_server", "text": "other ready"})]
+        vec![
+            json!({"kind": "status", "subtype": "other_mcp_server", "text": "other ready",
+                    "server": "other", "state": "ready"})
+        ]
+    );
+}
+
+#[test]
+fn a_bridge_refused_by_a_full_listener_is_said_as_such() {
+    // mitcad#5208: the bridge answers Codex's initialize with MitCad's
+    // words when all of the listener's client slots are taken; the panel
+    // names that cause.
+    let mut stream = ready();
+    let full = feed(
+        &mut stream,
+        json!({"method": "mcpServer/startupStatus/updated",
+               "params": {"name": "mitcad", "status": "failed",
+                          "error": "MCP client for `mitcad` failed to start: handshaking with MCP server failed: \
+                                    Mcp error: -32001: MitCad has too many assistants connected (8 at most): \
+                                    close some of them, or disconnect them in the assistant indicator's menu, \
+                                    then try again"}}),
+    );
+    assert_eq!(full.len(), 1);
+    assert_eq!(full[0]["bridge"], "failed");
+    assert_eq!(full[0]["bridge_full"], true);
+    assert!(
+        full[0]["bridge_error"]
+            .as_str()
+            .unwrap()
+            .contains("too many assistants")
+    );
+    // Another failure is not taken for it.
+    let closed = feed(
+        &mut stream,
+        json!({"method": "mcpServer/startupStatus/updated",
+               "params": {"name": "mitcad", "status": "failed",
+                          "error": "handshaking with MCP server failed: connection closed: initialize response"}}),
+    );
+    assert_eq!(closed[0]["bridge"], "failed");
+    assert!(closed[0].get("bridge_full").is_none());
+}
+
+#[test]
+fn the_users_own_mcp_servers_are_turned_off_in_the_thread() {
+    // mitcad#5208: Codex merges the thread's mcp_servers with config.toml's;
+    // each server of the user's is given whole with enabled = false, so
+    // that it does not start whether Codex merges or replaces its table.
+    let user_config = r#"
+model = "gpt-test"
+
+[mcp_servers.desktop_bridge]
+command = "/opt/mitcad/mitcad-cli"
+args = ["mcp", "--connect"]
+startup_timeout_sec = 20
+
+[mcp_servers.desktop_bridge.env]
+LEVEL = "debug"
+
+[mcp_servers.node_tools]
+command = "node"
+args = ["server.js"]
+enabled = true
+tool_timeout_sec = 12.5
+
+[mcp_servers.mitcad]
+command = "/somewhere/else/mitcad-cli"
+args = ["mcp", "--connect"]
+"#;
+    let mut stream = CodexStream::default();
+    start(&mut stream, json!({"codex_config": user_config}));
+    let sent = written(&feed(&mut stream, initialized()));
+    let servers = sent[1]["params"]["config"]["mcp_servers"]
+        .as_object()
+        .unwrap();
+    assert_eq!(servers.len(), 3, "{servers:?}");
+    assert_eq!(
+        servers["desktop_bridge"],
+        json!({"command": "/opt/mitcad/mitcad-cli", "args": ["mcp", "--connect"],
+               "startup_timeout_sec": 20, "env": {"LEVEL": "debug"}, "enabled": false})
+    );
+    assert_eq!(
+        servers["node_tools"],
+        json!({"command": "node", "args": ["server.js"], "enabled": false,
+               "tool_timeout_sec": 12.5})
+    );
+    // MitCad's own name is the chat's bridge, as before.
+    assert_eq!(servers["mitcad"]["command"], BRIDGE);
+    assert!(servers["mitcad"].get("enabled").is_none());
+    assert_eq!(
+        servers["mitcad"]["args"],
+        json!([
+            "mcp",
+            "--connect",
+            "--instance",
+            "4f1d2c",
+            "--chat-session",
+            "a1b2c3"
+        ])
+    );
+
+    // A server written as an inline table is one too.
+    let mut inline = CodexStream::default();
+    start(
+        &mut inline,
+        json!({"codex_config": "mcp_servers = { web = { url = \"http://127.0.0.1:9/mcp\" } }\n"}),
+    );
+    let sent = written(&feed(&mut inline, initialized()));
+    assert_eq!(
+        sent[1]["params"]["config"]["mcp_servers"]["web"],
+        json!({"url": "http://127.0.0.1:9/mcp", "enabled": false})
+    );
+
+    // No configuration, one without servers, or one Codex could not read
+    // either: the bridge alone.
+    for text in [
+        "",
+        "model = \"gpt-test\"\n",
+        "[mcp_servers.broken\ncommand = 1",
+    ] {
+        let mut stream = CodexStream::default();
+        start(&mut stream, json!({"codex_config": text}));
+        let sent = written(&feed(&mut stream, initialized()));
+        let servers = sent[1]["params"]["config"]["mcp_servers"]
+            .as_object()
+            .unwrap();
+        assert_eq!(servers.len(), 1, "{text}");
+        assert_eq!(servers["mitcad"]["command"], BRIDGE);
+    }
+
+    // The resumed thread gets the same.
+    let mut resumed = CodexStream::default();
+    start(
+        &mut resumed,
+        json!({"codex_config": user_config, "resume": true, "session": "019a0b1c-thread"}),
+    );
+    let sent = written(&feed(&mut resumed, initialized()));
+    assert_eq!(sent[1]["method"], "thread/resume");
+    assert_eq!(
+        sent[1]["params"]["config"]["mcp_servers"]["node_tools"]["enabled"],
+        false
     );
 }
 

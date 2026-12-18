@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The rule block editor (mitcad#808): the expression <-> block round trip
-// (every rule of docs/configurations.md and of commands.md keeps its text
+// (every rule of docs/configurations.md and of reference/parameters.md keeps its text
 // exactly, and so does a rule with a part that has no block, which is a
 // formula block), the canonical text of edited blocks, the edits (put,
 // take, move, the Rule group), and the Rules page on a design of the
@@ -9,7 +9,7 @@
 // the rule as text and Check Rules; a "combination in table" block whose
 // table is chosen among the design's and whose options' columns follow
 // it (mitcad#849). Rules written as text (mitcad#965): every rule of the
-// design note and of commands.md through the text reader and back, a
+// design note and of reference/parameters.md through the text reader and back, a
 // non-canonical text read canonically, and a wrong line's place and
 // reason; Add's templates (mitcad#966): each a complete, saved rule, the
 // range template disabled without a number option, an action from the
@@ -79,7 +79,7 @@ QString canonical(const QString& text) {
 }
 
 // The design note's rules (docs/configurations.md, "Rules") and the
-// commands' (commands.md, "Rules"), and rules with parts that have no
+// commands' (reference/parameters.md, "Rules"), and rules with parts that have no
 // block.
 const char* const kRules[] = {
     R"json({"name": "Black is short", "enabled": true, "when": "Color = 'Black'",
@@ -225,7 +225,7 @@ QString problemOf(const QString& text, const std::vector<OptionInfo>& options) {
 
 // Rules written as text (mitcad#965).
 void textTests() {
-  // Every rule of the design note and of commands.md (and the others):
+  // Every rule of the design note and of reference/parameters.md (and the others):
   // read over the rule itself, every line is its own and nothing changes;
   // read afresh, it prints its canonical text, which reads back as itself.
   for (const char* source : kRules) {

@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 66];
+    fn command_families() -> [CommandFamily<K>; 68];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 66] {
+    fn command_families() -> [CommandFamily<K>; 68] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -684,6 +684,24 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::project_policy::run(doc, parse(value, "command")?)
+                },
+            },
+            // Optimize Design: the removal of unused resources (mitcad#5143,
+            // `unused_resources.rs`).
+            CommandFamily {
+                names: super::unused_resources::UnusedResourcesCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::unused_resources::run(doc, parse(value, "command")?)
+                },
+            },
+            // The window's movement level of components (mitcad#5279,
+            // `movement_levels.rs`).
+            CommandFamily {
+                names: super::movement_levels::MovementLevelCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::movement_levels::run(doc, parse(value, "command")?)
                 },
             },
         ]

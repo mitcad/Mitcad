@@ -75,6 +75,10 @@ use super::extrude_scope::ReplayRefusal;
 use super::face_refs::UNSUPPORTED;
 use super::geom_ref::{GeomRef, PathChain, PathCurve, PathRef, Want, path_curve};
 use super::mapping::map_params;
+use super::pattern_steps::{
+    CopyOverride, ParamStep, PatternBoundary, Stepping, Steps, map_overrides, map_own_param_steps,
+    map_param_steps,
+};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry, FeatureInfo,
     FeatureOutput, Operation, References, ToolUse, is_false,
@@ -89,6 +93,23 @@ use crate::parameters::ParamId;
 use crate::recompute::Read;
 use crate::topo::{EdgeName, FaceName, RoleKey};
 use crate::transform::{Cell, Instance, Transform, is_copy_role};
+
+/// A line of the pattern trace ([`pattern_trace_on`], mitcad#4911) for the
+/// copies of a place (a feature among the pattern's): `trace!(ctx, place,
+/// "format", args…)`, after the pattern's and the feature's names and the
+/// thread (an import evaluates definitions on several). (A log, as
+/// `eprintln!`: the translations' message scan passes its text by.)
+macro_rules! trace {
+    ($ctx:expr, $place:expr, $($arg:tt)*) => {
+        eprintln!(
+            "pattern-trace: {} place {} [{:?}]: {}",
+            $ctx.feature_name($ctx.uid),
+            $ctx.feature_name($place),
+            std::thread::current().id(),
+            format_args!($($arg)*)
+        )
+    };
+}
 
 /// What a pattern or a mirror repeats (`patternEntityType` in .f3d designs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -207,6 +228,21 @@ pub struct PatternDirection<P = ParamId> {
     /// the axis is geometry of. Omitted: the pattern's own component.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<super::OccurrencePath>,
+    /// Distance Step (mitcad#5440, [`super::pattern_steps`]): with
+    /// [`SpacingType::Spacing`], the gap from copy k to copy k + 1 is the
+    /// spacing plus k times this (either sign), so copy k lies at
+    /// k · spacing + step · k (k − 1) / 2. None: 0, even spacing.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub distance_step: Option<P>,
+    /// Size per Step (mitcad#5440), percent: copy k along the direction is
+    /// (size_step / 100)^k of the original's size, scaled about its centre.
+    /// None: 100, the same size.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<P>,
+    /// Parameter steps (mitcad#5440): copy k along the direction is built
+    /// with each parameter at its value plus k times its step.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub param_steps: Vec<ParamStep<P>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -316,6 +352,16 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// steps). An edit that leaves it out keeps it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<super::component_pattern::ReleasedCopy>,
+    /// Boundary (mitcad#5440): a copy is made only where its place (the
+    /// middle of the originals' box carried to the element) lies inside
+    /// this planar face or sketch profile, seen along its normal; copies
+    /// are never trimmed. None: every copy.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<Box<PatternBoundary>>,
+    /// Copies placed by hand (mitcad#5440): each its own offsets along the
+    /// directions and turn, and none of the increments.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<CopyOverride<P>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -392,6 +438,21 @@ pub struct CircularPatternDef<P = ParamId> {
     /// As [`RectangularPatternDef::released`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<super::component_pattern::ReleasedCopy>,
+    /// Angle Step (mitcad#5440): the turn from copy k to copy k + 1 about
+    /// the axis is the spacing angle plus k times this (radians, either
+    /// sign), as [`PatternDirection::distance_step`]. None: 0.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub angle_step: Option<P>,
+    /// As [`PatternDirection::size_step`], about the axis.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<P>,
+    /// As [`PatternDirection::param_steps`], about the axis.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub param_steps: Vec<ParamStep<P>>,
+    /// As [`RectangularPatternDef::overrides`]: each copy's `angles` about
+    /// the axes and its own turn about its place.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<CopyOverride<P>>,
 }
 
 /// The second axis of a circular pattern (mitcad#1588): its own quantity,
@@ -409,6 +470,15 @@ pub struct CircularAxis<P = ParamId> {
     /// As [`CircularPatternDef::axis_occurrence`] (mitcad#3111).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<super::OccurrencePath>,
+    /// As [`CircularPatternDef::angle_step`] (mitcad#5440).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub angle_step: Option<P>,
+    /// As [`CircularPatternDef::size_step`].
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<P>,
+    /// As [`CircularPatternDef::param_steps`].
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub param_steps: Vec<ParamStep<P>>,
 }
 
 /// Maps a circular pattern's second axis with its prefix
@@ -424,6 +494,17 @@ fn map_axis2<P, Q, E>(
             angle: f("axis2.angle", &second.angle)?,
             symmetric: second.symmetric,
             occurrence: second.occurrence.clone(),
+            angle_step: second
+                .angle_step
+                .as_ref()
+                .map(|p| f("axis2.angle_step", p))
+                .transpose()?,
+            size_step: second
+                .size_step
+                .as_ref()
+                .map(|p| f("axis2.size_step", p))
+                .transpose()?,
+            param_steps: map_param_steps("axis2", &second.param_steps, f)?,
         })),
         None => Ok(None),
     }
@@ -529,6 +610,15 @@ pub struct PathPatternDef<P = ParamId> {
     /// As [`RectangularPatternDef::released`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<super::component_pattern::ReleasedCopy>,
+    /// As [`PatternDirection::distance_step`], along the path (mitcad#5440).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub distance_step: Option<P>,
+    /// As [`PatternDirection::size_step`], along the path.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<P>,
+    /// As [`PatternDirection::param_steps`], along the path.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub param_steps: Vec<ParamStep<P>>,
 }
 
 fn yes() -> bool {
@@ -647,6 +737,17 @@ impl<P> PatternDirection<P> {
                 .map(|p| f(&format!("{prefix}.offset"), p))
                 .transpose()?,
             occurrence: self.occurrence.clone(),
+            distance_step: self
+                .distance_step
+                .as_ref()
+                .map(|p| f(&format!("{prefix}.distance_step"), p))
+                .transpose()?,
+            size_step: self
+                .size_step
+                .as_ref()
+                .map(|p| f(&format!("{prefix}.size_step"), p))
+                .transpose()?,
+            param_steps: map_param_steps(prefix, &self.param_steps, f)?,
         })
     }
 
@@ -655,6 +756,13 @@ impl<P> PatternDirection<P> {
     /// measure from and the one to pattern to, and no distance, for a
     /// pattern to an object.
     fn check_distance_type(&self, number: usize, distance_type: SpacingType) -> Result<(), String> {
+        // A Distance Step changes the spacing (mitcad#5440): an extent or a
+        // measured distance would no longer be what it says.
+        if self.distance_step.is_some() && distance_type != SpacingType::Spacing {
+            return Err(format!(
+                "direction {number} has a distance step, which needs Distance Type Spacing"
+            ));
+        }
         if distance_type == SpacingType::ToObject {
             if self.from.is_none() {
                 return Err(format!(
@@ -722,6 +830,8 @@ impl<P> RectangularPatternDef<P> {
             context: self.context.clone(),
             follow: self.follow.clone(),
             released: self.released.clone(),
+            boundary: self.boundary.clone(),
+            overrides: map_overrides(&self.overrides, f)?,
         })
     }
 
@@ -789,6 +899,10 @@ impl<P> CircularPatternDef<P> {
             context: clone,
             follow: clone,
             released: clone,
+            angle_step: option,
+            size_step: option,
+            param_steps: with(map_own_param_steps),
+            overrides: with(map_overrides),
         }
     }
 }
@@ -827,6 +941,9 @@ impl<P> PathPatternDef<P> {
             context: clone,
             follow: clone,
             released: clone,
+            distance_step: option,
+            size_step: option,
+            param_steps: with(map_own_param_steps),
         }
     }
 }
@@ -1606,6 +1723,11 @@ pub(super) struct Placed {
     /// runs count them ([`Scaling`]).
     pub(super) index: u32,
     pub(super) count: u32,
+    /// The parameters the copies of the patterns that took it there step
+    /// (mitcad#5454: a pattern of a pattern with parameter steps), each by
+    /// the steps of those copies added; empty where none does. Its copies
+    /// are built with them ([`adjust_copies_among`]).
+    pub(super) values: BTreeMap<ParamId, f64>,
 }
 
 /// The same feature at the same place: its copy number does not count (a
@@ -1655,6 +1777,7 @@ fn originals<K: Kernel>(
             steps: Vec::new(),
             index: 0,
             count: 1,
+            values: BTreeMap::new(),
         }]);
     }
     let Some((objects, suppressed)) = repeated(&entry.def) else {
@@ -1684,23 +1807,52 @@ fn originals<K: Kernel>(
         },
         elements => elements,
     };
-    // A scaled pattern scales each copy about its own centre (mitcad#539):
-    // the copies of an inner pattern's copies about theirs.
-    let scaling = match scale_params(&entry.def) {
-        Some(spec) if elements.len() > 1 => {
-            Some(Scaling::stored(ctx, objects, &spec, &elements, depth + 1)?)
-        }
-        _ => None,
+    // A pattern whose Boundary or increments leave copies out or build
+    // them with values of their own (mitcad#5440): the copies it made and
+    // their values, from what its result kept (mitcad#5454).
+    let record = ctx.feature_copy_steps(uid);
+    if record.is_none() && super::pattern_steps::leaves_out(&entry.def) {
+        return Err(format!(
+            "{} must be computed again before it can be patterned or mirrored",
+            entry.name
+        ));
+    }
+    let stepping = match &record {
+        Some(record) => super::pattern_steps::stored_stepping(ctx, &entry.def, record)?,
+        None => None,
     };
+    let left_out: &[u32] = record.as_ref().map_or(&[], |r| &r.left_out[..]);
+    // A Size per Step's factors: none where it makes no copy (the pattern
+    // then has its original only).
+    let sizes = stepping
+        .as_ref()
+        .and_then(|s| s.sizes().ok().flatten())
+        .filter(|sizes| sizes.len() == elements.len());
+    // A scaled pattern scales each copy about its own centre (mitcad#539):
+    // the copies of an inner pattern's copies about theirs; a Size per
+    // Step's copies too.
+    let scaling =
+        match scale_params(&entry.def) {
+            spec if elements.len() > 1 && (spec.is_some() || sizes.is_some()) => Some(
+                Scaling::stored(ctx, objects, spec.as_ref(), sizes, &elements, depth + 1)?,
+            ),
+            _ => None,
+        };
     let count = elements.len() as u32;
     // A grid's copies named by their cells (mitcad#2694).
     let cells = grid_cells(ctx, &entry.def)?;
     let mut out = Vec::new();
     for (index, transform) in elements.iter().enumerate() {
         let index = index as u32;
-        if index > 0 && suppressed.contains(&index) {
+        if index > 0 && (suppressed.contains(&index) || left_out.contains(&index)) {
             continue;
         }
+        // The parameters this copy steps (mitcad#5440), which the copies
+        // of the originals at it are built with.
+        let stepped = match &stepping {
+            Some(stepping) if index > 0 => stepping.stepped(index as usize),
+            _ => BTreeMap::new(),
+        };
         let mut inner_places = Vec::new();
         if of_bodies {
             inner_places.push(Placed {
@@ -1708,6 +1860,7 @@ fn originals<K: Kernel>(
                 steps: Vec::new(),
                 index: 0,
                 count: 1,
+                values: BTreeMap::new(),
             });
         }
         for inner in features {
@@ -1727,6 +1880,10 @@ fn originals<K: Kernel>(
                         cell: cells.get(index as usize).copied().flatten(),
                     },
                 ));
+                for (id, by) in &stepped {
+                    *placed.values.entry(*id).or_insert(0.0) += by;
+                }
+                placed.values.retain(|_, by| *by != 0.0);
             }
             placed.index = placed
                 .index
@@ -2203,16 +2360,28 @@ pub(crate) struct Scaling {
     rigid: Vec<Transform>,
 }
 
-/// One scale: its factor, runs and the copies they are counted over (None:
-/// the pattern's own).
+/// One scale of a pattern's copies.
 #[derive(Debug, Clone)]
-struct Rule {
+enum Rule {
+    /// A linear scale over runs (`scale`, `scales`).
+    Runs(Runs),
+    /// Each element's own factor (a Size per Step, mitcad#5440: copy k of
+    /// a direction (p / 100)^k, the directions' factors multiplied): the
+    /// copies of an inner pattern's copies take their element's factor,
+    /// relative to the inner copy as a run's is.
+    Each(Vec<f64>),
+}
+
+/// A linear scale: its factor, runs and the copies they are counted over
+/// (None: the pattern's own).
+#[derive(Debug, Clone)]
+struct Runs {
     factor: f64,
     groups: u32,
     copies: Option<u32>,
 }
 
-impl Rule {
+impl Runs {
     /// The factor of copy `j` of `total` copies.
     fn at(&self, j: u64, total: u64) -> f64 {
         if self.groups < 2 || total == 0 {
@@ -2278,11 +2447,11 @@ impl Scaling {
                 }
                 None => n,
             };
-            rules.push(Rule {
+            rules.push(Rule::Runs(Runs {
                 factor,
                 groups,
                 copies,
-            });
+            }));
         }
         let center = match spec.center {
             Some(point) => ctx.point(point)?,
@@ -2298,15 +2467,28 @@ impl Scaling {
     /// The scaling of an earlier pattern from the elements it stored
     /// (scaled for the original's own copies): its motions without the
     /// scaling found again, for the copies of the inner copies of a pattern
-    /// of it ([`originals`]).
+    /// of it ([`originals`]). `sizes`: each element's Size per Step factor
+    /// besides the scales (mitcad#5454), as the pattern multiplied them in
+    /// ([`scale_elements_with`]); `spec` None: it has no scale.
     fn stored<K: Kernel>(
         ctx: &mut EvalContext<'_, K>,
         objects: &PatternObjects,
-        spec: &ScaleSpec<'_>,
+        spec: Option<&ScaleSpec<'_>>,
+        sizes: Option<Vec<f64>>,
         stored: &[Transform],
         depth: usize,
     ) -> Result<Self, String> {
-        let mut scaling = Self::new(ctx, objects, spec, stored.to_vec(), depth)?;
+        let mut scaling = match spec {
+            Some(spec) => Self::new(ctx, objects, spec, stored.to_vec(), depth)?,
+            None => Self {
+                rules: Vec::new(),
+                center: first_center(ctx, objects, depth)?,
+                rigid: stored.to_vec(),
+            },
+        };
+        if let Some(sizes) = sizes {
+            scaling.rules.push(Rule::Each(sizes));
+        }
         // A stored element scales about its rigid motion's image of the
         // centre, which the scaling keeps where it is.
         for (e, element) in stored.iter().enumerate() {
@@ -2325,9 +2507,12 @@ impl Scaling {
         let j = u64::from(inner) + count * u64::from(index);
         self.rules
             .iter()
-            .map(|rule| {
-                let total = rule.total(own);
-                rule.at(j, total) / rule.at(u64::from(inner), total)
+            .map(|rule| match rule {
+                Rule::Runs(rule) => {
+                    let total = rule.total(own);
+                    rule.at(j, total) / rule.at(u64::from(inner), total)
+                }
+                Rule::Each(factors) => factors.get(index as usize).copied().unwrap_or(1.0),
             })
             .product()
     }
@@ -2337,6 +2522,9 @@ impl Scaling {
     fn check_count(&self, count: u32) -> Result<(), String> {
         let own = u64::from(count.max(1)) * self.rigid.len() as u64;
         for rule in &self.rules {
+            let Rule::Runs(rule) = rule else {
+                continue;
+            };
             let total = rule.total(own);
             if !total.is_multiple_of(u64::from(rule.groups)) {
                 return Err(format!(
@@ -2488,6 +2676,47 @@ pub(super) fn scale_elements<K: Kernel>(
     Ok((scaling.stored_elements(), Some(scaling)))
 }
 
+/// [`scale_elements`] with each element's own factor besides (a Size per
+/// Step's, mitcad#5440; None: none), multiplied with the pattern's scales.
+fn scale_elements_with<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+    spec: &ScaleSpec<'_>,
+    all: Vec<Transform>,
+    sizes: Option<Vec<f64>>,
+) -> Result<(Vec<Transform>, Option<Scaling>), String> {
+    let Some(sizes) = sizes.filter(|_| all.len() > 1) else {
+        return scale_elements(ctx, objects, spec, all);
+    };
+    let mut scaling = if spec.scales() {
+        Scaling::new(ctx, objects, spec, all, 0)?
+    } else {
+        if spec.groups.is_some() || spec.copies.is_some() || spec.center.is_some() {
+            return Err("scale groups, copies and center need a scale".to_owned());
+        }
+        Scaling {
+            rules: Vec::new(),
+            center: first_center(ctx, objects, 0)?,
+            rigid: all,
+        }
+    };
+    scaling.rules.push(Rule::Each(sizes));
+    if matches!(objects, PatternObjects::Bodies { .. }) {
+        scaling.check_count(1)?;
+    }
+    Ok((scaling.stored_elements(), Some(scaling)))
+}
+
+/// The middle of the box of a pattern's originals where they are (the
+/// place its dots start from): what a boundary keeps inside and an
+/// override turns about (mitcad#5440). None where they have no box.
+pub(super) fn originals_middle<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+) -> Option<[f64; 3]> {
+    originals_box(ctx, objects).map(|b| box_middle(&b))
+}
+
 /// A scale factor must be finite and positive.
 fn check_scale(what: &str, value: f64) -> Result<(), String> {
     if value.is_finite() && value > 0.0 {
@@ -2497,14 +2726,93 @@ fn check_scale(what: &str, value: f64) -> Result<(), String> {
     }
 }
 
-/// A pattern's active elements and its scaling.
-type Elements = (Vec<Element>, Option<Scaling>);
+/// A pattern's active elements, its scaling, and the values its copies
+/// are built with where it steps parameters (mitcad#5440).
+type Elements = (
+    Vec<Element>,
+    Option<Scaling>,
+    Option<super::table_pattern::Rows>,
+);
+
+/// One direction of a rectangular pattern as read: its unit direction,
+/// spacing, positions ([`positions`]) and increments.
+struct Run {
+    direction: [f64; 3],
+    spacing: f64,
+    along: Vec<f64>,
+    steps: Steps,
+}
+
+impl Run {
+    fn none() -> Self {
+        Self {
+            direction: [0.0; 3],
+            spacing: 0.0,
+            along: vec![0.0],
+            steps: Steps::default(),
+        }
+    }
+}
+
+/// A pattern's elements from their motions (element order) and what its
+/// increments give them (mitcad#5440): those outside its boundary and
+/// those suppressed left out, the Size per Step's factors with its scales,
+/// and the stepped parameters' values. A Size per Step that makes no
+/// valid copy leaves the original only, with a warning. `outside`: the
+/// elements a Boundary leaves out (None: the pattern has none).
+///
+/// A pattern with a Boundary, a Size per Step or parameter steps keeps
+/// what it made in its result ([`EvalContext::copy_steps`],
+/// mitcad#5454): the copies it left out besides the suppressed ones, and
+/// each element's cell, from which a pattern or mirror of it builds the
+/// copies it made with their values ([`originals`]).
+#[allow(clippy::too_many_arguments)]
+fn stepped_elements<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+    spec: &ScaleSpec<'_>,
+    all: Vec<Transform>,
+    stepping: &Stepping,
+    suppressed: BTreeSet<u32>,
+    outside: Option<BTreeSet<u32>>,
+    cells: &[Option<Cell>],
+) -> Result<Elements, String> {
+    let sizes = match stepping.sizes() {
+        Ok(sizes) => sizes,
+        Err(why) => {
+            ctx.warn(why);
+            ctx.elements = vec![Transform::IDENTITY];
+            ctx.copy_steps = Some(super::pattern_steps::CopySteps::default());
+            return Ok((Vec::new(), None, None));
+        }
+    };
+    let records = outside.is_some() || sizes.is_some() || stepping.steps_params();
+    let outside = outside.unwrap_or_default();
+    let (all, scaling) = scale_elements_with(ctx, objects, spec, all, sizes)?;
+    ctx.elements.clone_from(&all);
+    let left_out: Vec<u32> = suppressed.union(&outside).copied().collect();
+    let mut elements = active(all, &left_out)?;
+    let before: Vec<u32> = elements.iter().map(|e| e.index).collect();
+    let rows = super::pattern_steps::stepped_rows(ctx, objects, stepping, &mut elements)?;
+    if records {
+        // Those the Boundary leaves out, and those whose stepped values
+        // make no copy (`stepped_rows` warned of them).
+        let mut not_made: BTreeSet<u32> = outside.difference(&suppressed).copied().collect();
+        not_made.extend(
+            before
+                .into_iter()
+                .filter(|index| !elements.iter().any(|e| e.index == *index)),
+        );
+        ctx.copy_steps = Some(stepping.record(not_made.into_iter().collect()));
+    }
+    Ok((with_cells(elements, cells), scaling, rows))
+}
 
 impl RectangularPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
         self.check_layout()?;
         self.check_distance_types()?;
-        let mut directions = Vec::new();
+        let mut directions: Vec<Run> = Vec::new();
         for (number, (name, direction)) in [
             ("direction1", Some(&self.direction1)),
             ("direction2", self.direction2.as_ref()),
@@ -2514,7 +2822,7 @@ impl RectangularPatternDef {
         .enumerate()
         {
             let Some(direction) = direction else {
-                directions.push(([0.0; 3], vec![0.0]));
+                directions.push(Run::none());
                 continue;
             };
             let q = quantity(
@@ -2565,13 +2873,27 @@ impl RectangularPatternDef {
                 // Not reached: check_distance_types refuses it.
                 _ => return Err(format!("direction {} has no distance", number + 1)),
             };
-            let offset = scaled(axis.direction, step);
-            directions.push((offset, positions(q, direction.symmetric)));
+            // Its increments (mitcad#5440).
+            let steps = super::pattern_steps::read_steps(
+                ctx,
+                direction.distance_step,
+                direction.size_step,
+                &direction.param_steps,
+            )
+            .map_err(|e| format!("direction {}: {e}", number + 1))?;
+            directions.push(Run {
+                direction: axis.direction,
+                spacing: step,
+                along: positions(q, direction.symmetric),
+                steps,
+            });
         }
-        let (offset1, along1) = &directions[0];
-        let (offset2, along2) = &directions[1];
-        let (offset3, along3) = &directions[2];
         let two_sided = self.layout == RectangularLayout::TwoSided;
+        let (along1, along2, along3) = (
+            &directions[0].along,
+            &directions[1].along,
+            &directions[2].along,
+        );
         let count = if two_sided {
             along1.len() + along2.len() - 1
         } else {
@@ -2582,39 +2904,102 @@ impl RectangularPatternDef {
                 "the pattern has {count} elements, at most {MAX_ELEMENTS} are allowed"
             ));
         }
-        let mut all = Vec::with_capacity(count);
+        // Each element's steps along the directions (whole steps:
+        // `positions` gives integers).
+        let mut steps: Vec<[i32; 3]> = Vec::with_capacity(count);
         if two_sided {
             // Two runs from the original (mitcad#3209): direction 1's
             // elements, then direction 2's after its original, which the
             // runs share; no copy at a combination of the two.
-            all.extend(
-                along1
-                    .iter()
-                    .map(|i| Transform::translation(scaled(*offset1, *i))),
-            );
-            all.extend(
-                along2
-                    .iter()
-                    .skip(1)
-                    .map(|j| Transform::translation(scaled(*offset2, *j))),
-            );
+            steps.extend(along1.iter().map(|i| [*i as i32, 0, 0]));
+            steps.extend(along2.iter().skip(1).map(|j| [0, *j as i32, 0]));
         } else {
             for k in along3 {
                 for j in along2 {
                     for i in along1 {
-                        all.push(Transform::translation(add(
-                            add(scaled(*offset1, *i), scaled(*offset2, *j)),
-                            scaled(*offset3, *k),
-                        )));
+                        steps.push([*i as i32, *j as i32, *k as i32]);
                     }
                 }
             }
         }
-        let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
-        ctx.elements.clone_from(&all);
+        // Where each element goes: along each direction by its spacing and
+        // Distance Step, or a copy placed by hand at its even place, its
+        // offsets added and turned by its angle (mitcad#5440).
+        let overrides = super::pattern_steps::overrides_by_cell(&self.overrides);
+        let normal = super::pattern_steps::turn_normal(
+            directions[0].direction,
+            self.direction2.as_ref().map(|_| directions[1].direction),
+        );
+        let mut anchor = super::pattern_steps::Anchor::new();
+        let mut all = Vec::with_capacity(count);
+        let mut overridden = Vec::with_capacity(count);
+        for cell in &steps {
+            let over = overrides.get(cell).copied();
+            let mut at = [0.0; 3];
+            for (run, k) in directions.iter().zip(cell) {
+                let k = f64::from(*k);
+                at = match over {
+                    // Even spacing, worked out as before increments were.
+                    None if run.steps.distance == 0.0 => {
+                        add(at, scaled(scaled(run.direction, run.spacing), k))
+                    }
+                    None => add(
+                        at,
+                        scaled(
+                            run.direction,
+                            super::pattern_steps::stepped_position(
+                                k,
+                                run.spacing,
+                                run.steps.distance,
+                            ),
+                        ),
+                    ),
+                    Some(_) => add(at, scaled(run.direction, k * run.spacing)),
+                };
+            }
+            let mut transform = Transform::translation(at);
+            if let Some(over) = over {
+                for (run, offset) in directions.iter().zip(&over.offsets) {
+                    at = super::pattern_steps::offset_along(at, run.direction, ctx.param(*offset)?);
+                }
+                transform = Transform::translation(at);
+                if let Some(angle) = over.angle {
+                    let angle = ctx.param(angle)?;
+                    let place = anchor.get(ctx, &self.objects)?;
+                    transform = super::pattern_steps::turned(transform, place, normal, angle)?;
+                }
+            }
+            all.push(transform);
+            overridden.push(over.is_some());
+        }
+        // The Boundary leaves out the copies whose place lies outside it.
+        let suppressed: BTreeSet<u32> = self.suppressed_elements.iter().copied().collect();
+        let outside = match &self.boundary {
+            Some(boundary) => Some(super::pattern_steps::outside(
+                ctx,
+                boundary,
+                &self.objects,
+                &mut anchor,
+                &all,
+            )?),
+            None => None,
+        };
+        let stepping = Stepping {
+            steps: directions.into_iter().map(|run| run.steps).collect(),
+            cells: steps,
+            overridden,
+        };
         let cells = self.cells(ctx)?;
-        let elements = active(all, &self.suppressed_elements)?;
-        Ok((with_cells(elements, &cells), scaling))
+        stepped_elements(
+            ctx,
+            &self.objects,
+            &self.scale_spec(),
+            all,
+            &stepping,
+            suppressed,
+            outside,
+            &cells,
+        )
     }
 }
 
@@ -2629,7 +3014,7 @@ fn turns<K: Kernel>(
     quantity_param: ParamId,
     angle_param: ParamId,
     symmetric: bool,
-) -> Result<Vec<Transform>, String> {
+) -> Result<Turns, String> {
     let q = quantity(&ctx.param_name(quantity_param), ctx.param(quantity_param)?)?;
     let angle = ctx.param(angle_param)?;
     if !angle.is_finite() || (q > 1 && angle == 0.0) {
@@ -2644,18 +3029,43 @@ fn turns<K: Kernel>(
         0.0
     };
     let axis = super::component_pattern::axis_at(ctx, axis, occurrence, context)?;
-    Ok(positions(q, symmetric && !full)
-        .into_iter()
-        .map(|i| {
-            Transform::rotation(axis.origin, axis.direction, i * step)
-                .expect("a unit axis direction")
-        })
-        .collect())
+    Ok(Turns {
+        origin: axis.origin,
+        direction: axis.direction,
+        step,
+        along: positions(q, symmetric && !full),
+        steps: Steps::default(),
+    })
+}
+
+/// The turns about one axis of a circular pattern: the axis, the angle
+/// from copy to copy, the positions ([`positions`]) and the increments
+/// (mitcad#5440).
+struct Turns {
+    origin: [f64; 3],
+    direction: [f64; 3],
+    step: f64,
+    along: Vec<f64>,
+    steps: Steps,
+}
+
+impl Turns {
+    /// The turn of copy `i` (its position), by its Angle Step, or at its
+    /// even angle plus `extra` for a copy placed by hand.
+    fn at(&self, i: f64, extra: Option<f64>) -> Transform {
+        let angle = match extra {
+            // Even spacing, worked out as before increments were.
+            None if self.steps.distance == 0.0 => i * self.step,
+            None => super::pattern_steps::stepped_position(i, self.step, self.steps.distance),
+            Some(extra) => i * self.step + extra,
+        };
+        Transform::rotation(self.origin, self.direction, angle).expect("a unit axis direction")
+    }
 }
 
 impl CircularPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
-        let first = turns(
+        let mut first = turns(
             ctx,
             &self.axis,
             self.axis_occurrence.as_ref(),
@@ -2664,41 +3074,102 @@ impl CircularPatternDef {
             self.angle,
             self.symmetric,
         )?;
-        // A second axis (mitcad#1588): every turn about the first axis turned
-        // again about the second, the first axis's elements first.
-        let all: Vec<Transform> = match &self.axis2 {
-            None => first,
-            Some(second) => {
-                let second = turns(
+        first.steps = super::pattern_steps::read_steps(
+            ctx,
+            self.angle_step,
+            self.size_step,
+            &self.param_steps,
+        )?;
+        let second = match &self.axis2 {
+            None => None,
+            Some(axis2) => {
+                let mut second = turns(
                     ctx,
-                    &second.axis,
-                    second.occurrence.as_ref(),
+                    &axis2.axis,
+                    axis2.occurrence.as_ref(),
                     self.context.as_ref(),
-                    second.quantity,
-                    second.angle,
-                    second.symmetric,
+                    axis2.quantity,
+                    axis2.angle,
+                    axis2.symmetric,
                 )
                 .map_err(|e| format!("axis 2: {e}"))?;
-                let count = first.len() * second.len();
+                second.steps = super::pattern_steps::read_steps(
+                    ctx,
+                    axis2.angle_step,
+                    axis2.size_step,
+                    &axis2.param_steps,
+                )
+                .map_err(|e| format!("axis 2: {e}"))?;
+                let count = first.along.len() * second.along.len();
                 if count > MAX_ELEMENTS as usize {
                     return Err(format!(
                         "the pattern has {count} elements, at most {MAX_ELEMENTS} are allowed"
                     ));
                 }
-                let mut all = Vec::with_capacity(count);
-                for outer in &second {
-                    for inner in &first {
-                        all.push(outer.after(inner));
-                    }
-                }
-                all
+                Some(second)
             }
         };
-        let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
-        ctx.elements.clone_from(&all);
-        let cells = self.cells(ctx)?;
-        let elements = active(all, &self.suppressed_elements)?;
-        Ok((with_cells(elements, &cells), scaling))
+        // A second axis (mitcad#1588): every turn about the first axis turned
+        // again about the second, the first axis's elements first. A copy
+        // placed by hand (mitcad#5440) turns by its even angles plus its
+        // own, then about its place by its angle.
+        let overrides = super::pattern_steps::overrides_by_cell(&self.overrides);
+        let mut anchor = super::pattern_steps::Anchor::new();
+        let outer_along = second.as_ref().map_or(vec![0.0], |s| s.along.clone());
+        let mut all = Vec::with_capacity(first.along.len() * outer_along.len());
+        let mut cells = Vec::with_capacity(all.capacity());
+        let mut overridden = Vec::with_capacity(all.capacity());
+        for j in &outer_along {
+            for i in &first.along {
+                // (Whole steps: `positions` gives integers.)
+                let cell = [*i as i32, *j as i32, 0];
+                let over = overrides.get(&cell).copied();
+                let mut extra = |n: usize| -> Result<Option<f64>, String> {
+                    match over {
+                        None => Ok(None),
+                        Some(over) => Ok(Some(match over.angles.get(n) {
+                            Some(id) => ctx.param(*id)?,
+                            None => 0.0,
+                        })),
+                    }
+                };
+                let inner = first.at(*i, extra(0)?);
+                let mut transform = match &second {
+                    None => inner,
+                    Some(second) => second.at(*j, extra(1)?).after(&inner),
+                };
+                if let Some(angle) = over.and_then(|o| o.angle) {
+                    let angle = ctx.param(angle)?;
+                    let place = anchor.get(ctx, &self.objects)?;
+                    transform =
+                        super::pattern_steps::turned(transform, place, first.direction, angle)?;
+                }
+                all.push(transform);
+                cells.push(cell);
+                overridden.push(over.is_some());
+            }
+        }
+        let mut steps = vec![first.steps];
+        if let Some(second) = second {
+            steps.push(second.steps);
+        }
+        let stepping = Stepping {
+            steps,
+            cells,
+            overridden,
+        };
+        let left_out: BTreeSet<u32> = self.suppressed_elements.iter().copied().collect();
+        let named = self.cells(ctx)?;
+        stepped_elements(
+            ctx,
+            &self.objects,
+            &self.scale_spec(),
+            all,
+            &stepping,
+            left_out,
+            None,
+            &named,
+        )
     }
 }
 
@@ -2941,9 +3412,24 @@ impl PathPatternDef {
         let sign = if self.flip { -1.0 } else { 1.0 };
         check_path_distance_type(self.distance_type)?;
         let step = sign * step(self.distance_type, distance, q);
-        let offsets: Vec<f64> = positions(q, self.symmetric)
-            .into_iter()
-            .map(|i| i * step)
+        // Its increments (mitcad#5440): a Distance Step lengthens or
+        // shortens each gap after the first along the path.
+        let steps = super::pattern_steps::read_steps(
+            ctx,
+            self.distance_step,
+            self.size_step,
+            &self.param_steps,
+        )?;
+        let along = positions(q, self.symmetric);
+        let offsets: Vec<f64> = along
+            .iter()
+            .map(|i| {
+                if steps.distance == 0.0 {
+                    i * step
+                } else {
+                    super::pattern_steps::stepped_position(*i, step, steps.distance)
+                }
+            })
             .collect();
         let all: Vec<Transform> = if let PathRef::SketchCurves {
             sketch,
@@ -3046,11 +3532,23 @@ impl PathPatternDef {
             self.path_occurrence.as_ref(),
             self.context.as_ref(),
         )?;
-        let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
-        ctx.elements.clone_from(&all);
+        let stepping = Stepping {
+            overridden: vec![false; along.len()],
+            cells: along.iter().map(|i| [*i as i32, 0, 0]).collect(),
+            steps: vec![steps],
+        };
+        let left_out: BTreeSet<u32> = self.suppressed_elements.iter().copied().collect();
         let cells = self.cells(ctx)?;
-        let elements = active(all, &self.suppressed_elements)?;
-        Ok((with_cells(elements, &cells), scaling))
+        stepped_elements(
+            ctx,
+            &self.objects,
+            &self.scale_spec(),
+            all,
+            &stepping,
+            left_out,
+            None,
+            &cells,
+        )
     }
 }
 
@@ -3391,6 +3889,15 @@ fn repeat_inner_elements<K: Kernel>(
                 let position = |uid: FeatureUid| timeline.iter().position(|f| f.uid == uid);
                 places.sort_by_key(|p| place_features(p).filter_map(position).max());
             }
+            // Copies of a pattern's copies that step parameters
+            // (mitcad#5454) are built with their values, as that pattern
+            // built them: Adjust rebuilds each tool in its place, whatever
+            // the Compute Option.
+            let compute = if places.iter().any(|p| !p.values.is_empty()) {
+                ComputeOption::Adjust
+            } else {
+                compute
+            };
             if let Some(rows) = &rows {
                 places.retain(|p| !place_features(p).any(|f| rows.builds_nowhere(f)));
                 if places.is_empty() {
@@ -3640,7 +4147,11 @@ fn repeat_inner_elements<K: Kernel>(
                 // features: the features of one element after another (the
                 // copies of the next element's features then cut into or join
                 // the rounded ones, as they would be built one by one).
-                Err(_) if !dressups.is_empty() && elements.len() > 1 => {
+                Err(e) if !dressups.is_empty() && elements.len() > 1 => {
+                    if pattern_trace_on() {
+                        let first = e.chars().take(300).collect::<String>();
+                        trace!(ctx, ctx.uid, "by places failed ({first}); by elements");
+                    }
                     (set, ctx.next_body) = (saved.0, saved.1);
                     ctx.warnings.truncate(saved.2);
                     copying.by_elements(ctx, &mut set, elements)?;
@@ -4501,7 +5012,23 @@ impl Copying<'_> {
             if moved.is_empty() {
                 continue;
             }
+            if pattern_trace_on() {
+                for (k, copy) in moved.iter().enumerate() {
+                    let shape = shape_trace(ctx, copy);
+                    trace!(ctx, place.feature, "cut run: copy {k}: {shape}");
+                }
+            }
+            let made = moved.len();
             let copies = reaching(ctx, set, &participants, moved);
+            trace_participants(ctx, set, place.feature, TraceStep::CutRun, &participants);
+            trace_kept(
+                ctx,
+                place.feature,
+                TraceStep::CutRun,
+                Operation::Cut,
+                made,
+                &copies,
+            );
             if copies.is_empty() {
                 return Err(self.unreached(ctx, place));
             }
@@ -4608,6 +5135,9 @@ impl Copying<'_> {
     }
 
     fn unreached<K: Kernel>(&self, ctx: &EvalContext<'_, K>, place: &Placed) -> String {
+        if pattern_trace_on() {
+            trace!(ctx, place.feature, "no copy reached a body");
+        }
         let name = ctx.feature_name(place.feature);
         let draft = ctx
             .feature_entry(place.feature)
@@ -4637,7 +5167,7 @@ impl Copying<'_> {
         elements: &[Element],
     ) -> Result<bool, String> {
         if self.dressups.contains(&place.feature) {
-            return repeat_dressup(
+            let done = repeat_dressup(
                 ctx,
                 set,
                 place.feature,
@@ -4646,6 +5176,23 @@ impl Copying<'_> {
                 self.copied,
                 self.dressups,
             );
+            if pattern_trace_on() {
+                let indices: Vec<String> = elements.iter().map(|e| e.index.to_string()).collect();
+                let indices = indices.join(",");
+                match &done {
+                    Ok(found) => trace!(
+                        ctx,
+                        place.feature, "dressup at elements [{indices}]: found an edge: {found}"
+                    ),
+                    Err(e) => trace!(
+                        ctx,
+                        place.feature,
+                        "dressup at elements [{indices}]: failed: {}",
+                        e.chars().take(600).collect::<String>()
+                    ),
+                }
+            }
+            return done;
         }
         let uid = &place.feature;
         let entry = ctx.feature_entry(*uid)?;
@@ -4706,12 +5253,43 @@ impl Copying<'_> {
         // Whether there were copies to make (mitcad#4049).
         let mut any_copy = false;
         clock.step("tool");
+        if pattern_trace_on() {
+            // An extrusion's start, extents and participants; another
+            // definition cut short.
+            let (compute, operation, n) = (self.compute, tool_use.operation, elements.len());
+            match &entry.def {
+                FeatureDef::Extrude(e) => trace!(
+                    ctx,
+                    *uid,
+                    "{compute:?} {operation:?} at {n} elements: start {:?}, extent {:?}, participants {:?}",
+                    e.start,
+                    e.extent,
+                    e.participants
+                ),
+                other => trace!(
+                    ctx,
+                    *uid,
+                    "{compute:?} {operation:?} at {n} elements: {}",
+                    format!("{other:?}").chars().take(900).collect::<String>()
+                ),
+            }
+        }
         if self.compute == ComputeOption::Adjust {
             let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
             refuse_foreign_copies(ctx, *uid, &copies)?;
+            let made = copies.len();
             if matches!(tool_use.operation, Operation::Cut | Operation::Join) {
                 copies = reaching(ctx, set, &participants, copies);
             }
+            trace_participants(ctx, set, *uid, TraceStep::Adjust, &participants);
+            trace_kept(
+                ctx,
+                *uid,
+                TraceStep::Adjust,
+                tool_use.operation,
+                made,
+                &copies,
+            );
             any_copy = !copies.is_empty();
             clock.step("copies");
             match all_at_once(ctx, set, tool_use.operation, &participants, &copies) {
@@ -4721,6 +5299,9 @@ impl Copying<'_> {
                         reached |= apply_tool(ctx, set, tool_use.operation, &participants, copy)?;
                     }
                 }
+            }
+            if pattern_trace_on() {
+                trace!(ctx, *uid, "adjust: reached a body: {reached}");
             }
             clock.step("operation");
         } else if !elements.is_empty() {
@@ -4740,11 +5321,27 @@ impl Copying<'_> {
             if copies.is_empty() {
                 return Ok(true);
             }
+            if pattern_trace_on() {
+                for (k, copy) in copies.iter().enumerate() {
+                    let shape = shape_trace(ctx, copy);
+                    trace!(ctx, *uid, "moved: copy {k}: {shape}");
+                }
+            }
+            let made = copies.len();
             let copies = if cut {
                 reaching(ctx, set, &participants, copies)
             } else {
                 copies
             };
+            trace_participants(ctx, set, *uid, TraceStep::Moved, &participants);
+            trace_kept(
+                ctx,
+                *uid,
+                TraceStep::Moved,
+                tool_use.operation,
+                made,
+                &copies,
+            );
             any_copy = !copies.is_empty();
             clock.step("copies");
             // Free-form copies that may cross free-form faces are cut one
@@ -4765,6 +5362,9 @@ impl Copying<'_> {
             } else if let Some(tool) = united(ctx, &copies)? {
                 clock.step("union");
                 reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
+            }
+            if pattern_trace_on() {
+                trace!(ctx, *uid, "moved: reached a body: {reached}");
             }
             clock.step("operation");
         }
@@ -4954,6 +5554,97 @@ impl StepClock {
         eprintln!("{prefix}: {name} {seconds:.3} s");
         self.last = now;
     }
+}
+
+/// Whether the pattern trace is on (mitcad#4911): with the environment
+/// variable `MITCAD_PATTERN_TRACE` set, a pattern's or mirror's copies of
+/// features print `pattern-trace:` lines on standard error: each copy
+/// Adjust built again at its place or moved there, the participant bodies
+/// and the copies whose boxes come near them ([`reaching`]), whether the
+/// operation reached a body, and each copy of a fillet's or chamfer's
+/// outcome, so that a "no copy of … reaches a body" can be told apart on
+/// the replay's state and on the file's (an `.f3d` import tries both).
+/// Shapes are given by their boxes, volumes and face counts. Nothing is
+/// measured without it.
+fn pattern_trace_on() -> bool {
+    std::env::var_os("MITCAD_PATTERN_TRACE").is_some()
+}
+
+/// The step of a place's copies the pattern trace's participant and kept
+/// lines are about (printed as named here): a run of cuts, the copies
+/// Adjust built again, the copies moved.
+#[derive(Debug, Clone, Copy)]
+enum TraceStep {
+    CutRun,
+    Adjust,
+    Moved,
+}
+
+/// A shape for the pattern trace: its box, volume and face count.
+fn shape_trace<K: Kernel>(ctx: &EvalContext<'_, K>, shape: &K::Shape) -> String {
+    let corner = |p: [f64; 3]| format!("({:.4}, {:.4}, {:.4})", p[0], p[1], p[2]);
+    let bounds = match ctx.kernel.bounding_box(shape) {
+        Ok(Some(b)) => format!("{}..{}", corner(b.min), corner(b.max)),
+        Ok(None) => "empty".to_owned(),
+        Err(e) => format!("unmeasured ({e})"),
+    };
+    let volume = ctx.kernel.mass_properties(shape).map_or_else(
+        |e| format!("unmeasured ({e})"),
+        |m| format!("{:.6}", m.volume),
+    );
+    let faces = ctx
+        .kernel
+        .faces(shape)
+        .map_or_else(|_| "?".to_owned(), |f| f.len().to_string());
+    format!("box {bounds}, volume {volume}, {faces} faces")
+}
+
+/// The pattern trace's line for each participant of a place's copies (all
+/// bodies when none is listed).
+fn trace_participants<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    set: &BodySet<K::Shape>,
+    place: FeatureUid,
+    step: TraceStep,
+    participants: &[BodyUid],
+) {
+    if !pattern_trace_on() {
+        return;
+    }
+    let all = if participants.is_empty() {
+        set.uids()
+    } else {
+        participants.to_vec()
+    };
+    for uid in all {
+        match set.get(uid) {
+            Some(shape) => {
+                let shape = shape_trace(ctx, shape);
+                trace!(ctx, place, "{step:?}: participant {uid}: {shape}");
+            }
+            None => trace!(ctx, place, "{step:?}: participant {uid}: not there"),
+        }
+    }
+}
+
+/// The pattern trace's line for the copies of a place kept as reaching a
+/// participant: `kept` of the `made` copies.
+fn trace_kept<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    place: FeatureUid,
+    step: TraceStep,
+    operation: Operation,
+    made: usize,
+    kept: &[K::Shape],
+) {
+    if !pattern_trace_on() {
+        return;
+    }
+    let kept = kept.len();
+    trace!(
+        ctx,
+        place, "{step:?}: {operation:?}: {kept} of {made} copies kept as near a participant"
+    );
 }
 
 /// The bodies a pattern's or mirror's copies of feature `feature` made
@@ -5829,6 +6520,19 @@ fn adjust_copies_among<K: Kernel>(
     // A table pattern's rows (mitcad#2691): each copy's tool is built with
     // its row's values; a row whose tool fails makes no copy and says so.
     let rows = ctx.table_rows.clone();
+    // A copy of a pattern's copy that steps parameters (mitcad#5454): built
+    // with its values, on those of this pattern's copy (its row) where it
+    // has its own.
+    let sketches = if place.values.is_empty() {
+        Vec::new()
+    } else {
+        super::table_pattern::sketches_of(
+            ctx,
+            &PatternObjects::Features {
+                features: vec![place.feature],
+            },
+        )
+    };
     let mut copies = Vec::with_capacity(elements.len());
     for element in elements {
         let instance = element.instance(ctx.uid);
@@ -5838,6 +6542,22 @@ fn adjust_copies_among<K: Kernel>(
                 && steps_rebuild
                 && rebuilds_step(ctx, &element.transform, ctx.uid));
         let row = rows.as_ref().and_then(|rows| rows.get(element.index));
+        let own;
+        let row = if place.values.is_empty() {
+            row
+        } else {
+            let label = element.index.to_string();
+            match super::pattern_steps::values_on(ctx, row, &label, &place.values, &sketches) {
+                Ok(values) => {
+                    own = values;
+                    Some(&own)
+                }
+                Err(why) => {
+                    ctx.warn(format!("copy {label} is left out: {why}"));
+                    continue;
+                }
+            }
+        };
         let placed = match row {
             Some(row) => super::table_pattern::row_tool(ctx, row, entry, place.feature, &transform),
             None if rebuilds => {
@@ -5857,6 +6577,8 @@ fn adjust_copies_among<K: Kernel>(
             }
             (placed, _) => placed,
         };
+        // (Whether the tool is built again at the place, for the trace.)
+        let rebuilt = placed.is_some();
         let copy = match (placed, stored) {
             (Some(tool), _) => Some(placed_copy(
                 ctx,
@@ -5897,6 +6619,20 @@ fn adjust_copies_among<K: Kernel>(
         // rebuilt at its place may end elsewhere than the original moved.
         if let Some(copy) = &copy {
             record_copy_box(ctx, element.index, copy);
+            if pattern_trace_on() {
+                let (index, shape) = (element.index, shape_trace(ctx, copy));
+                if rebuilt {
+                    trace!(
+                        ctx,
+                        place.feature, "adjust: element {index}: rebuilt: {shape}"
+                    );
+                } else {
+                    trace!(
+                        ctx,
+                        place.feature, "adjust: element {index}: moved: {shape}"
+                    );
+                }
+            }
         }
         copies.push(copy);
     }
@@ -6677,7 +7413,10 @@ fn box_middle(found: &BoundingBox) -> [f64; 3] {
 /// be), else the middle of the originals' box moved by the element's
 /// transform (a suppressed element, copies moved as the original is, a
 /// copy that failed before it was made). The pattern's panel puts each
-/// element's dot, which suppresses and restores its copy, there.
+/// element's dot, which suppresses and restores its copy, there. An
+/// element the pattern makes no copy at although it is not suppressed
+/// (outside its Boundary, a stepped value at 0 or less: mitcad#5454) has
+/// none: no dot shows a place where no copy can be.
 pub(super) fn report_element_points<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     objects: &PatternObjects,
@@ -6687,16 +7426,25 @@ pub(super) fn report_element_points<K: Kernel>(
         return;
     }
     let original = originals_box(ctx, objects).map(|b| box_middle(&b));
+    let not_made: BTreeSet<u32> = ctx
+        .copy_steps
+        .as_ref()
+        .map(|record| record.left_out.iter().copied().collect())
+        .unwrap_or_default();
     ctx.element_points = ctx
         .elements
         .iter()
         .enumerate()
-        .map(
-            |(i, transform)| match u32::try_from(i).ok().and_then(|index| boxes.get(&index)) {
+        .map(|(i, transform)| {
+            let index = u32::try_from(i).ok();
+            if index.is_some_and(|index| not_made.contains(&index)) {
+                return None;
+            }
+            match index.and_then(|index| boxes.get(&index)) {
                 Some(found) => Some(box_middle(found)),
                 None => original.map(|p| transform.apply_point(p)),
-            },
-        )
+            }
+        })
         .collect();
 }
 
@@ -6836,6 +7584,10 @@ impl FeatureInfo for RectangularPatternDef {
             }
         }
         add_scale_references(&self.scale_spec(), &mut references);
+        // The face or sketch profile of the Boundary (mitcad#5440).
+        if let Some(boundary) = &self.boundary {
+            super::pattern_steps::add_boundary_references(boundary, &mut references);
+        }
         references
     }
 
@@ -6892,6 +7644,20 @@ impl FeatureInfo for RectangularPatternDef {
             &self.scale_spec(),
             &self.skipped_copies,
         )?;
+        // Increments, Boundary and copies placed by hand (mitcad#5440).
+        super::pattern_steps::check_options(&super::pattern_steps::Options {
+            objects: &self.objects,
+            distance: directions().any(|d| d.distance_step.is_some()),
+            size: directions().any(|d| d.size_step.is_some()),
+            params: directions().any(|d| !d.param_steps.is_empty()),
+            boundary: self.boundary.is_some(),
+            overrides: &self.overrides,
+            dimensions: directions().count(),
+            turns: false,
+        })?;
+        if let Some(boundary) = &self.boundary {
+            super::pattern_steps::check_boundary(ctx, boundary)?;
+        }
         check_inner_elements(ctx, &self.objects, &self.inner_elements)?;
         check_suppressed(&self.suppressed_elements)
     }
@@ -6971,6 +7737,19 @@ impl FeatureInfo for CircularPatternDef {
             &self.scale_spec(),
             &self.skipped_copies,
         )?;
+        // Increments and copies placed by hand (mitcad#5440).
+        let second = self.axis2.as_ref();
+        super::pattern_steps::check_options(&super::pattern_steps::Options {
+            objects: &self.objects,
+            distance: self.angle_step.is_some() || second.is_some_and(|a| a.angle_step.is_some()),
+            size: self.size_step.is_some() || second.is_some_and(|a| a.size_step.is_some()),
+            params: !self.param_steps.is_empty()
+                || second.is_some_and(|a| !a.param_steps.is_empty()),
+            boundary: false,
+            overrides: &self.overrides,
+            dimensions: 1 + usize::from(second.is_some()),
+            turns: true,
+        })?;
         check_suppressed(&self.suppressed_elements)
     }
 
@@ -7049,6 +7828,20 @@ impl FeatureInfo for PathPatternDef {
             &self.scale_spec(),
             &self.skipped_copies,
         )?;
+        // Increments (mitcad#5440); a Distance Step changes the spacing.
+        if self.distance_step.is_some() && self.distance_type != SpacingType::Spacing {
+            return Err("a distance step needs Distance Type Spacing".to_owned());
+        }
+        super::pattern_steps::check_options(&super::pattern_steps::Options {
+            objects: &self.objects,
+            distance: self.distance_step.is_some(),
+            size: self.size_step.is_some(),
+            params: !self.param_steps.is_empty(),
+            boundary: false,
+            overrides: &[],
+            dimensions: 1,
+            turns: false,
+        })?;
         check_inner_elements(ctx, &self.objects, &self.inner_elements)?;
         check_suppressed(&self.suppressed_elements)
     }
@@ -7086,9 +7879,29 @@ fn component_copies<K: Kernel>(
             suppressed,
         );
     }
-    let (elements, _) = elements(ctx)?;
+    let (elements, _, _) = elements(ctx)?;
     let steps = super::component_pattern::element_steps(def, &mut |id| ctx.param(id))?;
     super::component_pattern::own_copies(&elements, &steps)
+}
+
+/// Runs a pattern's copying with the values its stepped copies are built
+/// with (mitcad#5440), as Table Pattern runs its rows' (`ctx.table_rows`):
+/// each copy's tools built again in its place with its values, which
+/// Adjust does whatever the pattern's Compute Option. Without such values
+/// as the pattern says.
+fn with_rows<K: Kernel, T>(
+    ctx: &mut EvalContext<'_, K>,
+    rows: Option<super::table_pattern::Rows>,
+    compute: ComputeOption,
+    run: impl FnOnce(&mut EvalContext<'_, K>, ComputeOption) -> T,
+) -> T {
+    let Some(rows) = rows else {
+        return run(ctx, compute);
+    };
+    let outer = ctx.table_rows.replace(std::sync::Arc::new(rows));
+    let out = run(ctx, ComputeOption::Adjust);
+    ctx.table_rows = outer;
+    out
 }
 
 impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
@@ -7105,18 +7918,20 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
                 &self.released,
             );
         }
-        let (elements, scaling) = self.elements(ctx)?;
-        let output = repeat_inner_elements(
-            ctx,
-            &self.objects,
-            self.compute,
-            self.original_bodies,
-            &elements,
-            Combine::of(self.combine, self.combine_any),
-            scaling.as_ref(),
-            &self.skipped_copies,
-            &self.inner_elements,
-        );
+        let (elements, scaling, rows) = self.elements(ctx)?;
+        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+            repeat_inner_elements(
+                ctx,
+                &self.objects,
+                compute,
+                self.original_bodies,
+                &elements,
+                Combine::of(self.combine, self.combine_any),
+                scaling.as_ref(),
+                &self.skipped_copies,
+                &self.inner_elements,
+            )
+        });
         if output.is_ok() {
             report_element_points(ctx, &self.objects);
         }
@@ -7138,17 +7953,19 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
                 &self.released,
             );
         }
-        let (elements, scaling) = self.elements(ctx)?;
-        let output = repeat(
-            ctx,
-            &self.objects,
-            self.compute,
-            self.original_bodies,
-            &elements,
-            Combine::of(self.combine, self.combine_any),
-            scaling.as_ref(),
-            &self.skipped_copies,
-        );
+        let (elements, scaling, rows) = self.elements(ctx)?;
+        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+            repeat(
+                ctx,
+                &self.objects,
+                compute,
+                self.original_bodies,
+                &elements,
+                Combine::of(self.combine, self.combine_any),
+                scaling.as_ref(),
+                &self.skipped_copies,
+            )
+        });
         if output.is_ok() {
             report_element_points(ctx, &self.objects);
         }
@@ -7170,18 +7987,20 @@ impl<K: Kernel> Evaluate<K> for PathPatternDef {
                 &self.released,
             );
         }
-        let (elements, scaling) = self.elements(ctx)?;
-        let output = repeat_inner_elements(
-            ctx,
-            &self.objects,
-            self.compute,
-            self.original_bodies,
-            &elements,
-            Combine::of(self.combine, self.combine_any),
-            scaling.as_ref(),
-            &self.skipped_copies,
-            &self.inner_elements,
-        );
+        let (elements, scaling, rows) = self.elements(ctx)?;
+        let output = with_rows(ctx, rows, self.compute, |ctx, compute| {
+            repeat_inner_elements(
+                ctx,
+                &self.objects,
+                compute,
+                self.original_bodies,
+                &elements,
+                Combine::of(self.combine, self.combine_any),
+                scaling.as_ref(),
+                &self.skipped_copies,
+                &self.inner_elements,
+            )
+        });
         if output.is_ok() {
             report_element_points(ctx, &self.objects);
         }

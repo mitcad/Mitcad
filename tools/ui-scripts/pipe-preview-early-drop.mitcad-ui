@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# A value typed within the first two seconds of a slow preview drops that
+# preview once it has computed two seconds (mitcad#5452, after mitcad#1788),
+# on pipe-preview-drop.json (Sketch1, F1: a 50 mm line, c1): Pipe, the path
+# picked first, so that the default size's preview (8 mm) starts at once;
+# the test's worker gate holds it, as Fillet on a gear's end face computed
+# its remembered radius for the kernel's whole time limit while the radius
+# typed 1.75 s after the preview started waited for it. Here the size 2 is
+# typed at once: the value waits, the preview is not dropped yet, and two
+# seconds after the preview started the panel drops it ("Preview Pipe:
+# dropped after ... ms for a typed value", the job asked to stop) while the
+# gate still holds it, and previews the 2 mm pipe as soon as the gate lets
+# it; the 8 mm preview is never shown as the preview of the inputs. OK
+# makes the 2 mm pipe (pi 1 x 1 x 50 mm3). A value typed after the two
+# seconds drops the preview at once (pipe-preview-drop.mitcad-ui); a
+# preview that ends within the two seconds is kept
+# (fillet-wheel-busy.mitcad-ui, mitcad#1407).
+# Run by tools/ui-pipe-preview-early-drop-test.sh (Linux) and
+# tools/ui-windows-pipe-preview-early-drop-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# Pipe: its size field, and the line to pick.
+mark
+command solid.pipe
+wait-log '^Command Pipe started'
+wait-log '^Panel Pipe input size at ' 20
+wait-log '^Sketch entity F1/c1 at ' 20
+wait-idle
+expect-input-text size '^8 mm$'
+
+# The path first: the default size's preview starts and is held. While
+# the gate holds a job only steps that do not wait for the model run
+# (mark, wait-log, sleep, expect-model-busy, qt-type-now, the gate).
+mark
+hold-model-preview true
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Pipe Path: 1 sketch curve' 30
+wait-log '^Computing preview started' 30
+expect-model-busy true
+
+# The size typed at once, well within the two seconds: it waits for the
+# preview, which is not dropped yet; the panel says when it will be (a
+# line only a value typed before the two seconds logs). expect-no-log
+# would wait for the model here (steps that read the absence of a line
+# wait for the idle model, up to 60 s, past the drop).
+mark
+qt-type-now input_size '2'
+expect-log '^Preview Pipe: a typed value waits, the preview is dropped at 2000 ms$'
+expect-model-busy true
+
+# Two seconds after the preview started, with the gate still holding it:
+# dropped (not before the two seconds), the job asked to stop and
+# cancelled; the typed size is taken and its preview starts, held in turn.
+capture dropped '^Preview Pipe: dropped after ([0-9]+) ms for a typed value$' 30
+expect-less 1999 ${dropped}
+wait-log '^Computing preview: cancel requested after ' 30
+wait-log '^Computing preview cancelled after ' 30
+wait-log '^Panel field size: 2$' 30
+wait-log '^Pipe Section Size: 2 = 2 mm$' 30
+wait-log '^Computing preview started' 30
+expect-model-busy true
+
+# The 2 mm preview, once the gate lets it run: the preview of the inputs,
+# never the dropped 8 mm one shown in between.
+hold-model-preview false
+wait-log '^Preview Pipe: ok' 30
+wait-idle 30
+expect-no-log '^Preview Pipe: intermediate numeric result'
+expect-input-text size '^2'
+
+# OK: the 2 mm pipe along the 50 mm line.
+mark
+key Return
+wait-log '^Added [Pp]ipe' 30
+wait-idle 30
+capture piped 'New body \S+ [(]F2[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${piped} 157.079633 1e-6 0.01
+expect-never 'The document was read while a job computes it|Recompute failed|TestDriver: FAIL'

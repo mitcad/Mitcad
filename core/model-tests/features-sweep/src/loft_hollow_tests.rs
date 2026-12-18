@@ -2,15 +2,20 @@
 //! A hollow loft (mitcad#3207) in documents with the mock kernel: two
 //! sketch profiles of one hole each (rings of concentric circles) reach the
 //! kernel's loft, the opening's side named after the holes' curves; editing
-//! either outline lofts again; a ring paired with a filled profile, a
-//! profile of two holes, three sections, a surface, a center line and end
-//! conditions are refused in words. The geometry (one valid solid open at
-//! both ends, its volume the outside's less the opening's) is checked in
-//! `geometry.loft_hollow` and `cli.f3_failures`.
+//! either outline lofts again. Holes that cannot make one are left out
+//! (mitcad#5245): a ring paired with a filled profile either way round, a
+//! profile of two holes and a surface loft give the kernel the outer
+//! outlines, with a warning at each profile whose holes are left out naming
+//! its section. Three rings, a center line and end conditions are refused
+//! in words naming the sections with the holes. The geometry (one valid
+//! solid open at both ends, its volume the outside's less the opening's; the
+//! outer outlines' frustum) is checked in `geometry.loft_hollow` and
+//! `cli.f3_failures`.
 
 use serde_json::{Value, json};
 
 use mitcad_model::ids::{BodyUid, FeatureUid};
+use mitcad_model::notice::NoticePlace;
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus};
@@ -139,50 +144,147 @@ fn editing_either_outline_lofts_again() {
     assert_eq!(loft_count(&doc), before + 2);
 }
 
+/// The names of the faces of the loft's body.
+fn face_names(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<String> {
+    doc.body_shape(BodyUid::new(uid, 0))
+        .expect("the loft's body")
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// The feature computed, its warnings exactly `expected`, each placed at
+/// the ring region `r{c1}` of its sketch.
+fn assert_warned(doc: &Document<MockKernel>, uid: FeatureUid, expected: &[(&str, &str)]) {
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let messages: Vec<&str> = expected.iter().map(|(message, _)| *message).collect();
+    assert_eq!(doc.warnings(uid), messages.as_slice());
+    for (message, sketch) in expected {
+        let places = doc
+            .warning_places(uid)
+            .iter()
+            .find(|(m, _)| m == message)
+            .map(|(_, places)| places.clone());
+        assert_eq!(
+            places,
+            Some(vec![NoticePlace::region_of(sketch, "r{c1}")]),
+            "{message}"
+        );
+    }
+}
+
 #[test]
-fn a_ring_with_a_filled_profile_is_refused_in_words() {
+fn a_ring_with_a_filled_profile_lofts_the_outer_outlines_with_a_warning() {
     let mut doc = rings();
+    for surface in [false, true] {
+        // The ring first, then the filled profile first: the warning names
+        // the ring's section either way round, as a solid and as a surface.
+        for (first, second, ring) in [("F1", "F4", 1), ("F4", "F1", 2)] {
+            let before = loft_count(&doc);
+            let uid = doc
+                .add_feature(&def(loft(first, second, json!({"surface": surface}))), None)
+                .unwrap()
+                .uid;
+            let message = format!(
+                "section {ring}: the hole is not lofted: a hollow loft needs a hole in every \
+                 section"
+            );
+            assert_warned(&doc, uid, &[(message.as_str(), "F1")]);
+            // One loft of the outer outlines: no opening's side.
+            assert_eq!(loft_count(&doc), before + 1);
+            let faces = face_names(&doc, uid);
+            assert!(faces.contains(&format!("{uid}:side(c1)")), "{faces:?}");
+            assert!(!faces.contains(&format!("{uid}:side(c3)")), "{faces:?}");
+        }
+    }
+    // A hole drawn in the filled profile: two rings, the hollow loft
+    // without a warning.
     let uid = doc
         .add_feature(&def(loft("F1", "F4", json!({}))), None)
         .unwrap()
         .uid;
-    let message = error(&doc, uid);
-    assert!(
-        message.contains(
-            "section 2: unsupported: the section has no hole, and a hollow loft needs one in every \
-             section"
-        ),
-        "{message}"
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": "F4", "center": [0, 0], "diameter": 20}),
     );
-    // The filled one first: the same about section 1.
-    let uid = doc
-        .add_feature(&def(loft("F4", "F1", json!({}))), None)
-        .unwrap()
-        .uid;
-    let message = error(&doc, uid);
-    assert!(
-        message.contains("section 1: unsupported: the section has no hole"),
-        "{message}"
-    );
-    // Refused before the kernel is asked.
-    assert_eq!(loft_count(&doc), 0);
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
+    assert!(face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
 }
 
 #[test]
-fn what_a_hollow_loft_does_not_take_is_refused_in_words() {
+fn a_surface_through_two_rings_lofts_the_outer_outlines_with_a_warning() {
+    let mut doc = rings();
+    let uid = doc
+        .add_feature(&def(loft("F1", "F3", json!({"surface": true}))), None)
+        .unwrap()
+        .uid;
+    assert_warned(
+        &doc,
+        uid,
+        &[
+            (
+                "section 1: the hole is not lofted: a surface loft goes through the outer \
+                 outlines",
+                "F1",
+            ),
+            (
+                "section 2: the hole is not lofted: a surface loft goes through the outer \
+                 outlines",
+                "F3",
+            ),
+        ],
+    );
+    assert!(!face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
+}
+
+#[test]
+fn a_profile_of_two_holes_lofts_the_outer_outlines_with_a_warning() {
+    let mut doc = rings();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [17.5, 0], "diameter": 2}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [-17.5, 0], "diameter": 2}),
+    );
+    let uid = doc
+        .add_feature(&def(loft("F1", "F3", json!({}))), None)
+        .unwrap()
+        .uid;
+    assert_warned(
+        &doc,
+        uid,
+        &[
+            (
+                "section 1: the holes are not lofted: a hollow loft needs one hole in every \
+                 section",
+                "F1",
+            ),
+            (
+                "section 2: the hole is not lofted: a hollow loft needs one hole in every \
+                 section",
+                "F3",
+            ),
+        ],
+    );
+    assert!(!face_names(&doc, uid).contains(&format!("{uid}:side(c3)")));
+}
+
+#[test]
+fn what_a_hollow_loft_does_not_take_is_refused_naming_the_sections() {
     let mut doc = rings();
     let refused = [
         (
             json!({"start_condition": {"type": "direction", "angle": 0, "weight": 1}}),
-            "unsupported: end conditions of a hollow loft",
-        ),
-        (
-            json!({"surface": true}),
-            "unsupported: a surface loft through sections with holes",
+            "sections 1 and 2: unsupported: end conditions of a hollow loft",
         ),
         (
             json!({"centerline": {"start": [0, 0, 0], "end": [0, 0, 30]}}),
-            "unsupported: a hollow loft that is closed, along a center line or through rails",
+            "sections 1 and 2: unsupported: a hollow loft that is closed, along a center line or \
+             through rails",
         ),
     ];
     for (extra, expected) in refused {
@@ -202,26 +304,11 @@ fn what_a_hollow_loft_does_not_take_is_refused_in_words() {
     let uid = doc.add_feature(&def(three), None).unwrap().uid;
     let message = error(&doc, uid);
     assert!(
-        message.contains("unsupported: a hollow loft through more than two sections"),
+        message.contains(
+            "sections 1, 2 and 3: unsupported: a hollow loft through more than two sections"
+        ),
         "{message}"
     );
-    // A profile of two holes.
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [17.5, 0], "diameter": 2}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [-17.5, 0], "diameter": 2}),
-    );
-    let uid = doc
-        .add_feature(&def(loft("F1", "F3", json!({}))), None)
-        .unwrap()
-        .uid;
-    let message = error(&doc, uid);
-    assert!(
-        message.contains("section 1: unsupported: a loft section with more than one hole"),
-        "{message}"
-    );
+    // Refused before the kernel is asked.
     assert_eq!(loft_count(&doc), 0);
 }

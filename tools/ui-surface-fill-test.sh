@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands
 # Blend Surface, Boundary Surface, Match Surface and Fair Surface of the
-# SURFACE group (mitcad#455) through the real UI (commands.md, "Surface
+# SURFACE group (mitcad#455) through the real UI (reference/sweeps-surfaces.md, "Surface
 # modelling"):
 #   - Blend Surface: from a box's top edge along y = 0 to the bottom edge
 #     there of a box 10 above, through the edges: a new surface body

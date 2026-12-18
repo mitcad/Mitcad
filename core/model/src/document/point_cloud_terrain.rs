@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Extract Contours and Terrain Volume of a point cloud (mitcad#3363;
-//! commands.md "Survey point clouds"; the algorithms in
+//! reference/import-export.md "Survey point clouds"; the algorithms in
 //! `crate::point_cloud_tools::terrain`).
 //!
 //! Both work from every point the cloud keeps: a full import's points are

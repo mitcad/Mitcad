@@ -414,13 +414,29 @@ impl MarkArm {
 }
 
 /// The direction a linear or an ordinate dimension measures along: the
-/// view's x, its y, or the line between its picks.
+/// view's x, its y, or the line between its picks; a linear one's also
+/// along or square to a straight edge of its view that it does not
+/// measure (mitcad#5429, its [`ViewAnnotation::reference`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Along {
     Horizontal,
     Vertical,
     Aligned,
+    /// Along its reference edge as the view shows it (mitcad#5429): the
+    /// distance of its picks projected onto the edge's direction.
+    ParallelToEdge,
+    /// Square to its reference edge as the view shows it (mitcad#5429):
+    /// the distance of its picks projected onto the edge's normal.
+    PerpendicularToEdge,
+}
+
+impl Along {
+    /// Whether it is set by a reference edge (mitcad#5429): Parallel to
+    /// Edge or Perpendicular to Edge.
+    pub fn by_edge(self) -> bool {
+        matches!(self, Self::ParallelToEdge | Self::PerpendicularToEdge)
+    }
 }
 
 /// A point of an edge or a round face.
@@ -1538,6 +1554,60 @@ pub struct ViewAnnotation {
     pub reverse_a: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub reverse_b: bool,
+    /// A linear dimension's reference edge (mitcad#5429): the straight
+    /// edge of its view whose direction it measures along (Parallel to
+    /// Edge) or square to (Perpendicular to Edge), picked whole and found
+    /// again on every draw, so the direction follows the model and the
+    /// view. None (older files, every other direction).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<ViewPick>,
+}
+
+impl ViewAnnotation {
+    /// Its picks and then its reference edge, if it has one (mitcad#5429):
+    /// every pick it keeps of the model.
+    pub fn all_picks(&self) -> impl Iterator<Item = &ViewPick> {
+        self.picks.iter().chain(self.reference.as_ref())
+    }
+
+    /// [`ViewAnnotation::all_picks`], to change in place (a body renamed,
+    /// an occurrence path followed, a copy's ids).
+    pub fn all_picks_mut(&mut self) -> impl Iterator<Item = &mut ViewPick> {
+        self.picks.iter_mut().chain(self.reference.as_mut())
+    }
+
+    /// Why its reference edge (mitcad#5429) is not one it can keep, if it
+    /// is not: one only with Parallel to Edge or Perpendicular to Edge, of
+    /// a linear dimension, which needs one; a model edge picked whole.
+    fn check_reference(&self) -> Result<(), String> {
+        let by_edge = self.along.is_some_and(Along::by_edge);
+        match (&self.reference, by_edge) {
+            (None, false) => Ok(()),
+            (None, true) => Err(
+                "a dimension parallel or perpendicular to an edge needs that edge: pick a \
+                 straight edge of its view"
+                    .to_owned(),
+            ),
+            (Some(_), false) => Err(
+                "only a dimension parallel or perpendicular to an edge keeps a reference edge"
+                    .to_owned(),
+            ),
+            (Some(reference), true) => {
+                if reference.point.is_some()
+                    || reference.along.is_some()
+                    || reference.crossing.is_some()
+                    || reference.drawn.is_some()
+                    || reference.extreme.is_some()
+                {
+                    return Err(
+                        "the reference edge is a straight edge of the model, picked whole"
+                            .to_owned(),
+                    );
+                }
+                reference.check()
+            }
+        }
+    }
 }
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
@@ -1834,6 +1904,7 @@ impl ViewAnnotation {
             arrows: None,
             reverse_a: false,
             reverse_b: false,
+            reference: None,
         }
     }
 
@@ -2038,7 +2109,10 @@ impl ViewAnnotation {
             (AnnotationType::Linear, None) => {
                 return Err("a linear dimension measures along a direction".to_owned());
             }
-            (AnnotationType::Ordinate, None | Some(Along::Aligned)) => {
+            (
+                AnnotationType::Ordinate,
+                None | Some(Along::Aligned | Along::ParallelToEdge | Along::PerpendicularToEdge),
+            ) => {
                 return Err("an ordinate dimension measures along the view's x or y".to_owned());
             }
             (AnnotationType::Linear | AnnotationType::Ordinate, Some(_)) | (_, None) => {}
@@ -2046,6 +2120,9 @@ impl ViewAnnotation {
                 return Err("this kind of annotation has no direction to measure along".to_owned());
             }
         }
+        // A reference edge with Parallel to Edge or Perpendicular to Edge
+        // (mitcad#5429).
+        self.check_reference()?;
         if let Some(offset) = self.line_offset
             && !offset.is_finite()
         {
@@ -2363,6 +2440,12 @@ pub enum SketchItem {
         pen: SketchPen,
         /// Empty, or the references of `from` and `to`.
         refs: Vec<Option<ViewPick>>,
+        /// A side of a drawn rectangle (mitcad#5357): the rectangle's id,
+        /// its first side's. Its four sides, in the order of their ids,
+        /// each start where the one before ends; the rectangle is edited
+        /// and selected as one while all four are there. None for a line
+        /// drawn alone (and a rectangle drawn before mitcad#5357).
+        rectangle: Option<u32>,
     },
     /// Counter-clockwise from `start` to `end` (radians; `end` - `start`
     /// up to a whole turn).
@@ -2446,6 +2529,9 @@ enum SketchItemFile {
         from_ref: Option<ViewPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to_ref: Option<ViewPick>,
+        /// The rectangle it is a side of (mitcad#5357), left out when none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rectangle: Option<u32>,
     },
     Arc {
         id: u32,
@@ -2496,6 +2582,7 @@ impl From<&SketchItem> for SketchItemFile {
                 to,
                 pen,
                 refs,
+                rectangle,
             } => {
                 let (name, width, pattern) = pen.file_fields();
                 Self::Line {
@@ -2507,6 +2594,7 @@ impl From<&SketchItem> for SketchItemFile {
                     pattern,
                     from_ref: ref_at(refs, 0),
                     to_ref: ref_at(refs, 1),
+                    rectangle: *rectangle,
                 }
             }
             SketchItem::Arc {
@@ -2571,12 +2659,14 @@ impl From<SketchItemFile> for SketchItem {
                 pattern,
                 from_ref,
                 to_ref,
+                rectangle,
             } => Self::Line {
                 id,
                 from,
                 to,
                 pen: SketchPen::default().chosen(pen, width, pattern),
                 refs: refs_of(vec![from_ref, to_ref]),
+                rectangle,
             },
             SketchItemFile::Arc {
                 id,
@@ -2686,6 +2776,21 @@ impl SketchItem {
     pub fn set_refs(&mut self, given: Vec<Option<ViewPick>>) {
         if let Self::Line { refs, .. } | Self::Arc { refs, .. } = self {
             *refs = refs_of(given);
+        }
+    }
+
+    /// The drawn rectangle a line is a side of (mitcad#5357): its id.
+    pub fn rectangle(&self) -> Option<u32> {
+        match self {
+            Self::Line { rectangle, .. } => *rectangle,
+            _ => None,
+        }
+    }
+
+    /// A line made a side of the rectangle `of`, or loose (None).
+    pub fn set_rectangle(&mut self, of: Option<u32>) {
+        if let Self::Line { rectangle, .. } = self {
+            *rectangle = of;
         }
     }
 

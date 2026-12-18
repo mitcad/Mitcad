@@ -5,7 +5,7 @@
 //! `add_annotation`, `edit_annotation` and `delete_annotation` beside them,
 //! and how each pair of picks is measured at the timeline marker, as the
 //! `measure` query measures them (mitcad#646, mitcad#647). See
-//! `commands.md`, "Measurement objects" and "Annotations".
+//! `reference/construction-measure.md`, "Measurement objects" and "Annotations".
 //!
 //! The geometry of a dimension is worked out here, in the design's
 //! coordinates: the two ends of a length (the closest points, the offset

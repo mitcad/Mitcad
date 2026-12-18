@@ -34,6 +34,9 @@ struct DisplayEnvironment {
   // default until the toolbar panel shows on Wayland (mitcad#2031): a Wayland
   // session runs MitCad on X11 (XWayland) with Qt's EGL integration.
   bool waylandOptIn = false;
+  // MITCAD_GRAPHICS_TRIED: the graphics options earlier starts of this run
+  // tried (comma-separated keys, graphicsFallback); empty in a first start.
+  QString graphicsTried;
 };
 
 struct DisplayPlatformChoice {
@@ -46,6 +49,15 @@ struct DisplayPlatformChoice {
   // Wayland was asked for first (a Wayland session): the platform that
   // runs being xcb then means Qt fell back.
   bool waylandFirst = false;
+  // QT_XCB_GL_INTEGRATION as the start found it, where Qt may run on X11
+  // and the choice leaves it (mitcad#5171): the line names it, as it
+  // decides how the window and the 3D view draw (xcb_glx: the view in an
+  // EGL context of its own, read back). Set by the user or by the graphics
+  // check's start again (GraphicsFallback).
+  QString environmentXcbGlIntegration;
+  // The environment's graphicsTried: this start is the graphics check's
+  // start again after those options failed it.
+  QString graphicsTried;
 };
 
 // The current process's variables.
@@ -61,7 +73,11 @@ void applyDisplayPlatform(const DisplayPlatformChoice& choice);
 // The start-up's line after "Display platform: ", once Qt has started
 // `platformName` (QGuiApplication::platformName()), e.g.
 // "wayland (a Wayland session: WAYLAND_DISPLAY wayland-0)" or
-// "xcb (the Wayland platform did not start; Qt fell back to X11)".
+// "xcb (the Wayland platform did not start; Qt fell back to X11)". An X11
+// integration the start found set is named with its variable, and a start
+// again of the graphics check says so (mitcad#5171): "xcb (QT_QPA_PLATFORM
+// xcb; OpenGL through xcb_glx (QT_XCB_GL_INTEGRATION); started again after
+// the graphics check failed on xcb_egl)".
 QString displayPlatformDescription(const DisplayPlatformChoice& choice, const QString& platformName);
 
 // The start when the window cannot draw with OpenGL (mitcad#2292, GitHub

@@ -225,7 +225,7 @@ QString MainWindow::previewAnnotation(const QJsonObject& asked) {
     return QString();
   }
   // Placed by the model as Add will place it: in the view as it is, with
-  // nothing stored (commands.md, "Annotations": a preview).
+  // nothing stored (reference/drawing-annotations.md, "Annotations": a preview).
   const QJsonObject view = annotationView();
   QJsonObject request = asked;
   request.insert(QStringLiteral("view"), view);

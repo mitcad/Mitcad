@@ -272,3 +272,58 @@ fn an_edit_that_builds_clears_the_note() {
     b.doc.delete_feature(b.extrude, false).unwrap();
     assert_eq!(b.doc.import_notes().count(), 0);
 }
+
+/// mitcad#5379 (GitHub mitcad/Mitcad#1731): an import's stand-in at the end
+/// of the timeline, a base feature that replaces Body1 with the file's
+/// body, masks an edit before it. Its note stays information until an edit
+/// rebuilds Body1 before it; then it warns that changes before it do not
+/// show, until undo. An edit that rebuilds nothing before it leaves it
+/// information.
+#[test]
+fn a_stand_in_warns_when_it_masks_an_edit_before_it() {
+    const STAND_IN: &str = "Stands in for Extrude28 (its sketch has no profiles)";
+    const MASKS: &str = "Replaces the bodies of earlier features: changes before it do not show";
+    let b = block();
+    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
+    let mut saved: Value = serde_json::from_str(&b.doc.to_json()).unwrap();
+    saved["features"].as_array_mut().unwrap().push(json!({
+        "uid": "F3", "name": "Base1", "type": "base", "bodies": [{"brep": brep}],
+        "replaces": [b.body.to_string()]
+    }));
+    let mut doc = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
+    doc.recompute();
+    let stand_in: mitcad_model::FeatureUid = "F3".parse().unwrap();
+    doc.set_import_notes(&[(stand_in, STAND_IN.to_owned())])
+        .unwrap();
+    assert_eq!(item(&doc, "Base1")["status"], "ok");
+    assert_eq!(item(&doc, "Base1")["level"], "info");
+    // A sketch after it: nothing before it is rebuilt.
+    doc.add_sketch(mitcad_model::features::SketchPlane::Xy)
+        .unwrap();
+    assert_eq!(item(&doc, "Base1")["level"], "info");
+    // Extrude1's distance: Body1 is built again before the stand-in.
+    doc.set_parameter("d3", 30.0).unwrap();
+    let base = item(&doc, "Base1");
+    assert_eq!(base["status"], "warning", "{base}");
+    assert_eq!(base["level"], "warning", "{base}");
+    assert_eq!(
+        base["notices"],
+        json!([{"level": "warning", "message": MASKS, "target": "F3"},
+               {"level": "info", "message": STAND_IN, "target": "F3"}])
+    );
+    assert_eq!(doc.import_note(stand_in), Some(STAND_IN));
+    // Only the stand-in warns.
+    assert_eq!(item(&doc, "Extrude1")["level"], Value::Null);
+    // It keeps warning through another edit, and undo takes it back.
+    doc.set_parameter("d3", 35.0).unwrap();
+    assert_eq!(item(&doc, "Base1")["level"], "warning");
+    doc.undo();
+    doc.undo();
+    assert_eq!(item(&doc, "Base1")["level"], "info");
+    assert!(
+        item(&doc, "Base1")["notices"]
+            .to_string()
+            .find(MASKS)
+            .is_none()
+    );
+}

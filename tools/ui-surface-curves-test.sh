@@ -7,8 +7,9 @@
 # once in the Floating and once in the Docked layout, on a 20 mm cube that
 # mitcad-cli makes: in a 1280 x 800 window the group's buttons (Curve on
 # Face, Blend Curve, Intersection Curve, Offset Curve) and its menu of the
-# five curve commands; in a 900 x 700 window the group, or the tab's » that
-# holds it, still in sight.
+# curve commands; in a 900 x 700 window the group, or the tab's » that
+# holds it, still in sight; the Solid tab's Create menu with Helix after Loft
+# and its Curves submenu holding the same curve commands (mitcad#5358).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-curves-test.sh
@@ -51,6 +52,8 @@ for layout in floating docked; do
   ui_expect_log 'Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.blend_curve, solid.intersection_curve, surface.offset_curve' \
     "the Curves group's buttons ($layout)"
   ui_expect_log 'Ribbon menu SURFACE/CURVES: ' "the Curves group's menu ($layout)"
+  ui_expect_log 'Curve Through Points | Curve on Face | Offset Curve]' \
+    "Solid > Create > Curves holds the same curve commands ($layout)"
   cp -f "$UI_LOG" "$work/$layout.log"
 done
 ui_finish 'UI Surface tab Curves group'

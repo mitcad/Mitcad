@@ -1535,7 +1535,7 @@ CommandDef materialCommand(const CommandContext& context) {
         return command;
       };
       // The material's appearance replaces the bodies'; with Keep
-      // appearances set by hand, the model keeps those (commands.md,
+      // appearances set by hand, the model keeps those (reference/app-and-agents.md,
       // Materials).
       // An appearance chosen among the material's (mitcad#1055) goes as
       // `appearance_id`, in the place of `appearance`.

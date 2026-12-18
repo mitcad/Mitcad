@@ -4,7 +4,7 @@
 //! `mitcad_model::print_plates`): plates added, edited, ordered and
 //! deleted, bodies and occurrences put on them with their counts, the
 //! plates listed and a plate's layout drawn beside the design. See
-//! `commands.md`, "Print plates".
+//! `reference/printing.md`, "Print plates".
 
 use std::collections::BTreeMap;
 

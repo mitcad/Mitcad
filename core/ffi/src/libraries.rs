@@ -98,7 +98,7 @@ pub fn configure_libraries(json: &str) -> Result<String, VcsError> {
     Ok(answer.to_string())
 }
 
-/// Runs a library command (commands.md, "Component libraries"); a fetch
+/// Runs a library command (reference/linked-designs.md, "Component libraries"); a fetch
 /// reports its progress to `control` and stops when it is cancelled.
 /// `library_check` also holds the slot connectors' hole frames to their
 /// holes, with the geometry kernel ([`hole_frame_errors`]).

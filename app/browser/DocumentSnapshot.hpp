@@ -96,6 +96,10 @@ struct DocumentSnapshot {
     // `acknowledged`): still `warning` in status and level, but shown as
     // ok (not yellow, not in the badge's count) while it reads the same.
     bool acknowledged = false;
+    // A curve feature (mitcad#5358: the timeline's `curve_feature`, the
+    // model's FeatureDef::curve_feature): makesCurve() follows it, so that
+    // a curve type of the model is never missed here.
+    bool curveFeature = false;
     // A linked point or hole of a mount whose holes are out of date
     // (mitcad#4374, the build_mounts query): the mounted component's uid
     // and the model's message; empty for any other feature. The timeline
@@ -127,15 +131,21 @@ struct DocumentSnapshot {
     // take: an Intersection Curve (mitcad#1405), a Helix Curve
     // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
     // (mitcad#3116), a Reference Edges (mitcad#3200), a 3D Equation
-    // Curve (mitcad#3222), a Composite Curve (mitcad#3866) or a Curve
-    // Through Points (mitcad#4130).
+    // Curve (mitcad#3222), a Curve on Face or an Offset Curve (mitcad#3532,
+    // mitcad#5358), a Composite Curve (mitcad#3866) or a Curve Through
+    // Points (mitcad#4130). The types for the places that have only a type;
+    // the model's FeatureDef::CURVE_FEATURE_TYPES are the list, and its
+    // test the_application_lists_every_curve_feature_type reads this one.
     static bool makesCurve(const QString& featureType) {
       return featureType == QStringLiteral("intersection_curve") || featureType == QStringLiteral("helix_curve") ||
              featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
              featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve") ||
+             featureType == QStringLiteral("curve_on_face") || featureType == QStringLiteral("offset_curve") ||
              featureType == QStringLiteral("composite_curve") || featureType == QStringLiteral("curve_through_points");
     }
-    bool makesCurve() const { return makesCurve(type); }
+    // A curve feature: the model's mark (the timeline's `curve_feature`),
+    // or its type.
+    bool makesCurve() const { return curveFeature || makesCurve(type); }
     // Construction planes, axes and points, the curve features
     // (mitcad#1405, mitcad#1777) and coordinate systems (mitcad#1775): the
     // Browser's Construction folder, their light bulbs.
@@ -272,6 +282,9 @@ struct DocumentSnapshot {
     bool policyKnown = false;
     QString policyPreset;
     QStringList policyOff;
+    // How its components move (mitcad#5279, the policy's `movement`):
+    // "free", "joints" or "play".
+    QString policyMovement = QStringLiteral("free");
   };
   struct Body {
     QString uid;

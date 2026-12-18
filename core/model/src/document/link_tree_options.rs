@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A design linked with its components and options (mitcad#2695;
-//! `commands.md`, "A whole design linked with its components" and "Options
+//! `reference/linked-designs.md`, "A whole design linked with its components" and "Options
 //! of inserted components"; `docs/configurations.md`, decision 8).
 //!
 //! `insert_component` of a design with components (`link_tree.rs`) with

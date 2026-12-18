@@ -33,7 +33,7 @@ for frontend in qt native; do
 wait-idle
 expect-model-bodies 1 48000
 command solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 DRIVER
     if [ "$frontend" = native ]; then
       cat >> "$script" <<'DRIVER'
@@ -57,7 +57,7 @@ key Ctrl+a
 type Height
 key Return
 expect-log 'Table Sizes column 2 renamed: Value -> Height'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 expect-model-bodies 1 48000
 DRIVER
@@ -101,7 +101,7 @@ type abc
 key Return
 expect-log 'Table Sizes row 2 Height: abc refused:'
 wait-idle
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-bodies 1 48000
 expect-undo-depth ${beforeInvalid} 0
 DRIVER
@@ -125,7 +125,7 @@ type 2.5
 key Return
 expect-log 'Table Sizes row 2 Height: 2\.5'
 wait-idle
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-model-bodies 1 60000
 expect-undo-depth ${beforeInvalid} 1
 DRIVER

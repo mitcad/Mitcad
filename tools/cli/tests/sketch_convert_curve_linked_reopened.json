@@ -1,0 +1,10 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design sketch_convert_curve_linked.json saved, opened again (mitcad#4153): the linked record k8 is there with Tolerance 0.5 and its pieces, and A's length changed to 45 after reopening still moves the arc and C, the record current."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","sources":[{"curve":"c5"},{"curve":"c6"},{"curve":"c8"}],
+     "settings":{"tolerance":0.5},"results":[{"pieces":["c5","c6","c8"]}],"state":"current"}]}}},
+  {"cmd":"sketch.set_dimension","sketch":"F1","dimension":"k3","value":45},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c8"}},"result":{"start":[65,20,0],"end":[65,60,0]}}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[{"id":"k8","state":"current"}]}}}
+]

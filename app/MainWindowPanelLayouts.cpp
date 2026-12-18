@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "DocumentFrame.hpp"
+#include "browser/BrowserController.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/DesignTags.hpp"
 #include "framework/DockState.hpp"
@@ -29,13 +30,6 @@
 
 namespace mitcad {
 namespace {
-
-// The separator between a frameless floating panel's own name and its
-// design's in its title row: "Projects — Bracket".
-const QString& titleSeparator() {
-  static const QString separator = QStringLiteral(" — ");
-  return separator;
-}
 
 QList<QDockWidget*> docksOf(const QMainWindow& window) {
   return window.findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly);
@@ -164,6 +158,10 @@ QString MainWindow::designCueName() const {
 
 void MainWindow::updateDesignCue() {
   m_designCueShownName = designCueName();
+  // The Parameters window names its design too (mitcad#5185).
+  if (m_controller != nullptr) {
+    m_controller->setDesignName(m_designCueShownName);
+  }
   if (m_nativeUi) {
     return;
   }
@@ -189,7 +187,8 @@ void MainWindow::updateDesignCue() {
       dock->setProperty("mitcadPanelTitle", plain);
       // Framed panels show the design cue separately inside the window.
       const bool combinedTitle = dock->isFloating() && !FloatingPanelWindow::installedOn(dock) && !name.isEmpty();
-      const QString wanted = combinedTitle ? plain + titleSeparator() + name : plain;
+      // "Projects — Bracket" (designCueTitle, as the Parameters window's).
+      const QString wanted = combinedTitle ? designCueTitle(plain, name) : plain;
       dock->setProperty("mitcadPanelCueTitle", wanted);
       if (current != wanted) {
         dock->setWindowTitle(wanted);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! How the design shows lengths (mitcad#3252,
-//! `mitcad_model::Document::set_length_display`; see `commands.md`,
+//! `mitcad_model::Document::set_length_display`; see `reference/core.md`,
 //! "Fractional inch display"): the `set_length_display` command. The
 //! `document` query's `units` has the display as `length_display`.
 

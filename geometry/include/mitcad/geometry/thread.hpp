@@ -206,6 +206,22 @@ struct ThreadSpec {
   double undercut_radius = 0.0;
   double undercut_angle = 0.0;
   std::vector<UndercutEnds> undercut_ends;
+  // How a modelled straight thread's grooves meet its undercut
+  // (mitcad#5242). At an end with one, the undercut decides where they
+  // end: they run on past the end of the part (or stop before the face's
+  // end, where the part reaches it) through the groove's transition to a
+  // tenth of a pitch past where the transition reaches the thread's root,
+  // so that no flat wall is left before the groove, but never closer than
+  // kRunOutClearance pitches to where the arc of the groove's corner starts
+  // (the bottom's far end where it has no radius), so that the corner and
+  // the shoulder or the hole's floor beyond it stay whole, also where the
+  // bottom lies on the crest's side of the root. They neither run out
+  // past the face's end nor along a chamfer's cone there. The undercut is
+  // cut after them. `undercut_flat_ends` keeps them as they were cut
+  // before (designs saved before it): stopped flat at an end of the part
+  // inside the face, and run on through the groove where the part reaches
+  // the face's end.
+  bool undercut_flat_ends = false;
   // Rounded crests and roots (mitcad#4160; the Whitworth profile's, r =
   // 0.137329 P): above 0 the radius of the arcs. Each crest is one arc
   // tangent to both flanks whose top touches the crest diameter (an

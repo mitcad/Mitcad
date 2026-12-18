@@ -8,7 +8,7 @@
 //! volumes and boxes, the body count, the failed features and the new
 //! warnings, compared with the current value. The document, its undo
 //! history and its results are left as they were. One time limit covers
-//! all values, as `model_render`'s covers its render. See `commands.md`,
+//! all values, as `model_render`'s covers its render. See `reference/parameters.md`,
 //! "A parameter's range tried on a copy".
 
 use std::sync::Arc;

@@ -172,7 +172,7 @@ QString actualText(const QJsonValue& value, const LengthFormat& units) {
   return listLengthText(height, units) + separator + listLengthText(width, units);
 }
 
-// A cut row's timber columns (mitcad#478; commands.md, "BUILD: timber
+// A cut row's timber columns (mitcad#478; reference/build.md, "BUILD: timber
 // construction", *Lists*): material, grade, finish, nominal and actual
 // section, running length, volume; empty for a row that is no timber.
 QStringList timberCells(const QJsonObject& row, bool namedNominal, const LengthFormat& units) {
@@ -189,7 +189,7 @@ QStringList timberCells(const QJsonObject& row, bool namedNominal, const LengthF
           timberVolumeText(row.value(QStringLiteral("volume")), units)};
 }
 
-// A cut row's profiled board columns (mitcad#477; commands.md, "BUILD:
+// A cut row's profiled board columns (mitcad#477; reference/build.md, "BUILD:
 // timber construction", *Profiled boards*): the profile, the cover width
 // and the area covered; empty for a row that is no profiled board.
 QStringList boardCells(const QJsonObject& row, const LengthFormat& units) {

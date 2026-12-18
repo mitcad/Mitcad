@@ -562,12 +562,13 @@ const TABLES: [(&str, &[&str]); 9] = [
 ];
 
 /// The header variables MitCad writes, with the group of each one's value.
-const HEADER: [(&str, i32); 5] = [
+const HEADER: [(&str, i32); 6] = [
     ("$ACADVER", 1),
     ("$DWGCODEPAGE", 3),
     ("$HANDSEED", 5),
     ("$INSUNITS", 70),
     ("$MEASUREMENT", 70),
+    ("$LWDISPLAY", 290),
 ];
 
 /// A record with a handle, for the reference checks at the end.

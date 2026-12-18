@@ -341,6 +341,75 @@ pub struct PlacedView {
     /// Texts it writes beside its lines: a Flat Pattern's bend notes
     /// (mitcad#2280).
     pub notes: Vec<ViewNote>,
+    /// Which of its bodies draw their hidden and tangent lines when the
+    /// view chose that per body (mitcad#5158); None: every body as its
+    /// `spec` says, as before.
+    pub body_lines: Option<BodyLines>,
+}
+
+/// Whether each body a view shows draws its hidden lines and its tangent
+/// lines, where the view chose that per body (mitcad#5158). The view is
+/// projected with hidden (tangent) lines when any body wants them, so that
+/// every body it shows still hides the others' lines; then only the bodies
+/// that want them keep theirs ([`BodyLines::keep`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BodyLines {
+    /// The view's own Hidden Edges and Tangent Edges: what a line of no
+    /// known body follows (a weld bead's outline the drawing adds).
+    pub hidden: bool,
+    pub tangent: bool,
+    /// Each body's (hidden, tangent), by its index among those projected
+    /// ([`ViewEdge::source`]).
+    pub bodies: Vec<(bool, bool)>,
+}
+
+impl BodyLines {
+    /// Whether the hidden lines of the body `source` are drawn.
+    pub fn hidden_of(&self, source: Option<usize>) -> bool {
+        source
+            .and_then(|k| self.bodies.get(k))
+            .map_or(self.hidden, |b| b.0)
+    }
+
+    /// Whether the tangent lines of the body `source` are drawn.
+    pub fn tangent_of(&self, source: Option<usize>) -> bool {
+        source
+            .and_then(|k| self.bodies.get(k))
+            .map_or(self.tangent, |b| b.1)
+    }
+
+    /// Whether any body draws its hidden lines: what the view is projected
+    /// with.
+    pub fn any_hidden(&self) -> bool {
+        self.bodies.iter().any(|b| b.0)
+    }
+
+    /// Whether any body draws its tangent lines.
+    pub fn any_tangent(&self) -> bool {
+        self.bodies.iter().any(|b| b.1)
+    }
+
+    /// Whether a line is drawn: a hidden one only of a body that draws its
+    /// hidden lines, a tangent one (seen or hidden) only of a body that
+    /// draws its tangent lines; every other line.
+    pub fn draws(&self, edge: &ViewEdge) -> bool {
+        (edge.visible || self.hidden_of(edge.source))
+            && (edge.kind != ViewEdgeKind::Smooth || self.tangent_of(edge.source))
+    }
+
+    /// A projection with only the lines it draws ([`BodyLines::draws`]);
+    /// its cut faces as they are.
+    pub fn keep(&self, projection: &ViewProjection) -> ViewProjection {
+        ViewProjection {
+            edges: projection
+                .edges
+                .iter()
+                .filter(|e| self.draws(e))
+                .cloned()
+                .collect(),
+            ..projection.clone()
+        }
+    }
 }
 
 /// A text a view writes beside one of its lines (mitcad#2280: a Flat
@@ -487,6 +556,32 @@ impl LinePens {
 }
 
 impl PlacedView {
+    /// Whether it draws the hidden lines of the body `source` (its index
+    /// among those projected; None, a line of no known body): its own per
+    /// body choice where it has one (mitcad#5158), else its spec's.
+    pub fn draws_hidden(&self, source: Option<usize>) -> bool {
+        self.body_lines
+            .as_ref()
+            .map_or(self.spec.hidden, |b| b.hidden_of(source))
+    }
+
+    /// Whether it draws the tangent lines of the body `source`, as
+    /// [`PlacedView::draws_hidden`].
+    pub fn draws_tangent(&self, source: Option<usize>) -> bool {
+        self.body_lines
+            .as_ref()
+            .map_or(self.spec.smooth, |b| b.tangent_of(source))
+    }
+
+    /// Whether it draws every body's hidden and tangent lines: then no
+    /// edge it projects is left out of it.
+    pub fn draws_all_hidden_and_tangent(&self) -> bool {
+        match &self.body_lines {
+            None => self.spec.hidden && self.spec.smooth,
+            Some(b) => b.hidden && b.tangent && b.bodies.iter().all(|(h, t)| *h && *t),
+        }
+    }
+
     /// Its box on the sheet.
     pub fn sheet_box(&self) -> Bounds {
         let mut b = Bounds::empty();
@@ -600,6 +695,91 @@ pub struct DetailMark {
     pub letter_offset: P2,
 }
 
+/// An auxiliary view's viewing arrow on its parent (mitcad#5184): a thin
+/// arrow pointing along the direction of sight at the middle of the edge
+/// the view was taken square to, standing off it on the side the view
+/// looks from, with the view's letter behind it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewArrowMark {
+    /// The view it is drawn on (an index into the sheet's views).
+    pub on: usize,
+    /// The model point it points at: the edge's middle.
+    pub origin: Vec3,
+    /// The auxiliary view's direction to its eye (in the parent's plane).
+    pub toward_eye: Vec3,
+    pub letter: String,
+    /// How far its letter stands behind the arrow, sheet mm (the drawing's
+    /// letter gap, as a section's).
+    pub letter_gap: f64,
+    /// Its letter's height, sheet mm (the drawing's View Label Height).
+    pub letter_height: f64,
+    /// Its letter moved by hand: its offset on the sheet (mm) from its
+    /// place behind the arrow.
+    pub letter_offset: P2,
+    /// The arrow moved by hand along its line of sight, sheet mm from its
+    /// place [`ARROW_REACH`] off the edge, away from the edge positive; its
+    /// letter follows it.
+    pub arrow_offset: f64,
+}
+
+/// Where an auxiliary view's viewing arrow stands on the sheet
+/// (mitcad#5184): its tip, the way out from the edge along it (a unit
+/// vector, what a drag of the arrow moves along) and its letter's anchor
+/// (the middle of its baseline).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewArrowPlace {
+    pub tip: P2,
+    pub outward: P2,
+    pub letter: P2,
+}
+
+/// How long a viewing arrow's shaft is, sheet mm (as a section arrow's).
+const VIEW_ARROW_SHAFT: f64 = 8.0;
+
+/// A viewing arrow's place on the sheet; None when the view it is drawn on
+/// is not drawn or does not see the direction of sight across its plane.
+pub fn view_arrow_place(views: &[PlacedView], mark: &ViewArrowMark) -> Option<ViewArrowPlace> {
+    let view = views.get(mark.on)?;
+    let x = view.spec.x_axis;
+    let y = view.spec.y_axis();
+    let out = [dot(mark.toward_eye, x), dot(mark.toward_eye, y)];
+    if len2(out) < 1e-9 {
+        return None;
+    }
+    let outward = unit2(out);
+    let at = view.map.at(view.spec.project(mark.origin));
+    let tip = add2(at, mul2(outward, ARROW_REACH + mark.arrow_offset));
+    let tail = add2(tip, mul2(outward, VIEW_ARROW_SHAFT));
+    // As a section's letter behind its arrow (mitcad#4360: a taller
+    // letter further from it, its baseline lower).
+    let grown = (mark.letter_height - SECTION_LETTER) / 2.0;
+    let drop = mark.letter_height * DIMENSION_TEXT / (2.0 * SECTION_LETTER);
+    let label = add2(tail, mul2(outward, mark.letter_gap + grown));
+    Some(ViewArrowPlace {
+        tip,
+        outward,
+        letter: add2([label[0], label[1] - drop], mark.letter_offset),
+    })
+}
+
+/// An auxiliary view's viewing arrow with its letter (mitcad#5184).
+fn view_arrow(views: &[PlacedView], mark: &ViewArrowMark) -> Option<Group> {
+    let place = view_arrow_place(views, mark)?;
+    let mut g = Group::new("view-arrow");
+    let tail = add2(place.tip, mul2(place.outward, VIEW_ARROW_SHAFT));
+    let sight = mul2(place.outward, -1.0);
+    g.line(Pen::Thin, tail, sub2(place.tip, mul2(sight, 0.5)));
+    arrow(&mut g, place.tip, sight);
+    g.text(
+        place.letter,
+        mark.letter_height,
+        0.0,
+        Anchor::Middle,
+        mark.letter.clone(),
+    );
+    Some(g)
+}
+
 /// A sheet's size, orientation and projection method.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SheetSetup {
@@ -655,6 +835,8 @@ pub struct SheetContent {
     pub views: Vec<PlacedView>,
     pub sections: Vec<SectionMark>,
     pub details: Vec<DetailMark>,
+    /// The auxiliary views' viewing arrows on their parents (mitcad#5184).
+    pub arrows: Vec<ViewArrowMark>,
     /// In the coordinates of the views' model.
     pub holes: Vec<HoleInput>,
     pub sketch_dimensions: Vec<SketchDimension>,
@@ -1592,6 +1774,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
             pens: LinePens::default(),
             notes: Vec::new(),
             cut_patterns: Vec::new(),
+            body_lines: None,
         });
     }
     // Touching bodies hatched apart (mitcad#3135): every view projects the
@@ -1623,6 +1806,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
         views,
         sections,
         details: Vec::new(),
+        arrows: Vec::new(),
         holes: input.holes.clone(),
         sketch_dimensions: input.sketch_dimensions.clone(),
         annotations: Vec::new(),
@@ -1858,6 +2042,12 @@ pub fn render(
     for mark in &content.details {
         if let Some(view) = views.get(mark.on) {
             groups.push(detail_circle(view, mark));
+        }
+    }
+    // The auxiliary views' viewing arrows (mitcad#5184).
+    for mark in &content.arrows {
+        if let Some(g) = view_arrow(views, mark) {
+            groups.push(g);
         }
     }
     // The annotations placed on the views and the sheet.

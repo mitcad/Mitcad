@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# Shortcuts typed with the system's own Russian and Ukrainian keyboard
+# layouts (mitcad#5001, GitHub mitcad/Mitcad#1682), after a restart with the
+# keys that shortcut-sequences.mitcad-ui saved: G, R for 2-Point Rectangle
+# and G, R, R for 2-Point Rounded Rectangle, in Sketch1 of
+# shortcut-sequences.json. key-layout types each key at its place as the
+# system's own layout data types it there (the place from the system's US
+# English layout, the letter from the Russian or Ukrainian one), and
+# Windows and macOS deliver it through their own input path, so Qt makes
+# the event as from a person's keyboard and KeyPosition's native-code
+# tables are checked against the system (platform/KeyboardLayoutInput.hpp).
+# For each layout:
+#   1. G, R and a pause: 2-Point Rectangle only, after the pause.
+#   2. G, R, R: 2-Point Rounded Rectangle only, at once.
+#   3. L's place: Line (a one-key shortcut).
+#   4. In the command search's field L's place types the layout's letter:
+#      no shortcut runs.
+# Run by tools/ui-shortcut-sequences-test.sh (Linux: the XKB data's codes,
+# sent by the driver), tools/ui-windows-shortcut-sequences-test.ps1
+# (Windows) and tools/ui-macos-shortcut-sequences-test.sh (macOS), each
+# after the restart of shortcut-sequences-wait.mitcad-ui.
+wait-idle 30
+command view.fit
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+
+# --- The Russian layout.
+# 1. G, R and a pause: only 2-Point Rectangle.
+focus-widget modelView
+mark
+key-layout ru g r
+wait-log '^Key layout ru: the place of G \(native scan code [0-9]+, native virtual key [0-9]+\) types U\+041F \(п\)$'
+wait-log '^Key layout ru: the place of R \(native scan code [0-9]+, native virtual key [0-9]+\) types U\+041A \(к\)$'
+wait-log '^Shortcut sequence waits for a third key: G, R$'
+wait-log '^Shortcut sequence after the pause: G, R$' 10
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Sketch tool 2-Point Rounded Rectangle$'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+
+# 2. G, R, R: only 2-Point Rounded Rectangle.
+focus-widget modelView
+mark
+key-layout ru g r r
+wait-log '^Shortcut sequence: G, R, R$'
+wait-log '^Sketch tool 2-Point Rounded Rectangle$'
+sleep 1500
+expect-no-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rounded Rectangle'
+wait-idle
+
+# 3. L's place: Line.
+focus-widget modelView
+mark
+key-layout ru l
+wait-log '^Key layout ru: the place of L \(.*\) types U\+0414 \(д\)$'
+wait-log '^Sketch tool Line$'
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+
+# 4. The command search's field types the layout's letter.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+key-layout ru l
+wait-log '^Key layout ru: the place of L '
+sleep 500
+expect-widget-property commandSearchInput text д
+expect-no-log '^Shortcut by the key.s position'
+expect-no-log '^Sketch tool Line$'
+key Escape
+wait-log '^Command search closed$'
+wait-idle
+
+# --- The Ukrainian layout: the same keys (S's place types і here, ы in
+# the Russian layout; G, R and L type the same letters).
+# 1. G, R and a pause: only 2-Point Rectangle.
+focus-widget modelView
+mark
+key-layout ua g r
+wait-log '^Key layout ua: the place of G \(native scan code [0-9]+, native virtual key [0-9]+\) types U\+041F \(п\)$'
+wait-log '^Shortcut sequence waits for a third key: G, R$'
+wait-log '^Shortcut sequence after the pause: G, R$' 10
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Sketch tool 2-Point Rounded Rectangle$'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+
+# 2. G, R, R: only 2-Point Rounded Rectangle.
+focus-widget modelView
+mark
+key-layout ua g r r
+wait-log '^Shortcut sequence: G, R, R$'
+wait-log '^Sketch tool 2-Point Rounded Rectangle$'
+sleep 1500
+expect-no-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rounded Rectangle'
+wait-idle
+
+# 3. L's place: Line.
+focus-widget modelView
+mark
+key-layout ua l
+wait-log '^Sketch tool Line$'
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+
+# 4. The command search's field types the layout's letter.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+key-layout ua s
+wait-log '^Key layout ua: the place of S \(.*\) types U\+0406 \(і\)$'
+sleep 500
+expect-widget-property commandSearchInput text і
+expect-no-log '^Shortcut by the key.s position'
+key Escape
+wait-log '^Command search closed$'
+wait-idle
+command sketch.finish
+wait-idle
+expect-never 'TestDriver: FAIL'

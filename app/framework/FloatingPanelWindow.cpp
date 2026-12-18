@@ -27,6 +27,19 @@
 #include <cstring>
 #endif
 
+#ifdef Q_OS_WIN
+// The panel's owner and styles as Windows holds them (systemOwnership,
+// mitcad#4368). After every other header, so that none of them meets
+// windows.h's macros.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace mitcad {
 namespace {
 
@@ -63,7 +76,8 @@ xcb_atom_t x11Atom(xcb_connection_t* connection, const char* name) {
   return atom;
 }
 
-// The atoms of a window's _NET_WM_STATE.
+// The atoms of a window's atom list `state` (its _NET_WM_STATE, or its
+// _NET_WM_WINDOW_TYPE).
 QList<xcb_atom_t> x11NetWmState(xcb_connection_t* connection, xcb_window_t window, xcb_atom_t state) {
   QList<xcb_atom_t> atoms;
   xcb_get_property_reply_t* reply = xcb_get_property_reply(
@@ -108,6 +122,23 @@ bool skipTaskbarBeforeMap(xcb_connection_t* connection, xcb_window_t window) {
   return wasHidden;
 }
 
+// The names of the atoms in `window`'s atom list `property`, joined with
+// ", "; "none" for none.
+QString x11AtomNames(xcb_connection_t* connection, xcb_window_t window, xcb_atom_t property) {
+  QStringList names;
+  if (property != XCB_ATOM_NONE) {
+    for (const xcb_atom_t atom : x11NetWmState(connection, window, property)) {
+      xcb_get_atom_name_reply_t* name =
+          xcb_get_atom_name_reply(connection, xcb_get_atom_name(connection, atom), nullptr);
+      if (name != nullptr) {
+        names << QString::fromLatin1(xcb_get_atom_name_name(name), xcb_get_atom_name_name_length(name));
+        std::free(name);
+      }
+    }
+  }
+  return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", "));
+}
+
 // "WM_STATE iconic; _NET_WM_STATE: _NET_WM_STATE_HIDDEN, …" for the log
 // (mitcad#4889): what the window manager says of the panel's window.
 QString x11StateText(xcb_connection_t* connection, xcb_window_t window) {
@@ -137,20 +168,25 @@ QString x11StateText(xcb_connection_t* connection, xcb_window_t window) {
       std::free(reply);
     }
   }
-  QStringList names;
   const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
-  if (state != XCB_ATOM_NONE) {
-    for (const xcb_atom_t atom : x11NetWmState(connection, window, state)) {
-      xcb_get_atom_name_reply_t* name =
-          xcb_get_atom_name_reply(connection, xcb_get_atom_name(connection, atom), nullptr);
-      if (name != nullptr) {
-        names << QString::fromLatin1(xcb_get_atom_name_name(name), xcb_get_atom_name_name_length(name));
-        std::free(name);
-      }
-    }
-  }
   return QStringLiteral("WM_STATE %1; _NET_WM_STATE: %2")
-      .arg(wmState, names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+      .arg(wmState, x11AtomNames(connection, window, state));
+}
+
+// The window that `window`'s WM_TRANSIENT_FOR names; 0 for none
+// (systemOwnership, mitcad#4368).
+xcb_window_t x11TransientFor(xcb_connection_t* connection, xcb_window_t window) {
+  xcb_window_t owner = 0;
+  xcb_get_property_reply_t* reply = xcb_get_property_reply(
+      connection, xcb_get_property(connection, 0, window, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 0, 1), nullptr);
+  if (reply != nullptr) {
+    if (reply->format == 32 && reply->type == XCB_ATOM_WINDOW &&
+        xcb_get_property_value_length(reply) >= static_cast<int>(sizeof(xcb_window_t))) {
+      owner = *static_cast<const xcb_window_t*>(xcb_get_property_value(reply));
+    }
+    std::free(reply);
+  }
+  return owner;
 }
 
 // After the window is mapped (Qt has deleted WM_TRANSIENT_FOR when it
@@ -333,6 +369,74 @@ bool FloatingPanelWindow::showAgain(QDockWidget* dock) {
 
 int FloatingPanelWindow::setMinimizedAfterShowWindow(int milliseconds) {
   return std::exchange(minimizedAfterShowMs, std::max(0, milliseconds));
+}
+
+bool FloatingPanelWindow::systemOwnershipReadable() {
+#if defined(Q_OS_WIN)
+  return QGuiApplication::platformName() == QStringLiteral("windows");
+#elif defined(Q_OS_LINUX)
+  return x11Connection() != nullptr;
+#else
+  return false;
+#endif
+}
+
+FloatingPanelWindow::SystemOwnership FloatingPanelWindow::systemOwnership(const QDockWidget* dock) {
+  SystemOwnership result;
+  const QWidget* owner = dock != nullptr ? ownerOf(dock) : nullptr;
+  if (owner == nullptr || !systemOwnershipReadable()) {
+    result.detail = QStringLiteral("nothing read on this platform");
+    return result;
+  }
+  result.window = static_cast<quintptr>(dock->internalWinId());
+  result.mainWindow = static_cast<quintptr>(owner->internalWinId());
+  if (result.window == 0 || result.mainWindow == 0) {
+    result.detail = QStringLiteral("no native window yet");
+    return result;
+  }
+  result.readable = true;
+#if defined(Q_OS_WIN)
+  // An owned window without WS_EX_APPWINDOW has no task bar button of its
+  // own; a tool window (WS_EX_TOOLWINDOW) would have none either, but the
+  // system snaps and maximizes it as it does no normal window.
+  const auto panel = reinterpret_cast<HWND>(result.window);
+  const auto mainWindow = reinterpret_cast<HWND>(result.mainWindow);
+  const HWND systemOwner = GetWindow(panel, GW_OWNER);
+  const auto style = static_cast<ULONG_PTR>(GetWindowLongPtrW(panel, GWL_STYLE));
+  const auto exStyle = static_cast<ULONG_PTR>(GetWindowLongPtrW(panel, GWL_EXSTYLE));
+  const auto has = [](ULONG_PTR bits, ULONG_PTR flag) { return (bits & flag) == flag; };
+  const bool appWindow = has(exStyle, static_cast<ULONG_PTR>(WS_EX_APPWINDOW));
+  const bool toolWindow = has(exStyle, static_cast<ULONG_PTR>(WS_EX_TOOLWINDOW));
+  const bool caption = has(style, static_cast<ULONG_PTR>(WS_CAPTION));
+  const bool sizing = has(style, static_cast<ULONG_PTR>(WS_THICKFRAME));
+  const bool maximize = has(style, static_cast<ULONG_PTR>(WS_MAXIMIZEBOX));
+  result.owned = systemOwner == mainWindow;
+  result.outOfTaskBar = !appWindow;
+  result.normalWindow = caption && sizing && maximize && !toolWindow;
+  const auto yesNo = [](bool on) { return on ? QStringLiteral("yes") : QStringLiteral("no"); };
+  result.detail = QStringLiteral("GW_OWNER 0x%1, WS_EX_APPWINDOW %2, WS_EX_TOOLWINDOW %3, caption %4, "
+                                 "sizing border %5, maximize box %6")
+                      .arg(QString::number(reinterpret_cast<quintptr>(systemOwner), 16), yesNo(appWindow),
+                           yesNo(toolWindow), yesNo(caption), yesNo(sizing), yesNo(maximize));
+#elif defined(Q_OS_LINUX)
+  xcb_connection_t* connection = x11Connection();
+  const auto panel = static_cast<xcb_window_t>(result.window);
+  const xcb_window_t transientFor = x11TransientFor(connection, panel);
+  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
+  const xcb_atom_t skip = x11Atom(connection, "_NET_WM_STATE_SKIP_TASKBAR");
+  const xcb_atom_t type = x11Atom(connection, "_NET_WM_WINDOW_TYPE");
+  const xcb_atom_t normal = x11Atom(connection, "_NET_WM_WINDOW_TYPE_NORMAL");
+  const QList<xcb_atom_t> states =
+      state != XCB_ATOM_NONE ? x11NetWmState(connection, panel, state) : QList<xcb_atom_t>();
+  const QList<xcb_atom_t> types = type != XCB_ATOM_NONE ? x11NetWmState(connection, panel, type) : QList<xcb_atom_t>();
+  result.owned = transientFor != 0 && transientFor == static_cast<xcb_window_t>(result.mainWindow);
+  result.outOfTaskBar = skip != XCB_ATOM_NONE && states.contains(skip);
+  result.normalWindow = normal != XCB_ATOM_NONE && !types.isEmpty() && types.first() == normal;
+  result.detail = QStringLiteral("WM_TRANSIENT_FOR %1; _NET_WM_STATE: %2; _NET_WM_WINDOW_TYPE: %3")
+                      .arg(transientFor != 0 ? QStringLiteral("0x%1").arg(transientFor, 0, 16) : QStringLiteral("none"),
+                           x11AtomNames(connection, panel, state), x11AtomNames(connection, panel, type));
+#endif
+  return result;
 }
 
 bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {

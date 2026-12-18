@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A reference's link to its sources (mitcad#3200, `commands.md`,
+//! A reference's link to its sources (mitcad#3200, `reference/sketch-projections.md`,
 //! "Reference Faces and Reference Edges"): `detach_reference` keeps the
 //! shape a Reference Faces or Reference Edges has now in its definition and
 //! stops reading its sources; `link_reference` reads them again. Each is

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Sketch blocks (mitcad#2110, `mitcad_model::sketch::block`; see
-//! `commands.md`, "Sketch blocks"): the design's commands
+//! `reference/sketch-geometry.md`, "Sketch blocks"): the design's commands
 //! `add_sketch_block`, `rename_sketch_block`, `remove_sketch_block`,
 //! `edit_sketch_block` and `finish_sketch_block`, the sketch's
 //! `sketch.insert_block` and `sketch.explode_block`, and the `sketch_blocks`

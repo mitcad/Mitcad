@@ -85,11 +85,30 @@ QString findFfmpeg(const QString& chosen = QString());
 // libaom-av1 or libsvtav1. Empty when the program has none of them.
 QString turntableEncoder(TurntableOutput output, const QString& encoderListing);
 
+// The video's quality (mitcad#5433, the dialog's Quality): High is what
+// every export made before the choice came; Standard a smaller file of
+// less detail, Maximum a larger one of more.
+enum class TurntableQuality { Standard, High, Maximum };
+
+// The quality's key in the settings and the log (standard, high, maximum),
+// and back (nullopt for an unknown key).
+QString turntableQualityKey(TurntableQuality quality);
+std::optional<TurntableQuality> turntableQualityOf(const QString& key);
+
 // The FFmpeg program's arguments: the first `frames` frames of its working
 // folder (kTurntableFramePattern, from 1) at `fps`, encoded by `encoder`
-// into `video` (an absolute path).
+// into `video` (an absolute path), at `quality`: each encoder's constant
+// quality (CRF, or mpeg4's -q:v) or, for the encoders that take a bit
+// rate, its bits a pixel (Standard 0.08, High 0.15, Maximum 0.3).
 QStringList turntableFfmpegArguments(TurntableOutput output, const QString& encoder, double fps, const QSize& size,
-                                     int frames, const QString& video);
+                                     int frames, const QString& video,
+                                     TurntableQuality quality = TurntableQuality::High);
+
+// Whether `camera` is not where `last` left it: its eye, its target or its
+// up moved by more than rounding noise against its distance to the target,
+// its scale (the zoom) changed or its projection is another (Export
+// Turntable's Preview stops when anything else moved the view).
+bool turntableCameraMoved(const Graphic3d_Camera& last, const Graphic3d_Camera& camera);
 
 // What a written video's container says: its video track's frame count
 // and picture size.

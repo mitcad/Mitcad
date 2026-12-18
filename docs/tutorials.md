@@ -335,7 +335,7 @@ the design of the tutorial's window only, and only these three queries:
 | Request | Answer |
 |---|---|
 | `{"query": "sketch"}`, `{"query": "sketch", "name": "Sketch1"}` | The open sketch, or the one named (its name in the Browser): `uid`, `name`, `open` (whether it is the open one), `plane` (`"xy"`, `"xz"`, `"yz"`, a construction plane's uid, or `{"face", "body"}` for a sketch on a face), `origin` and `normal` (where its plane is in the design, in mm; `normal` `[0, 0, 1]` for a sketch facing up), `solved`, `error`, `dof` (the degrees of freedom left), `fully_constrained` (true when it solved with none left), `dimensions` (each one's `id`, `type`: `length`, `distance`, `diameter`, `angle`, …, `value` in mm or radians, `driven`, `parameter`: its name such as `d1`), `curves` (the curves that make profiles, counted by type: `{"line": 4}`), `construction_curves` (how many), `entities` (each point and curve: `id`, `type`, a point's `at` and a curve's `construction` and `geometry` as solved, in mm and radians: a line's `start` and `end`, a circle's `center` and `radius`, an arc's also `start_angle`, `end_angle`, `start`, `end`; mitcad#3254, for [Exact entity steps](#exact-entity-steps)), `profiles` (each closed region's `area` in mm², `centroid` and `perimeter` in mm, and its `key`). |
-| `{"query": "feature", "name": "Extrude1"}`, `{"query": "feature", "type": "extrude"}`, `{"query": "feature"}` | The feature named (in the timeline), or the last one before the timeline marker, of the `type` when given (`extrude`, `revolve`, `hole`, `fillet`, `sketch`, …): `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`), `error`, `rolled_back` (after the marker), `operation` (`new_body`, `join`, `cut`, `intersect`, …) and `extent` (an extrude's `{"type": "distance", "distance": 10}`, `{"type": "through_all"}`, …) where the feature has them, and `def`: its definition ([commands.md](../core/model-api/src/commands.md#feature-definitions)) with the values in mm and radians, cut to what a lesson checks (mitcad#2615): numbers, `true` and `false`, short words without spaces or path separators (an operation, an extent's type, a plane, a face's reference) and the objects and lists of them, four levels deep at most; no field of a name, path, file, address, source, link or text. |
+| `{"query": "feature", "name": "Extrude1"}`, `{"query": "feature", "type": "extrude"}`, `{"query": "feature"}` | The feature named (in the timeline), or the last one before the timeline marker, of the `type` when given (`extrude`, `revolve`, `hole`, `fillet`, `sketch`, …): `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`), `error`, `rolled_back` (after the marker), `operation` (`new_body`, `join`, `cut`, `intersect`, …) and `extent` (an extrude's `{"type": "distance", "distance": 10}`, `{"type": "through_all"}`, …) where the feature has them, and `def`: its definition ([reference/core.md](../core/model-api/src/reference/core.md#feature-definitions)) with the values in mm and radians, cut to what a lesson checks (mitcad#2615): numbers, `true` and `false`, short words without spaces or path separators (an operation, an extent's type, a plane, a face's reference) and the objects and lists of them, four levels deep at most; no field of a name, path, file, address, source, link or text. |
 | `{"query": "bodies"}` | The bodies at the timeline marker: `count`, `solids` (how many of them are solids), and `bodies`, each one's `uid`, `name`, `kind` (`solid`, `sheet`, `mesh` or `empty`), `solid`, `volume` (mm³), `visible`, and `component` for a component's body. |
 
 A request may say which design it means, `"design": "<name>"`; it must
@@ -882,7 +882,7 @@ mitcad.on("target_missing", () => offerUndo());        // the side is gone
 ```
 
 - **The reference** is the entity's as the model refers to it
-  ([References to geometry](../core/model-api/src/commands.md#references-to-geometry)):
+  ([References to geometry](../core/model-api/src/reference/core.md#references-to-geometry)):
   `{"sketch": <sketch>, "curve": <id>}`, `{"sketch": <sketch>, "point":
   <id>}`, `{"sketch": <sketch>, "region": <key>}` (a profile), `{"body":
   <body>, "face": <name>}`, `{"body": <body>, "edge": <name>}`, `{"body":
@@ -1222,7 +1222,7 @@ the web browser component; MitCad offers its download when it is missing
 
 The model's commands `tutorial_list`, `tutorial_install` and
 `tutorial_picture` do the listing, the installing and the cards' pictures
-([commands.md](../core/model-api/src/commands-2.md#in-app-tutorials-mitcad2012)).
+([reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md#in-app-tutorials)).
 
 A course from MitCad Cloud is a source of its own kind (mitcad#2401):
 installed by its **Open in MitCad** link into `tutorials/_cloud/<course
@@ -1235,7 +1235,7 @@ installed folder, updated by Sources › Update when the service has a
 newer version and removed when the service no longer serves it (hidden
 or deleted; the note under the cards says so). The core's commands are `tutorial_courses`,
 `tutorial_course_install` and `tutorial_courses_update`
-([commands.md](../core/model-api/src/commands-2.md#mitcad-cloud-tutorial-courses-mitcad2401)).
+([reference/documents.md](../core/model-api/src/reference/documents.md#mitcad-cloud-tutorial-courses)).
 
 An example, a sketch and an extrude, is in
 [docs/examples/tutorials](examples/tutorials/): a tutorials repository's

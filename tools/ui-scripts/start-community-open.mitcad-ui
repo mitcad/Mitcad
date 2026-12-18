@@ -15,7 +15,8 @@
 #      Copy to My Projects and Open.
 #   5. Open: the publication is fetched into the cache of Community parts
 #      and its design opens read-only in the window, its tab saying so;
-#      nothing is copied into Ada's projects.
+#      nothing is copied into Ada's projects (the wrappers also compare the
+#      service's projects and forks, mitcad#2983).
 #   6. An edit (the timeline's Extrude1) is refused in words, with Copy to
 #      My Projects in the message band.
 #   7. Open again from the Start tab: from the cache, its tab brought

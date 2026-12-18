@@ -755,6 +755,7 @@ void testCancelEndlessFace() {
   std::printf("display meshing with an endless face cancelled: %.2f s; %s\n", seconds,
               meshing.report.line().c_str());
   CHECK(state.entered);
+  // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): the meshing's abandon time and a margin; the face never ends.
   CHECK(seconds < mitcad::io::kMeshAbandonSeconds + 5.0);
   CHECK(meshing.report.abandoned == 1);
   CHECK(mitcad::io::abandoned_faces() >= 1);
@@ -1280,6 +1281,7 @@ void testMeshDuringRecompute() {
     const mitcad::DisplayMeshing meshing =
         mitcad::meshOpenedForDisplay(*document, job, false, nullptr, QStringLiteral("cancelled.mitcad"), during.get());
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): a cancelled job's meshing within the abandon time and a margin.
     CHECK(seconds < mitcad::io::kMeshAbandonSeconds + 5.0);
     CHECK(meshing.during == 0 && meshing.bodies == 0);
     CHECK(meshing.duringLeft == during->given());

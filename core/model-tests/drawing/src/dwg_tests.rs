@@ -129,6 +129,39 @@ fn a_drawing_is_written_as_dwg_with_what_its_dxf_has() {
     for layer in &expected.layers {
         assert!(back.layer(&layer.name).is_some(), "{}", layer.name);
     }
+    // Each layer with the DXF's line weight and line type (mitcad#5403:
+    // the DWG's all had the default weight and Continuous): ISO 128's
+    // 0.35, 0.18 and 0.70 mm; the dashed pens' line types with their
+    // dashes; line weights shown when either file is opened.
+    for layer in &expected.layers {
+        let got = back.layer(&layer.name).unwrap();
+        assert_eq!(got.lineweight, layer.lineweight, "{}", layer.name);
+        assert!(
+            got.linetype.eq_ignore_ascii_case(&layer.linetype),
+            "{}: {} and {}",
+            layer.name,
+            got.linetype,
+            layer.linetype
+        );
+    }
+    for (name, weight, linetype) in [
+        ("VISIBLE", 35, "CONTINUOUS"),
+        ("THIN", 18, "CONTINUOUS"),
+        ("EXTRA_THICK", 70, "CONTINUOUS"),
+        ("HIDDEN", 18, "DASHED"),
+        ("SECTION_LINE", 18, "CHAIN"),
+    ] {
+        let layer = back.layer(name).unwrap();
+        assert_eq!(layer.lineweight, Some(weight), "{name}");
+        assert!(layer.linetype.eq_ignore_ascii_case(linetype), "{name}");
+    }
+    assert_eq!(back.linetypes, expected.linetypes);
+    assert!(!expected.linetypes.is_empty());
+    assert_eq!(file.header.as_ref().and_then(|h| h.lwdisplay), Some(true));
+    let text = std::fs::read_to_string(&dxf).unwrap();
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let at = lines.iter().position(|l| *l == "$LWDISPLAY").unwrap();
+    assert_eq!(lines[at + 2], "1");
     // Entity by entity, in the same order on the same layers.
     let expected = per_line(&expected.entities);
     assert_eq!(back.entities.len(), expected.len());

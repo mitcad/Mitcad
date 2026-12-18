@@ -41,7 +41,7 @@ to one does not rebuild the `.f3d` replay:
 
 The imports are generic over the [`Kernel`](../model-base/src/kernel.rs); the
 tests run them on the model's mock kernel. The JSON commands and report
-fields are in `core/model-api/src/commands.md` (*.f3d import with the
+fields are in `core/model-api/src/reference/assemblies.md` (*.f3d import with the
 timeline*).
 
 The crate sits above `mitcad-model`, not above the JSON api

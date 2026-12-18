@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Mount Component (mitcad#4345; app/COMMANDS.md, "Mount Component";
-// commands.md, "Mount Component"): any component of the design (a
+// reference/linked-designs.md, "Mount Component"): any component of the design (a
 // bracket, a motor, a plate, one inserted from the web) put on a profile's
 // side by its mount face and its mount holes. A component without its
 // mount setup gets it from two picks first (its flat face and one or more
@@ -197,7 +197,7 @@ bool keptSide(const CommandState& state) {
   return edit.value(kSide).isString() && edit.value(QStringLiteral("at")).isObject();
 }
 
-// A shaft into a hole (mitcad#4605; commands.md, "Mount Component: a shaft
+// A shaft into a hole (mitcad#4605; reference/linked-designs.md, "Mount Component: a shaft
 // into a hole"): a round Mount Face mounts the component as a shaft into
 // a hole of any body (build_mount_shaft). Its inputs: the hole, Depth from
 // flush, the joint (Turns freely, or Rigid at an Angle), Flip and the
@@ -1278,7 +1278,7 @@ void loadShaft(const QJsonObject& entry, const QJsonObject& mount, CommandState&
 }
 
 // Fills the panel from the mount that made the feature edited (mitcad#4533;
-// commands.md, "Editing a mount from its features"): its component and
+// reference/build.md, "Editing a mount from its features"): its component and
 // side, From, Offset, Across, Rotate, Flip, the profile's holes, the
 // screws and their size, as its record keeps them.
 void loadMount(const QJsonObject& def, CommandState& state, const CommandContext& model) {

@@ -147,7 +147,7 @@ pub(crate) fn walk_from(
 }
 
 impl ProjectRepo {
-    /// `project_tree` (commands.md, "Folders and designs").
+    /// `project_tree` (reference/documents.md, "Folders and designs").
     pub(crate) fn project_tree(&self, command: &Value) -> Result<Value, VcsError> {
         let repo = self.fresh()?;
         let (remote, remotes) = remotes_of(&repo);

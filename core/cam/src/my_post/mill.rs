@@ -66,7 +66,8 @@ const LENGTH: &[&str] = &["tool", "length"];
 const LENGTH_CLEARANCE: &[&str] = &["tool", "length", "clearance"];
 const MESSAGE: &[&str] = &["message", "message_q"];
 const RPM: &[&str] = &["rpm"];
-const SECONDS: &[&str] = &["seconds"];
+/// The dwell's length in seconds, or in milliseconds (MASSO, mitcad#5414).
+const SECONDS: &[&str] = &["seconds", "milliseconds"];
 const AT: &[&str] = &["x", "y", "z"];
 const NONE: &[&str] = &[];
 
@@ -122,7 +123,9 @@ pub struct MillTemplate {
     pub flood: Option<String>,
     pub mist: Option<String>,
     pub air: Option<String>,
-    /// A pause of `{seconds}` (the spindle's spin-up); none: no dwell.
+    /// A pause of `{seconds}` (the spindle's spin-up), or of
+    /// `{milliseconds}` for a controller whose dwell takes them (then a
+    /// drilling cycle's dwell word is in milliseconds too); none: no dwell.
     pub dwell: Option<String>,
     /// To the machine's park position: `{x}`, `{y}`, `{z}`; empty: not
     /// written.
@@ -462,6 +465,7 @@ fn fill(line: &str, v: &Values, out: &Output, code: bool) -> Result<String, CamE
             "message_q" => quote_escaped(v.message.ok_or_else(missing)?),
             "rpm" => out.rpm(v.rpm.ok_or_else(missing)?),
             "seconds" => out.seconds(v.seconds.ok_or_else(missing)?),
+            "milliseconds" => out.milliseconds(v.seconds.ok_or_else(missing)?),
             "x" => out.len(v.at.ok_or_else(missing)?[0]),
             "y" => out.len(v.at.ok_or_else(missing)?[1]),
             "z" => out.len(v.at.ok_or_else(missing)?[2]),
@@ -764,6 +768,20 @@ impl PostProcessor for MillPost<'_> {
             let _ = emit(out, line, &v);
         }
     }
+    /// A drilling cycle's dwell (`G82 P`) in the unit of the post's dwell:
+    /// milliseconds where its line names `{milliseconds}` (MASSO,
+    /// mitcad#5414), else seconds.
+    fn cycle_dwell(&self, out: &Output, seconds: f64) -> String {
+        let in_milliseconds =
+            self.0.dwell.as_deref().is_some_and(|l| {
+                placeholders(l).is_ok_and(|names| names.contains(&"milliseconds"))
+            });
+        if in_milliseconds {
+            out.milliseconds(seconds)
+        } else {
+            out.seconds(seconds)
+        }
+    }
     fn park(&self, out: &mut Output, at: P3) {
         if self.0.park.is_empty() {
             return;
@@ -992,6 +1010,15 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
                 ..d
             }
         }
+        // The MASSO G3 controller (mitcad#5414): tools 1 to 100, the length
+        // with M6 (no G43), dwells in milliseconds.
+        "masso" => MillTemplate {
+            canned_cycles: CycleMark::Modal,
+            tool_numbers: Some([1, 100]),
+            length_offset: Vec::new(),
+            dwell: Some("G4 P{milliseconds}".to_owned()),
+            ..d
+        },
         _ => return None,
     })
 }

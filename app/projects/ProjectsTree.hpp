@@ -3,7 +3,7 @@
 
 // What the Projects panel lists (mitcad#145): the projects known on this
 // computer and those in the projects folder, each with its folders and
-// designs as the core's `project_tree` gives them (commands.md,
+// designs as the core's `project_tree` gives them (reference/documents.md,
 // "Projects"). A project is its repository's root: nothing groups the
 // projects (mitcad#173). The trees are read on a thread of their own
 // (readProjects); the panel turns the answer into rows (projectRows) on

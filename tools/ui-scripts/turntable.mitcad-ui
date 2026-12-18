@@ -4,12 +4,18 @@
 # Turntable… with 36 frames of a full turn about the design's Z at 12 fps,
 # 320 x 240 pixels in the view's style. Each frame's camera direction is
 # 10 degrees about Z from the one before (measured on the camera the view
-# rendered with), and the 36 frames are written as PNG files.
+# rendered with), and the 36 frames are written as PNG files. Before the
+# export the dialog's Preview (mitcad#5433) plays the same 36 cameras once
+# in the view and puts the camera back; played again, Esc stops it and
+# leaves the dialog open.
 # The harness chooses what is saved, by what the machine has:
 #   TURNTABLE_OUTPUT  'MP4 video and PNG frames' with an FFmpeg program
 #                     (MITCAD_FFMPEG), else 'PNG frames'
 #   TURNTABLE_PATH    ${MITCAD_TEST_WORK}/turn.mp4, else
 #                     ${MITCAD_TEST_WORK}/turn-frames
+#   TURNTABLE_QUALITY_COMBO, TURNTABLE_QUALITY
+#                     turntableQuality 'High' with FFmpeg, else
+#                     turntableOutput 'PNG frames' (Quality is disabled)
 # Either way the frames go into ${MITCAD_TEST_WORK}/turn-frames; the
 # harness checks the video (its frame count and size) itself.
 # Run by tools/ui-turntable-test.sh (Linux),
@@ -44,6 +50,31 @@ type 36
 focus-widget turntablePath
 key ctrl+a
 type "${TURNTABLE_PATH}"
+# The video's Quality (mitcad#5433): High, the encoder's arguments as before.
+# Only a video has a quality (the combo is disabled for PNG frames), so
+# without FFmpeg the harness makes this step pick 'PNG frames' again.
+qt-choice "${TURNTABLE_QUALITY_COMBO}" "${TURNTABLE_QUALITY}"
+
+# 1b. Preview (mitcad#5433): the same 36 cameras played once in the view at
+# 12 fps, each 10 degrees on about Z, then the view's camera back at its
+# start; no frame written. Again, and Esc stops it with the dialog open.
+mark
+button '^Preview$' turntablePreview
+wait-log '^Turntable preview started: 36 frames of 360 deg about z through [(][-0-9., ]+[)] along [(]0[.]0000, 0[.]0000, 1[.]0000[)], step 10[.]0000 deg, at 12 fps, view style$'
+wait-log '^Turntable preview frame 1 of 36: camera direction [(][-0-9., ]+[)], step -$'
+wait-log '^Turntable preview frame 2 of 36: camera direction [(][-0-9., ]+[)], step 10[.]00 deg$'
+wait-log '^Turntable preview frame 36 of 36: camera direction [(][-0-9., ]+[)], step 10[.]00 deg$' 60
+wait-log '^Turntable preview ended [(]played[)]: 36 of 36 frames in [0-9.]+ s, the camera back at its start$' 30
+wait-log '^Turntable dialog: preview ended$'
+expect-no-log '^Turntable preview frame [0-9]+ of 36: camera direction [(][-0-9., ]+[)], step (?!-$)(?!10[.]00 deg$)'
+expect-no-log '^Turntable (frame |frames saved|started|failed|preview failed)'
+mark
+button '^Preview$' turntablePreview
+wait-log '^Turntable preview frame 3 of 36: '
+key Escape
+wait-log '^Turntable preview ended [(]Esc[)]: [0-9]+ of 36 frames in [0-9.]+ s, the camera back at its start$'
+wait-log '^Turntable dialog: preview ended$'
+focus-dialog '^Export Turntable$'
 mark
 button '^Export$' turntableExport
 wait-log '^Turntable dialog: (mp4[+]frames|frames), 36 frames of 360 deg about z at 12 fps, 320 x 240, view style, '

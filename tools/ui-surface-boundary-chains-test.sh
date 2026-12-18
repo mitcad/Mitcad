@@ -5,7 +5,7 @@
 # check-all sources: app/framework/InputPicks.cpp tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
 # Boundary Surface's Fill a Loop over the edges of two surface bodies, each
 # chain with its own continuity (mitcad#4146, GitHub mitcad/Mitcad#1393),
-# through the real UI (core/model-api/src/commands.md, "A loop over the
+# through the real UI (core/model-api/src/reference/sweeps-surfaces.md, "A loop over the
 # edges of several bodies"):
 #   - Low (F1) and High (F4, on a plane 15 up) each hold the line c3 from
 #     (0, 0) to (20, 0), extruded 5 as surfaces: the walls F2.b0 (z 0 to

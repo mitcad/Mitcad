@@ -2,9 +2,10 @@
 //! STL files of triangle meshes (mitcad#17): binary, or text with
 //! `ascii`, in millimetres. The model writes them from the kernel's meshes
 //! ([`crate::Kernel::triangle_mesh`]), placed where the design shows the
-//! bodies, as it writes 3MF files.
+//! bodies, as it writes 3MF files. The export writes the file as it goes
+//! ([`write_to`], mitcad#5116), from each body's mesh at its placements.
 
-use std::fmt::Write as _;
+use std::io::Write;
 
 use super::TriangleMesh;
 
@@ -12,46 +13,73 @@ use super::TriangleMesh;
 /// triangle with its normal from its vertices' order (counter-clockwise
 /// seen from outside).
 pub(super) fn write(mesh: &TriangleMesh, name: &str, ascii: bool) -> Vec<u8> {
+    let mut data = Vec::with_capacity(if ascii {
+        0
+    } else {
+        84 + 50 * mesh.triangles.len()
+    });
     let corners = |t: &[u32; 3]| t.map(|i| mesh.vertices[i as usize]);
+    // (Writing into memory does not fail.)
+    let _ = write_to(
+        &mut data,
+        name,
+        ascii,
+        mesh.triangles.len(),
+        mesh.triangles.iter().map(corners),
+    );
+    data
+}
+
+/// Writes an STL file of `triangles` (each its three corners) to `out`
+/// as [`write`] makes it, one triangle after another, so that neither the
+/// meshes at their placements nor the file need be held whole
+/// (mitcad#5116). `count` is how many there are, which a binary file
+/// gives before them (at most `u32::MAX` are written, as in [`write`]).
+pub(super) fn write_to(
+    out: &mut impl Write,
+    name: &str,
+    ascii: bool,
+    count: usize,
+    triangles: impl Iterator<Item = [[f64; 3]; 3]>,
+) -> std::io::Result<()> {
     if ascii {
         // A name of one line, as readers take the rest of the first line.
         let name: String = name
             .chars()
             .map(|c| if c.is_control() { ' ' } else { c })
             .collect();
-        let mut text = String::new();
-        let _ = writeln!(text, "solid {name}");
-        for t in &mesh.triangles {
-            let [a, b, c] = corners(t);
+        writeln!(out, "solid {name}")?;
+        for [a, b, c] in triangles {
             let n = normal(a, b, c);
-            let _ = writeln!(text, "  facet normal {:e} {:e} {:e}", n[0], n[1], n[2]);
-            text.push_str("    outer loop\n");
+            writeln!(out, "  facet normal {:e} {:e} {:e}", n[0], n[1], n[2])?;
+            out.write_all(b"    outer loop\n")?;
             for p in [a, b, c] {
-                let _ = writeln!(text, "      vertex {:e} {:e} {:e}", p[0], p[1], p[2]);
+                writeln!(out, "      vertex {:e} {:e} {:e}", p[0], p[1], p[2])?;
             }
-            text.push_str("    endloop\n  endfacet\n");
+            out.write_all(b"    endloop\n  endfacet\n")?;
         }
-        let _ = writeln!(text, "endsolid {name}");
-        return text.into_bytes();
+        writeln!(out, "endsolid {name}")?;
+        return Ok(());
     }
     // An 80-byte header that does not start with "solid" (text STL), the
     // count, then 50 bytes per triangle.
-    let mut data = Vec::with_capacity(84 + 50 * mesh.triangles.len());
     let mut header = format!("MitCad {} binary STL", env!("CARGO_PKG_VERSION")).into_bytes();
     header.resize(80, b' ');
-    data.extend_from_slice(&header);
-    let count = u32::try_from(mesh.triangles.len()).unwrap_or(u32::MAX);
-    data.extend_from_slice(&count.to_le_bytes());
-    for t in mesh.triangles.iter().take(count as usize) {
-        let [a, b, c] = corners(t);
-        for v in [normal(a, b, c), a, b, c] {
-            for x in v {
-                data.extend_from_slice(&(x as f32).to_le_bytes());
+    out.write_all(&header)?;
+    let count = u32::try_from(count).unwrap_or(u32::MAX);
+    out.write_all(&count.to_le_bytes())?;
+    // The normal and the corners as 32-bit floats, then an attribute of 0.
+    let mut record = [0u8; 50];
+    for [a, b, c] in triangles.take(count as usize) {
+        for (k, v) in [normal(a, b, c), a, b, c].iter().enumerate() {
+            for (j, x) in v.iter().enumerate() {
+                let at = 12 * k + 4 * j;
+                record[at..at + 4].copy_from_slice(&(*x as f32).to_le_bytes());
             }
         }
-        data.extend_from_slice(&0u16.to_le_bytes());
+        out.write_all(&record)?;
     }
-    data
+    Ok(())
 }
 
 /// The unit normal of a triangle; zero when it has no area.
@@ -95,4 +123,91 @@ pub fn read(data: &[u8]) -> Vec<[[f64; 3]; 3]> {
             std::array::from_fn(|v| std::array::from_fn(|x| float(at + 12 * v + 4 * x)))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tetrahedron() -> TriangleMesh {
+        TriangleMesh {
+            vertices: vec![
+                [0.0, 0.0, 0.0],
+                [10.0, 0.0, 0.0],
+                [0.0, 10.0, 0.0],
+                [0.0, 0.0, 10.0],
+            ],
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]],
+        }
+    }
+
+    /// The file written as it goes (mitcad#5116) is, byte for byte, the
+    /// file of one mesh holding every copy, in both kinds of STL.
+    #[test]
+    fn a_file_written_as_it_goes_is_that_of_the_whole_mesh() {
+        let mesh = tetrahedron();
+        let moves = [[0.0, 0.0, 0.0], [25.0, 0.0, 0.0], [0.0, -12.5, 3.25]];
+        let mut whole = TriangleMesh::default();
+        for shift in moves {
+            let first = whole.vertices.len() as u32;
+            whole.vertices.extend(
+                mesh.vertices
+                    .iter()
+                    .map(|v| [v[0] + shift[0], v[1] + shift[1], v[2] + shift[2]]),
+            );
+            whole
+                .triangles
+                .extend(mesh.triangles.iter().map(|t| t.map(|i| first + i)));
+        }
+        let mesh = &mesh;
+        for ascii in [false, true] {
+            let mut streamed = Vec::new();
+            let triangles = moves.iter().flat_map(|shift| {
+                mesh.triangles.iter().map(move |t| {
+                    t.map(|i| {
+                        let v = mesh.vertices[i as usize];
+                        [v[0] + shift[0], v[1] + shift[1], v[2] + shift[2]]
+                    })
+                })
+            });
+            write_to(&mut streamed, "copies", ascii, 12, triangles).unwrap();
+            assert_eq!(streamed, write(&whole, "copies", ascii), "ascii {ascii}");
+            let back = read(&streamed);
+            assert_eq!(back.len(), 12);
+            // The second copy's second triangle: its last corner moved.
+            assert_eq!(back[5][2], [25.0, 0.0, 10.0]);
+        }
+    }
+
+    /// A writer that fails part way: its error, not a file cut short in
+    /// silence.
+    #[test]
+    fn a_failed_write_is_an_error() {
+        struct Full(usize);
+        impl Write for Full {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+                if self.0 < data.len() {
+                    return Err(std::io::Error::other("the disk is full"));
+                }
+                self.0 -= data.len();
+                Ok(data.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mesh = tetrahedron();
+        let corners = |t: &[u32; 3]| t.map(|i| mesh.vertices[i as usize]);
+        for ascii in [false, true] {
+            let error = write_to(
+                &mut Full(150),
+                "full",
+                ascii,
+                4,
+                mesh.triangles.iter().map(corners),
+            )
+            .unwrap_err();
+            assert_eq!(error.to_string(), "the disk is full");
+        }
+    }
 }

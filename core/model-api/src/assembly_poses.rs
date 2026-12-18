@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Assembly Pose (mitcad#3494, `mitcad_model::Document::pose_occurrence`;
-//! see `commands.md`, "Assembly Pose"): `set_assembly_pose`,
+//! see `reference/assemblies.md`, "Assembly Pose"): `set_assembly_pose`,
 //! `pose_occurrence`, `reset_assembly_pose` and `pose_by_move`. Each
 //! occurrence of the `components` query's tree has its `assembly_pose`.
 //! None is an undo step or a timeline feature, and no file keeps a pose.

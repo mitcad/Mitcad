@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Carriages that move together (mitcad#2274; `commands.md`, "BUILD:
+//! Carriages that move together (mitcad#2274; `reference/build.md`, "BUILD:
 //! carriages that move together"). Two carriages BUILD placed (on one rail
 //! or on two) and joined by a Rigid joint, or by a Rigid Group, move as one:
 //! the carriage of side `b` (of a Rigid Group, every member after the

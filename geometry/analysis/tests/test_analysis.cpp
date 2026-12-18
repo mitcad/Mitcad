@@ -2095,6 +2095,102 @@ void test_compare_leaves_out_slivers() {
   CHECK(near(other_side.a_to_b.max, 2.5, 1e-6));
 }
 
+// A box against its top face with a lip of 0.05 mm past the side x = 10
+// (its tip at (10.05, 5, 10)), and a strip 1e-4 mm tall hanging from the
+// lip's first edge (mitcad#5097: a stored rounding stopped short of its
+// edge's end, keeping a piece of the sharp edge and a sliver beside it).
+// The edge and the tip are the sliver's boundary and the top face's: with
+// `b_sliver_width` they give no points, while the top face's own other lip
+// edge still measures its 0.025 mm and its interior lies on the box.
+void test_compare_leaves_out_sliver_boundaries() {
+  using mitcad::analysis::compare;
+  const TopoDS_Shape a = box(0, 0, 0, 10, 10, 10);
+  BRepBuilderAPI_MakePolygon outline;
+  outline.Add(gp_Pnt(0, 0, 10));
+  outline.Add(gp_Pnt(10, 0, 10));
+  outline.Add(gp_Pnt(10.05, 5, 10));
+  const TopoDS_Edge shared = outline.Edge();
+  outline.Add(gp_Pnt(10, 10, 10));
+  outline.Add(gp_Pnt(0, 10, 10));
+  outline.Close();
+  // (The plane's axes along x and y, so that its grid's columns end short
+  // of the lip and only the edges and vertices measure it.)
+  const gp_Pln top(gp_Ax3(gp_Pnt(0, 0, 10), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)));
+  const TopoDS_Face top_face = BRepBuilderAPI_MakeFace(top, outline.Wire(), true).Face();
+  TopoDS_Vertex start;
+  TopoDS_Vertex tip;
+  TopExp::Vertices(shared, start, tip);
+  const gp_Pnt start_point = BRep_Tool::Pnt(start);
+  const gp_Pnt tip_point = BRep_Tool::Pnt(tip);
+  const TopoDS_Vertex tip_low =
+      BRepBuilderAPI_MakeVertex(gp_Pnt(tip_point.X(), tip_point.Y(), tip_point.Z() - 1e-4)).Vertex();
+  const TopoDS_Vertex start_low =
+      BRepBuilderAPI_MakeVertex(gp_Pnt(start_point.X(), start_point.Y(), start_point.Z() - 1e-4)).Vertex();
+  BRepBuilderAPI_MakeWire strip_wire;
+  strip_wire.Add(shared);
+  strip_wire.Add(BRepBuilderAPI_MakeEdge(tip, tip_low).Edge());
+  strip_wire.Add(BRepBuilderAPI_MakeEdge(tip_low, start_low).Edge());
+  strip_wire.Add(BRepBuilderAPI_MakeEdge(start_low, start).Edge());
+  const TopoDS_Face strip = BRepBuilderAPI_MakeFace(strip_wire.Wire(), true).Face();
+  TopoDS_Compound b;
+  BRep_Builder builder;
+  builder.MakeCompound(b);
+  builder.Add(b, top_face);
+  builder.Add(b, strip);
+
+  mitcad::analysis::CompareOptions every;
+  every.booleans_above = 1.0;
+  const auto measured = compare(a, b, every);
+  CHECK(near(measured.b_to_a.max, 0.05, 1e-6));
+
+  mitcad::analysis::CompareOptions slivers_out = every;
+  slivers_out.b_sliver_width = 0.01;
+  const auto left_out = compare(a, b, slivers_out);
+  CHECK(near(left_out.b_to_a.max, 0.025, 1e-6) && near(left_out.b_to_a.at.y, 7.5, 1e-6));
+  if (!near(left_out.b_to_a.max, 0.025, 1e-6)) {
+    std::fprintf(stderr, "  the top face's samples up to %.9g from the box (at %.6f %.6f %.6f)\n",
+                 left_out.b_to_a.max, left_out.b_to_a.at.x, left_out.b_to_a.at.y, left_out.b_to_a.at.z);
+  }
+}
+
+// A block with a bore against the same block whose bore is 0.0001 mm wider
+// in radius (mitcad#5394: a stored body's tapped bores, their radius
+// rounded where the file stores it). The .f3d import measures its final
+// bodies with a resolution of a tenth of its geometric tolerance (0.001 mm),
+// so that such a bore's points need not try every face and edge whose box
+// holds them: every point is measured, none closer than its true distance
+// and none farther than the resolution, and the bore's 0.0001 mm is still
+// what the largest distance reads where the bore's own face is found.
+// The kernel's own resolution (0.00001 mm) reads the same 0.0001 mm.
+void test_compare_resolution_of_a_rounded_bore() {
+  using mitcad::analysis::compare;
+  const auto bored = [](double radius) {
+    const gp_Ax2 axis(gp_Pnt(20, 20, -1), gp_Dir(0, 0, 1));
+    return BRepAlgoAPI_Cut(box(0, 0, 0, 40, 40, 30), BRepPrimAPI_MakeCylinder(axis, radius, 32).Shape()).Shape();
+  };
+  const TopoDS_Shape a = bored(8.7375);
+  const TopoDS_Shape b = bored(8.7376);
+
+  mitcad::analysis::CompareOptions fine;
+  fine.booleans_above = 0.01;
+  const auto exact = compare(a, b, fine);
+  CHECK(exact.complete && near(exact.max_deviation, 1e-4, 1e-7));
+
+  mitcad::analysis::CompareOptions import = fine;
+  import.resolution = 1e-3;
+  const auto measured = compare(a, b, import);
+  CHECK(measured.complete);
+  CHECK(measured.a_to_b.samples == exact.a_to_b.samples && measured.b_to_a.samples == exact.b_to_a.samples);
+  CHECK(measured.max_deviation >= 1e-4 - 1e-7 && measured.max_deviation <= 1e-3);
+  CHECK(near(measured.b_to_a.max, 1e-4, 1e-7));
+  // Within the booleans' limit with every point measured: no booleans.
+  CHECK(!measured.a_minus_b && !measured.b_minus_a);
+  if (!(measured.max_deviation <= 1e-3)) {
+    std::fprintf(stderr, "  the bores' samples up to %.9g apart (at %.6f %.6f %.6f)\n", measured.max_deviation,
+                 measured.b_to_a.at.x, measured.b_to_a.at.y, measured.b_to_a.at.z);
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(geometry_analysis) {
@@ -2127,6 +2223,8 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_boundary_split();
     test_curved_boundary_split();
     test_compare_leaves_out_slivers();
+    test_compare_leaves_out_sliver_boundaries();
+    test_compare_resolution_of_a_rounded_bore();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

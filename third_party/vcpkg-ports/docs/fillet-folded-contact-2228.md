@@ -19,6 +19,11 @@ but not with 3. Back to the [port's README](../README.md).
   twisted piece's neighbours end at their sections through the point
   where their contacts meet, the filling's side on the other face their
   contacts and its own joined between those sections ([4995](#4995-a-closed-chain-trimmed-at-its-folds)).
+- **5275** makes that trimming only where the neighbours' contacts on the
+  other face lie on the twisted piece's own face: a tapered block's top
+  rim rounded wider than its corners bend gave a body that depended on the
+  directions of the rim's edges, or failed
+  ([5275](#5275-the-same-body-whatever-the-directions-of-the-chains-edges)).
 
 ## The case
 
@@ -421,7 +426,9 @@ unlike.
   (`Geom2dConvert_CompCurveToBSplineCurve`). This is the lab round
   described under 2228's reports (the wave's crests), kept for closed
   chains only; an approximation through the contacts' points wiggled 0.1
-  mm and left a self-intersecting sliver face.
+  mm and left a self-intersecting sliver face. Only where the neighbours'
+  contacts on the other face lie on the twisted piece's own face, since
+  [5275](#5275-the-same-body-whatever-the-directions-of-the-chains-edges).
 
 Nothing changes for an open chain, nor for a closed chain whose contacts
 do not fold.
@@ -457,3 +464,79 @@ do not fold.
   [opencascade-patch-tests.md, section 4995](opencascade-patch-tests.md#4995)
   (a cut rim's rounding that built with a self-intersecting wire is now
   valid; nothing else changed but this design's cases).
+- With 4995 a tapered block's top rim rounded wider than its corners bend
+  failed, or built another body, depending on the directions of the rim's
+  edges (GitHub #1716): [5275](#5275-the-same-body-whatever-the-directions-of-the-chains-edges).
+
+## 5275: the same body whatever the directions of the chain's edges
+
+mitcad#5275 (GitHub #1716): a 20 x 35 rectangle sketched with the Line
+tool, its corners rounded 1, extruded 10 with a taper of -4 degrees
+(narrower at the top), the top face rounded with 1. The taper leaves the
+top corners a radius of 1 - 10 tan 4° = 0.30, under the ball's reach on
+the top (0.63), so the contact line on the top folds at each corner: the
+rim is a closed chain of eight tangent edges whose contact folds four
+times, and 4995 computes it again in the fold stripes' mode. With 4995 the
+rounding failed with `Geom2dConvert Concatenation Error` in 4 of the 16
+combinations of the four lines' directions (the right line drawn down and
+the top line from right to left, so that both start at the top right
+corner); the other 12 built 6599.221 mm³, as before 4995. Extruded 5 and
+rounded with 2 (corner radius 0.65 at the top, the reach 1.26), the same 4
+combinations failed in OCCT alone, and MitCad built 3318.316 mm³ without an
+error instead of 3325.940.
+
+The cause was not 4995's bookkeeping of the sides: each edge's faces come
+in the same order along the chain (`ReorderFaces` when the contour is
+built), the walls' side folds nowhere and the top's at the four corners, in
+every combination. The rim's straight edges are rounded by particular
+(analytic) pieces, cylinders between two planes, and the corners by walks
+that come out twisted; OCCT's reprocessing finds the neighbours' traces on
+the top crossing at every corner and cuts them there. 4995 then makes the
+neighbours end at their sections through that point and joins their
+contacts on the walls with the corner piece's own into one side of the
+filling, joined within 1e-5 in the face's parameters. On the lens's flank
+the three contacts lie on one face. Here they lie on three: the two
+drafted planes beside the corner and its cone. Whether those curves of
+three surfaces joined depended on the faces' parameters, which follow the
+lines' directions: at the top right corner in the 4 combinations they did,
+and the side made of them on the cone broke the body later (the
+concatenation error); elsewhere they did not and the piece was filled as
+before 4995.
+
+### 5275-chfi3d-closed-chain-at-its-folds-whatever-the-directions-of-its-edges
+
+- `PerformSetOfKGen`: 4995's trimming at the fold only where both
+  neighbours' contacts on the other side lie on the twisted piece's own
+  face (`samesurfon1` / `samesurfon2`, the face indices OCCT's reprocessing
+  compares already); elsewhere the piece is filled as OCCT fills it, its
+  neighbours' traces on the folding face cut where they cross. Traced
+  with `MITCAD_TRACE_FILLET_WALK`.
+
+Which body is right for the block: the one built before 4995 (6599.221
+mm³; 3325.940 mm³ extruded 5 and rounded with 2), now for every direction.
+4995's filling needs its side on the other face as one curve on the
+twisted piece's face; across two planes and a cone there is no such curve.
+OCCT's filling with the traces cut where they cross on the top is the
+construction that applies to every direction alike. A rolling ball
+trimmed at the fold across several faces (each line's cylinder ending at
+its section through the meeting point and a three-sided piece below on
+the walls and the cone) would be a new construction and is not made.
+
+### Reports and tests (5275)
+
+- The OCCT lab, case `5275-tapered-rounded-block-rim-in-all-line-directions`
+  (the block extruded 10 and rounded with 1, and extruded 5 and rounded
+  with 2, each in all 16 combinations of its lines' directions): without
+  the patch the 4 combinations above fail with the concatenation error in
+  both variants; with it all 32 are valid with 18 faces, 6599.221 and
+  3325.940 mm³, each variant one body by its faces' areas. 4995's case
+  `4995-fold-trimmed-at-a-tight-bend-of-a-closed-chain` is as its section
+  says (valid, 70 faces, 60735.433 mm³, the same pieces).
+- `geometry.port.5275` (OCCT alone, the same block in all 16 combinations
+  at both sizes) and `cli.fillet_closed_chain_directions_reported` (the
+  reporter's design: `Fillet1` and `Fillet2` without an error and the same
+  volume and area, extruded 10 and rounded with 1, and extruded 5 and
+  rounded with 2): [opencascade-patch-tests.md, section 5275](opencascade-patch-tests.md#5275).
+- The lab's shared set and OCCT's own blend and chamfer groups are the
+  same with and without the patch, but for this case and two offsets'
+  run-to-run variations (the same section).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/projects app/files/MainWindowFiles.cpp app/files/MainWindowArrivals.cpp
+# check-all sources: app/projects app/files/MainWindowFiles.cpp app/files/MainWindowArrivals.cpp app/browser/BrowserPanel.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/document/link_copies.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/project-design-drop.mitcad-ui tools/ui-scripts/project-design-drop-assembly.json
@@ -11,12 +11,15 @@
 # tools/ui-windows-project-design-drop-test.ps1 and
 # tools/ui-macos-project-design-drop-test.sh), once in the Floating layout
 # (project Shop) and once in the Docked one (project Lab). mitcad-cli makes
-# each Local project with assembly.mitcad (a 20 mm cube), bracket.mitcad (a
-# block) and back.mitcad (linking assembly.mitcad); the app opens
-# assembly.mitcad. The script drags bracket.mitcad onto the cube's top face
-# (Linked, at the face's point, one undo step), again while Extrude is open
-# (it waits, the camera turns, then Copy, still at the drop's point,
-# mitcad#2527), and back.mitcad and assembly.mitcad (refused).
+# each Local project with assembly.mitcad (a 20 mm cube), bracket.mitcad and
+# washer.mitcad (blocks) and back.mitcad (linking assembly.mitcad); the app
+# opens assembly.mitcad. The script drags bracket.mitcad onto the cube's top
+# face (Linked, at the face's point, one undo step, its Browser row folded),
+# again while Extrude is open (it waits, the camera turns, then Copy, still
+# at the drop's point, mitcad#2527), back.mitcad and assembly.mitcad
+# (refused), and washer.mitcad and bracket.mitcad selected with Ctrl+click
+# and dropped together (mitcad#5418: one question, one undo step, the
+# dragged one at the drop and the other beside it, both rows folded).
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).
@@ -64,6 +67,7 @@ make_project() {
   mkdir -p "$dir"
   cli run "$here/ui-scripts/project-design-drop-assembly.json" --save "$dir/assembly.mitcad"
   cli run "$here/ui-scripts/project-design-drop-part.json" --save "$dir/bracket.mitcad"
+  cli run "$here/ui-scripts/project-design-drop-part.json" --save "$dir/washer.mitcad"
   (cd "$dir" && cli run "$here/ui-scripts/project-design-drop-back.json" --save "$dir/back.mitcad") || exit 1
   cli project create "$dir" --author "$AUTHOR"
   echo "ok   the project $1 is made"

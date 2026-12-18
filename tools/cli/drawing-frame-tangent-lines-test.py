@@ -61,10 +61,12 @@ import shutil
 import subprocess
 import sys
 
+import test_time_scale
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "tests", "drawing_frame_tangent_lines.json")
 PARTS = os.path.join(HERE, "tests", "drawing_frame_tangent_parts.json")
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 DRAWING = "D1"
 FRONT, CORNER = 1, 2
 VIEWS = [FRONT, CORNER]

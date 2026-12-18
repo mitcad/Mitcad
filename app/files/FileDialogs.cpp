@@ -1236,9 +1236,21 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
   if (unit != nullptr) {
     form->addRow(QObject::tr("Unit of %1:").arg(QFileInfo(file).fileName()), unit);
   }
+  QSettings settings;
+  // Move to origin (mitcad#5435): the mesh moved so that its middle is at
+  // the origin and its bottom on the XY plane, by a Move in the timeline;
+  // the choice is remembered.
+  auto* toOrigin = new QCheckBox(QObject::tr("&Move to origin"));
+  toOrigin->setObjectName(QStringLiteral("insertMeshToOrigin"));
+  toOrigin->setToolTip(QObject::tr("Moves the mesh so its middle is at the origin and its bottom on the XY plane"));
+  toOrigin->setChecked(settings.value(QStringLiteral("insertMesh/moveToOrigin"), false).toBool());
+  form->addRow(QString(), toOrigin);
+  QObject::connect(toOrigin, &QCheckBox::toggled, &dialog, [](bool on) {
+    qDebug().noquote() << QStringLiteral("Insert Mesh move to origin %1")
+                              .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  });
   // Convert Mesh's Faceted Solid on the inserted bodies (mitcad#1082), with
   // its panel's tolerances; the choice is remembered.
-  QSettings settings;
   auto* convert = new QCheckBox(QObject::tr("&Convert to solid"));
   convert->setObjectName(QStringLiteral("insertMeshConvert"));
   convert->setToolTip(QObject::tr("A new solid of flat faces by Convert Mesh; the mesh body is kept, hidden"));
@@ -1277,9 +1289,11 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
                             .arg(unit != nullptr ? unitOffer(unit) : QStringLiteral("of the file"));
   qDebug().noquote() << QStringLiteral("Insert Mesh convert to solid %1")
                             .arg(convert->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
-  // Where the check box and OK are, in the main window's coordinates (UI
+  qDebug().noquote() << QStringLiteral("Insert Mesh move to origin %1")
+                            .arg(toOrigin->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+  // Where the check boxes and OK are, in the main window's coordinates (UI
   // tests).
-  TestSync::singleShot(200, &dialog, [convert, buttons, parent] {
+  TestSync::singleShot(200, &dialog, [convert, toOrigin, buttons, parent] {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const QPoint origin = parent != nullptr ? parent->window()->mapToGlobal(QPoint(0, 0)) : QPoint();
     const auto at = [&origin](const QWidget* widget) {
@@ -1287,6 +1301,7 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
       return QStringLiteral("%1,%2").arg(global.x()).arg(global.y());
     };
     qDebug().noquote() << QStringLiteral("Insert Mesh convert at %1").arg(at(convert));
+    qDebug().noquote() << QStringLiteral("Insert Mesh move to origin at %1").arg(at(toOrigin));
     if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok)) {
       qDebug().noquote() << QStringLiteral("Insert Mesh OK at %1").arg(at(ok));
     }
@@ -1300,7 +1315,9 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
   choice.convert = convert->isChecked();
   choice.tolerance = tolerance->value();
   choice.angleDegrees = angle->value();
+  choice.toOrigin = toOrigin->isChecked();
   settings.setValue(QStringLiteral("insertMesh/convertToSolid"), choice.convert);
+  settings.setValue(QStringLiteral("insertMesh/moveToOrigin"), choice.toOrigin);
   qDebug().noquote() << QStringLiteral("Insert Mesh: unit %1, convert to solid %2")
                             .arg(unit != nullptr ? unit->currentText() : QStringLiteral("of the file"),
                                  choice.convert

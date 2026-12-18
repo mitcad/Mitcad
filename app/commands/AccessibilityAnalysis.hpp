@@ -3,7 +3,7 @@
 
 // Accessibility Analysis (mitcad#2638, app/COMMANDS.md "Accessibility
 // Analysis"): the analysis' definition, the model's
-// `accessibility_analysis` query (commands.md, "Accessibility analysis")
+// `accessibility_analysis` query (reference/construction-measure.md, "Accessibility analysis")
 // and its answer in words: the result's rows (each class with its area and
 // share, each face not reached with its share, hovered and clicked), the
 // log's line, and what the view draws over the bodies (the Print Analysis
@@ -28,7 +28,7 @@ namespace mitcad {
 // The most faces the result's rows list per body; the others are counted.
 constexpr int kAccessibilityFaceRows = 30;
 
-// The definition (commands.md, "Analyses"): {"type": "accessibility",
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "accessibility",
 // "bodies", "method" ("plane" only; the direction method is the default),
 // "direction" (the direction method's reference, when one is picked) or
 // "plane" (the plane method's), "occurrence" (the reference's, when not

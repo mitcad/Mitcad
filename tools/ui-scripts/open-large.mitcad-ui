@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# mitcad#5372: a design of many bodies opens, and the project lists fill,
+# without a stretch of the UI thread over the hang threshold. The runner
+# (tools/ui-open-large-test.sh) made the project Shop in the projects
+# folder ${MITCAD_TEST_WORK}/projects with many.mitcad (1500 bodies, a box
+# each) at its top and many small designs and other files in its folders,
+# turned the hang watchdog on at 5 s (MITCAD_HANG_WATCHDOG_MS) and let an
+# open's UI-thread part turn the event loop every 100 ms
+# (MITCAD_BUSY_TURN_MS). MitCad starts on an untitled design.
+#   1. many.mitcad opens (as Open… opens it): the wait cursor until the
+#      design is shown, its times ("Open many.mitcad: ..."), and the event
+#      loop turned while the scene and the Browser were filled; the
+#      Browser folded its rows after they were built.
+#   2. The Projects panel, shown, lists the project of the design opened
+#      (its folders' line).
+#   3. Open from Project lists the projects and shows Shop's top; Escape
+#      closes it.
+# The runner checks the log for the watchdog's line afterwards. All designs
+# are synthetic.
+expect-ever 'View area'
+wait-idle
+set-setting documents/openInCurrentWindow true
+
+# 1. The design of many bodies.
+mark
+open-file '${MITCAD_TEST_WORK}/projects/Shop/many.mitcad'
+wait-log '^Wait cursor on: open many\.mitcad \(depth 1\)$' 60
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/projects/Shop/many\.mitcad$' 900
+wait-log '^Wait cursor off: open many\.mitcad \(depth 1\)$' 60
+expect-log '^Open many\.mitcad: [0-9]+ ms: read '
+expect-log '^Event loop during open many\.mitcad: turned [1-9][0-9]* times, at most [0-9]+ ms between turns$'
+# The Browser's first fit waits for the open's end (a turn ran it on the
+# untitled design's rows before): the bodies' rows would not fit, folded.
+wait-log '^Browser opened folded: [0-9]+ rows would not fit' 60
+expect-no-log '^Browser opened expanded: '
+wait-idle 120
+
+# 2. The Projects panel (hidden at the first start) shown: it lists the open
+# design's project.
+expect-ever '^Projects panel at the start: hidden'
+mark
+command view.projects
+wait-log '^Projects panel: shown$' 30
+wait-log '^Projects folders Shop: ' 120
+wait-idle 60
+
+# 3. Open from Project.
+mark
+command file.open_from_project
+wait-log '^Project browser Open from Project: [0-9]+ projects: ' 120
+wait-log '^Project browser shows Shop: ' 60
+focus-dialog '^Open from Project$' 30
+key Escape
+wait-log '^Project browser Open from Project: cancelled$' 30
+focus-main
+wait-idle 30
+expect-never '^Wait cursor left on after '

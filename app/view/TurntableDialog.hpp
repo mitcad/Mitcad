@@ -6,8 +6,9 @@
 // and style, and what the frames animate (mitcad#3840: the camera's turn,
 // an exploded view or a motion study, with its span and framing), which
 // starts with the choices of the settings (group `turntable`) and saves
-// them back on Export.
+// them back on Export; its video Quality and its Preview (mitcad#5433).
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -46,7 +47,17 @@ struct TurntableChoice {
   double to = 0.0;
   bool turn = true;
   bool followParts = false;
+  // The video's quality (mitcad#5433).
+  TurntableQuality quality = TurntableQuality::High;
 };
+
+// Export Turntable's Preview (mitcad#5433): plays a choice's frames once in
+// the 3D view behind the dialog. `ended` follows once, when the preview
+// has played, was stopped or could not start (then with why, in words);
+// the function given back stops it (`why` for the log).
+using TurntablePreviewEnded = std::function<void(const QString& problem)>;
+using TurntablePreviewStop = std::function<void(const QString& why)>;
+using TurntablePreview = std::function<TurntablePreviewStop(const TurntableChoice&, TurntablePreviewEnded)>;
 
 struct TurntableDialogInput {
   QString start;         // the suggested video file (with .mp4)
@@ -58,6 +69,8 @@ struct TurntableDialogInput {
   std::vector<TurntableContentItem> explodeViews;
   std::vector<TurntableContentItem> studies;
   QString shownExplode;
+  // Plays the Preview (mitcad#5433); unset: the dialog has no Preview.
+  TurntablePreview preview;
 };
 
 std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDialogInput& input);

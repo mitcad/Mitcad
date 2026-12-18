@@ -30,13 +30,13 @@ pub(super) const COMMANDS: &[&str] = &[
 ];
 
 /// Where the Flex reference describes the fields.
-const FLEX: &str = "model_reference {\"section\": \"Flex (mitcad#1713)\"}";
+const FLEX: &str = "model_reference {\"section\": \"Flex items\"}";
 
 /// Where the hanging commands are described.
-const HANGING: &str = "model_reference {\"section\": \"Hanging cables (mitcad#1713)\"}";
+const HANGING: &str = "model_reference {\"section\": \"Hanging cables\"}";
 
 /// Where the direction of gravity is described.
-const GRAVITY: &str = "model_reference {\"section\": \"Gravity (mitcad#1713)\"}";
+const GRAVITY: &str = "model_reference {\"section\": \"Gravity\"}";
 
 /// What a `flex.*` node command answers.
 const ANSWER: &str =

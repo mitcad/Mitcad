@@ -23,5 +23,14 @@
   {"expect": {"feature": "F4", "status": "ok"}},
   {"expect": {"bodies": 1}},
   {"expect": {"body": "F2.b0", "has_face": "F4:offset(F2:side(c9))"}},
-  {"expect": {"body": "F2.b0", "has_face": "F4:offset(F3:side0)"}}
+  {"expect": {"body": "F2.b0", "has_face": "F4:offset(F3:side0)"}},
+  {"comment": "mitcad#5285: the stress item's own steps after the shell, two turns about the origin; the hollowed body keeps its volume."},
+  {"expect": {"body": "F2.b0", "keep": "hollow"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "move", "bodies": ["F2.b0"], "transform": {"type": "rotate",
+    "axis": {"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]}, "angle": 0.29670597283903605}}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "move", "bodies": ["F2.b0"], "transform": {"type": "rotate",
+    "axis": {"origin": [0.0, 0.0, 0.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.5410520681182421}}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "volume_kept": "hollow", "tolerance": 1e-5}}
 ]

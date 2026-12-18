@@ -1,0 +1,994 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the build's corners and the reconstruction of its
+result stopped by a user break of its progress range too (mitcad#5237, a
+follow-up of mitcad#5210).
+
+Port patch 5210 made the build ask its range before every section of its
+walks and between its stripes, its corners and its reconstruction. Two
+stretches still asked nothing, and a break asked for in them waited for
+their ends: a corner's ways of being made (on a wavy plate's rounding each
+corner spent 0.5 to 0.9 s in one try, hundreds of projections of points on
+the blend's surface) and the reconstruction after the rebuilt faces (the
+coding of the regularities between the new faces, most of a second for
+twelve wavy prisms' 24 rims).
+
+- Message_ThreadUserBreak (TKernel, new): the progress scope whose user
+  break stops the long computations an algorithm taking a range runs on
+  its thread through others that take none (SetScope, Scope, UserBreak,
+  Sentry), and Indicator(), a progress indicator asking that scope, for a
+  range handed to an algorithm that takes one. With no scope named nothing
+  changes. BRepBlend_Walking::SetUserBreakScope and UserBreak (5210) are
+  this scope.
+- ChFi3d_Builder::Compute names its scope with the Sentry; asked to stop,
+  it gives the input's vertices, edges and faces back the tolerances they
+  had when it started (the data structure shares them, and the corners and
+  the reconstruction raise some), and it has no result (myShapeResult
+  cleared too).
+- The corners: PerformFilletOnVertex asks between the ways a corner is
+  tried (a break fails the corner; Compute asks before the next one).
+  Extrema_GenExtPS::Perform asks before it projects (not done, as a
+  projection that found nothing), IntWalk_PWalking and IntWalk_IWalking
+  before every point of a walk (not done), and the section of the whole
+  solid in PerformPivotAboutCreaseAtEnd gets a range asking the scope.
+- The reconstruction: TopOpeBRepBuild_Builder::Perform asks between its
+  steps, BuildEdges between its curves and BuildFaces between its
+  surfaces; Compute asks after the builder and after the solids are
+  merged, SetRegul (fillets and chamfers) between the regularities, and
+  Compute between the new faces it makes same-parameter and after them.
+- DRAW: mitcadblendbreakat corners|reconstruction seconds result object
+  rad1 ed1 ..., mitcadblendbreak with the seconds counted from when the
+  build's progress reaches its corners or its reconstruction.
+
+Without a user break nothing changes: the same steps run in the same order
+(the questions only read the thread's scope).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5237.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index 78f4bb7e..f38eb536 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -247,7 +247,7 @@ public:
+     myLongestGap      = std::max(myLongestGap, aNow - myLastAsk);
+     myLastAsk         = aNow;
+     ++myAsks;
+-    const bool aBreak = mySeconds >= 0. && aNow >= mySeconds;
++    const bool aBreak = mySeconds >= 0. && aNow >= BreakAt();
+     if (aBreak && myFirstAfter < 0.)
+     {
+       myFirstAfter = aNow;
+@@ -255,7 +255,33 @@ public:
+     return aBreak;
+   }
+ 
+-  void Show(const Message_ProgressScope&, const bool) override {}
++  // (mitcadblendbreakat, mitcad#5237: when the progress first reaches the
++  // phase's position, the seconds count from then.)
++  void Show(const Message_ProgressScope&, const bool) override
++  {
++    if (myPhase >= 0. && myPhaseStart < 0. && GetPosition() >= myPhase - 1.e-9)
++    {
++      myPhaseStart = Seconds();
++    }
++  }
++
++  //! The seconds count from when the progress reaches thePosition (a phase
++  //! of the build: its corners, its reconstruction), not from the start.
++  void SetPhase(const double thePosition) { myPhase = thePosition; }
++
++  //! When the progress reached the phase's position (negative: not yet).
++  double PhaseStart() const { return myPhaseStart; }
++
++  //! When the break is asked for (beyond any time while the phase is not
++  //! reached).
++  double BreakAt() const
++  {
++    if (myPhase < 0.)
++    {
++      return mySeconds;
++    }
++    return myPhaseStart < 0. ? 1.e100 : myPhaseStart + mySeconds;
++  }
+ 
+   double Seconds() const
+   {
+@@ -277,6 +303,8 @@ private:
+   double                                myLastAsk    = 0.;
+   double                                myLongestGap = 0.;
+   double                                myFirstAfter = -1.;
++  double                                myPhase      = -1.;
++  double                                myPhaseStart = -1.;
+ };
+ } // namespace
+ 
+@@ -290,11 +318,30 @@ private:
+ // seconds have passed since the build started (never when negative); the
+ // build's time, its questions for a user break and the longest time between
+ // two of them are printed, and "stopped" where it stopped so.
++// mitcadblendbreakat corners|reconstruction seconds result object rad1 ed1 ...
++// (mitcad#5237): the break asked for the seconds after the build reaches its
++// corners or its reconstruction (by its progress: one step per contour, one
++// for the corners, one for the reconstruction); when it began is printed.
+ //=======================================================================
+ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+ {
+-  const bool aBreakAfter = strcmp(a[0], "mitcadblendbreak") == 0;
++  const bool aBreakAt    = strcmp(a[0], "mitcadblendbreakat") == 0;
++  const bool aBreakAfter = aBreakAt || strcmp(a[0], "mitcadblendbreak") == 0;
+   double     aSeconds    = -1.;
++  int        aPhase      = 0; // 1 the corners, 2 the reconstruction
++  if (aBreakAt)
++  {
++    aPhase = strcmp(a[1], "corners") == 0 ? 1 : strcmp(a[1], "reconstruction") == 0 ? 2 : 0;
++    if (narg < 7 || narg % 2 == 0 || aPhase == 0)
++    {
++      di << "usage: " << a[0]
++         << " corners|reconstruction seconds result object rad1 ed1 rad2 ed2 ...\n";
++      return 1;
++    }
++    // (The arguments after the phase, as mitcadblendbreak's.)
++    ++a;
++    --narg;
++  }
+   if (aBreakAfter)
+   {
+     if (narg < 6 || narg % 2 == 1)
+@@ -358,15 +405,27 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+   if (aBreakAfter)
+   {
+     const occ::handle<BRepTest_BreakAfter> aProgress = new BRepTest_BreakAfter(aSeconds);
++    if (aPhase != 0)
++    {
++      // (The build's range: one step per contour, then one for the corners
++      // and one for the reconstruction, ChFi3d_Builder::Compute.)
++      const int aSteps = aMaker.NbContours() + 2;
++      aProgress->SetPhase(aPhase == 1 ? double(aSteps - 1) / aSteps : 1.);
++    }
+     aMaker.Build(aProgress->Start());
+     const double aBuilt = aProgress->Seconds();
+     di << "build " << aBuilt << " s, " << aProgress->Asks()
+        << " questions for a user break, the longest time between two " << aProgress->LongestGap()
+        << " s, after the last " << aBuilt - aProgress->LastAsk() << " s";
++    if (aPhase != 0 && aProgress->PhaseStart() >= 0.)
++    {
++      di << ", the " << (aPhase == 1 ? "corners" : "reconstruction") << " began at "
++         << aProgress->PhaseStart() << " s";
++    }
+     if (aProgress->FirstAfter() >= 0.)
+     {
+-      di << ", the break asked for at " << aSeconds << " s answered at " << aProgress->FirstAfter()
+-         << " s";
++      di << ", the break asked for at " << aProgress->BreakAt() << " s answered at "
++         << aProgress->FirstAfter() << " s";
+     }
+     di << "\n";
+     if (!aMaker.IsDone() && aProgress->FirstAfter() >= 0.)
+@@ -1216,6 +1275,14 @@ void BRepTest::FilletCommands(Draw_Interpretor& theCommands)
+                   mitcadblend,
+                   g);
+ 
++  theCommands.Add("mitcadblendbreakat",
++                  "mitcadblendbreakat corners|reconstruction seconds result object rad1 ed1 ...: "
++                  "mitcadblendbreak with the seconds counted from when the build reaches its corners or "
++                  "its reconstruction",
++                  __FILE__,
++                  mitcadblend,
++                  g);
++
+   theCommands.Add("mitcadevol",
+                   "mitcadevol result object chain|ends|vanish|vanishat edge [vertex] u1 r1 u2 r2 ...: a "
+                   "variable rounding of the edge's chain, the radius at fractions of its length",
+diff --git a/src/FoundationClasses/TKernel/Message/FILES.cmake b/src/FoundationClasses/TKernel/Message/FILES.cmake
+index 1cc385f8..ce10d63e 100644
+--- a/src/FoundationClasses/TKernel/Message/FILES.cmake
++++ b/src/FoundationClasses/TKernel/Message/FILES.cmake
+@@ -52,6 +52,8 @@ set(OCCT_Message_FILES
+   Message_ProgressSentry.hxx
+ 
+   Message_Status.hxx
++  Message_ThreadUserBreak.cxx
++  Message_ThreadUserBreak.hxx
+   Message_StatusType.hxx
+ 
+   Message_Report.cxx
+diff --git a/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.cxx b/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.cxx
+new file mode 100644
+index 00000000..3026e54b
+--- /dev/null
++++ b/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.cxx
+@@ -0,0 +1,84 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#include <Message_ThreadUserBreak.hxx>
++
++#include <Message_ProgressIndicator.hxx>
++#include <Message_ProgressScope.hxx>
++
++namespace
++{
++const Message_ProgressScope*& ScopeOfThread()
++{
++  static thread_local const Message_ProgressScope* theScope = nullptr;
++  return theScope;
++}
++
++// An indicator asking the scope named when it was made (from whichever
++// thread asks: an algorithm given its range may ask from its workers).
++class Message_ThreadUserBreakIndicator : public Message_ProgressIndicator
++{
++public:
++  explicit Message_ThreadUserBreakIndicator(const Message_ProgressScope* theScope)
++      : myScope(theScope)
++  {
++  }
++
++  bool UserBreak() override { return myScope->UserBreak(); }
++
++  void Show(const Message_ProgressScope&, const bool) override {}
++
++private:
++  const Message_ProgressScope* myScope;
++};
++} // namespace
++
++//=================================================================================================
++
++const Message_ProgressScope* Message_ThreadUserBreak::SetScope(
++  const Message_ProgressScope* theScope)
++{
++  const Message_ProgressScope* aBefore = ScopeOfThread();
++  ScopeOfThread()                      = theScope;
++  return aBefore;
++}
++
++//=================================================================================================
++
++const Message_ProgressScope* Message_ThreadUserBreak::Scope()
++{
++  return ScopeOfThread();
++}
++
++//=================================================================================================
++
++bool Message_ThreadUserBreak::UserBreak()
++{
++  const Message_ProgressScope* aScope = ScopeOfThread();
++  return aScope != nullptr && aScope->UserBreak();
++}
++
++//=================================================================================================
++
++occ::handle<Message_ProgressIndicator> Message_ThreadUserBreak::Indicator()
++{
++  const Message_ProgressScope* aScope = ScopeOfThread();
++  if (aScope == nullptr)
++  {
++    return occ::handle<Message_ProgressIndicator>();
++  }
++  return new Message_ThreadUserBreakIndicator(aScope);
++}
++
++//=================================================================================================
++
++Message_ThreadUserBreak::Sentry::Sentry(const Message_ProgressScope& theScope)
++    : mySet(theScope.IsActive()),
++      myBefore(mySet ? SetScope(&theScope) : nullptr)
++{
++}
+diff --git a/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.hxx b/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.hxx
+new file mode 100644
+index 00000000..4ed63c3f
+--- /dev/null
++++ b/src/FoundationClasses/TKernel/Message/Message_ThreadUserBreak.hxx
+@@ -0,0 +1,74 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#ifndef _Message_ThreadUserBreak_HeaderFile
++#define _Message_ThreadUserBreak_HeaderFile
++
++#include <Standard_Handle.hxx>
++#include <Standard_Macro.hxx>
++
++class Message_ProgressIndicator;
++class Message_ProgressScope;
++
++//! The progress scope whose user break stops the long computations run on
++//! this thread by an algorithm that takes a progress range and calls others
++//! that take none (a fillet build: the walks of its stripes, the surface
++//! intersections and sections of its corners, the reconstruction of its
++//! result; mitcad#5210, mitcad#5237). The algorithm names its scope while it
++//! runs (Sentry); the computations it calls ask UserBreak at their steps and
++//! end early, not done, when it was asked for, and those that take a range
++//! of their own are given one that asks the scope (Indicator). With no scope
++//! named nothing changes: UserBreak is false and Indicator null.
++class Message_ThreadUserBreak
++{
++public:
++  //! Names theScope (null: none) as this thread's; returns the one named
++  //! before, to be named again afterwards.
++  Standard_EXPORT static const Message_ProgressScope* SetScope(
++    const Message_ProgressScope* theScope);
++
++  //! The scope named for this thread (null when none).
++  Standard_EXPORT static const Message_ProgressScope* Scope();
++
++  //! Whether the user break of this thread's scope was asked for (false
++  //! when no scope is named).
++  Standard_EXPORT static bool UserBreak();
++
++  //! A progress indicator whose user break is that of this thread's scope
++  //! (asked from any thread), for an algorithm that takes a range:
++  //! Message_ProgressIndicator::Start(Indicator()) is its range. Null when no
++  //! scope is named (then Start gives an empty range).
++  Standard_EXPORT static occ::handle<Message_ProgressIndicator> Indicator();
++
++  //! Names a scope for this thread while it lives, then the one named
++  //! before again. A scope without a progress indicator names nothing, so
++  //! that a computation run inside another without a range of its own keeps
++  //! the outer one's.
++  class Sentry
++  {
++  public:
++    Standard_EXPORT explicit Sentry(const Message_ProgressScope& theScope);
++
++    ~Sentry()
++    {
++      if (mySet)
++      {
++        SetScope(myBefore);
++      }
++    }
++
++    Sentry(const Sentry&)            = delete;
++    Sentry& operator=(const Sentry&) = delete;
++
++  private:
++    bool                         mySet;
++    const Message_ProgressScope* myBefore;
++  };
++};
++
++#endif // _Message_ThreadUserBreak_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildEdges.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildEdges.cxx
+index 30d0341f..73fe8222 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildEdges.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildEdges.cxx
+@@ -27,6 +27,7 @@
+ #include <TopOpeBRepDS_CurveExplorer.hxx>
+ #include <TopOpeBRepDS_CurveIterator.hxx>
+ #include <TopOpeBRepDS_HDataStructure.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <TopOpeBRepDS_PointIterator.hxx>
+ 
+ #ifdef OCCT_DEBUG
+@@ -138,6 +139,12 @@ void TopOpeBRepBuild_Builder::BuildEdges(const occ::handle<TopOpeBRepDS_HDataStr
+     {
+       continue;
+     }
++    // (A user break of the computation the build runs in, a fillet build's
++    // reconstruction, stops it: Message_ThreadUserBreak, mitcad#5237.)
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     BuildEdges(ic, HDS);
+   }
+ 
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildFaces.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildFaces.cxx
+index 53c131cf..f7820c76 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildFaces.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_BuildFaces.cxx
+@@ -25,6 +25,7 @@
+ #include <TopOpeBRepDS_BuildTool.hxx>
+ #include <TopOpeBRepDS_CurveIterator.hxx>
+ #include <TopOpeBRepDS_HDataStructure.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ #ifdef OCCT_DEBUG
+ extern bool TopOpeBRepBuild_GettraceCU();
+@@ -100,7 +101,7 @@ void TopOpeBRepBuild_Builder::BuildFaces(const occ::handle<TopOpeBRepDS_HDataStr
+ {
+   int iS, n = HDS->NbSurfaces();
+   myNewFaces = new NCollection_HArray1<NCollection_List<TopoDS_Shape>>(0, n);
+-  for (iS = 1; iS <= n; iS++)
++  for (iS = 1; iS <= n && !Message_ThreadUserBreak::UserBreak(); iS++)
+   {
+     BuildFaces(iS, HDS);
+   }
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
+index 613baa36..b75b6244 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
+@@ -46,6 +46,7 @@
+ #include <TopOpeBRepDS_Reducer.hxx>
+ #include <TopOpeBRepDS_SurfaceIterator.hxx>
+ #include <TopOpeBRepTool_ShapeExplorer.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ #ifdef OCCT_DEBUG
+ extern bool TopOpeBRepBuild_GettraceCU();
+@@ -130,13 +131,33 @@ void TopOpeBRepBuild_Builder::Perform(const occ::handle<TopOpeBRepDS_HDataStruct
+ #endif
+   Clear();
+   myDataStructure = HDS;
++  // A user break of the computation the build runs in (a fillet build's
++  // reconstruction, Message_ThreadUserBreak) stops it between its steps and
++  // between the curves and surfaces it builds; it is then not to be used
++  // (the fillet build asks too and gives no result, mitcad#5237).
+   BuildVertices(HDS);
+   SplitEvisoONperiodicF();
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   BuildEdges(HDS);
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   BuildFaces(HDS);
+   myIsKPart = 0;
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   InitSection();
+   SplitSectionEdges();
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   TopOpeBRepDS_Filter F(HDS, &myShapeClassifier);
+   F.ProcessFaceInterferences(mySplitON);
+   TopOpeBRepDS_Reducer R(HDS);
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 0752cbaf..1c0e68fb 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -49,6 +49,7 @@
+ #include <BlendFunc_ConstRad.hxx>
+ #include <OSD_Environment.hxx>
+ #include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <BRepAdaptor_Curve2d.hxx>
+@@ -372,28 +373,19 @@ BRepBlend_Walking::BRepBlend_Walking(const occ::handle<Adaptor3d_Surface>&   Sur
+ 
+ //=================================================================================================
+ 
+-namespace
+-{
+-// The scope whose user break stops this thread's walks (mitcad#5210).
+-const Message_ProgressScope*& UserBreakScopeOfThread()
+-{
+-  static thread_local const Message_ProgressScope* theScope = nullptr;
+-  return theScope;
+-}
+-} // namespace
+-
++// The scope whose user break stops this thread's walks (mitcad#5210) is the
++// thread's (Message_ThreadUserBreak), so that the computations a build calls
++// outside this toolkit ask it too (its corners' intersections and the
++// reconstruction, mitcad#5237).
+ const Message_ProgressScope* BRepBlend_Walking::SetUserBreakScope(
+   const Message_ProgressScope* theScope)
+ {
+-  const Message_ProgressScope* aBefore = UserBreakScopeOfThread();
+-  UserBreakScopeOfThread()             = theScope;
+-  return aBefore;
++  return Message_ThreadUserBreak::SetScope(theScope);
+ }
+ 
+ bool BRepBlend_Walking::UserBreak()
+ {
+-  const Message_ProgressScope* aScope = UserBreakScopeOfThread();
+-  return aScope != nullptr && aScope->UserBreak();
++  return Message_ThreadUserBreak::UserBreak();
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+index 9c2ff69f..033c047a 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+@@ -127,7 +127,8 @@ public:
+   //! The progress scope whose user break stops the walks of this thread
+   //! (ChFi3d_Builder::Compute names its build's scope while it runs; null
+   //! when none). Returns the scope named before, to be named again
+-  //! afterwards. A walk stopped so is not done (mitcad#5210).
++  //! afterwards. A walk stopped so is not done (mitcad#5210). The scope is
++  //! the thread's, Message_ThreadUserBreak (mitcad#5237).
+   Standard_EXPORT static const Message_ProgressScope* SetUserBreakScope(
+     const Message_ProgressScope* theScope);
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 1463c6b7..9e178696 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -64,6 +64,11 @@
+ #include <ChFi3d_Builder_0.hxx>
+ #include <BRepBlend_Walking.hxx>
+ #include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
++#include <BRep_TEdge.hxx>
++#include <BRep_TFace.hxx>
++#include <BRep_TVertex.hxx>
++#include <NCollection_DataMap.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <NCollection_Sequence.hxx>
+@@ -10465,36 +10470,64 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+   // (A build run inside another without a range of its own is stopped by
+   // the outer one's.) One step per stripe, the corners and the
+   // reconstruction.
+-  Message_ProgressScope aPS(theRange, "Computing fillets", myListStripe.Extent() + 2);
+-  struct UserBreakScope
+-  {
+-    explicit UserBreakScope(const Message_ProgressScope& theScope)
+-        : mySet(theScope.IsActive()),
+-          myBefore(mySet ? BRepBlend_Walking::SetUserBreakScope(&theScope) : nullptr)
+-    {
+-    }
+-
+-    ~UserBreakScope()
+-    {
+-      if (mySet)
+-      {
+-        BRepBlend_Walking::SetUserBreakScope(myBefore);
++  // The scope is the thread's (Message_ThreadUserBreak), so that what the
++  // build calls asks it too (mitcad#5237): the intersections of its corners
++  // stop at their walks' next point, a section of the solid made for a
++  // corner gets a range asking it, the corners stop between the ways they
++  // are tried (PerformFilletOnVertex), and the reconstruction between the
++  // curves and surfaces it builds, after its steps, between the
++  // regularities it codes and between the faces it makes same-parameter. A
++  // stopped build gives the input's vertices, edges and faces back the
++  // tolerances they had when it started (the data structure shares them,
++  // and the corners and the reconstruction raise some).
++  Message_ProgressScope           aPS(theRange, "Computing fillets", myListStripe.Extent() + 2);
++  Message_ThreadUserBreak::Sentry aUserBreakScope(aPS);
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> anInputTolerances;
++  if (Message_ThreadUserBreak::Scope() != nullptr)
++  {
++    for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
++    {
++      for (TopExp_Explorer anExp(myShape, aType); anExp.More(); anExp.Next())
++      {
++        const TopoDS_Shape& aS = anExp.Current();
++        if (anInputTolerances.IsBound(aS))
++        {
++          continue;
++        }
++        anInputTolerances.Bind(aS,
++                               aType == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(aS))
++                               : aType == TopAbs_EDGE ? BRep_Tool::Tolerance(TopoDS::Edge(aS))
++                                                      : BRep_Tool::Tolerance(TopoDS::Face(aS)));
+       }
+     }
+-
+-    UserBreakScope(const UserBreakScope&)            = delete;
+-    UserBreakScope& operator=(const UserBreakScope&) = delete;
+-
+-    const bool                   mySet;
+-    const Message_ProgressScope* myBefore;
+-  } aUserBreakScope(aPS);
+-  const auto aStopped = [this]() {
+-    if (!BRepBlend_Walking::UserBreak())
++  }
++  const auto aStopped = [this, &anInputTolerances]() {
++    if (!Message_ThreadUserBreak::UserBreak())
+     {
+       return false;
+     }
+     done      = false;
+     hasresult = false;
++    myShapeResult.Nullify();
++    for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator anIt(
++           anInputTolerances);
++         anIt.More();
++         anIt.Next())
++    {
++      const occ::handle<TopoDS_TShape>& aT = anIt.Key().TShape();
++      switch (anIt.Key().ShapeType())
++      {
++        case TopAbs_VERTEX:
++          occ::down_cast<BRep_TVertex>(aT)->Tolerance(anIt.Value());
++          break;
++        case TopAbs_EDGE:
++          occ::down_cast<BRep_TEdge>(aT)->Tolerance(anIt.Value());
++          break;
++        default:
++          occ::down_cast<BRep_TFace>(aT)->Tolerance(anIt.Value());
++          break;
++      }
++    }
+     return true;
+   };
+ 
+@@ -13157,6 +13190,11 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         myCoup->ChangeBuilder().SetTouchPoints(aPoints, aTols);
+       }
+       myCoup->Perform(myDS);
++      // (The builder stops at a user break too: what it built is not used.)
++      if (aStopped())
++      {
++        return;
++      }
+       NCollection_Map<int>::Iterator It(MapIndSo);
+       for (; It.More(); It.Next())
+       {
+@@ -13164,6 +13202,10 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         const TopoDS_Shape& curshape = DStr.Shape(indsol);
+         myCoup->MergeSolid(curshape, TopAbs_IN);
+       }
++      if (aStopped())
++      {
++        return;
++      }
+ 
+       int i = 1, n = DStr.NbShapes();
+       for (; i <= n; i++)
+@@ -13287,6 +13329,11 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       {
+         SetRegul();
+       }
++      // (SetRegul stops between the regularities at a user break.)
++      if (aStopped())
++      {
++        return;
++      }
+ 
+ #ifdef OCCT_DEBUG // perf
+       ChFi3d_ResultChron(cl_setregul, t_setregul);
+@@ -13381,11 +13428,20 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       aIt.Initialize(aLF);
+       for (; aIt.More(); aIt.Next())
+       {
++        // (A user break stops the build between the faces.)
++        if (aStopped())
++        {
++          return;
++        }
+         const TopoDS_Shape& aF = aIt.Value();
+         BRepLib::SameParameter(aF, SameParTol, true);
+         ShapeFix::SameParameter(aF, false, SameParTol);
+       }
+     }
++    if (aStopped())
++    {
++      return;
++    }
+     // The contact lines touching an outer edge of their face keep the
+     // tolerance they were given (ChFi3d_TouchedArcs), and their vertices
+     // at least as much: the tolerances above are those of the lines on
+@@ -14408,6 +14464,17 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+   myCornerBlends = i;
+   myCornerEdges  = nba;
+ 
++  // Each way of making the corner below may take long on a free-form face
++  // (a section of the solid, intersections with its faces): a user break of
++  // the build stops the corner between them, as a corner that failed, and
++  // Compute asks before the next corner (mitcad#5237).
++  const auto aGoOn = []() {
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      throw Standard_Failure("the corner was stopped by a user break");
++    }
++    return true;
++  };
+   if (nondegenere)
+   { // Normal processing
+     switch (i)
+@@ -14431,11 +14498,11 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           // an OnSame end.)
+           // (A rounding ending at a chamfer's mitre runs on through it as
+           // a cone, mitcad#3686.)
+-          if (PerformRoundingThroughMitre(Index))
++          if (aGoOn() && PerformRoundingThroughMitre(Index))
+           {
+             myCorner = Corner_End;
+           }
+-          else if (!PerformRolledPastEnd(Index))
++          else if (aGoOn() && !PerformRolledPastEnd(Index) && aGoOn())
+           {
+             PerformIntersectionAtEnd(Index);
+           }
+@@ -14449,35 +14516,35 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           ChFi3d_InitChron(cl_perform1corner);
+ #endif
+           myCorner = Corner_EndMitred;
+-          if (PerformCutPastConvexEdgesAtEnd(Index))
++          if (aGoOn() && PerformCutPastConvexEdgesAtEnd(Index))
+           {
+             // (The blend rolled on over a plane past the end vertex, cut by
+             // the faces beyond that plane's convex edges, mitcad#4314.)
+             myCorner = Corner_End;
+           }
+-          else if (PerformPivotAtStepEnd(Index))
++          else if (aGoOn() && PerformPivotAtStepEnd(Index))
+           {
+             // (The ball turned on about its contact's end over a step of
+             // the face at the end, a torus closing the end.)
+             myCorner = Corner_End;
+           }
+-          else if (PerformPivotAboutCreaseAtEnd(Index))
++          else if (aGoOn() && PerformPivotAboutCreaseAtEnd(Index))
+           {
+             // (The ball turned on about a crease at the end's section, a
+             // horn torus closing the end.)
+             myCorner = Corner_End;
+           }
+-          else if (PerformCapAtTangentEndFace(Index))
++          else if (aGoOn() && PerformCapAtTangentEndFace(Index))
+           {
+             // (The face at the end, tangent to the blend's face, caps the
+             // blend where its surface cuts it back along the stripe.)
+             myCorner = Corner_End;
+           }
+-          else if (PerformMitredEnd(Index))
++          else if (aGoOn() && PerformMitredEnd(Index))
+           {
+             // (Made with the fillet ending at the edge's other vertex.)
+           }
+-          else if (MoreSurfdata(Index))
++          else if (aGoOn() && MoreSurfdata(Index))
+           {
+             myCorner = Corner_EndMoreSurfdata;
+             PerformMoreSurfdata(Index);
+@@ -14493,6 +14560,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           else
+           {
+             myCorner = Corner_End;
++            aGoOn();
+             PerformOneCorner(Index);
+             dropEdgeOfFaceGoneBeforeEnd(myDS->ChangeDS(), myEFMap, myVEMap, stripe, Fd, isfirst, Vtx);
+           }
+@@ -14510,6 +14578,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+ #endif
+           myCorner = Corner_More;
+           RefuseKnifeEndsOnLine(Index);
++          aGoOn();
+           PerformMoreThreeCorner(Index, i);
+ #ifdef OCCT_DEBUG // perf
+           ChFi3d_ResultChron(cl_performmore3corner, t_performmore3corner);
+@@ -14521,7 +14590,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           ChFi3d_InitChron(cl_perform2corner);
+ #endif
+           myCorner = Corner_Two;
+-          if (!PerformRideOnCornerAtEnd(Index))
++          if (aGoOn() && !PerformRideOnCornerAtEnd(Index) && aGoOn())
+           {
+             PerformTwoCorner(Index);
+           }
+@@ -14538,6 +14607,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           ChFi3d_InitChron(cl_performmore3corner);
+ #endif
+           myCorner = Corner_More;
++          aGoOn();
+           PerformMoreThreeCorner(Index, i);
+ #ifdef OCCT_DEBUG // perf
+           ChFi3d_ResultChron(cl_performmore3corner, t_performmore3corner);
+@@ -14549,6 +14619,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+           ChFi3d_InitChron(cl_perform3corner);
+ #endif
+           myCorner = Corner_Three;
++          aGoOn();
+           PerformThreeCorner(Index);
+ #ifdef OCCT_DEBUG // perf
+           ChFi3d_ResultChron(cl_perform3corner, t_perform3corner);
+@@ -14561,6 +14632,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+         ChFi3d_InitChron(cl_performmore3corner);
+ #endif
+         myCorner = Corner_More;
++        aGoOn();
+         PerformMoreThreeCorner(Index, i);
+ #ifdef OCCT_DEBUG // perf
+         ChFi3d_ResultChron(cl_performmore3corner, t_performmore3corner);
+@@ -14585,6 +14657,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+     if (toujoursdegenere)
+     {
+       myCorner = Corner_Singular;
++      aGoOn();
+       PerformSingularCorner(Index);
+     }
+     else
+@@ -14592,6 +14665,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+       myCorner = Corner_More;
+       if (i != 2 || !PerformRideOnStripeAtEnd(Index))
+       {
++        aGoOn();
+         PerformMoreThreeCorner(Index, i); // Last chance...
+       }
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 68615f5e..87991fc9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -105,6 +105,8 @@
+ #include <BRep_Builder.hxx>
+ #include <BRepBuilderAPI_MakeFace.hxx>
+ #include <BRepAlgoAPI_Section.hxx>
++#include <Message_ProgressIndicator.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Ax2d.hxx>
+ #include <gp_Pnt2d.hxx>
+@@ -5989,7 +5991,9 @@ bool ChFi3d_Builder::PerformPivotAboutCreaseAtEnd(const int Index)
+       try
+       {
+         OCC_CATCH_SIGNALS
+-        aSec.Build();
++        // (A section of the whole solid may take long on its free-form faces:
++        // its range asks the build's user break, mitcad#5237.)
++        aSec.Build(Message_ProgressIndicator::Start(Message_ThreadUserBreak::Indicator()));
+       }
+       catch (Standard_Failure const& anException)
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+index 61b88c25..baaebe15 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -59,6 +59,7 @@
+ #include <gp.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <memory>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ #ifdef OCCT_DEBUG
+ extern bool ChFi3d_GettraceCHRON();
+@@ -2367,7 +2368,9 @@ void ChFi3d_ChBuilder::SetRegul()
+   BRep_Builder                             B;
+   double                                   Seuil  = M_PI / 360.;
+   double                                   Seuil2 = Seuil * Seuil;
+-  for (it.Initialize(myRegul); it.More(); it.Next())
++  // (A user break of the build stops it between the regularities: the
++  // build then gives no result, Compute, mitcad#5237.)
++  for (it.Initialize(myRegul); it.More() && !Message_ThreadUserBreak::UserBreak(); it.Next())
+   {
+     const ChFiDS_Regul& reg = it.Value();
+     itc.Initialize(myCoup->NewEdges(reg.Curve()));
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index e84a2dc8..fe7acec6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -94,6 +94,7 @@
+ #include <gp_Dir2d.hxx>
+ #include <gp_Pln.hxx>
+ #include <TopOpeBRepDS_DataStructure.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ #ifdef OCCT_DEBUG
+   #include <OSD_Chronometer.hxx>
+@@ -3667,7 +3668,9 @@ void ChFi3d_FilBuilder::SetRegul()
+   NCollection_List<TopoDS_Shape>::Iterator its1;
+   NCollection_List<TopoDS_Shape>::Iterator its2;
+   BRep_Builder                             B;
+-  for (it.Initialize(myRegul); it.More(); it.Next())
++  // (A user break of the build stops it between the regularities: the
++  // build then gives no result, Compute, mitcad#5237.)
++  for (it.Initialize(myRegul); it.More() && !Message_ThreadUserBreak::UserBreak(); it.Next())
+   {
+     const ChFiDS_Regul& reg = it.Value();
+     itc.Initialize(myCoup->NewEdges(reg.Curve()));
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index 21db28b4..eeefc104 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -23,6 +23,7 @@
+ #include <gp_Pnt.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <math_FunctionSetRoot.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ //-- IntWalk_IWalking_1.gxx
+ 
+@@ -320,7 +321,8 @@ void IntWalk_IWalking::Perform(const ThePOPIterator& Pnts1,
+     if (wd1[I].etat > 0)
+       seqSingle.Append(Pnts1(I));
+   }
+-  done = true;
++  // (Not done when a user break stopped the walk, mitcad#5237.)
++  done = !Message_ThreadUserBreak::UserBreak();
+ }
+ 
+ //
+@@ -412,7 +414,8 @@ void IntWalk_IWalking::Perform(const ThePOPIterator& Pnts1,
+     if (wd1[I].etat > 0)
+       seqSingle.Append(Pnts1(I));
+   }
+-  done = true;
++  // (Not done when a user break stopped the walk, mitcad#5237.)
++  done = !Message_ThreadUserBreak::UserBreak();
+ }
+ 
+ //-- IntWalk_IWalking_2.gxx
+@@ -1732,7 +1735,10 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+       int aNbIter                    = 10;
+       int aNbBadRootIter             = 0; // consecutive iterations where Root > Tolerance
+       int aNbBackToStart             = 0; // first steps halved after falling back (mitcad#4518)
+-      while (!Arrive)
++      // (A user break of the computation this walk runs in, a fillet build's
++      // corner, stops it before its next point: the walk is not done,
++      // Perform, mitcad#5237.)
++      while (!Arrive && !Message_ThreadUserBreak::UserBreak())
+       {
+         Cadre = Cadrage(BornInf, BornSup, UVap, PasC, StepSign);
+         //  Border?
+@@ -2351,7 +2357,7 @@ void IntWalk_IWalking::ComputeCloseLine(const NCollection_Sequence<double>& Umul
+       StatusPrecedent    = IntWalk_OK;
+       int aNbIter        = 10;
+       int aNbBadRootIter = 0; // consecutive iterations where Root > Tolerance
+-      while (!Arrive)
++      while (!Arrive && !Message_ThreadUserBreak::UserBreak())
+       {                                                          // as no test of stop is passed
+         Cadre = Cadrage(BornInf, BornSup, Uvap, PasC, StepSign); // border?
+ #ifdef CHRONO
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index 483fb34a..6c78a168 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -30,6 +30,7 @@
+ #include <Standard_OutOfRange.hxx>
+ #include <StdFail_NotDone.hxx>
+ #include <NCollection_Array1.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ //==================================================================================
+ // function : ComputePasInit
+@@ -950,6 +951,13 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+   Arrive = false;
+   while (!Arrive) // 010
+   {
++    // A user break of the computation this walk runs in (a fillet build's
++    // corner, Message_ThreadUserBreak) stops it before its next point: the
++    // walk is not done (mitcad#5237).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return;
++    }
+     aPrevStatus = aStatus;
+ 
+     LevelOfIterWithoutAppend++;
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
+index 8039ceb1..7cc7eb70 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
+@@ -44,6 +44,7 @@
+ #include <StdFail_NotDone.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Array2.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ 
+ // IMPLEMENT_HARRAY1(Extrema_HArray1OfSphere)
+ class Bnd_SphereUBTreeSelector : public NCollection_UBTree<int, Bnd_Sphere>::Selector
+@@ -985,6 +986,14 @@ void Extrema_GenExtPS::SetAlgo(const Extrema_ExtAlgo A)
+ void Extrema_GenExtPS::Perform(const gp_Pnt& P)
+ {
+   myDone = false;
++  // A user break of the computation this projection runs in (a fillet
++  // build's corner, Message_ThreadUserBreak): not done, as a projection
++  // that found nothing, so that the loops of projections end at once
++  // (mitcad#5237).
++  if (Message_ThreadUserBreak::UserBreak())
++  {
++    return;
++  }
+   myF.SetPoint(P);
+ 
+   if (myAlgo == Extrema_ExtAlgo_Grad)

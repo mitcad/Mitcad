@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -16,20 +18,25 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/face_copy.hpp"
+#include "mitcad/geometry/pattern.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/transform.hpp"
 
@@ -332,6 +339,198 @@ void test_a_hole_filled_adds_material() {
   CHECK(changes.added.size() == 1);
 }
 
+// Whether a face lies on a rational B-spline surface (a rounding's, or a
+// cylinder's made one by BRepBuilderAPI_NurbsConvert).
+bool on_rational_spline(const TopoDS_Shape& face) {
+  TopLoc_Location location;
+  const occ::handle<Geom_BSplineSurface> spline =
+      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(TopoDS::Face(face), location));
+  return !spline.IsNull() && (spline->IsURational() || spline->IsVRational());
+}
+
+// The faces of the shape on rational B-spline surfaces.
+std::vector<int> rational_faces(const Shape& shape) {
+  std::vector<int> found;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    if (on_rational_spline(shape.face(i))) {
+      found.push_back(i);
+    }
+  }
+  return found;
+}
+
+// A half cylinder of radius 5 about the z axis between heights z0 and z1,
+// its side a rational B-spline surface of its own (each call converts the
+// cylinder again: two calls give two copies of one surface).
+TopoDS_Shape spline_half_cylinder(double z0, double z1) {
+  const TopoDS_Shape half = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp_Dir(0, 0, 1)), 5, 12, kPi).Shape();
+  const TopoDS_Shape spline = BRepBuilderAPI_NurbsConvert(half).Shape();
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(-6, -6, z0), gp_Pnt(6, 6, z1)).Shape();
+  return BRepAlgoAPI_Common(spline, box).Shape();
+}
+
+// (mitcad#5153) A body whose side is two faces on copies of one rational
+// B-spline surface, named as two pieces of one face, after copies whose
+// faces hold that face's name twice: the pieces are joined into the one
+// face, named as it, and nothing else changes. Where the copies hold the
+// name once, nothing is joined.
+void test_pieces_of_one_face_joined() {
+  const TopoDS_Shape lower = spline_half_cylinder(0, 5);
+  const TopoDS_Shape upper = spline_half_cylinder(5, 10);
+  const TopoDS_Shape fused = BRepAlgoAPI_Fuse(lower, upper).Shape();
+  const std::string side = "F9:inst1(F1:side)";
+  const auto tool = [&side](const TopoDS_Shape& shape) {
+    std::vector<Shape::NamedFace> named;
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      if (on_rational_spline(it.Current())) {
+        named.push_back({it.Current(), {side}});
+      }
+    }
+    return std::make_shared<Shape>(shape, named);
+  };
+  std::vector<Shape::NamedFace> named;
+  int pieces = 0;
+  int others = 0;
+  double side_area = 0.0;
+  for (TopExp_Explorer it(fused, TopAbs_FACE); it.More(); it.Next()) {
+    if (on_rational_spline(it.Current())) {
+      named.push_back({it.Current(), {side + "#" + std::to_string(pieces++)}});
+      side_area += area_of_face(it.Current());
+    } else {
+      named.push_back({it.Current(), {"F9:f" + std::to_string(others++)}});
+    }
+  }
+  CHECK(pieces == 2);
+  const Shape body(fused, named);
+  CHECK(rational_faces(body).size() == 2);
+
+  const ShapePtr joined = join_copied_pieces(body, {tool(lower), tool(upper)});
+  CHECK(joined != nullptr);
+  if (!joined) {
+    return;
+  }
+  CHECK(valid(*joined));
+  CHECK(joined->face_count() == body.face_count() - 1);
+  CHECK_NEAR(volume(*joined), volume(body));
+  const std::vector<int> sides = rational_faces(*joined);
+  CHECK(sides.size() == 1);
+  if (sides.size() == 1) {
+    CHECK(joined->face_names(sides.front()) == NameList{side});
+    CHECK_NEAR_TOL(area_of_face(joined->face(sides.front())), side_area, 1e-6);
+  }
+  // The other faces keep their names.
+  for (int k = 0; k < others; ++k) {
+    const std::string name = "F9:f" + std::to_string(k);
+    int holders = 0;
+    for (int i = 0; i < joined->face_count(); ++i) {
+      const NameList& names = joined->face_names(i);
+      holders += std::count(names.begin(), names.end(), name) > 0 ? 1 : 0;
+    }
+    CHECK(holders == 1);
+  }
+
+  // The copies hold the side's name once: no face of theirs is in pieces.
+  CHECK(join_copied_pieces(body, {tool(lower)}) == nullptr);
+}
+
+// (mitcad#5153) A 50 x 10 x 10 bar (before) whose first 20 mm get a
+// crowned top (after): a cylinder of radius 50.5 about the line x = 10,
+// z = -40 along y, its side a rational B-spline surface, 10.5 high at
+// x = 10 and under the bar's top (z = 10) within 2.9 mm of x = 0 and of
+// x = 20. The crown crosses the bar's top: its middle bounds the material
+// it adds, its ends the material it removes, so feature_changes gives its
+// face in three pieces, one to the added solid and one to each removed
+// one, each named as the crown's face. Copied 25 mm along x (the removed
+// material cut, the added joined) the crown's copy comes back in three
+// faces, which join_copied_pieces joins into one with the crown's area.
+void test_a_face_split_between_added_and_removed_material() {
+  const Shape before(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(50, 10, 10)).Shape());
+  const TopoDS_Shape wedge =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(10, -1, -40), gp_Dir(0, 1, 0), gp_Dir(-1, 0, 1)), 50.5, 12, kPi / 2)
+          .Shape();
+  const TopoDS_Shape drum = BRepBuilderAPI_NurbsConvert(wedge).Shape();
+  const TopoDS_Shape crown =
+      BRepAlgoAPI_Common(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(20, 10, 12)).Shape(), drum).Shape();
+  const Shape head(BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, -1), gp_Pnt(20, 11, 13)).Shape());
+  const BooleanResult rest = boolean(BooleanOp::Cut, {&before}, head);
+  CHECK(rest.pieces.size() == 1);
+  if (rest.pieces.size() != 1) {
+    return;
+  }
+  const BooleanResult crowned = boolean(BooleanOp::Join, {rest.pieces.front().shape.get()}, Shape(crown));
+  CHECK(crowned.pieces.size() == 1);
+  if (crowned.pieces.size() != 1) {
+    return;
+  }
+  // `after` with every face named.
+  const Shape& raw = *crowned.pieces.front().shape;
+  std::vector<Shape::NamedFace> named;
+  for (int i = 0; i < raw.face_count(); ++i) {
+    named.push_back({raw.face(i), {"F1:f" + std::to_string(i)}});
+  }
+  const Shape after(raw.occt(), named);
+  const std::vector<int> tops = rational_faces(after);
+  CHECK(tops.size() == 1);
+  if (tops.size() != 1) {
+    return;
+  }
+  const std::string top = after.face_names(tops.front()).front();
+  const double top_area = area_of_face(after.face(tops.front()));
+
+  const FeatureChanges changes = feature_changes(before, after);
+  CHECK(changes.added.size() == 1);
+  CHECK(changes.removed.size() == 2);
+  if (changes.added.size() != 1 || changes.removed.size() != 2) {
+    return;
+  }
+  // Each piece of the crown is named as the crown's face.
+  const auto holds_top = [&top](const Shape& piece) {
+    int found = 0;
+    for (const int i : rational_faces(piece)) {
+      found += piece.face_names(i) == NameList{top} ? 1 : 0;
+    }
+    return found;
+  };
+  CHECK(holds_top(*changes.added.front().solid) == 1);
+  CHECK(holds_top(*changes.removed[0]) == 1);
+  CHECK(holds_top(*changes.removed[1]) == 1);
+
+  const ShapePtr hump = moved(*changes.added.front().solid, 25, 0, "F9:inst1");
+  const ShapePtr left = moved(*changes.removed[0], 25, 0, "F9:inst1");
+  const ShapePtr right = moved(*changes.removed[1], 25, 0, "F9:inst1");
+  const ShapePtr ends = unite({left.get(), right.get()});
+  const BooleanResult cut = boolean(BooleanOp::Cut, {&after}, *ends);
+  CHECK(cut.pieces.size() == 1);
+  if (cut.pieces.size() != 1) {
+    return;
+  }
+  const BooleanResult copied = boolean(BooleanOp::Join, {cut.pieces.front().shape.get()}, *hump);
+  CHECK(copied.pieces.size() == 1);
+  if (copied.pieces.size() != 1) {
+    return;
+  }
+  const Shape& body = *copied.pieces.front().shape;
+  // The crown and its copy's three pieces, which the booleans leave apart.
+  CHECK(rational_faces(body).size() == 4);
+
+  const ShapePtr whole = join_copied_pieces(body, {ends, hump});
+  CHECK(whole != nullptr);
+  if (!whole) {
+    return;
+  }
+  CHECK(valid(*whole));
+  CHECK_NEAR(volume(*whole), volume(body));
+  CHECK(whole->face_count() == body.face_count() - 2);
+  const std::vector<int> crowns = rational_faces(*whole);
+  CHECK(crowns.size() == 2);
+  int copies = 0;
+  for (const int i : crowns) {
+    CHECK_NEAR_TOL(area_of_face(whole->face(i)), top_area, 1e-6);
+    copies += whole->face_names(i) == NameList{"F9:inst1(" + top + ")"} ? 1 : 0;
+  }
+  CHECK(copies == 1);
+}
+
 } // namespace
 
 void face_copy_tests() {
@@ -342,6 +541,9 @@ void face_copy_tests() {
   guarded("face copy: a hole filled", test_a_hole_filled_adds_material);
   guarded("face copy: added of the features' own faces", test_added_material_is_the_features_own_faces);
   guarded("face copy: copies glued", test_copies_glued_onto_the_body);
+  guarded("face copy: pieces of one face joined", test_pieces_of_one_face_joined);
+  guarded("face copy: a face split between added and removed material",
+          test_a_face_split_between_added_and_removed_material);
 }
 
 } // namespace test

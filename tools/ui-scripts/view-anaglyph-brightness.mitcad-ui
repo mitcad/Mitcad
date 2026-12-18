@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Anaglyph 3D keeps the mono picture's brightness (mitcad#5172, GitHub
+# mitcad/Mitcad#1702) on view-anaglyph.json's block: with View › Anaglyph 3D
+# on, the background and the front face are as bright as with it off,
+# apart from the red/cyan split. The view's frame is measured as mean
+# relative luminance in linear light: a band of background above the block
+# (left of the orientation cube, above the horizon, where the perspective
+# stereo camera shows no layout grid) and the middle of the front face,
+# which a 60 x 20 face fills when fitted from the front. In the Dark theme
+# (the reported case) in Shaded, Shaded with Visible Edges and Wireframe
+# (the middle shows the background through the face there), and in the
+# Light theme in Shaded. Without its sRGB encoding the stereo picture was
+# written in linear light: the dark background near black and the grey
+# face at about a third of its luminance. Run by
+# tools/ui-view-anaglyph-brightness-test.sh (Linux, with Qt's EGL context
+# and with GLX) and tools/ui-windows-view-anaglyph-brightness-test.ps1
+# (Windows). The theme is chosen in Preferences, not asked of the platform:
+# a platform without a dark colour scheme (Xvfb) keeps the light one.
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Dark'
+key Return
+expect-log '^Theme: dark [(]preference' 10
+focus-main
+wait-idle
+expect-view-background dark
+command view.style.shaded
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]' 30
+command view.fit
+wait-idle
+
+# Dark theme, Shaded.
+capture-view-luminance background 0.03,0.03,0.35,0.12
+capture-view-luminance face 0.45,0.45,0.55,0.55
+mark
+command view.anaglyph
+expect-log '^Anaglyph 3D on: stereo camera, red/cyan'
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]stereo[)]$' 30
+wait-idle
+expect-view-luminance ${background} 0.03,0.03,0.35,0.12 5
+expect-view-luminance ${face} 0.45,0.45,0.55,0.55 5
+mark
+command view.anaglyph
+expect-log '^Anaglyph 3D off: orthographic camera$'
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
+wait-idle
+# Off again, the mono picture is as it was.
+expect-view-luminance ${background} 0.03,0.03,0.35,0.12 2
+expect-view-luminance ${face} 0.45,0.45,0.55,0.55 2
+
+# Dark theme, Shaded with Visible Edges.
+command view.style.visible_edges
+wait-idle
+capture-view-luminance background 0.03,0.03,0.35,0.12
+capture-view-luminance face 0.45,0.45,0.55,0.55
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]stereo[)]$' 30
+wait-idle
+expect-view-luminance ${background} 0.03,0.03,0.35,0.12 5
+expect-view-luminance ${face} 0.45,0.45,0.55,0.55 5
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
+wait-idle
+
+# Dark theme, Wireframe. The face shows the background through it, so its
+# part is measured above the horizon, as the background band is: below it
+# the perspective stereo camera sees the layout grid on the ground (the
+# block's bottom, under the eye) through the face, which the orthographic
+# mono view shows edge-on (the 0.93.0 Windows gate: 10 % brighter there).
+command view.style.wireframe
+wait-idle
+capture-view-luminance background 0.03,0.03,0.35,0.12
+capture-view-luminance face 0.45,0.40,0.55,0.48
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]stereo[)]$' 30
+wait-idle
+expect-view-luminance ${background} 0.03,0.03,0.35,0.12 5
+expect-view-luminance ${face} 0.45,0.40,0.55,0.48 5
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
+wait-idle
+
+# Light theme, Shaded.
+command view.style.shaded
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Light'
+key Return
+expect-log '^Theme: light [(]preference' 10
+focus-main
+wait-idle
+expect-view-background light
+wait-idle
+capture-view-luminance background 0.03,0.03,0.35,0.12
+capture-view-luminance face 0.45,0.45,0.55,0.55
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]stereo[)]$' 30
+wait-idle
+expect-view-luminance ${background} 0.03,0.03,0.35,0.12 5
+expect-view-luminance ${face} 0.45,0.45,0.55,0.55 5
+mark
+command view.anaglyph
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
+expect-never 'TestDriver: FAIL'

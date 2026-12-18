@@ -241,6 +241,48 @@ std::string offset_failure(const BRepOffset_MakeOffset& offset) {
   }
 }
 
+// (mitcad#5367) Why the geometry kernel's offset of a shell failed, as
+// offset_failure says, for an inside wall with rounded joins (`offset`
+// negative, `join` the arc) whose offset does not close up while faces
+// narrower than the wall meet an edge the wall rounds
+// (detail::narrow_beside_concave_edges: the step a plate leaves round the
+// foot of a loft standing on it): those faces painted, their names in the
+// detail. offset_failure's words elsewhere.
+std::string offset_failure_at(const BRepOffset_MakeOffset& offset, const Shape& body, const std::set<int>& removed,
+                              double distance, GeomAbs_JoinType join) {
+  const std::string said = offset_failure(offset);
+  if (offset.Error() != BRepOffset_UnknownError || join != GeomAbs_Arc || !(distance < 0.0)) {
+    return said;
+  }
+  std::vector<int> faces;
+  try {
+    faces = detail::narrow_beside_concave_edges(body, removed, -distance);
+  } catch (const Standard_Failure&) {
+    return said;
+  }
+  if (faces.empty()) {
+    return said;
+  }
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (const int f : faces) {
+    const std::string name = detail::primary_name(body, f);
+    if (name.empty()) {
+      continue;
+    }
+    places.push_back(face_place(name));
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  if (places.empty()) {
+    return said;
+  }
+  const std::string words =
+      "shell failed; the offset faces do not close up: with Rounded joins the wall rounds the inside edge beside "
+      "the painted faces, and as they are narrower than the wall, that rounding reaches past them and they vanish "
+      "in it; a wall thinner than those faces are wide builds them";
+  return placed_error(words, words + " (narrower than the wall: " + names + ")", places);
+}
+
 // What named_failure says of an offset that raised an error without a
 // message. A shell whose cavity cannot be built either says why in words
 // instead (shell_refusal); this stays in its detail.
@@ -1188,7 +1230,8 @@ ShapePtr thick_wall(const std::string& feature, const Shape& body, const std::se
   });
   if (!maker.IsDone()) {
     const std::string rim = rim_of_no_width(body, removed, offset);
-    throw std::runtime_error(rim.empty() ? offset_failure(maker.MakeOffset()) : rim);
+    throw std::runtime_error(rim.empty() ? offset_failure_at(maker.MakeOffset(), body, removed, offset, join)
+                                         : rim);
   }
   detail::shell_dump("thick-result", maker.Shape());
   const TopoDS_Shape result = single_solid(maker.Shape(), "the shell");
@@ -2228,7 +2271,7 @@ ShapePtr offset_body(const std::string& feature, const Shape& input, double offs
   });
   phase(maker.IsDone() ? "the kernel's offset" : "the kernel's offset, failed");
   if (!maker.IsDone()) {
-    throw std::runtime_error(offset_failure(maker.MakeOffset()));
+    throw std::runtime_error(offset_failure_at(maker.MakeOffset(), body, none, offset, join));
   }
   const TopoDS_Shape result = single_solid(maker.Shape(), "the shell");
   detail::FaceNamer namer(result);
@@ -2576,10 +2619,77 @@ ShapePtr coplanar_faces_merged(const Shape& body, std::set<int>& removed) {
   return merged;
 }
 
+// (mitcad#5367) The kernel's wall of the body with its parts narrower than
+// the wall beside a concave edge left solid (detail::without_narrow_parts:
+// the step a plate leaves round the foot of a loft standing on it, 1.5 wide
+// under a 2 mm wall, with the plate's sides beside it). The kernel's wall of
+// the whole body comes out closed over the plate's open bottom (the step's
+// offset lies past it), and the cavity's offset fails with and without the
+// part. The body without the part (the loft's side extended down over it
+// to the plate's bottom) has no face nearer the opening than the wall: its
+// wall is the kernel's, and the part, solid, is joined to it and kept within
+// the body, as the user guide says of parts no thicker than the wall. Null
+// where there is no such part, or the kernel's wall of the rest fails too.
+ShapePtr wall_with_narrow_parts_solid(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                                      double inside, GeomAbs_JoinType join) {
+  if (removed.empty() || !(inside > 0.0)) {
+    return nullptr;
+  }
+  const detail::NarrowParts narrow = detail::without_narrow_parts(body, removed, inside);
+  if (!narrow.shape) {
+    return nullptr;
+  }
+  std::string names;
+  for (const int f : narrow.parts) {
+    names += (names.empty() ? "" : ", ") + detail::primary_name(body, f);
+  }
+  detail::shell_trace("the kernel's wall again with the parts narrower than the wall beside a concave edge left "
+                      "solid: [" +
+                      names + "]");
+  try {
+    const ShapePtr wall = crash_as_failure([&] {
+      return thick_solid(feature, *narrow.shape, narrow.removed, -inside, join);
+    });
+    check_result(wall, "the shell");
+    // The parts, solid: the body less the rest.
+    BRepAlgoAPI_Cut cut;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(body.occt());
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(narrow.shape->occt());
+    cut.SetArguments(arguments);
+    cut.SetTools(tools);
+    cut.SetNonDestructive(true);
+    detail::build(cut);
+    if (!cut.IsDone() || cut.HasErrors()) {
+      detail::shell_trace("the parts narrower than the wall could not be cut from the body");
+      return nullptr;
+    }
+    detail::FaceNamer part_names(cut.Shape());
+    part_names.carry(cut, body);
+    const ShapePtr parts = part_names.shape();
+    const ShapePtr result = joined_within_body(body, removed, {wall, parts}, -inside, kWallsApart);
+    check_result(result, "the shell");
+    detail::shell_trace("the kernel's wall with those parts left solid built");
+    return result;
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& error) {
+    detail::shell_trace(std::string("the kernel's wall with those parts left solid raised: ") + error.what());
+  } catch (const std::exception& error) {
+    detail::shell_trace(std::string("the kernel's wall with those parts left solid failed: ") + error.what());
+  }
+  return nullptr;
+}
+
 // The body hollowed inside by the cavity: `outer` the shape it is cut out
-// of (null: the body); null when it cannot be built.
+// of (null: the body); null when it cannot be built. With `rebuilt_only`
+// (mitcad#5337), only the cavity's ways that rebuild the body's edges
+// (detail::shell_by_cavity).
 ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
-                      double inside, GeomAbs_JoinType join, const Shape* outer) {
+                      double inside, GeomAbs_JoinType join, const Shape* outer, bool rebuilt_only = false) {
   // (mitcad#4550) What stops this cavity, for the shell's refusal.
   detail::clear_cavity_stop();
   // Tests can refuse the whole shell or just the cavity recovery.
@@ -2593,7 +2703,8 @@ ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std:
   const ShapePtr split = split_at_creases(*copy, removed);
   const Shape& body = split ? *split : *copy;
   detail::shell_dump("cavity-input", body.occt());
-  ShapePtr result = detail::shell_by_cavity(feature, body, removed, inside, join, outer ? *outer : body);
+  ShapePtr result =
+      detail::shell_by_cavity(feature, body, removed, inside, join, outer ? *outer : body, rebuilt_only);
   if (!result) {
     // (mitcad#4422) The body's faces on one plane made one where they meet:
     // the same body, on which the inward offset no longer meets the
@@ -2605,8 +2716,14 @@ ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std:
       detail::shell_trace("cavity: the body's faces on one plane made one: " + std::to_string(merged->face_count()) +
                           " faces of " + std::to_string(body.face_count()));
       detail::shell_dump("cavity-input-merged", merged->occt());
-      result = detail::shell_by_cavity(feature, *merged, merged_removed, inside, join, outer ? *outer : *merged);
+      result = detail::shell_by_cavity(feature, *merged, merged_removed, inside, join, outer ? *outer : *merged,
+                                       rebuilt_only);
     }
+  }
+  if (!result && !rebuilt_only && outer == nullptr) {
+    // (mitcad#5367) Last, after every way of the cavity, so that a body any
+    // of them builds keeps its walls as they were.
+    result = wall_with_narrow_parts_solid(feature, body, removed, inside, join);
   }
   if (result) {
     // (A cavity that builds was not stopped, whatever its earlier steps
@@ -2896,9 +3013,10 @@ struct UnmetCorner {
 // How far apart the surfaces of the body's `faces`, moved `thickness` into
 // the material, stay near `start`: a point projected onto them in turn until
 // it lies on all of them or stops coming nearer, and its largest distance to
-// one of them then. None where a projection fails.
-std::optional<double> moved_surfaces_apart(const Shape& body, const std::vector<int>& faces, gp_Pnt p,
-                                           double thickness) {
+// one of them then. None where a projection fails. (moved_corner gives the
+// point too, moved_surfaces_apart the distance alone.)
+std::optional<std::pair<gp_Pnt, double>> moved_corner(const Shape& body, const std::vector<int>& faces, gp_Pnt p,
+                                                      double thickness) {
   std::vector<occ::handle<Geom_Surface>> surfaces;
   for (const int f : faces) {
     surfaces.push_back(BRep_Tool::Surface(body.face(f)));
@@ -2932,7 +3050,20 @@ std::optional<double> moved_surfaces_apart(const Shape& body, const std::vector<
     }
     previous = *apart;
   }
-  return judged ? farthest(p) : std::nullopt;
+  const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
+  if (!apart) {
+    return std::nullopt;
+  }
+  return std::make_pair(p, *apart);
+}
+
+std::optional<double> moved_surfaces_apart(const Shape& body, const std::vector<int>& faces, const gp_Pnt& p,
+                                           double thickness) {
+  const std::optional<std::pair<gp_Pnt, double>> corner = moved_corner(body, faces, p, thickness);
+  if (!corner) {
+    return std::nullopt;
+  }
+  return corner->second;
 }
 
 // An edge between two kept faces whose moved surfaces do not meet near it.
@@ -3119,6 +3250,147 @@ std::string left_solid_error(const Shape& body, const detail::CavityStop& stop, 
                       places);
 }
 
+// The unit normal of `face`'s surface at `vertex` (one of its vertices); none
+// where it is not defined there.
+std::optional<gp_Dir> normal_at_vertex(const TopoDS_Face& face, const TopoDS_Vertex& vertex) {
+  try {
+    const gp_Pnt2d uv = BRep_Tool::Parameters(vertex, face);
+    const BRepAdaptor_Surface surface(face, false);
+    gp_Pnt p;
+    gp_Vec du;
+    gp_Vec dv;
+    surface.D1(uv.X(), uv.Y(), p, du, dv);
+    const gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() <= 1.0e-12 * std::max(1.0, du.Magnitude() * dv.Magnitude())) {
+      return std::nullopt;
+    }
+    return gp_Dir(normal);
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+// Two kept faces of the body that meet only at a point, at an angle, where
+// one of them is joined smoothly to every face beside it there
+// (mitcad#3740): the flat end of a plate whose cut is rounded to a full
+// round, at the tip of the cusp between the two roundings, and the plate's
+// top, tangent to both roundings there and square to the end.
+struct PointMeeting {
+  // The face joined smoothly round the point, and the face it meets there.
+  int smooth = -1;
+  int other = -1;
+  gp_Pnt point;
+};
+
+// The first such meeting of kept faces (not `removed`), or none.
+std::optional<PointMeeting> kept_faces_meeting_at_a_point(const Shape& body, const std::set<int>& removed) {
+  // (The sine of 1e-3 rad for smooth, as fading_creases' creases; an angle
+  // of about 6 degrees at least between the two faces.)
+  constexpr double kSmooth = 1.0e-3;
+  constexpr double kAngle = 0.1;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_vertex;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges_of_vertex;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_of_vertex);
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_EDGE, edges_of_vertex);
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  for (int v = 1; v <= faces_of_vertex.Extent(); ++v) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(faces_of_vertex.FindKey(v));
+    const NCollection_List<TopoDS_Shape>* edges = edges_of_vertex.Seek(vertex);
+    if (edges == nullptr) {
+      continue;
+    }
+    // Whether `face` is joined smoothly at the vertex to every face beside it
+    // along its edges there, and the faces it shares such an edge with.
+    const auto smooth_round = [&](const TopoDS_Face& face, std::vector<TopoDS_Shape>& beside) {
+      bool any = false;
+      for (const TopoDS_Shape& shape : *edges) {
+        const TopoDS_Edge& edge = TopoDS::Edge(shape);
+        const NCollection_List<TopoDS_Shape>* faces = faces_of_edge.Seek(edge);
+        if (faces == nullptr || BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        bool on_face = false;
+        for (const TopoDS_Shape& f : *faces) {
+          on_face = on_face || f.IsSame(face);
+        }
+        if (!on_face) {
+          continue;
+        }
+        for (const TopoDS_Shape& f : *faces) {
+          if (f.IsSame(face)) {
+            continue;
+          }
+          beside.push_back(f);
+          const double sine = normals_sine(edge, face, TopoDS::Face(f), BRep_Tool::Parameter(vertex, edge));
+          if (sine < 0.0 || sine > kSmooth) {
+            return false;
+          }
+          any = true;
+        }
+      }
+      return any;
+    };
+    const NCollection_List<TopoDS_Shape>& faces = faces_of_vertex(v);
+    for (const TopoDS_Shape& a : faces) {
+      const int ia = body.face_index(a);
+      if (ia < 0 || removed.count(ia) > 0 || body.face_names(ia).empty()) {
+        continue;
+      }
+      std::vector<TopoDS_Shape> beside;
+      if (!smooth_round(TopoDS::Face(a), beside)) {
+        continue;
+      }
+      const std::optional<gp_Dir> na = normal_at_vertex(TopoDS::Face(a), vertex);
+      if (!na) {
+        continue;
+      }
+      for (const TopoDS_Shape& b : faces) {
+        const int ib = body.face_index(b);
+        if (ib < 0 || ib == ia || removed.count(ib) > 0 || body.face_names(ib).empty()) {
+          continue;
+        }
+        bool shares_edge = false;
+        for (const TopoDS_Shape& f : beside) {
+          shares_edge = shares_edge || f.IsSame(b);
+        }
+        if (shares_edge) {
+          continue;
+        }
+        const std::optional<gp_Dir> nb = normal_at_vertex(TopoDS::Face(b), vertex);
+        if (nb && gp_Vec(*na).Crossed(gp_Vec(*nb)).Magnitude() > kAngle) {
+          return PointMeeting{ia, ib, BRep_Tool::Pnt(vertex)};
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// A wall that the geometry kernel and the cavity both failed to build
+// (`failure`, the error thrown) where two kept faces meet only at a point
+// (kept_faces_meeting_at_a_point, mitcad#3740): the error that says so in
+// words, painting the two faces and the point; empty where no such point is
+// found. The insides of their walls meet along an edge the body does not
+// have there, and the kernel's offset joins faces' offsets only along their
+// common edges (port patch 3599's document).
+std::string point_meeting_error(const Shape& body, const std::set<int>& removed, const std::string& failure) {
+  const std::optional<PointMeeting> meeting = kept_faces_meeting_at_a_point(body, removed);
+  if (!meeting) {
+    return {};
+  }
+  const std::string smooth = detail::primary_name(body, meeting->smooth);
+  const std::string other = detail::primary_name(body, meeting->other);
+  const std::string said =
+      "shell failed; the geometry kernel cannot close the inside of the wall where a kept face meets another kept "
+      "face only at a point, at an angle, between faces joined smoothly to one of them (such as a flat end at the "
+      "tip where two roundings meet): their inside walls would meet along an edge the body does not have there; "
+      "remove such faces too to leave them open";
+  return placed_error(said,
+                      said + " (the faces " + smooth + " and " + other + " meet only at a point); " + failure,
+                      {face_place(smooth), face_place(other), point_place(meeting->point)});
+}
+
 // An inside wall with sharp corners (`join` the intersection) that the
 // geometry kernel and the cavity both failed to build (`failure`, the error
 // thrown), where a corner of the body has no corner of the inside of the
@@ -3164,6 +3436,328 @@ std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, 
                       said + " (the " + where + " of faces " + names +
                           ": moved into the material, their surfaces stay " + apart + " mm apart there); " + failure,
                       places);
+}
+
+// (mitcad#5269) An edge between two kept faces each of whose ends is a
+// corner where three faces or more meet, all kept, whose surfaces, moved
+// `thickness` into the material, meet in a point (moved_corner): the
+// inside of a sharp wall has its corners there. Where the corner of one end
+// comes the other way round from the other's (the edge, moved with the
+// wall, runs backwards), the inside of the wall has no such edge: its faces
+// there cross over each other, and the geometry kernel's offset, which keeps
+// each edge of the body, makes a face whose boundary crosses itself (a
+// ball's flat moved out past a pad near its edge, a wall a little thinner
+// than half the pad: the pad's outer corner, standing on the ball, moved
+// in by the wall lies past the flat moved in by the wall, so the edges
+// where the pad's outer sides meet the ball turn back). The faces along each
+// edge that runs back, and how far (more than a thousandth of the wall),
+// those that run back furthest first.
+struct TurnedEdge {
+  std::vector<int> faces;
+  double back = 0.0;
+  // The edge itself (mitcad#5337: lasting_turned_edge measures it).
+  TopoDS_Edge edge;
+};
+
+std::vector<TurnedEdge> turned_edges_of(const Shape& body, const std::set<int>& removed, double thickness) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_along;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_along);
+  // The kept faces (by index) round a shape of one of the maps; empty where
+  // one of them is removed or is no face of the body.
+  const auto kept_faces = [&](const NCollection_List<TopoDS_Shape>& around) {
+    std::vector<int> faces;
+    for (const TopoDS_Shape& face : around) {
+      const int f = body.face_index(face);
+      if (f < 0 || removed.count(f) > 0) {
+        return std::vector<int>();
+      }
+      if (std::find(faces.begin(), faces.end(), f) == faces.end()) {
+        faces.push_back(f);
+      }
+    }
+    return faces;
+  };
+  // Each vertex's moved corner, worked out once.
+  std::map<int, std::optional<gp_Pnt>> corners;
+  const auto corner_at = [&](const TopoDS_Vertex& vertex) -> std::optional<gp_Pnt> {
+    const int index = faces_at.FindIndex(vertex);
+    if (index <= 0) {
+      return std::nullopt;
+    }
+    const auto known = corners.find(index);
+    if (known != corners.end()) {
+      return known->second;
+    }
+    std::optional<gp_Pnt> point;
+    const std::vector<int> faces = kept_faces(faces_at(index));
+    if (faces.size() >= 3) {
+      const std::optional<std::pair<gp_Pnt, double>> moved =
+          moved_corner(body, faces, BRep_Tool::Pnt(vertex), thickness);
+      if (moved && moved->second <= 1.0e-3 * thickness) {
+        point = moved->first;
+      }
+    }
+    corners.emplace(index, point);
+    return point;
+  };
+  std::vector<TurnedEdge> found;
+  for (int i = 1; i <= faces_along.Extent(); ++i) {
+    throw_if_cancelled();
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_along.FindKey(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const std::vector<int> faces = kept_faces(faces_along(i));
+    if (faces.size() != 2) {
+      continue;
+    }
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    if (first.IsNull() || last.IsNull() || first.IsSame(last)) {
+      continue;
+    }
+    const gp_Vec along(BRep_Tool::Pnt(first), BRep_Tool::Pnt(last));
+    if (along.Magnitude() <= 1.0e-3 * thickness) {
+      continue;
+    }
+    const std::optional<gp_Pnt> from = corner_at(first);
+    const std::optional<gp_Pnt> to = from ? corner_at(last) : std::nullopt;
+    if (!to) {
+      continue;
+    }
+    const double back = -gp_Vec(*from, *to).Dot(along) / along.Magnitude();
+    if (back > 1.0e-3 * thickness) {
+      found.push_back(TurnedEdge{faces, back, edge});
+    }
+  }
+  std::stable_sort(found.begin(), found.end(),
+                   [](const TurnedEdge& a, const TurnedEdge& b) { return a.back > b.back; });
+  return found;
+}
+
+// The edge that runs back furthest (turned_edges_of); none where none does.
+std::optional<TurnedEdge> turned_edge(const Shape& body, const std::set<int>& removed, double thickness) {
+  std::vector<TurnedEdge> edges = turned_edges_of(body, removed, thickness);
+  if (edges.empty()) {
+    return std::nullopt;
+  }
+  return edges.front();
+}
+
+// A sharp inside wall that the geometry kernel and the cavity both failed to
+// build (`failure`, the error thrown) where an edge of the body, moved with
+// the wall, runs backwards (turned_edge, mitcad#5269): the error that says
+// so in words, painting the faces along it; empty where no edge does.
+std::string turned_edge_error(const Shape& body, const std::optional<TurnedEdge>& edge, const std::string& failure);
+
+std::string turned_edge_error(const Shape& body, const std::set<int>& removed, double thickness,
+                              const std::string& failure) {
+  return turned_edge_error(body, turned_edge(body, removed, thickness), failure);
+}
+
+// The same for the edge `edge` (none: empty).
+std::string turned_edge_error(const Shape& body, const std::optional<TurnedEdge>& edge, const std::string& failure) {
+  if (!edge) {
+    return {};
+  }
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (std::size_t k = 0; k < edge->faces.size(); ++k) {
+    const std::string name = detail::primary_name(body, edge->faces[k]);
+    places.push_back(face_place(name));
+    names += (k == 0 ? "" : " and ") + name;
+  }
+  const std::string said =
+      "shell failed; at this thickness the inside of the wall would turn back on itself along an edge whose "
+      "length is less than the wall moves its two ends, so the wall cannot follow the body there; a thinner wall, "
+      "or one thick enough to leave the part there solid, may build";
+  char back[32];
+  std::snprintf(back, sizeof back, "%.3g", edge->back);
+  return placed_error(said,
+                      said + " (the edge of faces " + names + ": moved into the material with the wall, its ends " +
+                          "come " + back + " mm the other way round); " + failure,
+                      places);
+}
+
+// (mitcad#5337) The most faces of a body that the shell checks for an edge
+// running backwards before its offsets (lasting_turned_edge): the faces
+// along such an edge are sampled against every other face, so the check
+// grows with the square of the faces; on a body with more, the edge is
+// found only once the offsets have failed, as before.
+constexpr int kMostFacesForTurnCheck = 200;
+
+// Samples across each parameter of a face (face_wall_vanishes).
+constexpr int kVanishSamples = 6;
+
+// The longest an edge that runs backwards may be for lasting_turned_edge,
+// as a multiple of the distance between its ends.
+constexpr double kMostTurnedEdgeBend = 1.1;
+
+// Whether `point` lies at least the wall `thickness` (less a thousandth of
+// it) from every kept face of the body but those in `at`: a point of the
+// inside of the wall of a sharp shell. `boxes` are the faces' boxes grown by
+// the wall.
+bool clear_of_walls(const Shape& body, const gp_Pnt& point, const std::vector<int>& at,
+                    const std::set<int>& removed, double thickness, const std::vector<Bnd_Box>& boxes) {
+  const TopoDS_Vertex probe = BRepBuilderAPI_MakeVertex(point);
+  const double least = thickness * (1.0 - 1.0e-3);
+  for (int g = 0; g < body.face_count(); ++g) {
+    if (removed.count(g) > 0 || std::find(at.begin(), at.end(), g) != at.end() ||
+        boxes[static_cast<std::size_t>(g)].IsOut(point)) {
+      continue;
+    }
+    BRepExtrema_DistShapeShape distance(probe, body.face(g));
+    if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() < least) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether the inside of the wall of the kept face `f` vanishes
+// (mitcad#5337): no point of the face (a grid over its parameters, the
+// points inside it), moved the wall `thickness` into the material along its
+// normal, lies clear of the walls of the other kept faces
+// (clear_of_walls). The geometry kernel's offset drops such a face and
+// closes the offsets of the faces beside it against each other (port patch
+// 0100: a chamfer strip narrower than the wall, test_shell_vanishing),
+// whatever its edges do moved with the wall.
+bool face_wall_vanishes(const Shape& body, int f, const std::set<int>& removed, double thickness,
+                        const std::vector<Bnd_Box>& boxes) {
+  const TopoDS_Face& face = body.face(f);
+  double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d classifier(face, Precision::PConfusion());
+  const BRepAdaptor_Surface surface(face);
+  for (int a = 0; a < kVanishSamples; ++a) {
+    for (int b = 0; b < kVanishSamples; ++b) {
+      throw_if_cancelled();
+      const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / kVanishSamples, v0 + (v1 - v0) * (b + 0.5) / kVanishSamples);
+      if (classifier.Perform(uv) != TopAbs_IN) {
+        continue;
+      }
+      gp_Pnt point;
+      gp_Vec du;
+      gp_Vec dv;
+      surface.D1(uv.X(), uv.Y(), point, du, dv);
+      gp_Vec normal = du.Crossed(dv);
+      if (normal.Magnitude() < 1.0e-12) {
+        continue;
+      }
+      if (face.Orientation() == TopAbs_REVERSED) {
+        normal.Reverse();
+      }
+      const gp_Pnt moved = point.Translated(normal.Normalized() * -thickness);
+      if (clear_of_walls(body, moved, {f}, removed, thickness, boxes)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// (mitcad#5337) An edge of the body that runs backwards moved with a sharp
+// wall `thickness` thick (turned_edges_of) where no way of the body's own
+// inward offset can follow it:
+//   - the edge runs nearly straight from end to end (no longer than
+//     kMostTurnedEdgeBend times the distance between its ends);
+//   - neither face along it vanishes (face_wall_vanishes: the geometry
+//     kernel's offset then drops that face and builds the wall);
+//   - no part stands along any edge of the body that runs backwards that
+//     the cavity could take away and hollow alone (detail::standing_part_of
+//     from either face, its faces less than half of the kept faces' area: a
+//     pad on a ball's flat, mitcad#5269, also turned or far from the flat's
+//     rim, mitcad#5336).
+// The inside of the wall there has faces meeting along edges the body has
+// not (a round notch on a cone's chamfered rim, the notch's mouth chamfered
+// too, shelled as thick as the notch's radius: moved in by the wall, the
+// short edge where the notch's bevel meets the cone's side turns back, and
+// the notch's wall meets the rim's bevel, a face it does not border), and
+// the kernel's offset, which keeps every edge of the body, fails on it
+// whatever it is given; so do the cavity's steps that run that offset again.
+// The first such edge, those that run back furthest first; none where there
+// is none or the body has more than kMostFacesForTurnCheck faces.
+std::optional<TurnedEdge> lasting_turned_edge(const Shape& body, const std::set<int>& removed, double thickness) {
+  if (body.face_count() > kMostFacesForTurnCheck) {
+    return std::nullopt;
+  }
+  const std::vector<TurnedEdge> turned = turned_edges_of(body, removed, thickness);
+  if (turned.empty()) {
+    return std::nullopt;
+  }
+  const std::size_t count = static_cast<std::size_t>(body.face_count());
+  std::vector<Bnd_Box> boxes(count);
+  std::vector<double> areas(count, 0.0);
+  double kept_area = 0.0;
+  for (int f = 0; f < body.face_count(); ++f) {
+    const std::size_t i = static_cast<std::size_t>(f);
+    BRepBndLib::Add(body.face(f), boxes[i]);
+    boxes[i].Enlarge(thickness);
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(body.face(f), props);
+    areas[i] = std::abs(props.Mass());
+    if (removed.count(f) == 0) {
+      kept_area += areas[i];
+    }
+  }
+  std::map<int, bool> vanishing;
+  const auto vanishes = [&](int f) {
+    const auto known = vanishing.find(f);
+    if (known != vanishing.end()) {
+      return known->second;
+    }
+    const bool gone = face_wall_vanishes(body, f, removed, thickness, boxes);
+    vanishing.emplace(f, gone);
+    return gone;
+  };
+  std::map<int, bool> standing;
+  const auto stands = [&](int seed) {
+    const auto known = standing.find(seed);
+    if (known != standing.end()) {
+      return known->second;
+    }
+    const std::vector<int> part = detail::standing_part_of(body, seed, removed);
+    double area = 0.0;
+    for (const int f : part) {
+      area += areas[static_cast<std::size_t>(f)];
+    }
+    const bool alone = !part.empty() && area < 0.5 * kept_area;
+    standing.emplace(seed, alone);
+    return alone;
+  };
+  // Where a part stands along any edge that runs backwards, the body is left
+  // to the way it went (the cavity hollows the part alone, mitcad#5269),
+  // whatever else turns: a pad near a ball's flat moved out past it splits
+  // the flat's rim into one long arc whose ends lie either side of the pad,
+  // and those ends, moved in, cross over too.
+  for (const TurnedEdge& edge : turned) {
+    if (std::any_of(edge.faces.begin(), edge.faces.end(), stands)) {
+      return std::nullopt;
+    }
+  }
+  for (const TurnedEdge& edge : turned) {
+    // Only an edge that runs nearly straight from end to end turns back as
+    // its ends say: the ends of a long arc (a rim most of the way round)
+    // lie near each other and cross over moved in while the arc itself
+    // keeps its way round.
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge.edge, props);
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge.edge, first, last);
+    const double chord = BRep_Tool::Pnt(first).Distance(BRep_Tool::Pnt(last));
+    if (props.Mass() > kMostTurnedEdgeBend * chord) {
+      continue;
+    }
+    if (std::any_of(edge.faces.begin(), edge.faces.end(), vanishes)) {
+      continue;
+    }
+    return edge;
+  }
+  return std::nullopt;
 }
 
 // With MITCAD_SHELL_TRACE (mitcad#3628): the time a step of the shell took,
@@ -3270,13 +3864,25 @@ std::vector<UnmetSharpCorner> unmet_sharp_corners(const Shape& body, const std::
   return corners;
 }
 
+std::vector<std::pair<int, int>> turned_edges(const Shape& body, const std::set<int>& removed, double thickness) {
+  std::vector<std::pair<int, int>> edges;
+  for (const TurnedEdge& turned : turned_edges_of(body, removed, thickness)) {
+    edges.emplace_back(turned.faces.front(), turned.faces.back());
+  }
+  return edges;
+}
+
 } // namespace detail
 
 namespace {
 
 // The shell of `body` as shell() makes it, once the seams are where the
-// kernel's offset can take them.
-ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellSpec& spec) {
+// kernel's offset can take them. Without `worded` (mitcad#5467: a try whose
+// failure shell() drops, another try's failure standing), a failure is
+// passed on as it is: the steps that only put it in words (whether the
+// Rounded shell type builds the wall, which runs the kernel's offset and
+// the cavity once more, and the checks of corners and edges) are not run.
+ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellSpec& spec, bool worded) {
   require_not_negative("the inside thickness", spec.inside);
   require_not_negative("the outside thickness", spec.outside);
   if (spec.inside == 0.0 && spec.outside == 0.0) {
@@ -3398,6 +4004,24 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
         } catch (const WallCrossing&) {
           throw;
         } catch (const std::runtime_error& error) {
+          // (mitcad#5467) A failure that is not said is not put in words.
+          if (!worded) {
+            detail::shell_trace("this try's failure is not the one said: it is not put in words");
+            throw;
+          }
+          // A wall that fails where two kept faces meet only at a point at
+          // an angle (a flat end at the tip between two roundings, Sharp and
+          // Rounded alike): said so in words (point_meeting_error,
+          // mitcad#3740).
+          std::string at_point;
+          try {
+            at_point = point_meeting_error(body, removed, error_message(error.what()));
+          } catch (const Standard_Failure&) {
+            at_point.clear();
+          }
+          if (!at_point.empty()) {
+            throw std::runtime_error(at_point);
+          }
           // A sharp wall that fails where a corner of the body has no corner
           // of the inside of the wall to meet in: said so in words
           // (unmet_corner_error, mitcad#2699), and whether Rounded builds it.
@@ -3408,12 +4032,23 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
           try {
             // (A copy: the Rounded shell's own cavity, asked below, clears it.)
             const detail::CavityStop stop = detail::cavity_stop();
+            // (mitcad#5367) The Rounded shell as it is built: the kernel's
+            // wall, else the cavity (which leaves a face narrower than the
+            // wall beside an edge the wall rounds solid with its part), so
+            // that the message says Rounded builds the wall wherever it does.
             said = unmet_corner_error(body, removed, spec.inside, error_message(error.what()), stop, [&] {
               return builds([&] {
-                const ShapePtr rounded = crash_as_failure([&] {
-                  return removed.empty() ? offset_body(feature, body, -spec.inside, GeomAbs_Arc, true)
-                                         : thick_solid(feature, body, removed, -spec.inside, GeomAbs_Arc);
-                });
+                const ShapePtr rounded = or_by_cavity(
+                    [&] {
+                      const ShapePtr wall = crash_as_failure([&] {
+                        return removed.empty() ? offset_body(feature, body, -spec.inside, GeomAbs_Arc, true)
+                                               : thick_solid(feature, body, removed, -spec.inside, GeomAbs_Arc);
+                      });
+                      check_result(wall, "the shell");
+                      return wall;
+                    },
+                    [&] { return cavity_shell(feature, body, removed, spec.inside, GeomAbs_Arc, nullptr); },
+                    [&](const std::string& raised) { return shell_refusal(body, removed, raised); });
                 check_result(rounded, "the shell");
               });
             });
@@ -3423,6 +4058,20 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
             throw;
           } catch (...) {
             said.clear();
+          }
+          // (mitcad#5269) Else where an edge of the body, moved with the
+          // wall, runs backwards: the inside of the wall would need faces and
+          // edges the body does not have (turned_edge_error).
+          if (said.empty()) {
+            try {
+              said = turned_edge_error(body, removed, spec.inside, error_message(error.what()));
+            } catch (const Cancelled&) {
+              throw;
+            } catch (const Standard_OutOfMemory&) {
+              throw;
+            } catch (...) {
+              said.clear();
+            }
           }
           if (said.empty()) {
             throw;
@@ -3436,6 +4085,55 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
             spec.outside > 0.0
                 ? traced("the outward offset", [&] { return offset_body(feature, body, spec.outside, join, false); })
                 : std::make_shared<Shape>(body);
+        // (mitcad#5337) A closed sharp wall inside only, where an edge of
+        // the body moved with the wall runs backwards and no way of the
+        // body's own inward offset can follow it (lasting_turned_edge): the
+        // geometry kernel's offset and the cavity of the body as it is are
+        // not run (each of them failed there, the shell of a chamfered cone
+        // with a chamfered notch on its rim running past two minutes); only
+        // the cavity's ways that rebuild the body's edges are tried, and
+        // where they build nothing the shell says why in a few seconds.
+        if (spec.inside > 0.0 && spec.outside == 0.0 && join == GeomAbs_Intersection) {
+          const std::optional<TurnedEdge> lasting =
+              traced("the check for an edge that runs backwards",
+                     [&] { return lasting_turned_edge(body, removed, spec.inside); });
+          if (lasting) {
+            if (detail::shell_tracing()) {
+              std::string names;
+              for (const int f : lasting->faces) {
+                names += (names.empty() ? "" : " and ") + detail::primary_name(body, f);
+              }
+              detail::shell_trace("the edge between " + names +
+                                  " runs backwards moved with the wall and no face there vanishes nor part stands "
+                                  "there: the kernel's offset and the cavity of the body are not run");
+            }
+            ShapePtr rebuilt;
+            try {
+              rebuilt = traced("the cavity that rebuilds the body's edges", [&] {
+                return crash_as_failure(
+                    [&] { return cavity_shell(feature, body, removed, spec.inside, join, nullptr, true); });
+              });
+            } catch (const Cancelled&) {
+              throw;
+            } catch (const Standard_OutOfMemory&) {
+              throw;
+            } catch (const Standard_Failure& error) {
+              detail::shell_trace(std::string("the cavity raised ") + typeid(error).name() + ": " + error.what());
+            } catch (const std::runtime_error& error) {
+              if (std::string(error.what()) != kOffsetCrashed) {
+                throw;
+              }
+              detail::shell_trace("the cavity crashed");
+            }
+            if (rebuilt) {
+              return rebuilt;
+            }
+            throw std::runtime_error(turned_edge_error(
+                body, lasting,
+                "the geometry kernel's offset keeps every edge of the body, and no part stands there to be "
+                "hollowed alone"));
+          }
+        }
         if (spec.inside > 0.0) {
           return inside_wall(spec.outside > 0.0 ? outer.get() : nullptr, [&] {
             const ShapePtr inner =
@@ -3515,11 +4213,16 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
   // from the cut (the same points, the faces' names kept) is shelled.
   // (mitcad#4662) Where that shell fails, the shell goes on as below; its
   // failure stands where all of them fail.
+  // (mitcad#5467) Only the try whose failure stands puts it in words
+  // (shell_built's `worded`): the tries after it pass theirs on as they
+  // are, as they are dropped. Before, each failing Sharp try ran the
+  // kernel's offset and every way of the cavity once more only to say
+  // whether the Rounded shell type builds the wall, in words then dropped.
   std::exception_ptr first;
   if (const ShapePtr away = detail::seams_moved_from_lone_edges(body)) {
     detail::shell_trace("a seam running on into an edge along its line moved away from it");
     try {
-      return shell_built(feature, *away, spec);
+      return shell_built(feature, *away, spec, true);
     } catch (const Cancelled&) {
       throw;
     } catch (const std::runtime_error& error) {
@@ -3539,7 +4242,7 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
   // made one (the same points, the faces' names kept); where that fails
   // too, the first failure stands.
   try {
-    return shell_built(feature, body, spec);
+    return shell_built(feature, body, spec, !first);
   } catch (const Cancelled&) {
     throw;
   } catch (const std::runtime_error&) {
@@ -3557,7 +4260,9 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
     }
     detail::shell_trace("the shell again with a seam that the face's own edges come near moved away from them");
     try {
-      return shell_built(feature, *away, spec);
+      return shell_built(feature, *away, spec, false);
+    } catch (const Cancelled&) {
+      throw;
     } catch (const std::runtime_error& again) {
       detail::shell_trace(std::string("the shell with the seam moved failed too: ") + again.what());
       std::rethrow_exception(first);

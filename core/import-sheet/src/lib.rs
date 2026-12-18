@@ -18,3 +18,8 @@ pub use sheet::Sheets;
 mod contour;
 
 pub use contour::Contours;
+
+// Conversions to sheet metal: insert bends of a curved wall (mitcad#5444).
+mod convert;
+
+pub use convert::Converts;

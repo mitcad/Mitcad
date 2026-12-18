@@ -40,39 +40,159 @@ constexpr int kDeviceClosed = 17;
 // mouse", so the backend asks for MitCad's window at the moment a real
 // driver start does; it opens that device only for a window, and sends no
 // events. The VM has no 3DxWare.
+//
+// The driver going away (mitcad#5138, cloud report 1974): the test's step
+// space-mouse-test-driver (setSpaceMouseTestDriverState) stops the driver
+// (SiGetEvent then gives 8), closes the device (17) or lets it go as a
+// wireless receiver that sleeps (SiGetNumDevices 0), and brings it back.
+// Each open gives a session of its own; one the driver dropped is lost. A
+// call on a closed or lost session after the backend was told (SiClose on
+// it above all, the likely crash of the report) is logged as a
+// misuse, and so are SiTerminate and the runtime's unloading: the runtime
+// stays loaded and initialized for the process, never terminated while the
+// driver is stopped or between a session's close and its reopening.
 namespace standin {
-HWND openedFor = nullptr;
-int openedDevice = 0; // the open device's handle points here
+enum class Driver { Running, Stopped, DeviceClosed, DeviceGone };
+enum class Session { Free, Open, Closed, Lost };
 
-int WINAPI initialize() { return 0; }
-void WINAPI terminate() {}
+bool active = false;
+Driver driver = Driver::Running;
+HWND openedFor = nullptr;
+// The sessions by their handles: each open takes the next one.
+std::array<Session, 64> sessions{};
+std::size_t nextSession = 0;
+
+Session* sessionOf(void* handle) {
+  for (Session& session : sessions) {
+    if (static_cast<void*>(&session) == handle) {
+      return &session;
+    }
+  }
+  return nullptr;
+}
+
+void misuse(const char* call) {
+  qWarning().noquote()
+      << QStringLiteral("3D mouse: test 3DxWare runtime: %1 on a closed or lost session").arg(QLatin1String(call));
+}
+
+// A call that needs an open session.
+bool usable(void* handle, const char* call) {
+  const Session* session = sessionOf(handle);
+  if (session == nullptr || *session != Session::Open) {
+    misuse(call);
+    return false;
+  }
+  return true;
+}
+
+int WINAPI initialize() {
+  qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime initialized");
+  return 0;
+}
+void WINAPI terminate() { qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime terminated"); }
+// In place of FreeLibrary: the stand-in is no library.
+void unload() { qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime unloaded"); }
 void WINAPI initWindow(void*, HWND window) { openedFor = window; }
 void* WINAPI open(char*, int, void*, int, void*) {
-  qInfo().noquote() << (openedFor != nullptr ? QStringLiteral("3D mouse: test 3DxWare runtime opened its device")
-                                             : QStringLiteral("3D mouse: test 3DxWare runtime got no window"));
-  return openedFor != nullptr ? &openedDevice : nullptr;
+  if (driver != Driver::Running) {
+    qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime has no device to open");
+    return nullptr;
+  }
+  if (openedFor == nullptr) {
+    qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime got no window");
+    return nullptr;
+  }
+  if (nextSession >= sessions.size()) {
+    qWarning().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime has no session left");
+    return nullptr;
+  }
+  Session& session = sessions[nextSession++];
+  session = Session::Open;
+  qInfo().noquote()
+      << QStringLiteral("3D mouse: test 3DxWare runtime opened its device (session %1)").arg(static_cast<qulonglong>(nextSession));
+  return &session;
 }
-int WINAPI close(void*) { return 0; }
+int WINAPI close(void* handle) {
+  if (!usable(handle, "SiClose")) {
+    return 1;
+  }
+  *sessionOf(handle) = Session::Closed;
+  return 0;
+}
 void WINAPI initEvent(void*, UINT, WPARAM, LPARAM) {}
-int WINAPI getEvent(void*, int, void*, void*) { return kNotEvent; }
-int WINAPI deviceCount() { return 1; }
-int WINAPI deviceName(void*, void* name) {
+int WINAPI getEvent(void* handle, int, void*, void*) {
+  const Session* session = sessionOf(handle);
+  if (session != nullptr && *session == Session::Lost) {
+    // How the backend learns of it, as from the driver.
+    switch (driver) {
+    case Driver::Stopped:
+      return kDriverStopped;
+    case Driver::DeviceClosed:
+      return kDeviceClosed;
+    case Driver::DeviceGone:
+      return kNotEvent;
+    case Driver::Running:
+      break; // the backend should have forgotten it by now
+    }
+  }
+  return usable(handle, "SiGetEvent") ? kNotEvent : kDriverStopped;
+}
+int WINAPI deviceCount() { return driver == Driver::Running ? 1 : 0; }
+int WINAPI deviceName(void* handle, void* name) {
+  if (!usable(handle, "SiGetDeviceName")) {
+    return 1;
+  }
   // The device name record's first field: its text (at most 512 bytes).
   static constexpr char kName[] = "Test 3D mouse";
   std::memcpy(name, kName, sizeof(kName));
   return 0;
 }
+
+// The driver's state as the test's step sets it.
+bool setDriver(const QString& state) {
+  Driver wanted = Driver::Running;
+  if (state == QLatin1String("driver-stopped")) {
+    wanted = Driver::Stopped;
+  } else if (state == QLatin1String("device-closed")) {
+    wanted = Driver::DeviceClosed;
+  } else if (state == QLatin1String("device-gone")) {
+    wanted = Driver::DeviceGone;
+  } else if (state != QLatin1String("back")) {
+    return false;
+  }
+  driver = wanted;
+  qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime: %1").arg(state);
+  if (wanted == Driver::Running) {
+    return true;
+  }
+  for (Session& session : sessions) {
+    if (session == Session::Open) {
+      session = Session::Lost;
+    }
+  }
+  if (wanted != Driver::DeviceGone && openedFor != nullptr) {
+    // The driver's last message to the window, where SiGetEvent tells it.
+    static const UINT message = RegisterWindowMessageW(L"MitCadTest3DxWareMessage");
+    PostMessageW(openedFor, message, 0, 0);
+  }
+  return true;
+}
+
 // The driver's axis filters as a current runtime has them (mitcad#5095):
 // the test device's Dominant starts on, as a user's profile may have it.
 int dominant = static_cast<int>(SiSyncFilterValue::On);
-int WINAPI getFilter(void*, int filter, int* value) {
-  if (value == nullptr) {
+int WINAPI getFilter(void* handle, int filter, int* value) {
+  if (value == nullptr || !usable(handle, "SiSyncGetFilter")) {
     return 1;
   }
   *value = filter == static_cast<int>(SiSyncFilter::Dominant) ? dominant : static_cast<int>(SiSyncFilterValue::On);
   return 0;
 }
-int WINAPI setFilter(void*, int filter, int value) {
+int WINAPI setFilter(void* handle, int filter, int value) {
+  if (!usable(handle, "SiSyncSetFilter")) {
+    return 1;
+  }
   if (filter == static_cast<int>(SiSyncFilter::Dominant)) {
     dominant = value;
   }
@@ -100,16 +220,26 @@ HMODULE loadDriver() {
   return nullptr;
 }
 
+// The installed runtime, one for the process (mitcad#5138, cloud report
+// 1974): loaded and initialized once and kept until the application ends.
+// It went with the last session before, so a session that ended (the
+// driver stopped, the device closed, the active design's window changed)
+// ran SiTerminate and FreeLibrary, and a reopening loaded and initialized
+// it again; the report crashed in the runtime from such a queued call while
+// MitCad was idle. SiInitialize that failed (no driver yet) is tried again
+// at the next start, on the same loaded library.
 class SiRuntime {
 public:
   static std::shared_ptr<SiRuntime> acquire();
 
   ~SiRuntime() {
-    if (m_initialized) {
+    if (m_initialized && terminate) {
       terminate();
     }
     if (m_module) {
       FreeLibrary(m_module);
+    } else if (m_standIn) {
+      standin::unload();
     }
   }
 
@@ -134,16 +264,36 @@ private:
     return function;
   }
 
-  bool start();
-  bool startStandIn();
+  bool load();
+  bool loadStandIn();
+  bool initialize();
 
   HMODULE m_module = nullptr;
+  int (WINAPI* m_initialize)() = nullptr;
   void (WINAPI* terminate)() = nullptr;
+  bool m_standIn = false;
+  bool m_complete = false; // every function a session needs is there
   bool m_initialized = false;
 };
 
-bool SiRuntime::startStandIn() {
+// The process's runtime; never destroyed with the statics (the library
+// is not unloaded after main), released as the application ends.
+std::shared_ptr<SiRuntime>& processRuntime() {
+  static auto* runtime = new std::shared_ptr<SiRuntime>();
+  return *runtime;
+}
+
+// From QCoreApplication's destructor (qAddPostRoutine): an open session
+// keeps the runtime until it closes.
+void releaseProcessRuntime() {
+  processRuntime().reset();
+}
+
+bool SiRuntime::loadStandIn() {
   qInfo().noquote() << QStringLiteral("3D mouse: test 3DxWare runtime (MITCAD_TEST_3DXWARE) reports one device");
+  standin::active = true;
+  m_standIn = true;
+  m_initialize = &standin::initialize;
   terminate = &standin::terminate;
   initWindow = &standin::initWindow;
   open = &standin::open;
@@ -154,19 +304,19 @@ bool SiRuntime::startStandIn() {
   deviceName = &standin::deviceName;
   getFilter = &standin::getFilter;
   setFilter = &standin::setFilter;
-  m_initialized = standin::initialize() == 0;
-  return m_initialized;
+  m_complete = true;
+  return true;
 }
 
-bool SiRuntime::start() {
+bool SiRuntime::load() {
   if (qEnvironmentVariableIntValue("MITCAD_TEST_3DXWARE") == 1) {
-    return startStandIn();
+    return loadStandIn();
   }
   m_module = loadDriver();
   if (!m_module) {
     return false;
   }
-  const auto initialize = resolve<int (WINAPI*)()>("SiInitialize");
+  m_initialize = resolve<decltype(m_initialize)>("SiInitialize");
   terminate = resolve<decltype(terminate)>("SiTerminate");
   initWindow = resolve<decltype(initWindow)>("SiOpenWinInit");
   open = resolve<decltype(open)>("SiOpen");
@@ -177,31 +327,45 @@ bool SiRuntime::start() {
   deviceName = resolve<decltype(deviceName)>("SiGetDeviceName");
   getFilter = resolve<decltype(getFilter)>("SiSyncGetFilter");
   setFilter = resolve<decltype(setFilter)>("SiSyncSetFilter");
-  m_initialized = initialize && terminate && initWindow && open && close &&
-                  initEvent && getEvent && deviceCount && initialize() == 0;
+  m_complete = m_initialize && terminate && initWindow && open && close && initEvent && getEvent && deviceCount;
+  return true;
+}
+
+bool SiRuntime::initialize() {
+  if (!m_initialized && m_complete) {
+    m_initialized = m_initialize() == 0;
+  }
   return m_initialized;
 }
 
 std::shared_ptr<SiRuntime> SiRuntime::acquire() {
-  static std::weak_ptr<SiRuntime> shared;
-  if (auto runtime = shared.lock()) {
-    return runtime;
+  std::shared_ptr<SiRuntime>& runtime = processRuntime();
+  if (!runtime) {
+    auto loaded = std::make_shared<SiRuntime>();
+    if (!loaded->load()) {
+      return {}; // no library: looked for again at the next start
+    }
+    runtime = std::move(loaded);
+    qAddPostRoutine(&releaseProcessRuntime);
   }
-  auto runtime = std::make_shared<SiRuntime>();
-  if (!runtime->start()) {
+  if (!runtime->initialize()) {
     return {};
   }
-  shared = runtime;
   return runtime;
 }
 
 class WindowsDriverBackend final : public SpaceMouseBackend, private QAbstractNativeEventFilter {
 public:
   ~WindowsDriverBackend() override {
-    if (m_device) {
+    if (m_filtering) {
       if (auto* app = QCoreApplication::instance()) {
         app->removeNativeEventFilter(this);
       }
+    }
+    // A session the driver still has (mitcad#5138): one it dropped was
+    // forgotten in deviceLost(), and a driver with no device left (stopped
+    // with no word yet, or its device asleep) may have dropped it too.
+    if (m_device && m_runtime->deviceCount() > 0) {
       m_runtime->close(m_device);
     }
   }
@@ -240,6 +404,7 @@ public:
     device = m_label;
     askForEveryAxis();
     QCoreApplication::instance()->installNativeEventFilter(this);
+    m_filtering = true;
     QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, &m_health, [this] { stopMotion(); });
     QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, &m_health, [this] { stopMotion(); });
     QObject::connect(&m_health, &QTimer::timeout, &m_health, [this] { checkDevice(); });
@@ -290,9 +455,18 @@ private:
     }
   }
 
+  // The driver stopped, the device closed or none is left (mitcad#5138,
+  // cloud report 1974): the session is the driver's no more, and SiClose on
+  // its handle may run into the runtime's freed state. It is forgotten; the
+  // Windows backend falls back to Raw Input and opens a new one when the
+  // driver is back.
   void deviceLost() {
+    if (!m_connected) {
+      return;
+    }
     m_health.stop();
     m_connected = false;
+    m_device = nullptr;
     stopMotion();
     if (connection) {
       connection(false, m_label);
@@ -370,12 +544,17 @@ private:
   std::uint32_t m_buttons = 0;
   bool m_moving = false;
   bool m_connected = true;
+  bool m_filtering = false; // the native event filter installed
 };
 
 } // namespace
 
 std::unique_ptr<SpaceMouseBackend> createWindows3DxWareBackend() {
   return std::make_unique<WindowsDriverBackend>();
+}
+
+bool setSpaceMouseTestDriverState(const QString& state) {
+  return standin::active && standin::setDriver(state);
 }
 
 } // namespace mitcad

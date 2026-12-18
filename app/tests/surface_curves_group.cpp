@@ -5,8 +5,13 @@
 // home there, Isoparametric Curve, Blend Curve, Intersection Curve and
 // Projected Curve (mitcad#4962) as
 // second places (repeats) whose home stays the Solid tab's Create › Curves
-// submenu, which keeps its commands in their order; the tab's other groups
-// keep their places and commands.
+// submenu; the tab's other groups keep their places and commands. Both
+// Curves menus list the same curve commands (mitcad#5358, GitHub
+// mitcad/Mitcad#1727): Solid › Create › Curves holds Curve on Face and
+// Offset Curve as repeats, the Curves group Helix Curve, 3D Equation Curve,
+// Composite Curve and Curve Through Points as repeats, each command's home
+// and shortcut unchanged. Helix, which makes a body, is in Solid › Create
+// after Loft, as Surface Helix after Surface Loft, not in Curves.
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 
@@ -83,7 +88,9 @@ int surfaceCurvesGroupTests() {
   CHECK(idsOf(layout.entries(kCurves)) ==
         (QStringList{QStringLiteral("surface.curve_on_face"), QStringLiteral("solid.isoparametric_curve"),
                      QStringLiteral("solid.blend_curve"), QStringLiteral("solid.intersection_curve"),
-                     QStringLiteral("solid.projected_curve"), QStringLiteral("surface.offset_curve")}));
+                     QStringLiteral("solid.projected_curve"), QStringLiteral("surface.offset_curve"),
+                     QStringLiteral("solid.helix_curve"), QStringLiteral("solid.equation_curve"),
+                     QStringLiteral("solid.composite_curve"), QStringLiteral("solid.curve_through_points")}));
   CHECK(idsOf(layout.entries(kCurves), true) ==
         (QStringList{QStringLiteral("surface.curve_on_face"), QStringLiteral("solid.blend_curve"),
                      QStringLiteral("solid.intersection_curve"), QStringLiteral("surface.offset_curve")}));
@@ -100,7 +107,8 @@ int surfaceCurvesGroupTests() {
     }
   }
   for (const char* id :
-       {"solid.isoparametric_curve", "solid.blend_curve", "solid.intersection_curve", "solid.projected_curve"}) {
+       {"solid.isoparametric_curve", "solid.blend_curve", "solid.intersection_curve", "solid.projected_curve",
+        "solid.helix_curve", "solid.equation_curve", "solid.composite_curve", "solid.curve_through_points"}) {
     const QString command = QString::fromLatin1(id);
     CHECK(layout.home(command).tab == QStringLiteral("SOLID"));
     CHECK(layout.home(command).group == QStringLiteral("CREATE"));
@@ -110,22 +118,53 @@ int surfaceCurvesGroupTests() {
     CHECK(!places.isEmpty() && places.first() == QStringLiteral("SOLID/CREATE/Curves"));
     CHECK(places.contains(kCurves));
   }
-  // Solid › Create › Curves keeps its commands and their order.
+  // Solid › Create › Curves keeps its curve commands and their order
+  // (Projected Curve after Intersection Curve, mitcad#4962), Curve on Face
+  // and Offset Curve after them as repeats (mitcad#5358).
   QStringList solidCurves;
+  std::vector<LayoutEntry> solidCurveEntries;
   if (const std::vector<LayoutEntry>* create = layout.entries(QStringLiteral("SOLID/CREATE"))) {
     for (const LayoutEntry& entry : *create) {
       if (entry.kind == LayoutEntry::Kind::Submenu && entry.id == QStringLiteral("Curves")) {
         solidCurves = idsOf(&entry.entries);
+        solidCurveEntries = entry.entries;
       }
     }
   }
-  // Projected Curve after Intersection Curve (mitcad#4962).
-  CHECK(solidCurves == (QStringList{QStringLiteral("solid.helix"), QStringLiteral("solid.intersection_curve"),
-                                    QStringLiteral("solid.projected_curve"), QStringLiteral("solid.helix_curve"),
-                                    QStringLiteral("solid.equation_curve"),
+  CHECK(solidCurves == (QStringList{QStringLiteral("solid.intersection_curve"), QStringLiteral("solid.projected_curve"),
+                                    QStringLiteral("solid.helix_curve"), QStringLiteral("solid.equation_curve"),
                                     QStringLiteral("solid.isoparametric_curve"), QStringLiteral("solid.blend_curve"),
                                     QStringLiteral("solid.composite_curve"),
-                                    QStringLiteral("solid.curve_through_points")}));
+                                    QStringLiteral("solid.curve_through_points"),
+                                    QStringLiteral("surface.curve_on_face"), QStringLiteral("surface.offset_curve")}));
+  for (const LayoutEntry& entry : solidCurveEntries) {
+    if (entry.kind == LayoutEntry::Kind::Command) {
+      CHECK(entry.repeat == entry.id.startsWith(QStringLiteral("surface.")));
+      CHECK(!entry.button);
+    }
+  }
+  // Both Curves menus list the same curve commands.
+  QStringList surfaceSorted = idsOf(layout.entries(kCurves));
+  QStringList solidSorted = solidCurves;
+  surfaceSorted.sort();
+  solidSorted.sort();
+  CHECK(surfaceSorted == solidSorted);
+  // Curve on Face's and Offset Curve's home stays the Curves group, their
+  // repeat in Solid › Create › Curves among their places.
+  for (const char* id : {"surface.curve_on_face", "surface.offset_curve"}) {
+    const QString command = QString::fromLatin1(id);
+    const QStringList places = layout.placesOf(command);
+    CHECK(!places.isEmpty() && places.first() == kCurves);
+    CHECK(places.contains(QStringLiteral("SOLID/CREATE/Curves")));
+  }
+  // Helix makes a body: in Solid › Create after Loft, not in Curves.
+  const QStringList solidCreate = idsOf(layout.entries(QStringLiteral("SOLID/CREATE")));
+  CHECK(!solidCurves.contains(QStringLiteral("solid.helix")));
+  CHECK(solidCreate.indexOf(QStringLiteral("solid.helix")) == solidCreate.indexOf(QStringLiteral("solid.loft")) + 1);
+  CHECK(solidCreate.count(QStringLiteral("solid.helix")) == 1);
+  CHECK(layout.home(QStringLiteral("solid.helix")).tab == QStringLiteral("SOLID"));
+  CHECK(layout.home(QStringLiteral("solid.helix")).group == QStringLiteral("CREATE"));
+  CHECK(layout.placesOf(QStringLiteral("solid.helix")).first() == QStringLiteral("SOLID/CREATE"));
   // The Surface tab's Create and Modify keep their commands.
   CHECK(idsOf(layout.entries(QStringLiteral("SURFACE/CREATE"))).first() == QStringLiteral("sketch.create"));
   CHECK(!idsOf(layout.entries(QStringLiteral("SURFACE/CREATE"))).contains(QStringLiteral("surface.curve_on_face")));

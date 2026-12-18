@@ -14,10 +14,13 @@
 //!
 //! MitCad's tools are the conversation's MCP server through the thread's
 //! configuration overrides (`config` of `thread/start` and `thread/resume`):
-//! `mcp_servers` given as the window's bridge alone, so that the user's
-//! other MCP servers stay out (Codex layers the overrides over the user's
-//! `config.toml`; whether a layer's table replaces the user's or merges with
-//! it is for a real run to show, so another server's start is logged), the
+//! `mcp_servers` given as the window's bridge, and each MCP server of the
+//! user's `config.toml` (its text given with `start` as `codex_config`)
+//! turned off with `enabled = false` (mitcad#5208: Codex merges the
+//! thread's table with the user's, as a reported run of Codex 0.177.4
+//! showed, so naming the bridge alone started every server of the user's
+//! beside it; a server started all the same is said with its name, and the
+//! panel names those once per conversation), the
 //! built-in shell, picture and web search tools off and a read-only sandbox
 //! (which also keeps `apply_patch` from writing: no key of the current Codex
 //! removes that tool). Nothing is written into the user's `config.toml`.
@@ -84,6 +87,14 @@ const STARTUP_TIMEOUT_SECONDS: u64 = 60;
 const BRIDGE_APPROVAL_MODE: &str = "approve";
 /// Why a command or a file change of Codex's own was declined.
 const REFUSAL: &str = "MitCad's chat does not run commands or change files.";
+/// The most of the user's own MCP servers turned off in the chat's thread
+/// (mitcad#5208), and the most of their `config.toml` read for them.
+const MAX_OTHER_SERVERS: usize = 64;
+const MAX_USER_CONFIG_BYTES: usize = 1024 * 1024;
+/// The words of MitCad's bridge when MitCad's listener takes no more
+/// assistants (mitcad#5208, `kTooManyAssistants` of
+/// tools/cli/mcp-connect.cpp), in the error Codex reports for the bridge.
+const TOO_MANY_ASSISTANTS: &str = "too many assistants connected";
 
 /// What a request of ours was, to read its answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,22 +215,99 @@ pub fn auth(exit_code: i64, output: &str) -> Value {
     json!({"signed_in": exit_code == 0 && !not, "method": method})
 }
 
+/// A TOML value of the user's configuration as JSON, for the thread's
+/// overrides (a date and time as its text).
+fn toml_value_json(value: &toml_edit::Value) -> Value {
+    match value {
+        toml_edit::Value::String(text) => Value::String(text.value().clone()),
+        toml_edit::Value::Integer(number) => json!(*number.value()),
+        toml_edit::Value::Float(number) => json!(*number.value()),
+        toml_edit::Value::Boolean(flag) => Value::Bool(*flag.value()),
+        toml_edit::Value::Datetime(moment) => Value::String(moment.value().to_string()),
+        toml_edit::Value::Array(items) => Value::Array(items.iter().map(toml_value_json).collect()),
+        toml_edit::Value::InlineTable(table) => toml_table_json(table),
+    }
+}
+
+fn toml_item_json(item: &toml_edit::Item) -> Option<Value> {
+    match item {
+        toml_edit::Item::None => None,
+        toml_edit::Item::Value(value) => Some(toml_value_json(value)),
+        toml_edit::Item::Table(table) => Some(toml_table_json(table)),
+        toml_edit::Item::ArrayOfTables(tables) => Some(Value::Array(
+            tables.iter().map(|table| toml_table_json(table)).collect(),
+        )),
+    }
+}
+
+fn toml_table_json(table: &dyn toml_edit::TableLike) -> Value {
+    Value::Object(
+        table
+            .iter()
+            .filter_map(|(key, item)| toml_item_json(item).map(|value| (key.to_owned(), value)))
+            .collect(),
+    )
+}
+
+/// The MCP servers of the user's own Codex configuration (`mcp_servers` of
+/// their `config.toml`, mitcad#5208), each turned off for the chat's
+/// thread: its table as it is, with `enabled = false`, which Codex reads as
+/// "do not start this server". Codex merges the thread's `mcp_servers`
+/// with the user's table (Codex 0.177.4 started every server of
+/// `config.toml` beside the bridge), so naming the bridge alone did not
+/// keep them out; the whole table is given so that the entry is complete
+/// whether Codex merges a server's own table or replaces it. A
+/// configuration that cannot be read gives none (Codex would not start with
+/// it either); MitCad's own name is the bridge's.
+fn disabled_servers(user_config: &str) -> Map<String, Value> {
+    if user_config.len() > MAX_USER_CONFIG_BYTES {
+        return Map::new();
+    }
+    let Ok(document) = user_config.parse::<toml_edit::DocumentMut>() else {
+        return Map::new();
+    };
+    let Some(servers) = document
+        .get("mcp_servers")
+        .and_then(toml_edit::Item::as_table_like)
+    else {
+        return Map::new();
+    };
+    servers
+        .iter()
+        .filter(|(name, _)| *name != SERVER && !name.is_empty())
+        .filter_map(|(name, item)| match toml_item_json(item) {
+            Some(Value::Object(mut table)) => {
+                table.insert("enabled".to_owned(), Value::Bool(false));
+                Some((name.to_owned(), Value::Object(table)))
+            }
+            _ => None,
+        })
+        .take(MAX_OTHER_SERVERS)
+        .collect()
+}
+
 /// The thread's configuration overrides: MitCad's bridge as the only MCP
-/// server, Codex's own tools off, nothing written to the sandbox. Only keys
+/// server that starts (the user's own turned off, [`disabled_servers`]),
+/// Codex's own tools off, nothing written to the sandbox. Only keys
 /// the current Codex knows: the picture tool is `features.view_image` (not
 /// `tools.view_image`), web search the `web_search` mode (`tools.web_search`
 /// is a table of search settings now), and `include_apply_patch_tool` is
 /// gone. `features.web_search_request` is the web search switch of older
 /// versions, which the current one still reads as a deprecated feature.
-fn thread_config(bridge: &str, instance: &str, chat: &str) -> Value {
-    json!({
-        "mcp_servers": {SERVER: {
+fn thread_config(bridge: &str, instance: &str, chat: &str, user_config: &str) -> Value {
+    let mut servers = disabled_servers(user_config);
+    servers.insert(
+        SERVER.to_owned(),
+        json!({
             "command": bridge,
             "args": ["mcp", "--connect", "--instance", instance, "--chat-session", chat],
             "startup_timeout_sec": STARTUP_TIMEOUT_SECONDS,
             "tool_timeout_sec": TOOL_TIMEOUT_SECONDS,
             "default_tools_approval_mode": BRIDGE_APPROVAL_MODE,
-        }},
+        }),
+    );
+    json!({
+        "mcp_servers": Value::Object(servers),
         "developer_instructions": super::guidance(),
         "approval_policy": "never",
         "sandbox_mode": "read-only",
@@ -368,7 +456,7 @@ impl CodexStream {
             return Err("the chat's working folder is not a path".to_owned());
         }
         *self = CodexStream {
-            config: thread_config(bridge, instance, chat),
+            config: thread_config(bridge, instance, chat, text_field(request, "codex_config")),
             cwd: cwd.to_owned(),
             model: model.to_owned(),
             resume: resume.then(|| session.to_owned()),
@@ -910,14 +998,19 @@ impl CodexStream {
 
     /// An MCP server's start (`mcpServer/startupStatus/updated`: `name`,
     /// `status` `starting`, `ready`, `failed` or `cancelled`, `error`):
-    /// MitCad's bridge connected or failed. Another server's start is only
-    /// said for the log: the thread should have no other.
+    /// MitCad's bridge connected or failed; `bridge_full` when it failed
+    /// because MitCad took no more assistants (mitcad#5208). Another
+    /// server's start (one the user's configuration did not name, or a
+    /// Codex that does not know `enabled`) is said with its name and state,
+    /// for the log and for the panel, which names the servers that run
+    /// beside MitCad's tools once per conversation.
     fn bridge_status(&self, params: &Value) -> Vec<Value> {
         let name = string_of(params, "name", 100);
         let status = string_of(params, "status", 40);
         if name != SERVER {
             return vec![json!({"kind": "status", "subtype": "other_mcp_server",
-                               "text": format!("{name} {status}")})];
+                               "text": format!("{name} {status}"),
+                               "server": name, "state": status})];
         }
         let bridge = match status.as_str() {
             "ready" => "connected",
@@ -928,8 +1021,15 @@ impl CodexStream {
             .get("error")
             .map(error_message)
             .filter(|text| !text.is_empty());
-        vec![json!({"kind": "bridge", "bridge": bridge,
-                    "bridge_error": error.map(|text| cut(&text, 500))})]
+        let full = error
+            .as_deref()
+            .is_some_and(|text| text.to_lowercase().contains(TOO_MANY_ASSISTANTS));
+        let mut event = json!({"kind": "bridge", "bridge": bridge,
+                               "bridge_error": error.map(|text| cut(&text, 500))});
+        if full {
+            event["bridge_full"] = Value::Bool(true);
+        }
+        vec![event]
     }
 
     fn item_started(&mut self, item: &Value) -> Vec<Value> {

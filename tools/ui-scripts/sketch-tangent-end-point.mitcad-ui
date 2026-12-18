@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: MIT
+# Tangent on a curve's end point and a curve (mitcad#5277, GitHub
+# mitcad/Mitcad#1714), on sketch-tangent-end-point.json (its comment lists
+# the pairs and where they are). Each pick pair adds, as one undo step, the
+# Coincident of the end on the other curve and the Tangent of the end's
+# own curve with it at that end:
+#   1. The reported case: the line's free end, then the circle; the glyph is
+#      at the end once it is picked. One Undo takes back both: picked again,
+#      the Coincident is added again.
+#   2. The other order: the circle, then the arc's end (the glyph at the
+#      hovered end).
+#   3. The line's end, then the arc.
+#   4. The ellipse, then the line's end.
+#   5. A standalone point is refused as before ("pick a curve"), a corner of
+#      the rectangle, which ends two lines, with the hint "pick the curve
+#      near that end", and an end with its own curve.
+#   6. An end that Coincident holds on the circle already: only the Tangent
+#      is added.
+#   7. From a preselection: the end point and the circle selected, Shift+T;
+#      the circle and the end point selected, the Tangent command.
+# Run by tools/ui-sketch-tangent-end-point-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth before
+
+# 1. The line's free end, then the circle: one step, the end on the circle.
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$'
+sketch-click -33 20
+capture end1 '^Tangent would apply at (p[0-9]+)$'
+sketch-move -51 25
+sketch-click -51 25
+wait-log '^Added constraint coincident k[0-9]+ on ${end1:re}, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on ${end1:re}, c[0-9]+ at ${end1:re}$'
+expect-no-log ' refused'
+expect-undo-depth ${before} 1
+# One Undo takes back both.
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Add Constraint'
+expect-undo-depth ${before} 0
+wait-idle
+# Picked again, the end is free again: the Coincident is added again.
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$'
+sketch-click -33 20
+wait-log '^Tangent would apply at ${end1:re}$'
+sketch-click -51 25
+wait-log '^Added constraint coincident k[0-9]+ on ${end1:re}, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on ${end1:re}, c[0-9]+ at ${end1:re}$'
+expect-no-log ' is held on '
+expect-undo-depth ${before} 1
+
+# 2. The circle first, then the arc's end, the glyph at the hovered end.
+mark
+sketch-click -11 25
+sketch-move 6 25
+capture end2 '^Tangent would apply at (p[0-9]+)$'
+sketch-click 6 25
+wait-log '^Added constraint coincident k[0-9]+ on ${end2:re}, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on c[0-9]+, ${end2:re} at ${end2:re}$'
+expect-no-log ' refused'
+expect-undo-depth ${before} 2
+
+# 3. The line's end, then the arc over its top.
+mark
+sketch-click -33 -4
+capture end3 '^Tangent would apply at (p[0-9]+)$'
+sketch-click -45 6
+wait-log '^Added constraint coincident k[0-9]+ on ${end3:re}, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on ${end3:re}, c[0-9]+ at ${end3:re}$'
+expect-no-log ' refused'
+expect-undo-depth ${before} 3
+
+# 4. The ellipse at its left end, then the line's end.
+mark
+sketch-click -11 0
+sketch-move 10 5
+capture end4 '^Tangent would apply at (p[0-9]+)$'
+sketch-click 10 5
+wait-log '^Added constraint coincident k[0-9]+ on ${end4:re}, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on c[0-9]+, ${end4:re} at ${end4:re}$'
+expect-no-log ' refused'
+expect-undo-depth ${before} 4
+
+# 5. Refused picks: a standalone point, a corner of two lines, and an end
+# with its own curve. Nothing is added.
+mark
+sketch-click 40 22
+wait-log '^Tangent pick p[0-9]+ refused: pick a curve$'
+mark
+sketch-click 32 -6
+wait-log '^Tangent pick p[0-9]+ refused: pick the curve near that end$'
+mark
+sketch-click 7 -30
+wait-log '^Tangent would apply at p[0-9]+$'
+sketch-click 10.5 -35
+wait-log '^Tangent pick c[0-9]+ refused: the point picked is an end of this curve: pick another curve$'
+expect-no-log '^Added constraint '
+key Escape
+wait-idle
+expect-undo-depth ${before} 4
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$'
+wait-idle
+
+# 6. Coincident holds the end on the circle first; Tangent then adds only
+# the tangent.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$'
+sketch-click 40 -28
+sketch-click 46 -22
+wait-log '^Added constraint coincident k[0-9]+ on p[0-9]+, c[0-9]+$'
+key Escape
+wait-log '^Sketch tool ended: Coincident$'
+wait-idle
+expect-undo-depth ${before} 5
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$'
+sketch-click 40 -28
+capture end6 '^Tangent would apply at (p[0-9]+)$'
+sketch-click 46 -22
+wait-log '^Tangent: ${end6:re} is held on c[0-9]+ already$'
+wait-log '^Added constraint tangent k[0-9]+ on ${end6:re}, c[0-9]+ at ${end6:re}$'
+expect-no-log '^Added constraint coincident '
+expect-undo-depth ${before} 6
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$'
+wait-idle
+
+# 7. From a preselection: the end point and the circle selected, Shift+T.
+mark
+sketch-click -33 -30
+expect-selection 1 0
+sketch-click -51 -25 ctrl
+expect-selection 2 0
+mark
+key shift+t
+wait-log '^Added constraint coincident k[0-9]+ on p[0-9]+, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on p[0-9]+, c[0-9]+ at p[0-9]+$'
+expect-undo-depth ${before} 7
+key Escape
+expect-selection 0 0
+# The circle and the end point selected, the Tangent command.
+mark
+sketch-click -11 -25
+expect-selection 1 0
+sketch-click 7 -30 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.tangent
+wait-log '^Added constraint coincident k[0-9]+ on p[0-9]+, c[0-9]+$'
+wait-log '^Added constraint tangent k[0-9]+ on c[0-9]+, p[0-9]+ at p[0-9]+$'
+expect-undo-depth ${before} 8
+key Escape
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Constraint (tangent|coincident) refused|TestDriver: FAIL'

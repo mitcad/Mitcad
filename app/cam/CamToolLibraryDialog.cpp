@@ -70,7 +70,7 @@ constexpr int kRowIndex = Qt::UserRole;
 
 enum Column { ColNumber, ColName, ColKind, ColDiameter, ColFlutes, ColFluteLength, ColStickOut, ColMaterial, ColStatus };
 
-QString tr(const char* text) { return CamToolLibraryDialog::tr(text); }
+QString tr(const char* text) { return QCoreApplication::translate("mitcad", text); }
 
 QString fieldLabel(const QString& field) {
   static const QList<std::pair<const char*, const char*>> labels = {

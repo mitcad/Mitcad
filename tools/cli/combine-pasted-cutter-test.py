@@ -36,7 +36,9 @@ import os
 import subprocess
 import sys
 
-TIMEOUT = 300
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(300)
 
 CUT_UNCHANGED = "The tools remove no material, so the target body is unchanged."
 CUT_UNCHANGED_TOOLS_GONE = ("The tools remove no material, so the target body is unchanged; "

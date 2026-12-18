@@ -984,3 +984,11 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/wrap_body.cpp
   include/mitcad/geometry/wrap_body.hpp)
+
+# A jog where a tangent chain breaks: the dressups build on the body
+# without it, the narrow band taken out and its sides sewn into one edge
+# (mitcad#5169).
+target_sources(mitcad_geometry PRIVATE
+  src/chain_jogs.cpp
+  src/chain_jogs.hpp
+  src/narrow_faces.hpp)

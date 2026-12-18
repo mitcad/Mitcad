@@ -6,6 +6,7 @@
 # check-all sources: app/commands/GearCommands.cpp app/commands/PulleyCommands.cpp app/commands/BearingCommands.cpp
 # check-all sources: app/framework/ToolbarPins.cpp app/framework/ToolbarPins.hpp app/framework/ShortcutDialog.cpp
 # check-all sources: app/MainWindowNavigationBar.cpp app/view/NavigationBar.cpp
+# check-all sources: app/resources/layout/default.json
 # The sketch CREATE group in submenus (mitcad#222), through the real UI, in
 # the Docked and the Floating layout:
 #   - the CREATE menu: Lines, Point (an entry of its own, mitcad#1545),
@@ -74,11 +75,11 @@ CREATE="$CREATE | Patterns > [$PATTERNS] | Project / Intersect > [$REFERENCES] |
 # The SOLID CREATE menu (mitcad#579), up to the Machine Elements submenu's
 # Bearing: later machine elements may follow it in the submenu.
 SOLID_PATTERNS="Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern"
-SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss"
+SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Helix | Rib | Web | Emboss"
 SOLID_CREATE="$SOLID_CREATE | - | Hole | Cell Grid | Thread"
 SOLID_CREATE="$SOLID_CREATE | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe"
 SOLID_CREATE="$SOLID_CREATE | - | Pattern > [$SOLID_PATTERNS] | Mirror | Thicken | Midsurface | Boundary Fill"
-SOLID_CREATE="$SOLID_CREATE | - | Curves > [Helix | Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points]"
+SOLID_CREATE="$SOLID_CREATE | - | Curves > [Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve]"
 SOLID_CREATE="$SOLID_CREATE | - | Plastic Feature | Envelope | Form | Flex"
 SOLID_CREATE="$SOLID_CREATE | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing"
 

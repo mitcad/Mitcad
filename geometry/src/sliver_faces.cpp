@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <Approx_CurveOnSurface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
@@ -25,8 +26,15 @@
 #include <BRepGProp.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <BndLib_Add3dCurve.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2dAdaptor_Curve.hxx>
+#include <Geom2d_Curve.hxx>
+#include <GeomAbs_Shape.hxx>
+#include <GeomAdaptor_Surface.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
@@ -42,6 +50,7 @@
 #include <TopoDS_Solid.hxx>
 
 #include "history.hpp"
+#include "narrow_faces.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -63,10 +72,21 @@ struct BoundaryEdge {
 
 // A face narrower than the limit asked about.
 struct Band {
-  // The largest distance of a point of its boundary from its other edges.
+  // The largest distance of a point of its boundary from its other edges:
+  // between its edges' curves on its surface where `on_face`, else between
+  // their 3D curves.
   double width = 0.0;
   // Half its perimeter.
   double length = 0.0;
+  // Its area.
+  double area = 0.0;
+  // Measured on the face (mitcad#5157): its edges' 3D curves lie off it by
+  // more than the tolerance and give a wider band than its own outline.
+  bool on_face = false;
+  // Then the width between the 3D curves, or the limit asked about where
+  // they are farther apart than that somewhere (`curves_over`).
+  double curves_width = 0.0;
+  bool curves_over = false;
 };
 
 // The distance from `p` to the edge's curve; infinite where the point lies
@@ -81,11 +101,11 @@ double distance_to(const BoundaryEdge& edge, const gp_Pnt& p) {
   return analysis.Project(*edge.curve, p, Precision::Confusion(), nearest, parameter, true);
 }
 
-// The face as a band no wider than `limit`: every point sampled along every
-// edge of its boundary within `limit` of another of its edges, and its area
-// at most `limit` times half its perimeter. None for a face that is wider
-// somewhere, or that has fewer than two edges with curves.
-std::optional<Band> band_of(const TopoDS_Face& face, double limit) {
+// The edges of the face's boundary with their curves: with `on_face`, each
+// edge's curve on the face's surface (its pcurve; the 3D curve for an edge
+// without one), else its 3D curve. Each box holds the edge (its 3D curve
+// widened by its tolerance) and the curve measured, widened by `limit`.
+std::vector<BoundaryEdge> boundary_of(const TopoDS_Face& face, double limit, bool on_face) {
   ShapeMap edges;
   TopExp::MapShapes(face, TopAbs_EDGE, edges);
   std::vector<BoundaryEdge> boundary;
@@ -95,14 +115,26 @@ std::optional<Band> band_of(const TopoDS_Face& face, double limit) {
       continue;
     }
     BoundaryEdge entry;
-    entry.curve = new BRepAdaptor_Curve(edge);
+    double first = 0.0;
+    double last = 0.0;
     BRepBndLib::Add(edge, entry.box, false);
+    if (on_face && !BRep_Tool::CurveOnSurface(edge, face, first, last).IsNull()) {
+      entry.curve = new BRepAdaptor_Curve(edge, face);
+      // (The curve on the face of a sliver may lie off the 3D curve by more
+      // than the edge's tolerance.)
+      BndLib_Add3dCurve::Add(*entry.curve, BRep_Tool::Tolerance(edge), entry.box);
+    } else {
+      entry.curve = new BRepAdaptor_Curve(edge);
+    }
     entry.box.Enlarge(limit);
     boundary.push_back(entry);
   }
-  if (boundary.size() < 2) {
-    return std::nullopt;
-  }
+  return boundary;
+}
+
+// The largest distance from a point sampled along an edge of the boundary
+// to the nearest other edge; none where a point is farther than `limit`.
+std::optional<double> widest(const std::vector<BoundaryEdge>& boundary, double limit) {
   // The middles first: a face that is no band fails at its first edge's.
   std::vector<int> order;
   order.push_back(kSamples / 2);
@@ -111,7 +143,7 @@ std::optional<Band> band_of(const TopoDS_Face& face, double limit) {
       order.push_back(k);
     }
   }
-  Band band;
+  double width = 0.0;
   for (std::size_t i = 0; i < boundary.size(); ++i) {
     const BRepAdaptor_Curve& curve = *boundary[i].curve;
     const double first = curve.FirstParameter();
@@ -127,18 +159,100 @@ std::optional<Band> band_of(const TopoDS_Face& face, double limit) {
       if (!(nearest <= limit)) {
         return std::nullopt;
       }
-      band.width = std::max(band.width, nearest);
+      width = std::max(width, nearest);
     }
   }
+  return width;
+}
+
+// Whether an edge of the face has a tolerance over `tolerance`: its 3D curve
+// may lie off the face farther than that.
+bool loose_edges(const TopoDS_Face& face, double tolerance) {
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (!BRep_Tool::Degenerated(edge) && BRep_Tool::Tolerance(edge) > tolerance) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The face as a band no wider than `limit`: every point sampled along every
+// edge of its boundary within `limit` of another of its edges, and its area
+// at most `limit` times half its perimeter. The width is measured between
+// the edges' 3D curves; where that finds no band within `tolerance` and an
+// edge's tolerance is over `tolerance` (its 3D curve may lie off the face
+// farther than the band is wide, mitcad#5157), it is measured on the face
+// too, between the edges' curves on its surface (the face's own outline),
+// and the narrower of the two counts. None for a face that is wider
+// somewhere, or that has fewer than two edges with curves.
+std::optional<Band> band_of(const TopoDS_Face& face, double tolerance, double limit) {
+  const std::vector<BoundaryEdge> curves = boundary_of(face, limit, false);
+  if (curves.size() < 2) {
+    return std::nullopt;
+  }
+  std::optional<double> width = widest(curves, limit);
+  Band band;
+  if (!(width && *width <= tolerance) && loose_edges(face, tolerance)) {
+    const std::optional<double> outline = widest(boundary_of(face, limit, true), limit);
+    if (outline && !(width && *outline >= *width)) {
+      band.on_face = true;
+      band.curves_width = width ? *width : limit;
+      band.curves_over = !width;
+      width = outline;
+    }
+  }
+  if (!width) {
+    return std::nullopt;
+  }
+  band.width = *width;
   GProp_GProps area;
   BRepGProp::SurfaceProperties(face, area);
   GProp_GProps perimeter;
   BRepGProp::LinearProperties(face, perimeter);
   band.length = 0.5 * perimeter.Mass();
-  if (!(band.length > 0.0) || std::abs(area.Mass()) > limit * band.length) {
+  band.area = std::abs(area.Mass());
+  if (!(band.length > 0.0) || band.area > limit * band.length) {
     return std::nullopt;
   }
   return band;
+}
+
+// The band's edges whose 3D curves lie off it by more than `tolerance` get
+// 3D curves along the band's own outline (their curves on its surface,
+// approximated within a tenth of the tolerance), so that the sewing joins
+// the band's sides where the band measured narrow (mitcad#5157). Each edge
+// keeps its tolerance. Only on the copy the new body is made of.
+void curves_onto(const TopoDS_Face& face, double tolerance) {
+  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(forward);
+  if (surface.IsNull()) {
+    return;
+  }
+  ShapeMap edges;
+  TopExp::MapShapes(forward, TopAbs_EDGE, edges);
+  BRep_Builder builder;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::Tolerance(edge) <= tolerance ||
+        BRep_Tool::IsClosed(edge, forward)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, forward, first, last);
+    if (pcurve.IsNull() || !(last > first)) {
+      continue;
+    }
+    Approx_CurveOnSurface approx(new Geom2dAdaptor_Curve(pcurve, first, last), new GeomAdaptor_Surface(surface),
+                                 first, last, 0.1 * tolerance);
+    approx.Perform(1000, 14, GeomAbs_C1, true, false);
+    if (!approx.IsDone() || !approx.HasResult() || approx.Curve3d().IsNull()) {
+      continue;
+    }
+    builder.UpdateEdge(edge, approx.Curve3d(), BRep_Tool::Tolerance(edge));
+    builder.Range(edge, first, last, true);
+  }
 }
 
 // A length for the trace's lines, four digits.
@@ -148,11 +262,17 @@ std::string mm(double value) {
   return text.str();
 }
 
-// The trace's line of a band: what was done with it, its width and length,
-// and why it was kept.
+// The trace's line of a band: what was done with it, its width (and where
+// it was measured on the face, the width between its edges' 3D curves),
+// length and area, and why it was kept.
 std::string line(const char* what, const Band& band, const char* why) {
-  return std::string(what) + ": a band " + mm(band.width) + " mm wide and " + mm(band.length) + " mm long" + why +
-         "\n";
+  std::string width = mm(band.width) + " mm wide";
+  if (band.on_face) {
+    width += " on its face (";
+    width += (band.curves_over ? "over " : "") + mm(band.curves_width) + " mm between its edges' 3D curves)";
+  }
+  return std::string(what) + ": a band " + width + " and " + mm(band.length) + " mm long, " + mm(band.area) +
+         " mm2" + why + "\n";
 }
 
 // Whether a status of the list is a problem.
@@ -197,8 +317,10 @@ struct ShellFaces {
 };
 
 // The shell without its narrow faces, the faces around them sewn within
-// `tolerance` (local to them); throws when it does not close again.
-TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilderAPI_Sewing& sewing) {
+// `tolerance` (local to them); throws when it does not close again, the
+// bands' lines (`details`, for the import's trace) after the words.
+TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilderAPI_Sewing& sewing,
+                          const std::string& details) {
   BRep_Builder builder;
   TopoDS_Shell open;
   builder.MakeShell(open);
@@ -224,7 +346,7 @@ TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilder
     }
   }
   if (around.IsEmpty()) {
-    throw std::runtime_error("the faces narrower than the tolerance have no faces around them");
+    throw std::runtime_error("the faces narrower than the tolerance have no faces around them\n" + details);
   }
   // An edge of a face around not longer than the tolerance is taken out of
   // it: the band's end, which only the band shared.
@@ -240,7 +362,7 @@ TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilder
     result = TopoDS::Shell(it.Current());
   }
   if (shells != 1 || !BRep_Tool::IsClosed(result)) {
-    throw std::runtime_error("the body does not close again without its faces narrower than the tolerance");
+    throw std::runtime_error("the body does not close again without its faces narrower than the tolerance\n" + details);
   }
   result.Closed(true);
   return result;
@@ -255,6 +377,97 @@ double signed_volume(const TopoDS_Shape& shell) {
 
 } // namespace
 
+namespace detail {
+
+std::optional<double> band_width(const TopoDS_Face& face, double limit) {
+  const std::optional<Band> band = band_of(face, limit, limit);
+  if (!band) {
+    return std::nullopt;
+  }
+  return band->width;
+}
+
+ShapePtr without_narrow_faces(const Shape& body, const ShapeMap& narrow, const ShapeMap& on_face, double tolerance,
+                              int& taken, const std::string& details) {
+  taken = 0;
+  std::vector<TopoDS_Shape> solids;
+  for (TopExp_Explorer it(body.occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    solids.push_back(it.Current());
+  }
+  // The new body from a copy, so that the sewing writes into no sub-shape
+  // of the body.
+  const InputCopy copy(body.occt());
+  own_pcurves(copy.shape());
+  std::vector<occ::handle<BRepBuilderAPI_Sewing>> sewings;
+  BRep_Builder builder;
+  std::vector<TopoDS_Shape> rebuilt;
+  for (const TopoDS_Shape& solid : solids) {
+    TopoDS_Solid made;
+    builder.MakeSolid(made);
+    for (TopoDS_Iterator shells(solid); shells.More(); shells.Next()) {
+      const TopoDS_Shape& shell = shells.Value();
+      ShellFaces faces;
+      faces.shell = copy.of(shell);
+      for (TopoDS_Iterator it(shell); it.More(); it.Next()) {
+        if (it.Value().ShapeType() != TopAbs_FACE) {
+          continue;
+        }
+        faces.faces.push_back(copy.of(it.Value()));
+        if (narrow.Contains(it.Value())) {
+          faces.narrow.Add(copy.of(it.Value()));
+          ++taken;
+          if (on_face.Contains(it.Value())) {
+            curves_onto(TopoDS::Face(copy.of(it.Value())), tolerance);
+          }
+        }
+      }
+      if (faces.narrow.IsEmpty() || shell.ShapeType() != TopAbs_SHELL) {
+        builder.Add(made, faces.shell);
+        continue;
+      }
+      occ::handle<BRepBuilderAPI_Sewing> sewing = new BRepBuilderAPI_Sewing(tolerance);
+      TopoDS_Shell sewn = sewn_without(faces, tolerance, *sewing, details);
+      // Facing as the shell did in the solid (a cavity's inwards).
+      if ((signed_volume(faces.shell) < 0.0) != (signed_volume(sewn) < 0.0)) {
+        sewn.Reverse();
+      }
+      builder.Add(made, sewn);
+      sewings.push_back(sewing);
+    }
+    rebuilt.push_back(made);
+  }
+  const TopoDS_Shape result = rebuilt.size() == 1 && body.occt().ShapeType() == TopAbs_SOLID
+                                  ? rebuilt.front()
+                                  : TopoDS_Shape(compound_of(rebuilt));
+  // Names: each face's at its image after the sewing; the narrow faces'
+  // are gone.
+  FaceNamer namer(result);
+  const auto image = [&](const TopoDS_Shape& face) {
+    for (const occ::handle<BRepBuilderAPI_Sewing>& sewing : sewings) {
+      if (sewing->IsModifiedSubShape(face)) {
+        return sewing->ModifiedSubShape(face);
+      }
+    }
+    return face;
+  };
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (narrow.Contains(body.face(f))) {
+      continue;
+    }
+    const TopoDS_Shape face = image(copy.of(body.face(f)));
+    if (!namer.contains(face)) {
+      continue;
+    }
+    for (const std::string& name : body.face_names(f)) {
+      namer.add(face, name);
+    }
+  }
+  namer.finish();
+  return namer.shape();
+}
+
+} // namespace detail
+
 SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
   detail::require_positive("tolerance", tolerance);
   return detail::run("cleaning faces narrower than the tolerance", [&]() -> SliverCleaning {
@@ -267,8 +480,10 @@ SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
     if (solids.empty()) {
       return cleaning;
     }
-    // Found on the body itself, which nothing here changes.
+    // Found on the body itself, which nothing here changes; those measured
+    // on their faces among them.
     ShapeMap narrow;
+    ShapeMap on_face;
     for (const TopoDS_Shape& solid : solids) {
       // The bands of the solid narrow enough and between other faces; taken
       // out only where the shape check finds the solid invalid at them.
@@ -286,7 +501,7 @@ SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
         }
         for (TopExp_Explorer it(shell, TopAbs_FACE); it.More(); it.Next()) {
           const TopoDS_Face& face = TopoDS::Face(it.Current());
-          const std::optional<Band> band = band_of(face, kListedWidths * tolerance);
+          const std::optional<Band> band = band_of(face, tolerance, kListedWidths * tolerance);
           if (!band) {
             continue;
           }
@@ -298,12 +513,16 @@ SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
             shared = BRep_Tool::Degenerated(edge) || (found != 0 && edge_faces(found).Extent() >= 2);
           }
           const bool between = shared && count > 3;
-          if (band->width <= tolerance && between) {
+          // (Its area at most the tolerance times half its perimeter: a
+          // face as wide as the tolerance on average stays, mitcad#5157.)
+          const bool thin = band->area <= tolerance * band->length;
+          if (band->width <= tolerance && thin && between) {
             candidates.emplace_back(face, *band);
           } else {
             cleaning.details += line("kept", *band,
                                      band->width > tolerance ? " (wider than the tolerance)"
-                                                             : " (not between other faces)");
+                                     : !thin ? " (its area over the tolerance times half its perimeter)"
+                                              : " (not between other faces)");
           }
         }
       }
@@ -318,6 +537,9 @@ SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
         const bool taken = !valid && flagged(analyzer, face);
         if (taken) {
           narrow.Add(face);
+          if (band.on_face) {
+            on_face.Add(face);
+          }
           cleaning.details += line("taken out", band, "");
         } else {
           cleaning.details += line("kept", band,
@@ -328,73 +550,7 @@ SliverCleaning clean_sliver_faces(const Shape& body, double tolerance) {
     if (narrow.IsEmpty()) {
       return cleaning;
     }
-    // The new body from a copy, so that the sewing writes into no sub-shape
-    // of the body.
-    const detail::InputCopy copy(body.occt());
-    detail::own_pcurves(copy.shape());
-    std::vector<occ::handle<BRepBuilderAPI_Sewing>> sewings;
-    BRep_Builder builder;
-    std::vector<TopoDS_Shape> rebuilt;
-    for (const TopoDS_Shape& solid : solids) {
-      TopoDS_Solid made;
-      builder.MakeSolid(made);
-      for (TopoDS_Iterator shells(solid); shells.More(); shells.Next()) {
-        const TopoDS_Shape& shell = shells.Value();
-        ShellFaces faces;
-        faces.shell = copy.of(shell);
-        for (TopoDS_Iterator it(shell); it.More(); it.Next()) {
-          if (it.Value().ShapeType() != TopAbs_FACE) {
-            continue;
-          }
-          faces.faces.push_back(copy.of(it.Value()));
-          if (narrow.Contains(it.Value())) {
-            faces.narrow.Add(copy.of(it.Value()));
-            ++cleaning.faces;
-          }
-        }
-        if (faces.narrow.IsEmpty() || shell.ShapeType() != TopAbs_SHELL) {
-          builder.Add(made, faces.shell);
-          continue;
-        }
-        occ::handle<BRepBuilderAPI_Sewing> sewing = new BRepBuilderAPI_Sewing(tolerance);
-        TopoDS_Shell sewn = sewn_without(faces, tolerance, *sewing);
-        // Facing as the shell did in the solid (a cavity's inwards).
-        if ((signed_volume(faces.shell) < 0.0) != (signed_volume(sewn) < 0.0)) {
-          sewn.Reverse();
-        }
-        builder.Add(made, sewn);
-        sewings.push_back(sewing);
-      }
-      rebuilt.push_back(made);
-    }
-    const TopoDS_Shape result = rebuilt.size() == 1 && body.occt().ShapeType() == TopAbs_SOLID
-                                    ? rebuilt.front()
-                                    : TopoDS_Shape(detail::compound_of(rebuilt));
-    // Names: each face's at its image after the sewing; the narrow faces'
-    // are gone.
-    detail::FaceNamer namer(result);
-    const auto image = [&](const TopoDS_Shape& face) {
-      for (const occ::handle<BRepBuilderAPI_Sewing>& sewing : sewings) {
-        if (sewing->IsModifiedSubShape(face)) {
-          return sewing->ModifiedSubShape(face);
-        }
-      }
-      return face;
-    };
-    for (int f = 0; f < body.face_count(); ++f) {
-      if (narrow.Contains(body.face(f))) {
-        continue;
-      }
-      const TopoDS_Shape face = image(copy.of(body.face(f)));
-      if (!namer.contains(face)) {
-        continue;
-      }
-      for (const std::string& name : body.face_names(f)) {
-        namer.add(face, name);
-      }
-    }
-    namer.finish();
-    cleaning.body = namer.shape();
+    cleaning.body = detail::without_narrow_faces(body, narrow, on_face, tolerance, cleaning.faces, cleaning.details);
     return cleaning;
   });
 }

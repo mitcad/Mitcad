@@ -31,6 +31,7 @@ use std::rc::Rc;
 use crate::geom::{
     Eval, SurfaceData, SurfaceDerivatives, add, cross, dot, offset_normal, scale, sub, unit,
 };
+use crate::profile;
 use crate::read::{NodeMap, NodeRef, Value, XtFile};
 use crate::schema::node;
 
@@ -266,6 +267,7 @@ impl<'a> Exact<'a> {
     ) -> Option<(Foot, Option<Began>)> {
         let (kind, bounds, offset_plan) = match self.plan(surface)? {
             Plan::Tube(spine, r) => {
+                let _p = profile::scope("foot.tube");
                 return self.tube_foot(spine, r, p, start).map(|f| (f, None));
             }
             Plan::Surface {
@@ -274,6 +276,7 @@ impl<'a> Exact<'a> {
                 offset,
             } => (kind, bounds, offset),
         };
+        let _p = profile::scope(profile::foot_on(kind));
         // An analytic surface's foot in closed form (`foot_start`), its
         // angles the period nearest the start's: the search then only
         // confirms it (mitcad#2929: tori, planes and cylinders searched from
@@ -546,6 +549,7 @@ impl<'a> Exact<'a> {
         p: [f64; 3],
         start: Option<f64>,
     ) -> Option<(f64, [f64; 3])> {
+        let _p = profile::scope("curve_foot");
         match c.node_type() {
             node::TRIMMED_CURVE => self.curve_foot(c.to("basis_curve")?, p, start),
             node::LINE => {
@@ -717,6 +721,7 @@ impl<'a> Exact<'a> {
     }
 
     fn bounds_anew(&self, surface: u32) -> Option<Bounds> {
+        let _p = profile::scope("bounds");
         let s = self.node(surface)?;
         let open = Bounds {
             lo: [f64::NEG_INFINITY; 2],
@@ -809,6 +814,7 @@ impl<'a> Exact<'a> {
     /// Where Newton's method starts for the foot of p: the closed form on
     /// an analytic surface, else the nearest point of a grid.
     fn foot_start(&self, surface: u32, p: [f64; 3], bounds: &Bounds) -> Option<[f64; 2]> {
+        let _p = profile::scope("foot_start");
         let s = self.node(surface)?;
         let angle = |q: [f64; 3], x: [f64; 3], y: [f64; 3]| dot(q, y).atan2(dot(q, x));
         // The analytic surfaces' frames as their evaluation reads them once
@@ -932,6 +938,7 @@ impl<'a> Exact<'a> {
         start: [f64; 2],
         b: &Bounds,
     ) -> Option<(Foot, Option<Began>)> {
+        let _p = profile::scope("newton");
         let at = |u: f64, v: f64| self.eval.surface_point(surface, u, v);
         // The surface's data looked up once for all the steps
         // (`Eval::surface_derivatives` on it).
@@ -948,10 +955,12 @@ impl<'a> Exact<'a> {
             [bound(0), bound(1)]
         };
         // A B-surface's point and derivatives within its ranges from one
-        // evaluation of them (and an analytic surface's in closed form:
-        // `Eval::surface_derivatives`), else by the differences of nine
-        // points (mitcad#4610: the differences' points were most of the
-        // reading time of parts of many blends).
+        // evaluation of them, past them its continuation's from three (and
+        // an analytic surface's in closed form: `Eval::surface_derivatives`),
+        // else by the differences of nine points (mitcad#4610: the
+        // differences' points were most of the reading time of parts of
+        // many blends; mitcad#4693: past a B-surface's ranges, where the
+        // spines of blends run, still so until round 7).
         let differences = |u: f64, v: f64| -> Option<SurfaceDerivatives> {
             let s = at(u, v)?;
             let (sup, sun) = (at(u + H, v)?, at(u - H, v)?);
@@ -1101,6 +1110,7 @@ impl<'a> Exact<'a> {
         start: [f64; 3],
         feet: &mut [Option<[f64; 2]>; 2],
     ) -> Option<([f64; 3], [Foot; 2])> {
+        let _p = profile::scope("meet");
         let d = unit(d);
         let mut x = start;
         for _ in 0..30 {
@@ -1161,6 +1171,7 @@ impl<'a> Exact<'a> {
         step: f64,
         length: f64,
     ) -> Vec<[f64; 3]> {
+        let _p = profile::scope("intersection.continue");
         let mut out = Vec::new();
         let Some(surfaces) = self.intersection_surfaces(c) else {
             return out;
@@ -1262,6 +1273,7 @@ impl<'a> Exact<'a> {
         terminated: [bool; 2],
         closed: bool,
     ) -> Option<Vec<[f64; 3]>> {
+        let _p = profile::scope("intersection.points");
         if let Some(line) = self.contact_line(c) {
             return self.contact_points(&line, points, closed);
         }
@@ -1371,6 +1383,7 @@ impl<'a> Exact<'a> {
         q: [f64; 3],
         warm: &mut Option<[f64; 2]>,
     ) -> Option<[f64; 3]> {
+        let _p = profile::scope("contact.at");
         let (_, centre) = self.curve_foot(line.spine, q, None)?;
         // From the last contact where the foot found from it touches the
         // ball (at its radius from the centre, within a micrometre: a nearer
@@ -1414,6 +1427,7 @@ impl<'a> Exact<'a> {
         points: &[[f64; 3]],
         closed: bool,
     ) -> Option<Vec<[f64; 3]>> {
+        let _p = profile::scope("contact.points");
         let n = points.len();
         let spans = if closed { n } else { n.saturating_sub(1) };
         let mut warm = None;
@@ -1465,6 +1479,7 @@ impl<'a> Exact<'a> {
         cap: usize,
         least: usize,
     ) -> Vec<[f64; 3]> {
+        let _p = profile::scope("refine");
         let Some(start) = ends[0].or(ends[1]) else {
             return Vec::new();
         };
@@ -1588,6 +1603,7 @@ impl<'a> Exact<'a> {
     }
 
     fn make_chart(&self, c: NodeRef<'_>) -> Option<Chart> {
+        let _p = profile::scope("chart");
         let surfaces = self.intersection_surfaces(c)?;
         let ch = c.to("chart")?;
         let points = ch.vectors("hvec");
@@ -1709,6 +1725,7 @@ impl<'a> Exact<'a> {
         v: f64,
         warm: &mut Warm,
     ) -> Option<[f64; 3]> {
+        let _p = profile::scope("blend_point");
         let BlendPlan {
             radius: r,
             supports,
@@ -1914,12 +1931,56 @@ mod tests {
                 f.point
             );
         }
-        // Past the basis's ranges its derivatives are differences: the
-        // search does not begin on exact ones there.
-        assert!(!matches!(
-            e.foot_searched(3, p, Some([1.5, 0.5])),
-            Some((_, Some(_)))
-        ));
+        // Past the basis's ranges the search begins on its continuation's
+        // exact derivatives too (mitcad#4693, round 7), and the offset's
+        // point there taken from them is its evaluation's to the last bit.
+        let past = [1.5, 0.5];
+        let (_, began) = e.foot_searched(3, p, Some(past)).unwrap();
+        let (at, d) = began.expect("the search past the ranges begins on exact derivatives");
+        assert_eq!(at, past);
+        let exact = e.eval.surface_derivatives(3, past[0], past[1]).unwrap();
+        assert_eq!((d.s, d.su, d.sv), (exact.s, exact.su, exact.sv));
+        assert_eq!(
+            e.offset_point(9, past, began, offset),
+            e.eval.surface_point(9, past[0], past[1])
+        );
+    }
+
+    /// A foot past a B-surface's ranges, on its linear continuation, and
+    /// on its offset there (mitcad#4693, round 7: the spines of blends
+    /// whose supports end before them run there): the quarter cylinder
+    /// continued past its top (z 10 mm) is the cylinder going on, so the
+    /// feet of a point 3 mm above it are the points under it at radius
+    /// 10 mm and 12 mm; the B-surface's foot carries its continuation's
+    /// derivatives, and the offset's point and normal are its evaluation's
+    /// to the last bit.
+    #[test]
+    fn a_foot_past_a_b_surfaces_ranges_is_on_its_continuation() {
+        let file = quarter_cylinder_file();
+        let e = Exact::new(&file);
+        let (c, sn) = (0.8, 0.6);
+        let p = [0.02 * c, 0.02 * sn, 0.013];
+        let radial = |f: &Foot, radius: f64| {
+            assert!(
+                dist(f.point, [radius * c, radius * sn, 0.013]) < 1e-9,
+                "{:?}",
+                f.point
+            );
+            assert!(dist(f.normal, [c, sn, 0.0]) < 1e-9 || dist(f.normal, [-c, -sn, 0.0]) < 1e-9);
+        };
+        for start in [None, Some([0.5, 0.9]), Some([0.2, 1.2])] {
+            let f = e.foot(3, p, start).unwrap();
+            radial(&f, 0.01);
+            assert!(f.uv[1] > 1.0, "{:?}", f.uv);
+            let d = f.d.expect(
+                "a B-surface's foot past its ranges carries its continuation's derivatives",
+            );
+            assert_eq!((f.point, Some(f.normal)), (d.s, d.normal()));
+            let f = e.foot(9, p, start).unwrap();
+            radial(&f, 0.012);
+            assert_eq!(Some(f.point), e.eval.surface_point(9, f.uv[0], f.uv[1]));
+            assert_eq!(Some(f.normal), e.eval.surface_normal(9, f.uv[0], f.uv[1]));
+        }
     }
 
     /// A quarter of a cylinder of 10 mm about z, 10 mm high, as a rational

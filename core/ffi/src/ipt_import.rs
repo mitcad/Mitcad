@@ -251,6 +251,9 @@ impl Document {
             );
         }
 
+        // Each stage's time from here on (mitcad#5341), the reading first.
+        let mut stages = Stages::new(started);
+        stages.mark("read");
         // Convert and build every body of every B-rep record.
         let mut list = new_shape_list();
         let mut found = Vec::new();
@@ -258,7 +261,17 @@ impl Document {
         let mut sources = Vec::new();
         let mut record_reports = Vec::new();
         let mut wires: Vec<String> = Vec::new();
-        for (record, blob) in records.iter().zip(mitcad_ipt::read_bodies(&records)) {
+        let blobs = mitcad_ipt::read_bodies(&records);
+        stages.mark("converted");
+        // The offsets the conversion made from their definition, and what
+        // checking them took (part of "converted").
+        let mut offsets = mitcad_asm::convert::OffsetStats::default();
+        for blob in blobs.iter().flatten() {
+            for body in &blob.bodies {
+                offsets.add(&body.offsets);
+            }
+        }
+        for (record, blob) in records.iter().zip(blobs) {
             let place = record.place();
             let blob = match blob {
                 Ok(blob) => blob,
@@ -274,6 +287,7 @@ impl Document {
                 "history_states": mitcad_ipt::history_states(&record.asm),
                 "truncated": blob.truncated,
             }));
+            stages.mark("history states counted");
             if let Some(t) = &blob.truncated {
                 warnings.push(format!("{place}: the B-rep data ends early: {t}"));
             }
@@ -293,7 +307,9 @@ impl Document {
                     continue;
                 }
                 let data = to_ffi(&source, body);
+                stages.mark("handed over");
                 let built = build_brep_body(&data, list.pin_mut());
+                stages.mark("built");
                 let index = list.size() - 1;
                 if !built.built {
                     skipped.push(json!({"source": place, "error": built.error.to_string()}));
@@ -308,6 +324,8 @@ impl Document {
                     "tidied": {
                         "slits": t.spurs, "pinched_loops": t.pinches,
                     },
+                    // What each step of its build took (mitcad#5286).
+                    "steps": build_steps(&built.step_names, &built.step_seconds),
                 }));
                 sources.push((place, index));
             }
@@ -325,6 +343,7 @@ impl Document {
                 Err(e) => skipped.push(json!({"source": place, "error": e})),
             }
         }
+        stages.mark("meshes");
         if sources.is_empty() && !skipped.is_empty() {
             return Err(ApiError(format!(
                 "{file} has no bodies to import ({} could not be built)",
@@ -389,6 +408,7 @@ impl Document {
         } else {
             self.0.add_base_features(&label, inputs)?
         };
+        stages.mark("added");
         // The bodies' and faces' appearances (mitcad#1375), as the import
         // with the history sets them on the replay's bodies: each body
         // stands for the stored body of its source (`<B-rep
@@ -403,6 +423,7 @@ impl Document {
                 &mitcad_import::components::Components::default(),
             )
         });
+        stages.mark("appearances");
         let units = self.apply_part_units(&info, empty, &mut warnings)?;
         // The part's properties on the design's root (mitcad#496).
         let properties = self.0.import_properties(
@@ -415,6 +436,7 @@ impl Document {
                 self.0.set_body_material(body.uid, Some(id))?;
             }
         }
+        stages.mark("units, properties and material");
         let candidates: Vec<BodyUid> = imported
             .iter()
             .flat_map(|f| &f.bodies)
@@ -422,6 +444,7 @@ impl Document {
             .collect();
         let hidden = self.hide_stored_hidden(&info.hidden_bodies, &candidates, &mut warnings)?;
         self.0.merge_undo(depth, &label);
+        stages.mark("hidden");
 
         for (report, feature) in found.iter_mut().zip(&imported) {
             report["hidden"] = json!(feature.bodies.iter().any(|b| hidden.contains(&b.uid)));
@@ -473,7 +496,17 @@ impl Document {
                 .as_array()
                 .is_some_and(|a| a.iter().all(|b| b["valid"] == true || b["solid"] == false));
             report["reference"] = self.compare_reference(step, &solids, valid, options)?;
+            stages.mark("reference compared");
         }
+        // Where the import's time went, stage by stage, adding up to its
+        // total (mitcad#5341: a part's import took four minutes more than its
+        // stored body's build), and the offsets its conversion made.
+        report["stages"] = stages.json();
+        report["offsets"] = json!({
+            "surfaces": offsets.surfaces, "curves": offsets.curves,
+            "checks": offsets.checked, "reused": offsets.reused,
+            "seconds": offsets.seconds,
+        });
         if let Some(path) = &options.report_path {
             let text = serde_json::to_string_pretty(&report).expect("the report serializes");
             std::fs::write(path, format!("{text}\n"))
@@ -765,6 +798,9 @@ impl Document {
             // leave an invalid body where the file's are valid.
             validate: true,
             commands: Some(crate::f3d_import::import_commands()),
+            // A slower machine's tests (MITCAD_TEST_TIME_SCALE, mitcad#2683):
+            // every time of an item that many times as long; 1 for users.
+            time_scale: f64::from(mitcad_model::abandon::test_time_scale()),
             ..mitcad_import::Options::default()
         };
         // After a hang outside the items: the stored bodies, without the
@@ -1184,6 +1220,62 @@ fn body_counts(found: &[Value], not_built: usize) -> [(BodyOutcome, usize); 3] {
         (BodyOutcome::NotValid, not_valid),
         (BodyOutcome::NotBuilt, not_built),
     ]
+}
+
+/// The stages of an import of a part's stored bodies, timed (mitcad#5341):
+/// each mark adds the time since the last mark to the stage it names, so
+/// the stages add up to the time from the start to the last mark, the
+/// total.
+pub(crate) struct Stages {
+    started: std::time::Instant,
+    last: std::time::Instant,
+    seconds: Vec<(&'static str, f64)>,
+}
+
+impl Stages {
+    pub(crate) fn new(started: std::time::Instant) -> Stages {
+        Stages {
+            started,
+            last: started,
+            seconds: Vec::new(),
+        }
+    }
+
+    /// The time since the last mark (or the start), added to `stage`'s.
+    pub(crate) fn mark(&mut self, stage: &'static str) {
+        let now = std::time::Instant::now();
+        let seconds = now.duration_since(self.last).as_secs_f64();
+        self.last = now;
+        match self.seconds.iter_mut().find(|(name, _)| *name == stage) {
+            Some((_, total)) => *total += seconds,
+            None => self.seconds.push((stage, seconds)),
+        }
+    }
+
+    /// Each stage's seconds by its name, and the `total` from the start to
+    /// the last mark.
+    pub(crate) fn json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        for (name, seconds) in &self.seconds {
+            out.insert((*name).to_owned(), json!(seconds));
+        }
+        out.insert(
+            "total".to_owned(),
+            json!(self.last.duration_since(self.started).as_secs_f64()),
+        );
+        Value::Object(out)
+    }
+}
+
+/// What each step of a stored body's build took (seconds), by the step's
+/// name in the build's order (mitcad#5286: a part whose build became
+/// slower shows which step), for the report.
+pub(crate) fn build_steps(names: &[String], seconds: &[f64]) -> Value {
+    let mut steps = serde_json::Map::new();
+    for (name, s) in names.iter().zip(seconds) {
+        steps.insert(name.clone(), json!(s));
+    }
+    Value::Object(steps)
 }
 
 /// The stored bodies the bodies of the import without the history stand

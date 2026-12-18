@@ -12,11 +12,11 @@
   {"expect":{"feature":"F4","status":"ok","bodies":1,"instances":2,"world_volume":4102.654824574367}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
   {"expect":{"bodies":1,"instances":2,"world_volume":4102.654824574367}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1013.0973355292326,"volume":2026.1946710584651,"bounds":{"min":[-30,0],"max":[20.654866776461628,20]},"frame":{"origin":[0,0,-2],"x_axis":[1,0,0],"y_axis":[0,1,0]}}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1013.0973355292326,"volume":2026.1946710584651,"bounds":{"min":[-20.654866776461628,0],"max":[30,20]},"frame":{"origin":[0,0,-2],"x_axis":[-1,0,0],"y_axis":[0,1,0]}}}},
   {"expect":{"query":{"query":"flat_pattern"},"result":[{"body":"F3.b0","status":"valid"}]}},
   {"comment":"Thickness 3: base 29, allowance 1.95 pi, flange 15."},
   {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":3,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","thickness":3,"area":1002.5221134900019,"volume":3007.566340470006,"bounds":{"min":[-30,0],"max":[20.126105674500097,20]}}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","thickness":3,"area":1002.5221134900019,"volume":3007.566340470006,"bounds":{"min":[-20.126105674500097,0],"max":[30,20]}}}},
   {"cmd":"undo"},
   {"expect":{"instances":2,"world_volume":4102.654824574367}}
 ]

@@ -53,6 +53,9 @@
 //!   pieces went (other geometry on an inner point, a constraint tying a
 //!   piece to other geometry, a driving dimension, a fixed or shared inner
 //!   point) no longer does.
+//! - **Linked** (mitcad#4153, with Keep Originals): the sketch keeps a
+//!   record of the conversion (`curve_fits`, [`crate::curve_fits`]) and
+//!   fits the splines again from their original pieces after every solve.
 //! - **Refused before anything changes:** a projected, fixed, offset,
 //!   patterned or block piece, a text along a piece, an equation curve, a
 //!   conic whose Rho follows a parameter, a mix of construction and
@@ -68,6 +71,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::FRAC_PI_2;
 
+use serde::{Deserialize, Serialize};
+
+use super::curve_fits::{FitResult, FitSettings, FitSource, FitState, SketchCurveFit};
 use super::edit::SketchEdit;
 use super::geometry::{Curve2, P2, dist};
 use super::modify::Item;
@@ -100,9 +106,11 @@ const CHECK_SAMPLES_PER_PIECE: usize = 48;
 
 /// How a spline made by Convert to Curve ends at one of the path's ends
 /// (mitcad#4133).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EndCondition {
     /// On the end point only.
+    #[default]
     Position,
     /// On the end point, in the end piece's own direction there.
     Tangent,
@@ -146,6 +154,9 @@ pub struct ConvertOptions {
     /// End conditions asked for at the path's end points; an end not named
     /// takes its default (see the module documentation).
     pub endpoint_conditions: Vec<(EntityUid, EndCondition)>,
+    /// The splines follow their original pieces (mitcad#4153): the sketch
+    /// keeps a record of the conversion; needs `keep_originals`.
+    pub linked: bool,
 }
 
 impl ConvertOptions {
@@ -181,6 +192,13 @@ impl ConvertOptions {
             return Err(crate::said(
                 "the corner angle must be from 0 to 180 degrees",
                 format!("corner_angle {a}"),
+            ));
+        }
+        if self.linked && !self.keep_originals {
+            return Err(crate::said(
+                "Linked needs Keep Originals: a linked spline follows the original pieces, \
+                 which must stay",
+                "linked without keep_originals".to_owned(),
             ));
         }
         Ok(())
@@ -306,6 +324,135 @@ pub struct ConvertedCurve {
     pub stretches: Vec<ConvertedStretch>,
     /// The pieces stayed as construction geometry.
     pub kept_originals: bool,
+    /// The record of a linked conversion (mitcad#4153).
+    pub fit: Option<ConstraintUid>,
+}
+
+/// One stretch fitted: the spline's control points (its first and last on
+/// the stretch's end points), knots and its largest distance from the
+/// pieces, both ways (mitcad#4153: shared by the conversion and the refit
+/// of a linked one).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StretchFit {
+    pub control: Vec<P2>,
+    pub knots: Vec<f64>,
+    pub deviation: f64,
+}
+
+impl StretchFit {
+    /// The fitted spline.
+    pub fn nurbs(&self) -> crate::geometry::Nurbs {
+        crate::geometry::Nurbs {
+            degree: crate::bspline::DEGREE,
+            control: self.control.clone(),
+            weights: Vec::new(),
+            knots: self.knots.clone(),
+        }
+    }
+}
+
+/// Fits one stretch of pieces `parts` (in path order, `true` when a piece
+/// runs against its own direction) from `start` to `end` (the same for a
+/// closed loop) within `tolerance`, at most `max_control` control points
+/// (None: [`fit_budget`]); with `start_tangent` or `end_tangent` the spline
+/// leaves or arrives in its end piece's direction there. Refused in words
+/// when no spline within the budget meets the tolerance.
+#[allow(clippy::too_many_arguments)]
+pub fn fit_stretch(
+    parts: &[(Curve2, bool)],
+    start: P2,
+    end: P2,
+    closed: bool,
+    start_tangent: bool,
+    end_tangent: bool,
+    tolerance: f64,
+    max_control: Option<usize>,
+) -> Result<StretchFit, String> {
+    let mut points: Vec<P2> = Vec::new();
+    for (curve, reversed) in parts {
+        points.extend(samples(curve, *reversed, SAMPLES_PER_PIECE));
+    }
+    points.push(end);
+    // The kept points exactly.
+    points[0] = start;
+    let (first, first_reversed) = &parts[0];
+    let (last, last_reversed) = &parts[parts.len() - 1];
+    let tangents = if closed {
+        EndTangents::default()
+    } else {
+        EndTangents {
+            start: start_tangent.then(|| leaving(first, *first_reversed)),
+            end: end_tangent.then(|| arriving(last, *last_reversed)),
+        }
+    };
+    let curves: Vec<Curve2> = parts.iter().map(|(g, _)| g.clone()).collect();
+    let budget = fit_budget(&curves, max_control);
+    let ends = if closed { Ends::Closed } else { Ends::Open };
+    let fit = point_fit::fit_with(&points, tolerance, budget, ends, tangents).map_err(|e| {
+        crate::said(
+            "no smooth curve fits the path",
+            format!("the fit of the path failed: {e}"),
+        )
+    })?;
+    // The other way: points along the spline, each to the nearest piece.
+    let nurbs = fit.nurbs();
+    let checks = CHECK_SAMPLES_PER_PIECE * parts.len();
+    let back = (0..=checks)
+        .map(|i| {
+            let p = nurbs.point(i as f64 / checks as f64);
+            parts
+                .iter()
+                .map(|(g, _)| g.closest(p).1)
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(0.0, f64::max);
+    let deviation = fit.deviation.max(back);
+    if deviation.is_nan() || deviation > tolerance {
+        return Err(match max_control {
+            Some(n) => crate::said(
+                format!(
+                    "the closest smooth curve with at most {n} control points is {} off the \
+                     path, more than the tolerance of {}: raise the tolerance or Maximum \
+                     Control Points",
+                    mm(deviation),
+                    mm(tolerance)
+                ),
+                format!(
+                    "the fit with {} control points (at most {n}) is {deviation} mm off, \
+                     tolerance {tolerance} mm",
+                    fit.control.len()
+                ),
+            ),
+            None => crate::said(
+                format!(
+                    "the closest smooth curve is {} off the path, more than the tolerance of \
+                     {}: raise the tolerance or convert fewer pieces",
+                    mm(deviation),
+                    mm(tolerance)
+                ),
+                format!(
+                    "the fit with {} control points is {deviation} mm off, tolerance \
+                     {tolerance} mm",
+                    fit.control.len()
+                ),
+            ),
+        });
+    }
+    if !fit.within {
+        return Err(crate::said(
+            "no smooth curve keeps the direction of the path at its ends within the \
+             tolerance: set the ends to Position or raise the tolerance",
+            format!(
+                "the fit with {} control points turns back at an end kept tangent",
+                fit.control.len()
+            ),
+        ));
+    }
+    Ok(StretchFit {
+        control: fit.control,
+        knots: fit.knots,
+        deviation,
+    })
 }
 
 /// 5 % of the median of the lengths greater than zero; None when no piece
@@ -1002,6 +1149,13 @@ impl SketchEdit<'_> {
                     format!("{named} is the source or a result of an offset"),
                 ));
             }
+            if self.fit_of_entity(c).is_some() {
+                return Err(crate::said(
+                    "a piece of the path is a spline that follows its original pieces: unlink it \
+                     first (Convert to Unlinked Sketch Geometry)",
+                    format!("{named} is a result of a linked Convert to Curve"),
+                ));
+            }
             if self.def.instance_of(c).is_some() {
                 return Err(crate::said(
                     "a piece of the path is part of a block instance, which keeps the shape of \
@@ -1111,97 +1265,21 @@ impl SketchEdit<'_> {
             if !stretch.converted() {
                 continue;
             }
-            let parts = &geometry[stretch.range()];
-            let mut points: Vec<P2> = Vec::new();
-            for (curve, reversed) in parts {
-                points.extend(samples(curve, *reversed, SAMPLES_PER_PIECE));
-            }
-            points.push(position(stretch.end)?);
-            // The kept points exactly.
-            points[0] = position(stretch.start)?;
-            let (first, first_reversed) = &parts[0];
-            let (last, last_reversed) = &parts[parts.len() - 1];
             // A corner keeps the direction of the stretch's own end piece;
             // an end of the path its end condition.
             let start_tangent = k > 0 || chain.end_conditions[0] == EndCondition::Tangent;
             let end_tangent = k < last_stretch || chain.end_conditions[1] == EndCondition::Tangent;
-            let tangents = if chain.closed {
-                EndTangents::default()
-            } else {
-                EndTangents {
-                    start: start_tangent.then(|| leaving(first, *first_reversed)),
-                    end: end_tangent.then(|| arriving(last, *last_reversed)),
-                }
-            };
-            let curves: Vec<Curve2> = parts.iter().map(|(g, _)| g.clone()).collect();
-            let max_control = fit_budget(&curves, options.max_control_points);
-            let ends = if chain.closed {
-                Ends::Closed
-            } else {
-                Ends::Open
-            };
-            let fit = point_fit::fit_with(&points, tolerance, max_control, ends, tangents)
-                .map_err(|e| {
-                    crate::said(
-                        "no smooth curve fits the path",
-                        format!("the fit of the path failed: {e}"),
-                    )
-                })?;
-            // The other way: points along the spline, each to the nearest
-            // piece.
-            let nurbs = fit.nurbs();
-            let checks = CHECK_SAMPLES_PER_PIECE * parts.len();
-            let back = (0..=checks)
-                .map(|i| {
-                    let p = nurbs.point(i as f64 / checks as f64);
-                    parts
-                        .iter()
-                        .map(|(g, _)| g.closest(p).1)
-                        .fold(f64::INFINITY, f64::min)
-                })
-                .fold(0.0, f64::max);
-            let deviation = fit.deviation.max(back);
-            if deviation.is_nan() || deviation > tolerance {
-                return Err(match options.max_control_points {
-                    Some(n) => crate::said(
-                        format!(
-                            "the closest smooth curve with at most {n} control points is {} off \
-                             the path, more than the tolerance of {}: raise the tolerance or \
-                             Maximum Control Points",
-                            mm(deviation),
-                            mm(tolerance)
-                        ),
-                        format!(
-                            "the fit with {} control points (at most {n}) is {deviation} mm off, \
-                             tolerance {tolerance} mm",
-                            fit.control.len()
-                        ),
-                    ),
-                    None => crate::said(
-                        format!(
-                            "the closest smooth curve is {} off the path, more than the \
-                             tolerance of {}: raise the tolerance or convert fewer pieces",
-                            mm(deviation),
-                            mm(tolerance)
-                        ),
-                        format!(
-                            "the fit with {} control points is {deviation} mm off, tolerance \
-                             {tolerance} mm",
-                            fit.control.len()
-                        ),
-                    ),
-                });
-            }
-            if !fit.within {
-                return Err(crate::said(
-                    "no smooth curve keeps the direction of the path at its ends within the \
-                     tolerance: set the ends to Position or raise the tolerance",
-                    format!(
-                        "the fit with {} control points turns back at an end kept tangent",
-                        fit.control.len()
-                    ),
-                ));
-            }
+            let fit = fit_stretch(
+                &geometry[stretch.range()],
+                position(stretch.start)?,
+                position(stretch.end)?,
+                chain.closed,
+                start_tangent,
+                end_tangent,
+                tolerance,
+                options.max_control_points,
+            )?;
+            let deviation = fit.deviation;
             fits.push((k, fit, deviation));
         }
 
@@ -1289,6 +1367,46 @@ impl SketchEdit<'_> {
             })
             .collect();
         let made: Vec<EntityUid> = splines.values().map(|(s, _, _)| *s).collect();
+        // A linked conversion (mitcad#4153): the record the splines are
+        // fitted again from after every solve.
+        let fit = if options.linked {
+            let id = self.constraint_id();
+            self.def.curve_fits.push(SketchCurveFit {
+                id,
+                sources: chain
+                    .pieces
+                    .iter()
+                    .map(|(curve, reversed)| FitSource {
+                        curve: *curve,
+                        reversed: *reversed,
+                    })
+                    .collect(),
+                closed: chain.closed,
+                settings: FitSettings {
+                    tolerance: options.tolerance,
+                    max_control_points: options.max_control_points,
+                    keep_corners: options.keep_corners,
+                    corner_angle: options.corner_angle,
+                    start: chain.end_conditions[0],
+                    end: chain.end_conditions[1],
+                },
+                results: stretches
+                    .iter()
+                    .filter_map(|s| {
+                        Some(FitResult {
+                            spline: s.spline?,
+                            pieces: s.pieces.clone(),
+                        })
+                    })
+                    .collect(),
+                state: FitState::Current,
+                reason: None,
+            });
+            self.report.constraints.push(id);
+            Some(id)
+        } else {
+            None
+        };
         Ok(ConvertedCurve {
             spline: made[0],
             splines: made,
@@ -1302,6 +1420,7 @@ impl SketchEdit<'_> {
             control_points: splines.values().map(|v| v.2).max().unwrap_or(0),
             stretches,
             kept_originals: chain.keep_originals,
+            fit,
         })
     }
 }

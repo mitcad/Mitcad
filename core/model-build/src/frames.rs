@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Timber frames (mitcad#479; `commands.md`, "BUILD: timber frames"): a
+//! Timber frames (mitcad#479; `reference/build.md`, "BUILD: timber frames"): a
 //! wall, floor or roof frame generated from a few values and kept as one,
 //! its members ordinary BUILD parts made from the library's timber.
 //!

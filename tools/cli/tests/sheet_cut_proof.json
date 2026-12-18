@@ -12,7 +12,7 @@
   {"comment":"The strip keeps one chart identity with two material pieces; the seams are split at the same axial positions on both sides."},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","opened":[],"charts":[{"domain":{"kind":"panel","id":{"feature":"F3","slot":0}}},{"domain":{"kind":"bend","id":{"feature":"F4","slot":0}},"regions":[{},{}]},{"domain":{"kind":"panel","id":{"feature":"F4","slot":0}}}]}}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":974.4778684233861,"volume":1948.9557368467721,"regions":[{"loops":[{},{}]}],"bends":[{"centerlines":[{"start":[2.827433388230814,20],"end":[2.827433388230814,12]},{"start":[2.827433388230814,8],"end":[2.827433388230814,0]}]}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":974.4778684233861,"volume":1948.9557368467721,"regions":[{"loops":[{},{}]}],"bends":[{"centerlines":[{"start":[-2.827433388230814,20],"end":[-2.827433388230814,12]},{"start":[-2.827433388230814,8],"end":[-2.827433388230814,0]}]}]}}},
   {"comment":"Without developing the bend the profile would cut a seam to folded material: refused."},
   {"cmd":"edit_feature","uid":"F6","def":{"type":"sheet_cut","body":"F3.b0","stationary":{"feature":"F3","slot":0},"profiles":[{"sketch":"F5","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
   {"expect":{"feature":"F6","status":"error","error_contains":"open that bend"}},
@@ -23,6 +23,6 @@
   {"expect":{"feature":"F8","status":"ok","body":"F3.b0","volume":1969.0619298297468,"min":[-30,0,-2],"max":[5,20,18]}},
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F4","slot":0}]}},
   {"expect":{"feature":"F9","status":"ok","body":"F3.b0","volume":1948.9557368467721,"min":[-30,0,-2],"max":[20.654866776461628,20,0]}},
-  {"expect":{"query":{"query":"flat_point","body":"F3.b0","flat":[2.827433388230814,14]},"result":{"domain":{"kind":"bend","id":{"feature":"F4","slot":0}},"model":[2.827433388230814,14,-2]}}},
+  {"expect":{"query":{"query":"flat_point","body":"F3.b0","flat":[-2.827433388230814,14]},"result":{"domain":{"kind":"bend","id":{"feature":"F4","slot":0}},"model":[2.827433388230814,14,-2]}}},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":974.4778684233861,"volume":1948.9557368467721}}}
 ]

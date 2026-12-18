@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Midsurface (mitcad#2643; commands.md and app/COMMANDS.md, "Midsurface"):
+// Midsurface (mitcad#2643; reference/sweeps-surfaces.md and app/COMMANDS.md, "Midsurface"):
 // the mid-surface of a thin-walled solid as a new surface body, in the
 // Surface tab's Create group and in Solid › Create. The solid is picked;
 // face pairs are optional, picked two at a time (a face, then the face

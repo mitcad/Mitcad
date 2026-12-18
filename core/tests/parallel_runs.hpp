@@ -44,6 +44,11 @@ struct Settings {
   int jobs = 1;
   std::uint64_t memory = 0;  // bytes per child, 0: no limit
   double timeout = 0.0;      // seconds per child, 0: none
+  // The factor of MITCAD_TEST_TIME_SCALE that `timeout` took (settings()
+  // applies it; 1 for settings made by hand): named with the limit in a
+  // child's failure, "was ended after 900 s (--file-timeout: 300 s times
+  // the time scale 3 of MITCAD_TEST_TIME_SCALE)".
+  int time_scale = 1;
   // Seconds from the run's start after which run_all starts no more
   // children and ends every one still running (mitcad#5073); each is
   // reported as usual, with why it did not finish. 0: none. Not scaled by

@@ -3,7 +3,7 @@
 
 // The stock in Simulate (mitcad#1013, phase 3; app/COMMANDS.md "The CNC
 // group"): the height grid of the `cam_simulate` query (core/model-api
-// commands.md, "CAM: stock simulation") read from its runs, turned into a
+// reference/manufacturing.md, "CAM: stock simulation") read from its runs, turned into a
 // surface in the design by the setup's work frame, shaded by the material
 // it leaves over the part, and the snapshots' places along Simulate's
 // playback. Plain Qt Core and arithmetic: no view, no model.

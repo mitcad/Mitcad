@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `check_geometry` query (mitcad#3113, see `commands.md`, "Check
+//! The `check_geometry` query (mitcad#3113, see `reference/construction-measure.md`, "Check
 //! geometry"): what is wrong with bodies' B-rep before Stitch, Shell or a
 //! boolean meets them, for Inspect › Check Geometry. Each body is checked
 //! on the exact geometry (`Kernel::check_geometry`): its openings (free

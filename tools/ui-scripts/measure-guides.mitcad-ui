@@ -8,8 +8,11 @@
 #      points (4.25, 0, 10) and (30.75, 0, 10) with its two end marks, and
 #      the axis distance as a dashed guide in the top layer between its own
 #      points (0, 0, 10) and (35, 0, 10), on the same line;
-#   3. the pointer over each row paints that row's segment, and leaving the
-#      rows takes it away;
+#   3. the view's readout has the Minimum distance's callout, the Axis
+#      distance's (mitcad#5213), whose hover lights its panel row and
+#      which can be dragged, and both picks' callouts (Selection 1's kept
+#      after the second pick); the pointer over each row paints that
+#      row's segment, and leaving the rows takes it away;
 #   4. the History's row reads Minimum distance.
 # Run by tools/ui-measure-guides-test.sh, tools/ui-windows-measure-guides-test.ps1
 # and tools/ui-macos-measure-guides-test.sh.
@@ -31,7 +34,24 @@ expect-log '^Preview measurement wire lines: from 4[.]250,0[.]000,10[.]000 to 30
 # The axes and the axis distance dashed, under it, between their own points.
 expect-log '^Preview measurement guide: dashed, displayed wireframe 1, top layer 1; lines: .*from 0[.]000,0[.]000,10[.]000 to 35[.]000,0[.]000,10[.]000'
 expect-no-log '^Preview measurement wire lines: .*from 0[.]000,0[.]000,10[.]000 to 35[.]000'
+# The readout in the view (mitcad#5213): the Minimum distance's callout
+# (with its one component), the Axis distance's at its dashed segment,
+# and both picks' callouts, the first pick's kept after the second.
+wait-log '^Measure readout: 0 lines [(][)], 4 callouts [(]distance: Minimum distance = 26[.]5 mm, .x = 26[.]5 mm [|] axis: Axis distance = 35 mm [|] pick1: Diameter = 8[.]5 mm, Circumference = [^|]+ [|] pick2: Diameter = 8[.]5 mm, Area = [^|)]+[)], marks 1 and 2, '
+wait-log '^Measure readout callout distance at '
+wait-log '^Measure readout callout axis at '
+wait-log '^Measure readout callout pick1 at '
+wait-log '^Measure readout callout pick2 at '
 screenshot '${MITCAD_TEST_WORK}/measure-guides.png'
+# The Axis distance's callout lights its panel row.
+mark
+hover-logged '^Measure readout callout axis at '
+wait-log '^Measure readout hovered: Axis distance$'
+wait-log '^Panel Measure result Axis distance highlighted$'
+# It is dragged aside like every callout.
+mark
+drag-from '^Measure readout callout axis at ' 0 -60
+wait-log '^Measure readout callout axis dragged by '
 # Each row paints its own segment.
 mark
 hover-logged '^Panel Measure result Minimum distance at '

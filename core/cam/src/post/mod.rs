@@ -21,6 +21,8 @@ mod haas;
 mod linuxcnc;
 mod mach;
 mod reprap;
+// The MASSO G3 controller (mitcad#5414).
+mod masso;
 
 #[cfg(test)]
 mod tests;
@@ -32,6 +34,8 @@ mod haas_tests;
 mod drill_cycle_tests;
 #[cfg(test)]
 mod manual_tests;
+#[cfg(test)]
+mod masso_tests;
 #[cfg(test)]
 mod preload_tests;
 
@@ -52,6 +56,7 @@ pub use grbl::{Grbl, GrblHal};
 pub use haas::HaasClassic;
 pub use linuxcnc::LinuxCnc;
 pub use mach::{Mach3, Mach4};
+pub use masso::Masso;
 pub use reprap::{MillenniumOs, RepRapFirmware};
 
 /// The units of the program's numbers.
@@ -421,6 +426,8 @@ pub fn dialects() -> Vec<Box<dyn PostProcessor>> {
         Box::new(Estlcam),
         // Haas mills on the classic control (mitcad#2901).
         Box::new(HaasClassic),
+        // The MASSO G3 controller (mitcad#5414).
+        Box::new(Masso),
     ]
 }
 
@@ -705,6 +712,12 @@ impl Output {
 
     pub fn seconds(&self, s: f64) -> String {
         number(s, 3)
+    }
+
+    /// A dwell in whole milliseconds, for a controller whose dwell takes
+    /// them (MASSO, mitcad#5414).
+    pub fn milliseconds(&self, s: f64) -> String {
+        number((s * 1000.0).round(), 0)
     }
 
     /// G21 or G20.

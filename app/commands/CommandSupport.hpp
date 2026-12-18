@@ -22,6 +22,7 @@
 
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "CutContext.hpp"
 #include "PathSources.hpp"
 #include "ProfilePicks.hpp"
 
@@ -70,11 +71,13 @@ QJsonArray bodyUids(const Selection& items);
 Selection bodiesOf(const QJsonArray& uids);
 // Names of the items of one kind (faces, edges, sketch curves).
 QJsonArray names(const Selection& items, SelectKind kind);
-// The one sketch of the items; empty (with an error) when there are several.
-QString oneSketch(const Selection& items, Built& error, const QString& input);
+// The one sketch of the items; empty (with an error) when there are several,
+// the error naming them (ProfilePicks.hpp's severalSketchesText,
+// mitcad#5378).
+QString oneSketch(const Selection& items, Built& error, const QString& input, const CommandContext& context);
 // The body of faces, edges or vertices, which must all be of one body.
 QString oneBody(const Selection& items, Built& error, const QString& input);
-// An item for a reference of the model's JSON (commands.md, "References to
+// An item for a reference of the model's JSON (reference/core.md, "References to
 // geometry"): a datum, a face, edge or vertex, a body, a profile, a sketch
 // curve or point; invalid for fixed geometry, which no input shows.
 SelectionItem itemOf(const QJsonValue& ref, const CommandContext& context);
@@ -172,7 +175,7 @@ void loadOperation(const QJsonObject& def, CommandState& state);
 // faces) and a body ("object<suffix>_body": to it or through it).
 QVector<InputDef> objectInputs(const QString& suffix, std::function<bool(const CommandState&)> shown,
                                bool points = false);
-// The model's <object>: a plane, a face, a body or a point (commands.md,
+// The model's <object>: a plane, a face, a body or a point (reference/solid-features.md,
 // "extrude").
 QJsonObject objectOf(const CommandState& state, const QString& suffix);
 bool loadObject(const QJsonObject& object, CommandState& state, const QString& suffix,
@@ -183,7 +186,7 @@ bool objectShowable(const QJsonObject& object, const CommandContext& context);
 
 // An object picked in another occurrence than `here`, the one the
 // feature's profiles are seen at: its body's link into `links` (the
-// model's `object_links`, commands.md "extrude"), `{"source": <its
+// model's `object_links`, reference/solid-features.md "extrude"), `{"source": <its
 // occurrence>, "target": <here>}` with an empty path (the root) left out,
 // as Combine's tools in occurrences. Planes, and faces and bodies picked
 // where the profiles are, need none. False when the body is linked from
@@ -344,15 +347,17 @@ std::vector<gp_Pnt> beltPitchLine(const gp_Pnt& first, const gp_Dir& normal, dou
 // (`split_type`, `dx`, `dy`, `dz`).
 
 // The tool's reference; an error (into `error`) for a mixed selection.
-QJsonValue toolOf(const Selection& items, Built& error, const QString& input);
+QJsonValue toolOf(const Selection& items, Built& error, const QString& input, const CommandContext& context);
 // The items of a tool reference; none when one is gone.
 std::optional<Selection> toolItems(const QJsonValue& tool, const CommandContext& context);
-// The tool input (labelled "Splitting Tool" without a label).
-InputDef toolInput(const QString& label = QString());
+// The tool input (labelled "Splitting Tool" without a label); with
+// `curveFeatures` (Trim and Split Face, mitcad#5358) a curve feature's curve
+// too, `{"feature"}`, which cuts where it lies on the surface.
+InputDef toolInput(const QString& label = QString(), bool curveFeatures = false);
 InputDef toolOffsetInput();
 QVector<InputDef> directionInputs();
 // The tool, its plane's offset, extension and direction into a definition.
-bool addTool(QJsonObject& def, const CommandState& state, Built& error);
+bool addTool(QJsonObject& def, const CommandState& state, Built& error, const CommandContext& context);
 void loadTool(const QJsonObject& feature, CommandState& state, const CommandContext& context);
 bool toolEditable(const QJsonObject& feature, const CommandContext& context);
 
@@ -441,9 +446,8 @@ bool cutTargetsReported(QJsonObject& report, CommandState& state, bool cutting, 
 // feature cuts, so that one without a scope is a legacy cut of its own
 // component's bodies, as one with `participants` (`objects`) is.
 void loadCutScope(const QJsonObject& feature, CommandState& state, const CommandContext& context, bool cutting);
-// The first occurrence path where `component` is placed, from the
-// `components` query (empty for the root, or when it is placed nowhere).
-QString firstOccurrencePath(const QJsonObject& components, const QString& component);
+// firstOccurrencePath, cutContextPath and repairCutContext (mitcad#5413):
+// CutContext.hpp, included above.
 // The components that have components placed in them (assemblies; "C0"
 // for the root), from the `components` query.
 QJsonArray assemblyComponents(const QJsonObject& components);
@@ -582,5 +586,11 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> edgesBase(const Selection& items, const
 // alone, as `profile_edges`; an empty text when taken, else why not in
 // words. `profileEdges` is left as it is when Profiles hold no edge.
 QString surfaceProfileEdges(const Selection& picked, QJsonObject& profileEdges);
+
+// What a solid Extrude's, Revolve's or Loft's profiles say of a curve
+// feature's curve clicked there (mitcad#5021): a solid takes sketch
+// profiles; `surfaceCommand` (translated, "Surface Extrude") makes a
+// surface of the curve.
+QString solidCurveFeatureHint(const QString& surfaceCommand);
 
 } // namespace mitcad::cmd

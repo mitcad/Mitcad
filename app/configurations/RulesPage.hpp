@@ -24,7 +24,7 @@ class QTreeWidget;
 namespace mitcad::rules {
 
 // What the Rules page asks of the design (the app talks to the model only
-// through JSON commands and queries, core/model-api/src/commands.md
+// through JSON commands and queries, core/model-api/src/reference/parameters.md
 // "Configurations: options, rows and rules"). The Configurations window
 // gives one made from its DocumentHost (makeConfigurationRulesPage); the
 // unit tests give one of their own.

@@ -821,6 +821,17 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // A project's design policy, given by the application from the
     // project's settings (mitcad#4973): an external client cannot set it.
     ("set_project_policy", Internal),
+    // Optimize Design: unused resources removed in one undo step
+    // (mitcad#5143).
+    ("remove_unused_resources", Model),
+    // Edit Convert to Curve of a linked conversion (mitcad#4153).
+    ("sketch.edit_convert_to_curve", Model),
+    // Hidden and tangent edges per body in a drawing's view (mitcad#5158,
+    // `drawing_body_edges.rs`).
+    ("edit_drawing_body_edges", Model),
+    // The window's movement level, given by the application from its Mode
+    // (mitcad#5279): an external client cannot set it.
+    ("set_movement_level", Internal),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1306,6 +1317,12 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("build_mount_shaft_preview", Model),
     // A project's design policy in an open design (mitcad#4973).
     ("project_policy", Model),
+    // A sheet's shaded views' paint order checked (mitcad#5141).
+    ("drawing_shading_check", Model),
+    // Optimize Design: the resources nothing uses (mitcad#5143).
+    ("unused_resources", Model),
+    // The window's movement level (mitcad#5279).
+    ("movement_level", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Press Pull, Fillet and Chamfer (U4): fillets and chamfers with sets of
-// edges, each set its own size (commands.md, "fillet",
+// edges, each set its own size (reference/dress-ups.md, "fillet",
 // "chamfer"); Press Pull turns into the feature its selection asks for
 // (a face continued Straight or Along the walls: press_pull, mitcad#1850),
 // on a fillet's face opens the fillet (P6) and on a feature's end may
@@ -1986,7 +1986,7 @@ CommandDef pressPullCommand(const CommandContext& context) {
     }
     const QString distance = state.expression(QStringLiteral("distance"));
     if (kind == SelectKind::Profile) {
-      if (oneSketch(items, result, QStringLiteral("target")).isEmpty()) {
+      if (oneSketch(items, result, QStringLiteral("target"), context).isEmpty()) {
         return result;
       }
       // Join, which makes a new body where it touches nothing: Press Pull

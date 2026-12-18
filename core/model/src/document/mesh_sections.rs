@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sections of a mesh body into sketches (mitcad#1871; commands.md,
+//! Sections of a mesh body into sketches (mitcad#1871; reference/import-export.md,
 //! "Mesh tools for reverse engineering"): where a sketch's plane cuts the
 //! mesh's triangles, fitted to lines, arcs and circles within a tolerance
 //! (`crate::mesh_tools::section`), put into the sketch as its own curves

@@ -42,7 +42,7 @@ expect_volume() {
 
 # edit_cell "name column" text: double-click a cell, replace its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
   ui_key ctrl+a
@@ -58,7 +58,7 @@ ui_expect_new "Parameters dialog opened" "the dialog opened"
 ui_expect_new "Parameters tab Model Parameters at" "the tabs are logged"
 # d1, d2 and d3 are the demo's model parameters: on Model Parameters
 # (mitcad#4492).
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d1 max at" "the limits' cells are logged"
 ui_expect_new "Parameters only limited at" "the filter's place is logged"
@@ -76,7 +76,7 @@ expect_volume 40000 "50 x 40 x 20"
 
 echo "--- Typing a value above the maximum"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "edit d1's expression"           ui_double_click_logged "Parameters d1 expression"
 ui_sync
 ui_key ctrl+a
@@ -90,7 +90,7 @@ ui_expect_new "d1 = 70 mm (50 mm ▲max)" "still marked"
 
 echo "--- Only limited"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Only limited (on)"              ui_click_logged "Parameters only limited"
 ui_expect_new "Parameters only limited: on: d1" "only d1 is shown"
 ui_mark
@@ -99,7 +99,7 @@ ui_expect_new "Parameters only limited: off: d1, d2, d3" "all are shown again"
 
 echo "--- Strict is refused while the expression is outside"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "d1 strict"                      ui_click_logged "Parameters d1 strict"
 ui_expect_new "Parameter d1 strict: on refused: " "strict refused"
 ui_expect_new "70 mm is above the maximum 50 mm" "with the reason"
@@ -110,7 +110,7 @@ ui_step "d1 min = d2"                    edit_cell "d1 min" "d2"
 ui_expect_new "Parameter d1 min: d2 = 50 mm" "d1's minimum is d2"
 ui_expect_new "Parameters d1 slider handle at" "d1 has a slider"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "the slider's handle"            ui_click_logged "Parameters d1 slider handle"
 sleep 0.5
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Parameter d1 slider: " &&
@@ -120,7 +120,7 @@ ui_step "Home (the minimum)"             ui_key Home
 ui_expect_new "Parameter d1 slider: 40 mm = 40 mm" "the slider sets the minimum"
 expect_volume 32000 "40 x 40 x 20"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK"                             ui_click_logged "Parameters OK"
 ui_focus_main
 ui_mark

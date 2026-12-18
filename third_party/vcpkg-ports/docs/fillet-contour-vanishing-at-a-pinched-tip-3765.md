@@ -77,19 +77,62 @@ Its test is the design's import (below).
   `cli.f3d_reported_3765`, content id 23d9f86a under
   `MITCAD_F3D_REPORTED`): every item parametric, the rounding among them,
   and the named parameters raised by 20 % rebuilding with no failed
-  feature but the nut's width (below).
+  feature; the nut's width needs patch 4141 too (below).
 
-## Not solved: the nut's width 20 % larger
+## 4141: a guide adjusted at one end, a corner's cut past a touch
 
-With the nut's width 15.6 instead of 13 the knob grows (the wings' radius
-and the cap with it) and the same rounding fails, with and without the
-patch: the contours stop at the tips as with the design's own width, but on
-one wing's half (contour 4 of 9, three edges) `BRepBlend_Walking` flags a
-twist on both faces at three consecutive full-width sections (2.29 mm
-between the contacts) where the walk along the tip's edge starts over the
-torus's crest, and `ChFi3d_Builder::PerformSetOfKGen`'s adjustment
-refuses the stripe as a twisted surface ("adjustment by reprocessing the
-non-written points", the stripe longer than twice its end widths). The
-other five wing halves walk the same way without a twist. What the twist
-test sees there (a real fold of a contact line over the crest, or the sign
-of a tangent out of a nearly singular system) is not settled.
+With the nut's width 15.6 instead of 13 (mitcad#4141) the knob grows (the
+wings' radius and the cap with it) and the same rounding failed, with and
+without patch 3765. Two causes, one after the other; patch
+`4141-chfi3d-guide-adjusted-at-one-end-keeps-the-other-and-corner-cut-ends-past-a-touch.patch`
+fixes both.
+
+1. **The guide bent by its end adjustment.** On one wing's half (contour 4
+   of 9: the side wall's edges on the cone and the torus, then the tip's
+   edge) `ChFi3d_PerformElSpine` extends the guide 3.55 mm before its start
+   and adjusts it at the tip's end (the tip edge's last span has a
+   curvature spike at the pinch, so its end tangent differs from the
+   spine's). The adjustment, `GeomLib::AdjustExtremity`, is a deformation
+   over the whole curve that moves both ends: it dragged the extended start
+   back onto the spine's own start point and bent the guide up to 1.67 mm
+   away from the spine (two other wing halves' guides by 1.49 and
+   1.39 mm; with the design's own width every guide stays within
+   0.002 mm). The walk along the bent guide stalled (the contacts moving
+   back about 0.005 mm per step), `BRepBlend_Walking` flagged a twist on
+   both faces, and `ChFi3d_Builder::PerformSetOfKGen` refused the stripe
+   ("adjustment by reprocessing the non-written points"). Fix: an end the
+   guide was extended past keeps the curve's own point and tangent in the
+   adjustment; an end at the spine's own end is given the spine's, as
+   before. The guides then stay on the spine and every contour walks.
+2. **A corner's cut line with its first point behind its end.** Where the
+   hub's rounding and the side wall's rounding meet, both touching the
+   cone, `ChFi3d_ComputeCurves` cuts the two blend surfaces with
+   `IntWalk_PWalking`. The walk's first point lay 0.018 mm behind the
+   cut's end (the step 0.056 mm), the end was inserted before it, and the
+   approximation of the line made a hook: the pcurve on the hub's rounding
+   went to u = −0.034, across that face's boundary, and three of its faces
+   had self-intersecting wires (an invalid body; the same on a body built
+   from primitives). Fix: a first (or last) walked point that lies behind
+   the end, within a step of it, is replaced by the end like the points
+   the end already replaced. The line is then monotone.
+
+Result: the 21 edges rounded with 1.6 on the wider knob, with `blend` and
+`mitcadblend`: valid, 95.02 mm³ taken away, 42 faces, on the replay's
+body and on the one from primitives; the design's own width unchanged.
+
+Tests:
+
+- Port test `p4141-winged-knob-wider-nut-rounded`
+  (`geometry/tests/port/`, ctest `geometry.port.4141`): the knob with the
+  wider nut built from primitives, rounded as above.
+- OCCT lab case `4141-winged-knob-wider-nut-rounded`: the same body in
+  DRAW.
+- `cli.f3d_reported_3765`: the nut's width raised by 20 % now rebuilds
+  with no failed feature and a changed volume.
+- `cli.fillet_letter_reported`: the reported letter's 0.25 mm rounding,
+  refused before (a corner built with a runaway edge, mitcad#3066), came
+  out built with this patch (bundle check 725). The test accepts that
+  build only as the kernel's own rounding at that size (its tries traced:
+  nothing failed, no way round a failure stood in), valid and meshed
+  whole; a refusal in words stays accepted
+  ([section 4141 of the patch tests](opencascade-patch-tests.md#4141)).

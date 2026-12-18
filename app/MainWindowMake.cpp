@@ -16,7 +16,8 @@
 //     Material and Process Note; each previews, dimmed, the annotation its
 //     Add makes (mitcad#1097);
 //   - Export Face as DXF… (Laser): a body's outline seen along a planar
-//     face, or a cylindrical or conical face laid flat at its own size
+//     face or the face's own outline (its Outline, mitcad#5281), or a
+//     cylindrical or conical face laid flat at its own size
 //     (export_face_dxf, mitcad#4131), also in the face's context menu;
 //   - the selected body's card on the Make tab (print/MakeBodyCard.hpp):
 //     its material (Send to Slicer's Material Picker, mitcad#1411) and
@@ -71,6 +72,14 @@
 #include "print/SlicerMaterialRows.hpp"
 #include "view/AnnotationDialogs.hpp"
 #include "view/HitPoints.hpp"
+
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737). Export Face as DXF's
+// Outline (mitcad#5281).
+[[maybe_unused]] static const char* const kMainWindowMakeChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Body along the face"),
+    QT_TRANSLATE_NOOP("Choice", "This face only"),
+};
 
 namespace mitcad {
 namespace {
@@ -398,33 +407,57 @@ void MainWindow::registerMakeCommands() {
   m_registry->alias(QStringLiteral("make.assign_material"), QStringLiteral("solid.material"));
 
   // Export Face as DXF… (Laser): the selected planar face's body seen
-  // along it, its outline written for a laser, waterjet or plasma cutter;
-  // a cylindrical or conical face laid flat at its own size (mitcad#4131).
-  // With such a face selected it writes at once; otherwise its panel
-  // opens with a Face input that takes one (mitcad#1963), and OK writes
-  // it. An oblique cone's face is taken too (mitcad#4205: the model lays it
-  // flat); a face curved two ways is refused on hover, in words.
+  // along it, its outline written for a laser, waterjet or plasma cutter,
+  // or the face's own outline with its holes (Outline: This face only,
+  // mitcad#5281); a cylindrical or conical face laid flat at its own size
+  // (mitcad#4131). With such a curved face selected it writes at once; a
+  // selected planar face opens the panel with it in Face and Outline at
+  // Body along the face, each run (mitcad#5281); with nothing taken the
+  // panel opens with a Face input that takes one (mitcad#1963), and OK
+  // writes it. An oblique cone's face is taken too (mitcad#4205: the model
+  // lays it flat); a face curved two ways is refused on hover, in words.
   const QString faceInput = QStringLiteral("face");
+  const QString outlineInput = QStringLiteral("outline");
   CommandDef face;
   face.id = QStringLiteral("make.export_face_dxf");
   face.name = tr("Export Face as DXF…");
   face.icon = QStringLiteral("export-dxf");
-  face.tooltip = tr("Writes a flat face's outline, or a round face laid flat, as DXF");
+  face.tooltip = tr("Writes a flat face, the body's outline along it or a round face laid flat as DXF");
   face.keywords = {QStringLiteral("dxf"),     QStringLiteral("laser"),   QStringLiteral("waterjet"),
                    QStringLiteral("plasma"),  QStringLiteral("cut"),     QStringLiteral("outline"),
                    QStringLiteral("face"),    QStringLiteral("export"),  QStringLiteral("cylinder"),
                    QStringLiteral("cone"),    QStringLiteral("unroll"),  QStringLiteral("develop")};
   face.okLabel = tr("Export");
-  face.inputs = {selectionInput(faceInput, tr("Face"), SelectKind::Face, 1, 1)
-                     .withTooltip(tr("A flat face: the body's outline along it; a cylinder or cone: the face laid flat"))
-                     .withAccepts([this](const SelectionItem& item) { return exportsAsDxf(item); })
-                     .withoutMeshes()
-                     .withRefusedHint([this](const SelectionItem& item, const CommandState&) {
-                       return faceDxfRefusal(item);
-                     })};
+  // Whether the Face input holds a planar face, whose Outline is chosen.
+  const auto flatFacePicked = [faceInput](const CommandState& state) {
+    const Selection picked = state.items(faceInput);
+    return !picked.isEmpty() && picked.first().geometry == QStringLiteral("plane");
+  };
+  face.inputs = {
+      selectionInput(faceInput, tr("Face"), SelectKind::Face, 1, 1)
+          .withTooltip(tr("A flat face: the body's outline along it or the face alone; a cylinder or cone: laid flat"))
+          .withAccepts([this](const SelectionItem& item) { return exportsAsDxf(item); })
+          .withoutMeshes()
+          .withRefusedHint(
+              [this](const SelectionItem& item, const CommandState&) { return faceDxfRefusal(item); }),
+      // Shown for a planar face only; Body along the face at each start
+      // (not remembered), as cut sheets and Drawing Pack write it.
+      choiceInput(outlineInput, tr("Outline"),
+                  {{QStringLiteral("body"), QStringLiteral("Body along the face")},
+                   {QStringLiteral("face"), QStringLiteral("This face only")}},
+                  QStringLiteral("body"))
+          .withTooltip(tr("Body along the face: the whole body seen square on to the face; This face only: its own "
+                          "edges"))
+          .withVisible(flatFacePicked)};
   face.runsAtOnce = [this] {
     if (m_selection.size() == 1 && exportsAsDxf(m_selection.first())) {
       const SelectionItem picked = m_selection.first();
+      // A planar face: the panel opens with it, for its Outline
+      // (mitcad#5281); from the face's context menu too.
+      if (picked.geometry == QStringLiteral("plane")) {
+        qDebug().noquote() << QStringLiteral("Export Face as DXF: a planar face selected, the panel opens with it");
+        return false;
+      }
       exportFaceDxf(picked);
       return true;
     }
@@ -436,15 +469,20 @@ void MainWindow::registerMakeCommands() {
   };
   face.build = [faceInput](const CommandState& state, const CommandContext&) {
     if (state.items(faceInput).isEmpty()) {
-      return Built::asking(tr("Pick a face of a body: a flat face writes the body's outline seen along it, a "
-                              "cylindrical or conical face is laid flat at its own size."),
+      return Built::asking(tr("Pick a face of a body: a flat face writes the body's outline seen along it or the "
+                              "face alone, as Outline says; a cylindrical or conical face is laid flat at its own "
+                              "size."),
                            faceInput);
     }
     return Built::of(QJsonObject());
   };
-  face.accept = [this, faceInput](const CommandState& state, const CommandContext&) {
+  face.accept = [this, faceInput, outlineInput, flatFacePicked](const CommandState& state, const CommandContext&) {
     const Selection picked = state.items(faceInput);
-    return !picked.isEmpty() && exportFaceDxf(picked.first());
+    if (picked.isEmpty()) {
+      return false;
+    }
+    const bool alone = flatFacePicked(state) && state.choice(outlineInput) == QStringLiteral("face");
+    return exportFaceDxf(picked.first(), alone);
   };
   m_registry->add(face);
 
@@ -618,7 +656,7 @@ QString MainWindow::faceDxfRefusal(const SelectionItem& item) const {
   return tr("Pick a flat, cylindrical or conical face of a body.");
 }
 
-bool MainWindow::exportFaceDxf(const SelectionItem& face) {
+bool MainWindow::exportFaceDxf(const SelectionItem& face, bool faceOnly) {
   const QString body = face.owner;
   const QString faceName = face.name;
   const QString occurrence = face.occurrence;
@@ -639,6 +677,11 @@ bool MainWindow::exportFaceDxf(const SelectionItem& face) {
   if (!occurrence.isEmpty()) {
     command.insert(QStringLiteral("occurrence"), occurrence);
   }
+  // This face only (mitcad#5281); Body along the face is the model's
+  // default and sent as before, as `mitcad-cli pack` sends it.
+  if (faceOnly) {
+    command.insert(QStringLiteral("outline"), QStringLiteral("face"));
+  }
   // The command as sent (mitcad#4263): compared with what `mitcad-cli
   // pack` sends for the same face (pack.rs, item_command).
   qDebug().noquote() << QStringLiteral("Export Face as DXF command: %1").arg(QString::fromUtf8(compactJson(command)));
@@ -657,7 +700,10 @@ bool MainWindow::exportFaceDxf(const SelectionItem& face) {
   const QString written = result.value(QStringLiteral("units")).toString(unit);
   // A cylindrical or conical face laid flat at its own size (mitcad#4131).
   const bool laidFlat = result.value(QStringLiteral("laid_flat")).toBool();
+  // The face's own outline (mitcad#5281), as the model wrote it.
+  const bool alone = !laidFlat && result.value(QStringLiteral("outline")).toString() == QStringLiteral("face");
   const QString what = laidFlat ? QStringLiteral("dxf face %1 of %2 laid flat").arg(faceName, name)
+                       : alone  ? QStringLiteral("dxf face %1 of %2 alone").arg(faceName, name)
                                 : QStringLiteral("dxf outline of %1 along %2").arg(name, faceName);
   qInfo().noquote() << QStringLiteral("Exported %1: %2, %3 outer and %4 inner loops, %5 x %6 mm, in %7")
                            .arg(path, what)
@@ -668,8 +714,12 @@ bool MainWindow::exportFaceDxf(const SelectionItem& face) {
                            .arg(written);
   if (laidFlat) {
     showHint(tr("Exported the face of %1 laid flat to %2 (in %3).").arg(name, QDir::toNativeSeparators(path), written));
+  } else if (alone) {
+    showHint(tr("Exported only the selected face of %1 to %2 (in %3).")
+                 .arg(name, QDir::toNativeSeparators(path), written));
   } else {
-    showHint(tr("Exported the outline of %1 to %2 (in %3).").arg(name, QDir::toNativeSeparators(path), written));
+    showHint(tr("Exported the outline of %1 seen along the face to %2 (in %3).")
+                 .arg(name, QDir::toNativeSeparators(path), written));
   }
   return true;
 }

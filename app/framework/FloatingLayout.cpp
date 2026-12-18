@@ -876,7 +876,11 @@ void FloatingLayout::layoutCards() {
   // A cube the user moved elsewhere (mitcad#3347) is not nested, does not
   // push the upper right cards down and is not pushed down by a left card:
   // it keeps off the cards itself (OcctViewer::setCubeRoom, below).
-  const bool cubeAtDefault = m_viewer->cubePlace().isDefault();
+  // A hidden cube (Show the orientation cube off, mitcad#5428) takes no
+  // room: as a moved one, the upper right cards start below the rows and
+  // no left card pushes the corner down; it is not nested either.
+  const bool cubeShown = m_viewer->cubeShown();
+  const bool cubeAtDefault = cubeShown && m_viewer->cubePlace().isDefault();
   std::optional<CubeNest> nest;
   if (m_compactCorner && cubeAtDefault && lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
     const QRect free = lowestRow->freeCorner();
@@ -902,7 +906,7 @@ void FloatingLayout::layoutCards() {
   // it. A saved cube position can then resolve around the stacked cards
   // even when they take the whole width.
   const bool cubeAboveStack =
-      stacked && (stackedRightPanel != nullptr || workspaceRoom - workspaceWidth < cubeArea);
+      cubeShown && stacked && (stackedRightPanel != nullptr || workspaceRoom - workspaceWidth < cubeArea);
   const int cubeTopInStack = nest ? nest->top : topLimit;
   const int columnTop = cubeAboveStack ? std::max(topLimit, cubeTopInStack + cubeArea + kGap) : topLimit;
   const int column = std::max(0, cardsBottom - columnTop - kGap * std::max(0, static_cast<int>(left.size()) - 1));
@@ -1034,8 +1038,9 @@ void FloatingLayout::layoutCards() {
     }
   }
   if (window() != nullptr && window()->isVisible()) {
-    QString corner = cubeAtDefault ? QStringLiteral("Floating cube corner: below the rows")
-                                   : QStringLiteral("Floating cube corner: moved by the user");
+    QString corner = !cubeShown      ? QStringLiteral("Floating cube corner: hidden")
+                     : cubeAtDefault ? QStringLiteral("Floating cube corner: below the rows")
+                                     : QStringLiteral("Floating cube corner: moved by the user");
     if (nest && lowestRow != nullptr && lowestRow->widget != nullptr) {
       const QPoint at = mapTo(window(), QPoint(cubeLeft, nest->top));
       corner = QStringLiteral("Floating cube corner: in %1 at %2,%3 %4x%4")

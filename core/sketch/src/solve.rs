@@ -92,9 +92,23 @@ pub struct SketchStatus {
     /// the lines' distance only where they are parallel; the sketch warns
     /// and shows them as in conflict.
     pub not_parallel: Vec<ConstraintUid>,
+    /// The linked Convert to Curve records whose splines this solve could
+    /// not fit again (mitcad#4153), with the reason: their splines keep
+    /// their last inner control points.
+    pub out_of_date_fits: BTreeMap<ConstraintUid, String>,
 }
 
 impl SketchStatus {
+    /// The sketch warnings about linked Convert to Curve records whose
+    /// splines no longer follow their pieces (mitcad#4153), one per record
+    /// with its reason ([`crate::curve_fits::out_of_date_warning`]).
+    pub fn out_of_date_warnings(&self) -> Vec<(ConstraintUid, String)> {
+        self.out_of_date_fits
+            .iter()
+            .map(|(id, reason)| (*id, crate::curve_fits::out_of_date_warning(*id, reason)))
+            .collect()
+    }
+
     /// The sketch warning about line distances between lines that are not
     /// parallel (mitcad#1774), `None` when there is none: counted in plain
     /// words; [`not_parallel`] names them.

@@ -69,6 +69,13 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // (true) and leaves it (false); a group with places (Inspection::Group::
 // places, mitcad#3702: a chain's curves) calls it with "group <n>" while
 // the pointer is over its header.
+// An answer with column titles (Inspection::columns, mitcad#5423:
+// Interference's Pair and Volume) shows them in a header line above its
+// rows, logged "Panel <command> result header <title> at x,y"; a sortable
+// one's second title is a button whose arrow points down while the rows
+// are largest first and up while they are reversed, its click logged
+// "Panel <command> result sorted: largest first|smallest first". Its
+// actions (Inspection::actions: Isolate) are buttons under the rows.
 class ResultRows : public QFrame {
   Q_DECLARE_TR_FUNCTIONS(mitcad::ResultRows)
 
@@ -101,6 +108,19 @@ public:
   // parameter (Inspection::Value::parameter, Measure's values) while this
   // is set.
   void setRowParameter(std::function<void(const QString&)> make) { m_rowParameter = std::move(make); }
+  // Called with a row's key when a row that has an emphasis or marks
+  // (Inspection::Value, mitcad#5423: Interference's pair) is clicked with
+  // the left button; logged "Panel <command> result <key> clicked". Such a
+  // row also calls setRowHovered's function as the pointer comes and goes.
+  void setRowChosen(std::function<void(const QString&)> chosen) { m_rowChosen = std::move(chosen); }
+  // Called with an action's index when its button under the rows is
+  // clicked (Inspection::actions, mitcad#5423: Interference's Isolate);
+  // logged "Panel <command> result action <label> clicked".
+  void setActionClicked(std::function<void(int)> clicked) { m_actionClicked = std::move(clicked); }
+  // Whether the rows of a sortable answer (Inspection::sortable) are shown
+  // in reverse, smallest first: a click on the header's second title
+  // toggles it, kept for the next answers.
+  bool reversed() const { return m_reversed; }
   // The row the pointer is over in the 3D view (mitcad#3551: a line or a
   // callout row of Measure's readout), drawn in the hovered row's fill,
   // HoverFill, with its labels in its partner Text (mitcad#4674), both of
@@ -155,6 +175,14 @@ private:
   std::function<void(const QString&, bool)> m_rowHovered;
   std::function<void(const QString&)> m_rowClicked;
   std::function<void(const QString&)> m_rowParameter;
+  std::function<void(const QString&)> m_rowChosen;
+  std::function<void(int)> m_actionClicked;
+  // The header line's titles (Inspection::columns, mitcad#5423), the
+  // second one a button where the rows sort; null when none.
+  QLabel* m_nameTitle = nullptr;
+  QToolButton* m_sortTitle = nullptr;
+  bool m_reversed = false; // a sortable answer's rows smallest first, kept across answers
+  Inspection m_answer; // the answer shown, laid out again in the other order
   QString m_highlighted; // setHighlighted's row
   bool m_highlightPending = false; // painted again after a palette change
   bool m_floating = false;         // setFloatingStyle's look: the painted box

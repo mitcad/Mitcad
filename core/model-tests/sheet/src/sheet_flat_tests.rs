@@ -62,7 +62,11 @@ fn flat_pattern_is_a_saved_undoable_item_and_never_a_body() {
     );
     assert_eq!(valid["settings"]["reference_side"], "front");
     assert_eq!(valid["area"], 800.0);
-    assert_eq!(valid["bounds"], json!({"min":[0.0,0.0],"max":[40.0,20.0]}));
+    // Seen from the front (mitcad#4967): the Face's material lies along
+    // its sketch's normal, so its front is seen from below, mirrored.
+    assert_eq!(valid["bounds"], json!({"min":[-40.0,0.0],"max":[0.0,20.0]}));
+    assert_eq!(valid["frame"]["origin"], json!([0.0, 0.0, 0.0]));
+    assert_eq!(valid["frame"]["normal"], json!([0.0, 0.0, -1.0]));
     assert_eq!(valid["bends"], json!([]));
     assert_eq!(valid["regions"].as_array().unwrap().len(), 1);
     // A derived item: no extra body, and the same request reuses its result.
@@ -80,16 +84,18 @@ fn flat_pattern_is_a_saved_undoable_item_and_never_a_body() {
     doc.redo();
     assert_eq!(flat(&doc, body), valid);
 
-    // The back view mirrors the drawing and puts its frame on the back.
+    // The back view mirrors the drawing and puts its frame on the back,
+    // seen from above it (mitcad#4967): the sketch as drawn.
     command(
         &mut doc,
         json!({"cmd":"set_flat_pattern","body":body,"reference_side":"back"}),
     )
     .unwrap();
     let back = flat(&doc, body);
-    assert_eq!(back["bounds"], json!({"min":[-40.0,0.0],"max":[0.0,20.0]}));
+    assert_eq!(back["bounds"], json!({"min":[0.0,0.0],"max":[40.0,20.0]}));
     assert_eq!(back["frame"]["origin"], json!([0.0, 0.0, 1.0]));
-    assert_eq!(back["frame"]["x_axis"], json!([-1.0, 0.0, 0.0]));
+    assert_eq!(back["frame"]["x_axis"], json!([1.0, 0.0, 0.0]));
+    assert_eq!(back["frame"]["normal"], json!([0.0, 0.0, 1.0]));
     assert_eq!(back["stationary"], valid["stationary"], "the panel is kept");
 
     // Saved and reopened with the design; evaluated again after recompute.
@@ -115,19 +121,20 @@ fn flat_pattern_follows_later_edits_and_refuses_stale_or_blocked_sheets() {
     // fixed panel's material frame; only its placement follows.
     doc.add_feature(&def(json!({"type":"move","bodies":[body],"transform":{"type":"translate_xyz","x":4,"y":5,"z":6}})), None).unwrap();
     let moved = flat(&doc, body);
-    assert_eq!(moved["bounds"], json!({"min":[0.0,0.0],"max":[40.0,20.0]}));
+    // Seen from the front, below (mitcad#4967): mirrored.
+    assert_eq!(moved["bounds"], json!({"min":[-40.0,0.0],"max":[0.0,20.0]}));
     assert_eq!(moved["frame"]["origin"], json!([4.0, 5.0, 6.0]));
     // The two-way correspondence follows the moved body.
     let at = query(
         &doc,
-        json!({"query":"flat_point","body":body,"flat":[10.0,5.0]}),
+        json!({"query":"flat_point","body":body,"flat":[-10.0,5.0]}),
     );
     assert_eq!(at["model"], json!([14.0, 10.0, 6.0]));
     let back = query(
         &doc,
         json!({"query":"flat_point","body":body,"model":[14.0,10.0,6.5]}),
     );
-    assert_eq!(back["flat"], json!([10.0, 5.0]));
+    assert_eq!(back["flat"], json!([-10.0, 5.0]));
     assert_eq!(back["depth"], 0.5);
     assert!(
         doc.query(&json!({"query":"flat_point","body":body,"flat":[50.0,5.0]}).to_string())

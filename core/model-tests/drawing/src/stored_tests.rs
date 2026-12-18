@@ -220,6 +220,7 @@ fn sample() -> Drawing {
         isometric_hidden_lines: false,
         inherit_breaks: false,
         thread_symbols: true,
+        body_edges: Vec::new(),
     };
     let projected = DrawingView {
         id: 2,
@@ -253,6 +254,7 @@ fn sample() -> Drawing {
         isometric_hidden_lines: false,
         inherit_breaks: false,
         thread_symbols: true,
+        body_edges: Vec::new(),
     };
     let section = DrawingView {
         id: 3,
@@ -294,6 +296,7 @@ fn sample() -> Drawing {
         isometric_hidden_lines: false,
         inherit_breaks: false,
         thread_symbols: true,
+        body_edges: Vec::new(),
     };
     let detail = DrawingView {
         id: 4,
@@ -329,6 +332,7 @@ fn sample() -> Drawing {
         isometric_hidden_lines: false,
         inherit_breaks: false,
         thread_symbols: true,
+        body_edges: Vec::new(),
     };
     let mut sheet = DrawingSheet::new("Sheet1");
     sheet.views = vec![base, projected, section, detail];

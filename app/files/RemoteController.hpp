@@ -166,8 +166,9 @@ public:
   // Before the window closes: a running push or sync is waited for briefly
   // (closeWaitSeconds, a progress dialog that says so, Close Now), then
   // running work is stopped (versions not sent stay waiting, and go at the
-  // next start).
-  void shutDown();
+  // next start). `wait` false (the user's session ends, mitcad#5442):
+  // nothing is waited for and no dialog shows; running work stops at once.
+  void shutDown(bool wait = true);
 
   // The commands.
   void sync();

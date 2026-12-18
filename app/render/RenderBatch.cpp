@@ -14,6 +14,9 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include <gp_Pnt.hxx>
+#include <gp_XYZ.hxx>
+
 #include "render/RenderDevice.hpp"
 #include "render/RenderMesh.hpp"
 #include "render/RenderProtocol.hpp"
@@ -222,6 +225,47 @@ Camera namedViewCamera(const QJsonObject& view, double aspect) {
   camera.aspect = aspect > 0.0 ? aspect : 1.0;
   camera.halfHeight = height / 2.0;
   return camera;
+}
+
+Camera fittedCamera(const gp_Dir& direction, const gp_Dir& up, const Bnd_Box& box, double aspect) {
+  Camera camera;
+  gp_Pnt center(0, 0, 0);
+  double radius = 50.0;
+  if (!box.IsVoid()) {
+    center = gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2.0);
+    radius = std::max(1e-3, std::sqrt(box.SquareExtent()) / 2.0);
+  }
+  const gp_XYZ eye = center.XYZ() - direction.XYZ() * (radius * 4.0);
+  camera.eye = {eye.X(), eye.Y(), eye.Z()};
+  camera.target = {center.X(), center.Y(), center.Z()};
+  camera.up = {up.X(), up.Y(), up.Z()};
+  camera.perspective = false;
+  camera.aspect = aspect;
+  // A little margin; a portrait image fits the width.
+  camera.halfHeight = radius * 1.05 * (aspect < 1.0 ? 1.0 / aspect : 1.0);
+  return camera;
+}
+
+bool standardViewAxes(const QString& name, gp_Dir& direction, gp_Dir& up) {
+  struct StandardView {
+    const char* name;
+    gp_Dir direction;
+    gp_Dir up;
+  };
+  static const StandardView views[] = {
+      {"front", gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)},  {"back", gp_Dir(0, -1, 0), gp_Dir(0, 0, 1)},
+      {"left", gp_Dir(1, 0, 0), gp_Dir(0, 0, 1)},   {"right", gp_Dir(-1, 0, 0), gp_Dir(0, 0, 1)},
+      {"top", gp_Dir(0, 0, -1), gp_Dir(0, 1, 0)},   {"bottom", gp_Dir(0, 0, 1), gp_Dir(0, -1, 0)},
+      {"iso", gp_Dir(-1, 1, -1), gp_Dir(0, 0, 1)},
+  };
+  for (const StandardView& view : views) {
+    if (name == QLatin1String(view.name)) {
+      direction = view.direction;
+      up = view.up;
+      return true;
+    }
+  }
+  return false;
 }
 
 QSize outputSize(const QJsonObject& output, double viewAspect) {

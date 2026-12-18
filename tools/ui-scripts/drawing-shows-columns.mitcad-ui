@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MIT
+# A base view's Shows list with its Hidden and Tangent columns at the
+# drawing panel's narrowest (mitcad#5377, follow-up of mitcad#5158) on
+# drawing-shows-columns.json: two blocks with slots hidden from the front,
+# Mounting Plate Left in the root and Housing Body With Bore in Bearing
+# Housing Assembly:1, in a front view at 1:1 without Hidden Edges.
+#   1. Drawing1 opened, its view selected, the panel's edge dragged toward
+#      the sheet as far as it goes: the panel at its narrowest, 230 px.
+#   2. Shows opened: the names need more room beside the columns than the
+#      narrowest panel has, and the panel is widened for them while the
+#      list is open (docs/ui-conventions.md, "Columns: the name keeps its
+#      room"). The occurrence unfolded by the Right key on its row.
+#   3. Each of the three rows: its name whole, its Hidden box right of the
+#      name's column, its Tangent box right of that and within the rows;
+#      the rows' boxes in one column each.
+#   4. Housing Body With Bore's Hidden box clicked: the sheet draws hidden
+#      lines only within that block (x from 160 to 200 mm), none of the
+#      other block's.
+#   5. Use View Style in its row's menu: the choice taken away, no hidden
+#      lines.
+#   6. The keys: Mounting Plate Left's row clicked, Right makes its Hidden
+#      box current, Space checks it (that block's hidden lines alone, x
+#      from 100 to 140 mm); the panel built again keeps the Hidden box
+#      current; Right: its Tangent box, Space checks it; Left twice: the
+#      name, Space hides the body from the view and Space shows it again;
+#      Right: its Hidden box again, Down: the occurrence's Hidden box (Up
+#      and Down keep the column; Right on an unfolded occurrence's name
+#      goes into its first row, as before), Space checks it (both blocks'
+#      hidden lines now).
+#   7. Shows folded: the panel back at its chosen width.
+# The driver's clicks are sent events, which give no keyboard focus (as
+# a person's click on the list does): after a row's click the list takes
+# the keyboard by its name. After each Space the list is built again, and
+# the rebuilt list must keep the keyboard on its own (expect-focus-widget).
+# Run by tools/ui-drawing-shows-columns-test.sh (Linux, Docked and
+# Floating), tools/ui-windows-drawing-shows-columns-test.ps1 (Windows) and
+# tools/ui-macos-drawing-shows-columns-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing hidden lines: none$'
+wait-idle
+
+# 1. The view selected, the panel at its narrowest.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewShowsToggle at '
+wait-log '^Drawing panel edge at '
+wait-idle
+mark
+drag-from '^Drawing panel edge at ' 120 0
+wait-log '^Drawing panel width 230 remembered$'
+wait-idle
+
+# 2. Shows opened: the panel widened for the names.
+mark
+click-logged '^Drawing panel drawingViewShowsToggle at '
+wait-log '^Drawing view 1 Shows opened'
+wait-log '^Drawing view 1 Shows names need a panel \d+ px wide$'
+wait-log '^Drawing panel widened to \d+ for the Shows names [(]chosen 230[)]$'
+wait-log '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 at '
+wait-idle
+capture widened '^Drawing panel widened to (\d+) for the Shows names'
+expect-less 230 ${widened}
+wait-log '^Drawing panel width ${widened}$'
+mark
+click-logged '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 at '
+wait-log '^Drawing view 1 Shows current cell Bearing Housing Assembly:1: Name$'
+wait-idle
+focus-widget drawingViewShows
+expect-focus-widget drawingViewShows
+key Right
+wait-log '^Drawing panel drawingViewShows row Housing Body With Bore at '
+wait-log '^Drawing panel drawingViewShows row Housing Body With Bore name needs '
+wait-idle
+
+# 3. Each row: its name whole, its boxes at the right.
+capture spare1 '^Drawing panel drawingViewShows row Mounting Plate Left name needs \d+ px, spare (-?\d+),'
+expect-less -1 ${spare1}
+capture name1 '^Drawing panel drawingViewShows row Mounting Plate Left name needs .* its column ends at (-?\d+),'
+capture rows1 '^Drawing panel drawingViewShows row Mounting Plate Left name needs .* the rows at (-?\d+)$'
+capture hidden1 '^Drawing panel drawingViewShows row Mounting Plate Left hidden box at (-?\d+),'
+capture tangent1 '^Drawing panel drawingViewShows row Mounting Plate Left tangent box at (-?\d+),'
+expect-less ${name1} ${hidden1}
+expect-less ${hidden1} ${tangent1}
+expect-less ${tangent1} ${rows1}
+capture spare2 '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 name needs \d+ px, spare (-?\d+),'
+expect-less -1 ${spare2}
+capture name2 '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 name needs .* its column ends at (-?\d+),'
+capture rows2 '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 name needs .* the rows at (-?\d+)$'
+capture hidden2 '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 hidden box at (-?\d+),'
+capture tangent2 '^Drawing panel drawingViewShows row Bearing Housing Assembly:1 tangent box at (-?\d+),'
+expect-less ${name2} ${hidden2}
+expect-less ${hidden2} ${tangent2}
+expect-less ${tangent2} ${rows2}
+capture spare3 '^Drawing panel drawingViewShows row Housing Body With Bore name needs \d+ px, spare (-?\d+),'
+expect-less -1 ${spare3}
+capture name3 '^Drawing panel drawingViewShows row Housing Body With Bore name needs .* its column ends at (-?\d+),'
+capture rows3 '^Drawing panel drawingViewShows row Housing Body With Bore name needs .* the rows at (-?\d+)$'
+capture hidden3 '^Drawing panel drawingViewShows row Housing Body With Bore hidden box at (-?\d+),'
+capture tangent3 '^Drawing panel drawingViewShows row Housing Body With Bore tangent box at (-?\d+),'
+expect-less ${name3} ${hidden3}
+expect-less ${hidden3} ${tangent3}
+expect-less ${tangent3} ${rows3}
+expect-near ${hidden1} ${hidden2} 0 1
+expect-near ${hidden1} ${hidden3} 0 1
+expect-near ${tangent1} ${tangent2} 0 1
+expect-near ${tangent1} ${tangent3} 0 1
+
+# 4. One body's Hidden box clicked: its hidden lines alone.
+mark
+click-logged '^Drawing panel drawingViewShows row Housing Body With Bore hidden box at '
+wait-log '^Drawing view 1 Shows hidden of \S+[|]F1[.]b0 on$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_body_edges")'
+wait-log '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to [0-9.]+ mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+capture from '^Drawing hidden lines: \S+ \d+, x from ([0-9.]+) to'
+capture to '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to ([0-9.]+) mm$'
+expect-less 155 ${from}
+expect-less ${to} 205
+
+# 5. Use View Style: the choice taken away.
+mark
+context-menu-logged '^Drawing panel drawingViewShows row Housing Body With Bore at ' 'Use View Style'
+wait-log '^Drawing view 1 Shows \S+[|]F1[.]b0 uses the view style$'
+wait-log '^Drawing hidden lines: none$'
+wait-idle
+
+# 6. The keys reach every box of a row.
+mark
+click-logged '^Drawing panel drawingViewShows row Mounting Plate Left at '
+wait-log '^Drawing view 1 Shows current cell Mounting Plate Left: Name$'
+wait-idle
+focus-widget drawingViewShows
+expect-focus-widget drawingViewShows
+key Right
+wait-log '^Drawing view 1 Shows current cell Mounting Plate Left: Hidden$'
+key space
+wait-log '^Drawing view 1 Shows hidden of [|]F3[.]b0 on$'
+wait-log '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to [0-9.]+ mm$'
+wait-idle
+capture from '^Drawing hidden lines: \S+ \d+, x from ([0-9.]+) to'
+capture to '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to ([0-9.]+) mm$'
+expect-less 95 ${from}
+expect-less ${to} 145
+mark
+expect-focus-widget drawingViewShows
+key Right
+wait-log '^Drawing view 1 Shows current cell Mounting Plate Left: Tangent$'
+key space
+wait-log '^Drawing view 1 Shows tangent of [|]F3[.]b0 on$'
+wait-idle
+mark
+expect-focus-widget drawingViewShows
+key Left
+key Left
+wait-log '^Drawing view 1 Shows current cell Mounting Plate Left: Name$'
+key space
+wait-log '^Drawing view 1 Shows changed: 1 bodies$'
+wait-idle
+mark
+expect-focus-widget drawingViewShows
+key space
+wait-log '^Drawing view 1 Shows changed: 2 bodies$'
+wait-idle
+mark
+expect-focus-widget drawingViewShows
+key Right
+wait-log '^Drawing view 1 Shows current cell Mounting Plate Left: Hidden$'
+key Down
+wait-log '^Drawing view 1 Shows current cell Bearing Housing Assembly:1: Hidden$'
+key space
+wait-log '^Drawing view 1 Shows hidden of \S+[|] on$'
+wait-log '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to [0-9.]+ mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+capture from '^Drawing hidden lines: \S+ \d+, x from ([0-9.]+) to'
+capture to '^Drawing hidden lines: \S+ \d+, x from [0-9.]+ to ([0-9.]+) mm$'
+expect-less ${from} 145
+expect-less 155 ${to}
+
+# 7. Folded: the panel at its chosen width again.
+mark
+click-logged '^Drawing panel drawingViewShowsToggle at '
+wait-log '^Drawing view 1 Shows folded'
+wait-log '^Drawing panel at its chosen width 230$'
+expect-never 'TestDriver: FAIL'

@@ -5,7 +5,7 @@
 //! A tool goes into a body when it starts inside it (mitcad#4284): the
 //! material just beyond the start of a side of the extrusion lies inside
 //! the body, however far the tool goes on through and out of it. The app
-//! asks for it with the preview (`auto_operation`, commands-2.md,
+//! asks for it with the preview (`auto_operation`, reference/solid-features.md,
 //! "Extrude's automatic operation") and keeps the user's own choice.
 
 use super::{Document, ModelError, PreviewReport};

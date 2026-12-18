@@ -16,9 +16,19 @@ namespace {
 // The items once each (two faces of a body are the body); `add` gets every
 // body they stand for with the occurrence of the item it came from, the
 // path of the placement it stands for ("O1/O3"; a picked body's is its
-// item's) and whether that placement is shown.
-template <typename Add>
-QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add) {
+// item's) and whether that placement is shown. A component picked stands
+// for what is shown in it (mitcad#5366): a placement in it that is hidden
+// (by the `instances`' `visible`: its body's light bulb, or an occurrence
+// on its path, off) is left out and goes to `hide` (the body), unless
+// nothing in the component is shown, when every placement in it is added.
+// A body picked is added even when it is hidden.
+template <typename Add, typename Hide>
+QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add, Hide hide) {
+  struct Placed {
+    QString body;
+    QString path;
+    bool shown = true;
+  };
   QVector<MeshItem> distinct;
   for (const MeshItem& item : items) {
     const bool seen = std::any_of(distinct.begin(), distinct.end(), [&item](const MeshItem& other) {
@@ -34,6 +44,8 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
     }
     // A component's bodies: those placed in its occurrence and in the
     // occurrences in it; the root's, every body.
+    QVector<Placed> inside;
+    bool anyShown = false;
     for (const QJsonValue& value : instances) {
       const QJsonObject instance = value.toObject();
       QStringList path;
@@ -43,8 +55,16 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
       const QString placed = path.join(QLatin1Char('/'));
       if (item.occurrence.isEmpty() || placed == item.occurrence ||
           placed.startsWith(item.occurrence + QLatin1Char('/'))) {
-        add(instance.value(QStringLiteral("body")).toString(), item.occurrence, placed,
-            instance.value(QStringLiteral("visible")).toBool(true));
+        const bool shown = instance.value(QStringLiteral("visible")).toBool(true);
+        anyShown = anyShown || shown;
+        inside.append(Placed{instance.value(QStringLiteral("body")).toString(), placed, shown});
+      }
+    }
+    for (const Placed& placed : std::as_const(inside)) {
+      if (placed.shown || !anyShown) {
+        add(placed.body, item.occurrence, placed.path, placed.shown);
+      } else {
+        hide(placed.body);
       }
     }
   }
@@ -52,22 +72,31 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
 }
 
 // walkPlacedItems for the bodies and the items' occurrences alone.
-template <typename Add>
-QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add) {
-  return walkPlacedItems(items, instances,
-                         [&add](const QString& body, const QString& occurrence, const QString& /*placed*/,
-                                bool /*shown*/) { add(body, occurrence); });
+template <typename Add, typename Hide>
+QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add, Hide hide) {
+  return walkPlacedItems(
+      items, instances,
+      [&add](const QString& body, const QString& occurrence, const QString& /*placed*/, bool /*shown*/) {
+        add(body, occurrence);
+      },
+      hide);
 }
+
+// No use for the bodies left out as hidden.
+void ignoreHidden(const QString& /*body*/) {}
 
 } // namespace
 
 QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& instances) {
   QStringList found;
-  walkMeshItems(items, instances, [&found](const QString& body, const QString& /*occurrence*/) {
-    if (!body.isEmpty() && !found.contains(body)) {
-      found << body;
-    }
-  });
+  walkMeshItems(
+      items, instances,
+      [&found](const QString& body, const QString& /*occurrence*/) {
+        if (!body.isEmpty() && !found.contains(body)) {
+          found << body;
+        }
+      },
+      ignoreHidden);
   return found;
 }
 
@@ -102,7 +131,8 @@ QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArra
                     if (shown && !pick->shown.contains(placed)) {
                       pick->shown << placed;
                     }
-                  });
+                  },
+                  ignoreHidden);
   QJsonObject out;
   for (const QString& body : std::as_const(order)) {
     QStringList paths;
@@ -155,15 +185,29 @@ MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instan
   // Every body the items stand for with the occurrences it came from.
   QStringList found;
   QHash<QString, QStringList> from;
-  const QVector<MeshItem> distinct =
-      walkMeshItems(items, instances, [&found, &from](const QString& body, const QString& occurrence) {
+  // The bodies a component picked holds only where they are hidden.
+  QStringList hidden;
+  const QVector<MeshItem> distinct = walkMeshItems(
+      items, instances,
+      [&found, &from](const QString& body, const QString& occurrence) {
         if (!found.contains(body)) {
           found << body;
         }
         if (!from[body].contains(occurrence)) {
           from[body] << occurrence;
         }
+      },
+      [&hidden](const QString& body) {
+        if (!hidden.contains(body)) {
+          hidden << body;
+        }
       });
+  for (const QString& uid : std::as_const(hidden)) {
+    const auto body = bodies.constFind(uid);
+    if (body != bodies.constEnd() && !found.contains(uid)) {
+      plan.hidden << body->name;
+    }
+  }
   QStringList paths;
   for (const MeshItem& item : std::as_const(distinct)) {
     if (!paths.contains(item.occurrence)) {

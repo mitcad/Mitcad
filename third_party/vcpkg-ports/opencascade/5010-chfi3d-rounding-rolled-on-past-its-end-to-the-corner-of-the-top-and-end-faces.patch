@@ -1,0 +1,279 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contacts leave their faces just past its end
+vertex, one across the edge with the face at the end, the other across an
+edge into a face beyond, rolls on over both faces' surfaces, and the face
+at the end and the face beyond cut it, meeting on their common edge
+(mitcad#5010, follow-up of mitcad#4932).
+
+The case: a bar's side wall Fs (a plane) with a round notch near the bar's
+end face Fe, the notch's corner edges rounded (cylinders), the notch's top
+outline chamfered by a cone Fo about the notch's axis that runs on over
+the corner cylinder onto the side wall, meeting the top B at the vertex V
+(B, Fo and Fs meet there; Fs meets B along an edge from V to the vertex Vs
+where Fs, B and Fe meet). Then the chamfer's foot is rounded with the
+corner's radius: the chain of the notch's wall, the corner cylinder and
+the side wall with the cone, ending at V, 1.1 short of the bar's end at a
+radius of 2. The ball rolling between Fs and Fo leaves Fo across Fo's
+edge E1 with B (holding V) short of V; its contact with Fs reaches Fs's
+edge Eq with Fe (not holding V) before the spine's end. The bodies stored
+in the files roll the ball on over both surfaces and cut the rounding by
+B (from where its contact left Fo up to Es, B's edge with Fe) and by Fe
+(from Es down to where its contact on Fs reached Eq): one face.
+
+The walk (ComputeData) ran the contact on Fo on over Fo's surface up to
+where the contact on Fs reached Eq, and the stripe went on beyond that as
+OCCT's extension on a tangent plane (ChFi3d_BuildPlane, intf 5) with the
+side on Fo given up; the corner then went to PerformMoreSurfdata, whose
+given-up branch (mitcad#4265) measured the angle of Eq at V, an edge that
+does not hold V, and threw "BRep_Tool:: no parameter on edge". The re-walk
+rolling on E1 (ChFi3d_WalkedOnPastEndEdge) did not close on B either, and
+the rounding had no result.
+
+- ChFi3d_RunsOnToFacesAtEnd (new) and ChFi3d_Builder::ComputeData: where
+  one contact, after the other left its face across E1 into the face at
+  the end and the walk ran it on, reaches an edge at such a corner of
+  three faces (E1 holds V, Eq does not; Fs holds V and meets B along an
+  edge from V to a vertex Vs of Eq, where an edge Es of B and Fe starts)
+  short of the spine's end, the walk runs on past the spine's end over
+  both faces' surfaces, as
+  mitcad#1425's run-on does where neither face holds V; its line is kept
+  past the crossing and cut as that run-on's (ChFi3d_CutRunOnExtension).
+  The corner then cuts it with the faces at the end
+  (PerformIntersectionAtEnd): B from where the contact left Fo up to Es,
+  Fe from Es down to Eq, one face. Other ends are walked as before; so
+  are those whose contact reaches Eq only past the spine's end (a bar's
+  side edges rounded with 0.2 whose contacts leave their faces across
+  convex edges into the faces at their ends, port patch 1430: run on
+  there, its result was invalid).
+
+A seam of the cone through V (a cone made with its seam there) is another
+corner: OCCT counts it as a fourth edge at V and takes the corner of more
+edges, which does not close this end ("OneCorner : cap not written"). The
+design's cone has its seam elsewhere; the test turns its cone's seam away.
+
+On the reported design's state before the rounding (648b0272 #4, 50
+edges of radius 2) the rounding is built, valid, 98 faces as the file's,
+every face within 0.0003 mm of the file's state after it (the end's face
+6.1082 mm² against the file's 6.1084); before, it failed at V with that
+exception, at every tolerance the kernel retries with. The test:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5010.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 5c706716..dcf93b4f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -2835,6 +2835,131 @@ bool ChFi3d_Builder::SimulData(occ::handle<ChFiDS_SurfData>& /*Data*/,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RunsOnToFacesAtEnd
++// purpose  : (mitcad#5010) Whether a contact (on Fs) that reached the edge
++//            Eq into the face Fe, after the other contact (on Fo) left its
++//            face across the edge E1 into the face at the end B, the walk
++//            running that contact on over Fo's surface, ends at the corner
++//            of three faces Fs, B and Fe: E1 holds the spine's end vertex V,
++//            Eq does not; Fs and B meet along an edge from V to a vertex Vs
++//            of Eq, where an edge Es of B and Fe starts; the contact on Fs
++//            reaches Eq (at W) short of the spine's end (theEndW, the
++//            walk's end being the spine's first where theAtStart): past it
++//            the run-on is mitcad#1425's or the end OCCT closes otherwise
++//            (a bar's side edges rounded with 0.2 whose contacts leave
++//            their faces across convex edges into the faces at their ends,
++//            port patch 1430, stayed as before). (A bar's side wall
++//            Fs and a notch's chamfer cone Fo rounded up to the vertex
++//            where the cone meets the top B, the bar's end Fe just past
++//            it.) The ball then rolls on over both faces' surfaces, and B
++//            and Fe cut it, the two cuts meeting on Es (the corner's
++//            PerformIntersectionAtEnd, as for mitcad#1425's run-on).
++//=======================================================================
++
++static bool ChFi3d_RunsOnToFacesAtEnd(const TopoDS_Face&        Fs,
++                                      const ChFiDS_CommonPoint& CPs,
++                                      const TopoDS_Face&        Fo,
++                                      const ChFiDS_CommonPoint& CPo,
++                                      const TopoDS_Vertex&      V,
++                                      const double              W,
++                                      const double              theEndW,
++                                      const bool                theAtStart,
++                                      const double              theTol,
++                                      const ChFiDS_Map&         EFMap,
++                                      const ChFiDS_Map&         VEMap)
++{
++  if (Fs.IsNull() || Fo.IsNull() || V.IsNull() || !CPs.IsOnArc() || CPs.IsVertex() || !CPo.IsOnArc()
++      || CPo.IsVertex() || !VEMap.Contains(V) || !EFMap.Contains(CPs.Arc())
++      || (theAtStart ? W < theEndW + theTol : W > theEndW - theTol))
++  {
++    return false;
++  }
++  // Fe: Eq's face other than Fs.
++  TopoDS_Face Fe;
++  {
++    int aNbE = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap.FindFromKey(CPs.Arc())); it.More(); it.Next())
++    {
++      if (!it.Value().IsSame(Fs))
++      {
++        Fe = TopoDS::Face(it.Value());
++        aNbE++;
++      }
++    }
++    if (aNbE != 1)
++    {
++      return false;
++    }
++  }
++  const auto holds = [](const TopoDS_Shape& S, const TopoDS_Shape& Sub) {
++    for (TopExp_Explorer ex(S, Sub.ShapeType()); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(Sub))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const auto onFaces = [&EFMap](const TopoDS_Shape& E, const TopoDS_Face& A, const TopoDS_Face& B) {
++    if (!EFMap.Contains(E))
++    {
++      return false;
++    }
++    bool hasA = false, hasB = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap.FindFromKey(E)); it.More(); it.Next())
++    {
++      hasA = hasA || it.Value().IsSame(A);
++      hasB = hasB || it.Value().IsSame(B);
++    }
++    return hasA && hasB;
++  };
++  const TopoDS_Edge& Eq = CPs.Arc();
++  const TopoDS_Edge& E1 = CPo.Arc();
++  if (holds(Eq, V) || !holds(E1, V) || !holds(Fs, V) || holds(Fe, V) || Fe.IsSame(Fs) || !EFMap.Contains(E1))
++  {
++    return false;
++  }
++  TopoDS_Face B;
++  int         aNb = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap.FindFromKey(E1)); it.More(); it.Next())
++  {
++    if (!it.Value().IsSame(Fo))
++    {
++      B = TopoDS::Face(it.Value());
++      aNb++;
++    }
++  }
++  if (aNb != 1 || B.IsSame(Fs) || B.IsSame(Fe))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap.FindFromKey(V)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& Et = TopoDS::Edge(itE.Value());
++    if (BRep_Tool::Degenerated(Et) || !onFaces(Et, Fs, B))
++    {
++      continue;
++    }
++    TopoDS_Vertex a, b;
++    TopExp::Vertices(Et, a, b);
++    const TopoDS_Vertex& Vs = a.IsSame(V) ? b : a;
++    if (Vs.IsSame(V) || !holds(Eq, Vs) || !VEMap.Contains(Vs))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itS(VEMap.FindFromKey(Vs)); itS.More(); itS.Next())
++    {
++      if (!itS.Value().IsSame(Et) && !itS.Value().IsSame(Eq) && onFaces(itS.Value(), B, Fe))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : ComputeData
+ // purpose  : Construction of elementary fillet by path.
+@@ -3721,6 +3846,41 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+           }
+         }
+       }
++      // (mitcad#5010: a contact on a face holding the end vertex that
++      // reaches an edge at a corner of three faces just past that vertex,
++      // ChFi3d_RunsOnToFacesAtEnd: the ball rolls on over both faces'
++      // surfaces, and the corner's faces cut it.)
++      for (int s = 1; s <= 2; s++)
++      {
++        const bool anArc  = s == 1 ? debarc1 : debarc2;
++        const bool aWas   = s == 1 ? aWasArc1 : aWasArc2;
++        const bool anOCas = s == 1 ? debcas2 : debcas1;
++        const bool anOWas = s == 1 ? aWasArc2 : aWasArc1;
++        if (!anArc || aWas || !anOCas || !anOWas)
++        {
++          continue;
++        }
++        if (!Spine.IsNull()
++            && ChFi3d_RunsOnToFacesAtEnd(s == 1 ? F1 : F2,
++                                      s == 1 ? Data->VertexFirstOnS1() : Data->VertexFirstOnS2(),
++                                      s == 1 ? F2 : F1,
++                                      s == 1 ? Data->VertexFirstOnS2() : Data->VertexFirstOnS1(),
++                                      aVFirst,
++                                      (s == 1 ? Lin->StartPointOnFirst() : Lin->StartPointOnSecond())
++                                        .ParameterOnGuide(),
++                                      Spine->FirstParameter(1),
++                                      true,
++                                      10. * tolesp,
++                                      myEFMap,
++                                      myVEMap))
++        {
++          (s == 1 ? debcas1 : debcas2) = true;
++          aRanOn[0]                    = true;
++          aRanOnKeep[0] = (s == 1 ? Lin->StartPointOnFirst() : Lin->StartPointOnSecond()).ParameterOnGuide();
++          aRunOn(Target);
++          break;
++        }
++      }
+       // (mitcad#1425: a contact past the spine's end into a face beyond.)
+       for (int s = 1; s <= 2; s++)
+       {
+@@ -3945,6 +4105,38 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+           }
+         }
+       }
++      // (mitcad#5010, as at the first end.)
++      for (int s = 1; s <= 2; s++)
++      {
++        const bool anArc  = s == 1 ? finarc1 : finarc2;
++        const bool aWas   = s == 1 ? aWasArc1 : aWasArc2;
++        const bool anOCas = s == 1 ? fincas2 : fincas1;
++        const bool anOWas = s == 1 ? aWasArc2 : aWasArc1;
++        if (!anArc || aWas || !anOCas || !anOWas)
++        {
++          continue;
++        }
++        if (!Spine.IsNull()
++            && ChFi3d_RunsOnToFacesAtEnd(s == 1 ? F1 : F2,
++                                      s == 1 ? Data->VertexLastOnS1() : Data->VertexLastOnS2(),
++                                      s == 1 ? F2 : F1,
++                                      s == 1 ? Data->VertexLastOnS2() : Data->VertexLastOnS1(),
++                                      aVLast,
++                                      (s == 1 ? Lin->EndPointOnFirst() : Lin->EndPointOnSecond())
++                                        .ParameterOnGuide(),
++                                      Spine->LastParameter(Spine->NbEdges()),
++                                      false,
++                                      10. * tolesp,
++                                      myEFMap,
++                                      myVEMap))
++        {
++          (s == 1 ? fincas1 : fincas2) = true;
++          aRanOn[1]                    = true;
++          aRanOnKeep[1] = (s == 1 ? Lin->EndPointOnFirst() : Lin->EndPointOnSecond()).ParameterOnGuide();
++          aRunOn(Target);
++          break;
++        }
++      }
+       // (mitcad#1425: a contact past the spine's end into a face beyond.)
+       for (int s = 1; s <= 2; s++)
+       {

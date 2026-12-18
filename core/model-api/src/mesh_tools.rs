@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Mesh tools for reverse engineering (mitcad#1871, see `commands.md`,
+//! Mesh tools for reverse engineering (mitcad#1871, see `reference/import-export.md`,
 //! "Mesh tools for reverse engineering"): the `mesh_section` command (a
 //! mesh body's sections into sketches, one or a parallel series) and the
 //! `mesh_stats` query (a mesh body's counts: triangles, open and

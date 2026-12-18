@@ -8,7 +8,7 @@
 //! angle's arc, the arrows, and where its text stands and which way it
 //! runs. Hidden ones are measured only when asked for, and picks are
 //! measured again only when their bodies or datums changed (mitcad#716,
-//! `Document::measure_picks`). See `commands.md`, "Annotations".
+//! `Document::measure_picks`). See `reference/drawing-annotations.md`, "Annotations".
 //!
 //! Everything is in the design's coordinates and millimetres, the texts'
 //! height too (mitcad#894: the design's, else one of the ISO 3098 series by

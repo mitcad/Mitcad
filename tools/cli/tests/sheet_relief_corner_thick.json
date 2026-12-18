@@ -20,7 +20,7 @@
   {"expect":{"query":{"query":"bend_table","body":"F3.b0"},"result":{"bends":2}}},
   {"comment":"The blank runs from F4's wall at x = -94 - 1.95 pi to F5's at x = 34 + 1.95 pi."},
   {"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_relief_corner_thick.dxf"},
-  {"expect":{"query":{"query":"dxf_info","path":"sheet_relief_corner_thick.dxf"},"result":{"unit":"mm","bounds":{"min":[-100.1261056745001,0],"max":[40.126105674500096,60]}}}},
+  {"expect":{"query":{"query":"dxf_info","path":"sheet_relief_corner_thick.dxf"},"result":{"unit":"mm","bounds":{"min":[-40.126105674500096,0],"max":[100.1261056745001,60]}}}},
   {"comment":"Unfold of F5's bend holding the base develops the rounded outline; Refold folds it again."},
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F5","slot":0}]}},
   {"expect":{"feature":"F7","status":"ok","bodies":1,"body":"F3.b0","volume":21738.391449467912}},

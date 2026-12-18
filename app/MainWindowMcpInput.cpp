@@ -360,8 +360,8 @@ QJsonObject MainWindow::mcpDialog(const QJsonObject& arguments) {
     if (const QString why = mcp::dialogViewRefusal(open); !why.isEmpty()) {
       refuse(QStringLiteral("ui_dialog does not open %1: %2.").arg(def->name, why));
     }
-    if (windowReadOnly() && !readOnlyCommand(*def)) {
-      refuse(readOnlyReason());
+    if (keepsNoChange() && !readOnlyCommand(*def)) {
+      refuse(keepsNoChangeReason());
     }
     if (!isAvailable(*def)) {
       refuse(QStringLiteral("%1 is not available now.").arg(def->name));

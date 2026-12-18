@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Thread libraries of one's own (mitcad#4520; `commands.md`, "Thread
+//! Thread libraries of one's own (mitcad#4520; `reference/holes-machine-elements.md`, "Thread
 //! libraries"): the `thread_library.` commands of the Thread Library
 //! window, the `thread_library` and `thread_library_import` queries, the
 //! library sizes of `thread_sizes`, and a thread's or a tapped hole's

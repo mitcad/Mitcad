@@ -12,6 +12,7 @@
 #include <gp_Pnt.hxx>
 
 #include "view/SketchDashes.hpp"
+#include "view/SketchEntityBatch.hpp"
 
 namespace mitcad {
 
@@ -29,7 +30,11 @@ namespace mitcad {
 //
 // A wire's edges (a curve drawn on a curved face, mitcad#1768) are one run
 // end to end, measured as one curve; free edges each one.
-class SketchDashLines : public AIS_Shape {
+//
+// A shown curve and its copy through the bodies are drawn by the view's
+// sketch batches (SketchEntityShape, mitcad#5257): the same pieces, taken
+// by computeSegments.
+class SketchDashLines : public SketchEntityShape {
 public:
   explicit SketchDashLines(const TopoDS_Shape& shape);
 
@@ -51,6 +56,7 @@ public:
 protected:
   void Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
                const occ::handle<Prs3d_Presentation>& presentation, const int mode) override;
+  void computeSegments(std::vector<gp_Pnt>& segments) override;
 
 private:
   // A run of the shape's polylines end to end, with each point's arc
@@ -61,6 +67,9 @@ private:
     bool closed = false;
   };
   void makeRuns();
+  // The pattern's pieces' segments (end points in pairs, none without
+  // length); returns how many pieces they are.
+  std::size_t dashSegments(std::vector<gp_Pnt>& segments);
   static void appendEdge(const TopoDS_Edge& edge, Run& run);
   void addRun(Run&& run);
 

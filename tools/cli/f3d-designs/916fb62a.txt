@@ -19,20 +19,22 @@
 # faces of them (the merge leaves the two closed bands of one cylinder
 # apart; mitcad#4831). The rounding #7 (1 mm along the whole outline of
 # the mount's end face) is taken by its faces: its tori and cylinders lie
-# on the file's within 0.01 mm, the bodies before it are the file's, and
-# only its four corner faces differ. Where its outline runs over the
-# 0.5 mm roundings of #6, no 1 mm rolling-ball surface exists (the
-# rounding's radius exceeds the convex face's). There the kernel's rounding
-# makes B-spline faces of 1.87 mm2 and the file faces of 1.43 mm2,
-# 0.063 mm and 0.067 mm apart (mitcad#4991). No later item touches them;
-# their 0.067 mm is the row's deviation. The final comparison measured the
-# mount body one way only (579 of the replay's points, none of the file's)
-# and read it within 0.00001 mm, missing them: its time ran out. Both
-# sides are now measured in turns, every face first (mitcad#4992), so the
-# corner faces are measured, and a body still cut short before every face
-# fails the row as measured in part.
-surface deviation: 0.07
+# on the file's within 0.01 mm and the bodies before it are the file's.
+# Where its outline runs over the 0.5 mm roundings of #6, no 1 mm
+# rolling-ball surface exists (the rounding's radius exceeds the convex
+# face's); its four corners there are the ball of 0.5 rolled between its
+# torus and its cylinder, as the file's, within 0.001 mm (port patch 4991;
+# they were B-spline fills of 1.87 mm2 where the file's are 1.43 mm2,
+# 0.063 mm and 0.067 mm apart, which was the row's surface deviation 0.07,
+# mitcad#4941; a reading reaching the file's corner-face points found one
+# 0.0729 mm off, which the row allowed with 0.08 mm, mitcad#5355). The
+# final comparison measured the mount body one way only (579 of the
+# replay's points, none of the file's) and read it within 0.00001 mm,
+# missing them: its time ran out. Both sides are now measured in turns,
+# every face first (mitcad#4992), so the corner faces are measured, and a
+# body still cut short before every face fails the row as measured in
+# part.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
 inferred: #5
 reference folder: yes
-check time: 25
+check time: 31

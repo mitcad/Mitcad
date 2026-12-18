@@ -29,6 +29,7 @@
 #include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
+#include "ProfilePicks.hpp"
 #include "SketchNormal.hpp"
 #include "SpatialPaths.hpp"
 
@@ -319,16 +320,15 @@ QJsonArray names(const Selection& items, SelectKind kind) {
   return result;
 }
 
-QString oneSketch(const Selection& items, Built& error, const QString& input) {
-  QString sketch;
-  for (const SelectionItem& item : items) {
-    if (!sketch.isEmpty() && item.owner != sketch) {
-      error = Built::failure(QObject::tr("Select items of one sketch."), input);
-      return QString();
-    }
-    sketch = item.owner;
+QString oneSketch(const Selection& items, Built& error, const QString& input, const CommandContext& context) {
+  // Named, so that the picks of a sketch shown where another lies can be
+  // told apart (mitcad#5378).
+  const QString several = cmd::severalSketchesText(items, context);
+  if (!several.isEmpty()) {
+    error = Built::failure(several, input);
+    return QString();
   }
-  return sketch;
+  return items.isEmpty() ? QString() : items.first().owner;
 }
 
 QString oneBody(const Selection& items, Built& error, const QString& input) {
@@ -1181,8 +1181,11 @@ bool hasFeatureCurves(const CommandContext& context) {
   const QJsonArray features = context.queryObject({{QStringLiteral("query"), QStringLiteral("timeline")}})
                                   .value(QStringLiteral("features"))
                                   .toArray();
+  // The model's mark of a curve feature (mitcad#5358), or its type.
   return std::any_of(features.begin(), features.end(), [](const QJsonValue& feature) {
-    return DocumentSnapshot::Feature::makesCurve(feature.toObject().value(QStringLiteral("type")).toString());
+    const QJsonObject o = feature.toObject();
+    return o.value(QStringLiteral("curve_feature")).toBool() ||
+           DocumentSnapshot::Feature::makesCurve(o.value(QStringLiteral("type")).toString());
   });
 }
 
@@ -1642,10 +1645,19 @@ QString lengthText(double millimetres, const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Splitting and trimming tools (Split Face, Split Body, Trim)
 
-// A splitting tool: one plane, face or body, or sketch curves of one sketch.
-QJsonValue toolOf(const Selection& items, Built& error, const QString& input) {
+// A splitting tool: one plane, face or body, or sketch curves of one sketch;
+// or one curve feature's curve (mitcad#5358: Trim and Split Face, the
+// model's `{"feature"}`).
+QJsonValue toolOf(const Selection& items, Built& error, const QString& input, const CommandContext& context) {
+  if (std::any_of(items.begin(), items.end(), isFeatureCurve)) {
+    if (items.size() != 1) {
+      error = Built::failure(QObject::tr("Select one curve feature's curve by itself."), input);
+      return QJsonValue();
+    }
+    return QJsonObject{{QStringLiteral("feature"), items.first().owner}};
+  }
   if (items.first().kind == SelectKind::SketchCurve) {
-    const QString sketch = oneSketch(items, error, input);
+    const QString sketch = oneSketch(items, error, input, context);
     for (const SelectionItem& item : items) {
       if (item.kind != SelectKind::SketchCurve) {
         error = Built::failure(QObject::tr("Select sketch curves, or one plane, face or body."), input);
@@ -1663,6 +1675,11 @@ QJsonValue toolOf(const Selection& items, Built& error, const QString& input) {
 
 std::optional<Selection> toolItems(const QJsonValue& tool, const CommandContext& context) {
   const QJsonObject o = tool.toObject();
+  // A curve feature's curve (mitcad#5358), as the view and the Browser
+  // pick it.
+  if (o.contains(QStringLiteral("feature")) && !o.contains(QStringLiteral("type"))) {
+    return Selection{featureCurveItem(str(o, "feature"))};
+  }
   if (o.contains(QStringLiteral("sketch"))) {
     if (o.contains(QStringLiteral("curve"))) {
       return Selection{itemOf(tool, context)};
@@ -1706,9 +1723,9 @@ QVector<InputDef> directionInputs() {
 }
 
 // The tool, its plane's offset, extension and direction into a definition.
-bool addTool(QJsonObject& def, const CommandState& state, Built& error) {
+bool addTool(QJsonObject& def, const CommandState& state, Built& error, const CommandContext& context) {
   const Selection& tool = state.items(QStringLiteral("tool"));
-  const QJsonValue ref = toolOf(tool, error, QStringLiteral("tool"));
+  const QJsonValue ref = toolOf(tool, error, QStringLiteral("tool"), context);
   if (!error.error.isEmpty()) {
     return false;
   }
@@ -1751,11 +1768,28 @@ bool toolEditable(const QJsonObject& feature, const CommandContext& context) {
   return toolItems(feature.value(QStringLiteral("tool")), context).has_value();
 }
 
-InputDef toolInput(const QString& label) {
-  return selectionInput(QStringLiteral("tool"), label.isEmpty() ? QObject::tr("Splitting Tool") : label,
-                        SelectKind::Plane | SelectKind::Face | SelectKind::Body | SelectKind::SketchCurve, 1, 0)
+InputDef toolInput(const QString& label, bool curveFeatures) {
+  SelectFilter kinds = SelectKind::Plane | SelectKind::Face | SelectKind::Body | SelectKind::SketchCurve;
+  if (!curveFeatures) {
+    return selectionInput(QStringLiteral("tool"), label.isEmpty() ? QObject::tr("Splitting Tool") : label, kinds, 1, 0)
+        .withoutMeshes()
+        .withTooltip(QObject::tr("A plane, a face, a body, or sketch curves of one sketch"));
+  }
+  // Trim and Split Face (mitcad#5358): also a curve feature's curve on the
+  // surface, clicked in the view or on its Browser row, which cuts where it
+  // lies.
+  kinds |= SelectKind::Feature;
+  return selectionInput(QStringLiteral("tool"), label.isEmpty() ? QObject::tr("Splitting Tool") : label, kinds, 1, 0)
       .withoutMeshes()
-      .withTooltip(QObject::tr("A plane, a face, a body, or sketch curves of one sketch"));
+      .withTooltip(QObject::tr("A plane, a face, a body, sketch curves of one sketch, or a curve feature's curve on "
+                               "the surface"))
+      .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Feature || isFeatureCurve(item); })
+      .withRefusedHint([](const SelectionItem& item, const CommandState&) {
+        return item.kind == SelectKind::Feature && !isFeatureCurve(item)
+                   ? QObject::tr("This feature makes no curve: pick a curve feature's curve, a plane, a face, a "
+                                 "body or sketch curves.")
+                   : QString();
+      });
 }
 
 InputDef toolOffsetInput() {
@@ -2069,7 +2103,23 @@ void ownTargetAtContext(QJsonObject& scope) {
 }
 
 void loadCutScope(const QJsonObject& feature, CommandState& state, const CommandContext& context, bool cutting) {
-  const QJsonObject scope = feature.value(QStringLiteral("cut_scope")).toObject();
+  QJsonObject scope = feature.value(QStringLiteral("cut_scope")).toObject();
+  // A context saved with the profile's occurrence beside the feature's
+  // component, an occurrence that places another one (mitcad#5413), is
+  // repaired, so that the feature cuts when it is or becomes a Cut.
+  if (!scope.isEmpty()) {
+    try {
+      const QString before = QString::fromUtf8(
+          QJsonDocument(scope.value(QStringLiteral("context")).toObject()).toJson(QJsonDocument::Compact));
+      if (repairCutContext(scope, context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}))) {
+        qDebug().noquote() << QStringLiteral("cut scope: context %1 repaired to %2")
+                                  .arg(before, QString::fromUtf8(QJsonDocument(scope.value(QStringLiteral("context"))
+                                                                                   .toObject())
+                                                                     .toJson(QJsonDocument::Compact)));
+      }
+    } catch (const std::exception&) {
+    }
+  }
   state.setObject(QStringLiteral("cut_scope"), scope);
   state.setObject(QStringLiteral("cut_view"), {});
   state.setChecked(QStringLiteral("cut_scope_chosen"),
@@ -2084,34 +2134,7 @@ void loadCutScope(const QJsonObject& feature, CommandState& state, const Command
   }
 }
 
-namespace {
-
-// The path of the occurrence of the `components` query's tree that places
-// `component` first (depth first); empty when it is placed nowhere.
-QString firstPlacing(const QJsonArray& level, const QString& parent, const QString& component) {
-  for (const QJsonValue& value : level) {
-    const QJsonObject occurrence = value.toObject();
-    const QString uid = occurrence.value(QStringLiteral("uid")).toString();
-    const QString path = parent.isEmpty() ? uid : parent + QLatin1Char('/') + uid;
-    if (occurrence.value(QStringLiteral("component")).toString() == component) {
-      return path;
-    }
-    const QString inside = firstPlacing(occurrence.value(QStringLiteral("children")).toArray(), path, component);
-    if (!inside.isEmpty()) {
-      return inside;
-    }
-  }
-  return QString();
-}
-
-} // namespace
-
-QString firstOccurrencePath(const QJsonObject& components, const QString& component) {
-  if (component.isEmpty() || component == QStringLiteral("C0")) {
-    return QString();
-  }
-  return firstPlacing(components.value(QStringLiteral("occurrences")).toArray(), QString(), component);
-}
+// firstOccurrencePath, cutContextPath and repairCutContext: CutContext.cpp.
 
 QJsonArray assemblyComponents(const QJsonObject& components) {
   QJsonArray found;
@@ -2506,6 +2529,15 @@ QString surfaceProfileEdges(const Selection& picked, QJsonObject& profileEdges) 
   }
   profileEdges = {{QStringLiteral("body"), edges.first().owner}, {QStringLiteral("edges"), names}};
   return QString();
+}
+
+// ---------------------------------------------------------------------------
+// A curve feature's curve in a solid's profiles (mitcad#5021)
+
+QString solidCurveFeatureHint(const QString& surfaceCommand) {
+  return QObject::tr("A curve feature's curve is no profile: a solid takes sketch profiles. Use %1 for a surface "
+                     "of the curve, or draw the profile in a sketch.")
+      .arg(surfaceCommand);
 }
 
 } // namespace mitcad::cmd

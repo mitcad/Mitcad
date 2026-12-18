@@ -234,7 +234,10 @@ def check_png(path, gui, following_gate):
     # QImage creates the destination before it finishes encoding the PNG.
     # The next TestDriver step is reached only after saving has returned.
     marker = ": expect-file '${MITCAD_MCP_TEST_WORK}/" + following_gate + "'"
-    wait_for(lambda: marker in gui.log_text(), "GUI screenshot saved: " + path.name, gui)
+    # As long as the script's own gates: the steps between draw the whole
+    # view several times, each time a second where OpenGL is Apple's
+    # software renderer (a virtual machine).
+    wait_for(lambda: marker in gui.log_text(), "GUI screenshot saved: " + path.name, gui, 60)
     header = path.read_bytes()[:24]
     check(header[:8] == b"\x89PNG\r\n\x1a\n", "GUI screenshot is not PNG")
     width, height = struct.unpack(">II", header[16:24])

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// Fixture of tools/translations/check-contexts.py --self-test: tr() in
+// member functions defined out of their class.
+#include "Classes.hpp.fixture"
+
+namespace mitcad {
+
+QString Window::title() const { return tr("Window title"); }
+
+QString PlainDialog::title() const { return tr("Plain title"); } // expect: mismatch QDialog | mitcad::PlainDialog
+
+QString DerivedWindow::title() const { return tr("Derived title"); } // expect: mismatch mitcad::Window | mitcad::DerivedWindow
+
+QString Declared::title() const { return tr("Declared title"); }
+
+QString Short::title() const { return tr("Short title"); }
+
+QString Outer::title() const { return tr("Outer title"); }
+
+QString Outer::Inner::title() const { return tr("Inner title"); }
+
+QString Outer::Bare::title() const {
+  return tr("Bare title"); // the outer class's tr(): both agree
+}
+
+Group::Group(QWidget* parent)
+    : QGroupBox(tr("Group caption"), parent) {} // expect: mismatch QGroupBox | mitcad::Group
+
+OwnGroup::OwnGroup(QWidget* parent)
+    : QGroupBox(tr("Own group caption"), parent) {
+  setObjectName(QStringLiteral("own"));
+}
+
+// Qualified calls: the class named, whatever the scope.
+QString qualified() {
+  return Window::tr("Qualified window") + Declared::tr("Qualified declared") + QObject::tr("Qualified object") +
+         Outer::Inner::tr("Qualified inner");
+}
+
+} // namespace mitcad
+
+QString mitcad::Window::caption2() const { return tr("Global definition"); }

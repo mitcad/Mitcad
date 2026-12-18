@@ -538,6 +538,11 @@ const std::vector<RoleEntry>& roleTable() {
       // What holds the stock (FX2): a blued steel, apart from the table's
       // grey and from every stock material.
       MITCAD_SAME(CamFixture, hex(0x8fabc8), View),
+      // The revealed body's edges behind its faces (mitcad#5425): HiddenEdgeSolid's
+      // indigo, deeper and more saturated, so that it keeps 3:1 also on the
+      // hovered face's tint in the default Hover color (HiddenEdgeSolid read
+      // 2.7:1 there); about 6.9:1 on the body's faces.
+      MITCAD_SAME(HoverHiddenEdge, hex(0x4436a0), View),
   };
   return table;
 }

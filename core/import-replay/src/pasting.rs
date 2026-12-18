@@ -33,7 +33,10 @@
 //! from the item's on (`Importer::retire_cut_from_elsewhere` in `ops.rs`)
 //! and the base feature of the bodies pasted, as the file stores them, is
 //! the item's translation, as for a derive of a design the file does not
-//! hold.
+//! hold. Where a later item moved the body pasted into a component (whose
+//! blob keeps it under a record of its own, mitcad#5104), no body record
+//! names it in the item's state: of each pair of equal bodies the item adds
+//! whose solid the stored design keeps, the first is taken as the body cut.
 
 use mitcad_dump::TimelineItem;
 use mitcad_model::BodyUid;

@@ -1,0 +1,76 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding round a closed chain whose contact line folds at a
+tight bend gives the same body whatever the directions of the chain's
+edges (mitcad#5275, a follow-up of patch 4995, GitHub #1716).
+
+Patch 4995 trims the neighbours of a twisted piece of such a chain at their
+sections through the point where their contacts on the folding face meet,
+and joins the neighbours' contacts on the other face with the piece's own
+into one side of the filled piece (Geom2dConvert_CompCurveToBSplineCurve,
+in PerformSetOfKGen). That side is one curve on the twisted piece's face:
+on 4995's lens the three contacts lie on its one flank. Nothing checked
+it. On a block whose walls lean in by 4 degrees, its corners rounded 1, the
+top face's rim rounded with 1 (the top corners' radius 0.30 under the
+ball's reach), the neighbours' contacts lie on the drafted walls and the
+piece's own on the corner's cone: three faces. Whether their curves joined
+within 1e-5 depended on those faces' parameters, which follow the
+directions of the sketch's lines. Where they did (the right line drawn down
+and the top line from right to left: 4 of the 16 combinations, at the top
+right corner only), the curves of three surfaces became one side on the
+cone, and the rounding failed with "Geom2dConvert Concatenation Error"
+(extruded 5 and rounded with 2, MitCad built a body 7.6 mm3 short without
+an error); everywhere else that step did not take and the piece was filled
+as before 4995.
+
+- PerformSetOfKGen: 4995's trimming at the fold is made only where both
+  neighbours' contacts on the other side lie on the twisted piece's own
+  face (the same face index on that side, samesurfon1 or samesurfon2);
+  elsewhere the piece is filled as OCCT fills it, its neighbours' traces on
+  the folding face cut where they cross. The block's rounding is then the
+  same valid body for every direction of its lines, the one built before
+  4995. Traced (MITCAD_TRACE_FILLET_WALK): a twisted piece whose
+  neighbours' contacts on the other side lie on other faces.
+
+Which body is right for the block: the one built before 4995. 4995's
+filled piece needs its side on the other face as one curve on one face;
+across the walls' planes and the corner's cone there is no such curve, and
+the joined curve was not on the cone. OCCT's filling, with the traces cut
+where they cross on the top, is the construction that applies to every
+direction alike.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5275.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 99315ee4..76c22b0d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -30990,8 +30990,24 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+         const occ::handle<Geom2d_Curve>& aPrevPC = aPrevI.PCurveOnFace();
+         const occ::handle<Geom2d_Curve>& aNextPC = aNextI.PCurveOnFace();
+         const occ::handle<Geom2d_Curve>& aCurPC  = aCurI.PCurveOnFace();
+-        if (!aPrevPC.IsNull() && !aNextPC.IsNull() && !aCurPC.IsNull() && aMeetPrev > aPrevI.FirstParameter()
+-            && aMeetPrev < aPrevEnd && aMeetNext > aNextStart && aMeetNext < aNextI.LastParameter())
++        // (Only where the neighbours' contacts on the other side lie on the twisted
++        // piece's own face, as on the lens's flank: the side joined from the three
++        // contacts is one curve on that face. Where they lie on other faces (a tapered
++        // block's rim rounded, its straight pieces on the walls beside the corner's
++        // cone), their curves are on other surfaces; whether they joined within the
++        // tolerance depended on those surfaces' parameters, so on the directions of the
++        // chain's edges, and the piece's side made of them broke the body. The piece is
++        // filled as before there, mitcad#5275.)
++        const bool aOneFace = k == 1 ? samesurfon1 : samesurfon2;
++        if (!aOneFace && ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr,
++                       "fillet walk: twisted piece %d's neighbours' contacts on side %d lie on other faces: "
++                       "filled as before\n",
++                       i, k);
++        }
++        if (aOneFace && !aPrevPC.IsNull() && !aNextPC.IsNull() && !aCurPC.IsNull()
++            && aMeetPrev > aPrevI.FirstParameter() && aMeetPrev < aPrevEnd && aMeetNext > aNextStart && aMeetNext < aNextI.LastParameter())
+         {
+           // The side along the three contacts, joined as they are (each one's own curve,
+           // the joins where each walk started from the last section of the one before).

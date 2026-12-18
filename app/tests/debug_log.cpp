@@ -11,6 +11,7 @@
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -86,6 +87,20 @@ void waitMs(int ms) {
   QEventLoop loop;
   QTimer::singleShot(ms, &loop, &QEventLoop::quit);
   loop.exec();
+}
+
+// The events until `done` (true) or at most `limitMs` (mitcad#5182: the
+// run waits for what it checks, not a fixed time).
+template <typename Done> bool waitUntil(Done done, int limitMs) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done()) {
+    if (clock.elapsed() >= limitMs) {
+      return done();
+    }
+    waitMs(20);
+  }
+  return true;
 }
 
 // The oldest go first; x.log before x-2.log; never the file written.
@@ -257,8 +272,11 @@ void fileTests() {
   CHECK(hasLine(lines, linePattern(QStringLiteral("warning"), QStringLiteral("a warning line"))));
   // Any line within a second.
   qDebug().noquote() << "a later debug line";
-  waitMs(1300);
-  CHECK(hasLine(linesOf(first), linePattern(QStringLiteral("debug"), QStringLiteral("a later debug line"))));
+  CHECK(waitUntil(
+      [&first] {
+        return hasLine(linesOf(first), linePattern(QStringLiteral("debug"), QStringLiteral("a later debug line")));
+      },
+      1300));
   // Another thread's line has its name.
   QThread* worker = QThread::create([] { qInfo().noquote() << "a line of a worker"; });
   worker->setObjectName(QStringLiteral("unit worker"));
@@ -369,7 +387,8 @@ void fileTests() {
   const QString timedOut = QDir(pending).filePath(QStringLiteral("timeout.log"));
   CHECK(log.start(timedOut, QStringLiteral("unit test"), &error));
   CHECK(linesOf(timedOut).isEmpty());
-  waitMs(800);
+  CHECK(waitUntil([&timedOut] { return hasLine(linesOf(timedOut), QStringLiteral("^Graphics: not known yet")); },
+                  800));
   lines = linesOf(timedOut);
   CHECK(lines.value(0) == QStringLiteral("MitCad debug log"));
   CHECK(hasLine(lines, QStringLiteral("^Graphics: not known yet")));

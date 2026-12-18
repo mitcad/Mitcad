@@ -5,7 +5,10 @@
 # Floating cards shows the view's background where the system draws it, and
 # the driver connects ("via 3DxWare"); with a second design opened and
 # closed, the first design still gets the input and the stand-in opened
-# its device once (mitcad#2297).
+# its device once (mitcad#2297). The driver session follows a design to a
+# new window and back, and the stand-in's driver stops, its device closes
+# and goes and each comes back: no call on a closed or lost session, the
+# runtime initialized once and kept for the process (mitcad#5138).
 add_test(NAME app.ui-windows-space-mouse-3dxware
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-space-mouse-3dxware-test.ps1"

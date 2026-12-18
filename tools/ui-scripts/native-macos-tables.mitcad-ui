@@ -17,7 +17,7 @@ show-dialog-style-fixture setup
 mark
 native-action solid.parameters
 expect-log 'Parameters dialog opened'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 native-dialog-size 1240 520
 expect-native-columns parametersTable fit
 expect-native-style parameters.group.users bold,readonly,single-line
@@ -42,7 +42,7 @@ type '30 deg'
 key Return
 expect-log '^Parameter d3 expression: 30 deg refused:'
 wait-idle
-focus-dialog '^Parameters$' 2
+focus-dialog '^Parameters( |$)' 2
 expect-native-visible parametersTable true
 expect-native-style parameter.d3.2 not-editing
 expect-native-text parameter.d3.2 '^30 deg$'
@@ -63,7 +63,7 @@ type '45 deg'
 key Tab
 expect-log '^Parameter d3 expression: 45 deg refused:'
 wait-idle
-focus-dialog '^Parameters$' 2
+focus-dialog '^Parameters( |$)' 2
 expect-native-visible parametersTable true
 expect-native-text parameter.d3.2 '^45 deg$'
 expect-native-text parameter.d3.3 '^20$'
@@ -100,7 +100,7 @@ type '25 mm'
 key Return
 expect-log '^Parameter d3 expression: 25 mm = '
 wait-idle
-focus-dialog '^Parameters$' 2
+focus-dialog '^Parameters( |$)' 2
 expect-native-visible parametersTable true
 expect-native-text parameter.d3.2 '^25$'
 expect-native-text parameter.d3.3 '^25$'
@@ -131,7 +131,7 @@ screenshot-dialog '${MITCAD_TEST_WORK}/parameters-narrow-${MITCAD_TABLES_SCHEME}
 native-dialog-size 1240 520
 expect-native-columns parametersTable fit
 button '^OK$'
-expect-native-dialog-gone '^Parameters$'
+expect-native-dialog-gone '^Parameters( |$)'
 focus-main
 expect-model-bodies 1 60000
 

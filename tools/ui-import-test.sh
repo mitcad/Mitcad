@@ -617,12 +617,12 @@ if [ -n "${MITCAD_F3D_CORPUS:-}" ] && [ -d "${MITCAD_F3D_CORPUS:-}" ]; then
   ui_expect_new "Saved $WORK/part.mitcad" "the imported part saved"
   "$CLI" info "$WORK/part.mitcad" --json > "$WORK/part.json" 2> "$WORK/part.err" ||
     { cat "$WORK/part.err"; ui_fail "mitcad-cli info"; }
-  read -r model_shown model_hidden model_sketches <<< "$(python3 -c '
+  read -r model_shown model_hidden model_sketches model_features <<< "$(python3 -c '
 import json, sys
 features = json.load(open(sys.argv[1]))["timeline"]["features"]
 sketches = [f for f in features if f["type"] == "sketch" and f["status"] in ("ok", "warning")]
 shown = [f["uid"] for f in sketches if f["visible"]]
-print(",".join(shown) or "none", sum(1 for f in sketches if not f["visible"]), len(sketches))' "$WORK/part.json")"
+print(",".join(shown) or "none", sum(1 for f in sketches if not f["visible"]), len(sketches), len(features))' "$WORK/part.json")"
   [ "${sketches_shown:-none}" = "${model_shown//,/, }" ] ||
     ui_fail "the view shows the sketches '${sketches_shown:-none}', the model '$model_shown'"
   # A part without sketches (a corpus' smallest file can be a lone Base
@@ -634,51 +634,59 @@ print(",".join(shown) or "none", sum(1 for f in sketches if not f["visible"]), l
     echo "ok   the imported part has no sketches (MITCAD_F3D_UI_PART picks one that has)"
   fi
 
-  echo "--- .f3d import stopped and cancelled (T1e)"
-  # Every definition the import tries takes 1.5 s longer, so that it is
-  # still running when the dialog stops or cancels it.
-  ui_stop_app
-  export MITCAD_TEST_RECOMPUTE_DELAY_MS=import_f3d=1500
-  ui_start_app --open "$WORK/block.step" --no-native-dialogs
-  unset MITCAD_TEST_RECOMPUTE_DELAY_MS
-  ui_expect_log "Imported block.step as" "a document to replace"
-  ui_mark
-  ui_step "open the part again (Ctrl+O)"   open_f3d
-  ui_expect_new "Import item 2:" "two items replayed" 120
-  ui_focus_dialog '^Import$'
-  ui_step "Stop and Keep (Alt+S)"          ui_key alt+s
-  ui_expect_new "Import of $NAME: stop requested after" "a stop was asked for"
-  ui_expect_new "Import of $NAME stopping: the remaining items take the file's bodies" "the worker stops"
-  ui_expect_new "Import report: $NAME:" "the stopped import finished with a report" 300
-  report=$(grep "Import report: $NAME:" "$UI_LOG" | tail -1)
-  grep -q ", stopped at .* (item [0-9]*)$" <<< "$report" || ui_fail "the report does not say where it stopped: $report"
-  echo "ok   the report says where it stopped: ${report##*, stopped }"
-  bodies=$(sed -n 's/.*), \([0-9]*\) bodies,.*/\1/p' <<< "$report")
-  [ "${bodies:-0}" -gt 0 ] || ui_fail "no bodies came in: $report"
-  kept=$(($(report_count parametric) + $(report_count partial)))
-  [ "$kept" -gt 0 ] || ui_fail "nothing imported before the stop stayed: $report"
-  [ "$(report_count fallback)" -gt "${full_fallback:-0}" ] ||
-    ui_fail "no more items came in as the file's bodies than without the stop: $report"
-  echo "ok   $kept items parametric (those before the stop, sketches after it), the rest as the file's bodies"
-  echo "     ${report#*: }"
-  ui_expect_new "; stopped at " "the stop is in the import's log line"
-  ui_focus_dialog '^Import Report$'
-  ui_step "close the report (Enter)"       ui_key Return
-  ui_focus_main
-  expect_title "${NAME%.f3d}* - MitCad"
-  ui_mark
-  ui_step "open the part once more (Ctrl+O)" open_f3d
-  ui_expect_new "Import of $NAME started" "the import started again"
-  sleep 2
-  ui_focus_dialog '^Import$'
-  ui_step "cancel (Esc)"                   ui_key Escape
-  ui_expect_new "Import of $NAME cancelled" "the import was cancelled"
-  ui_focus_main
-  sleep 1
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "Imported $NAME|Import report|New document" &&
-    ui_fail "the cancelled import changed the document"
-  expect_title "${NAME%.f3d}* - MitCad"
-  echo "ok   the open document stays as it was"
+  # The stop needs a second item to stop after: a part of one item (a
+  # corpus' smallest file can be a lone Base Feature, as on a machine whose
+  # MITCAD_F3D_UI_PART is not set; mitcad#2683) imports whole before it.
+  if [ "${model_features:-0}" -lt 2 ]; then
+    echo "skip .f3d import stopped and cancelled: $NAME has ${model_features:-0} item(s), the stop needs two" \
+      "(MITCAD_F3D_UI_PART picks a part of several)"
+  else
+    echo "--- .f3d import stopped and cancelled (T1e)"
+    # Every definition the import tries takes 1.5 s longer, so that it is
+    # still running when the dialog stops or cancels it.
+    ui_stop_app
+    export MITCAD_TEST_RECOMPUTE_DELAY_MS=import_f3d=1500
+    ui_start_app --open "$WORK/block.step" --no-native-dialogs
+    unset MITCAD_TEST_RECOMPUTE_DELAY_MS
+    ui_expect_log "Imported block.step as" "a document to replace"
+    ui_mark
+    ui_step "open the part again (Ctrl+O)"   open_f3d
+    ui_expect_new "Import item 2:" "two items replayed" 120
+    ui_focus_dialog '^Import$'
+    ui_step "Stop and Keep (Alt+S)"          ui_key alt+s
+    ui_expect_new "Import of $NAME: stop requested after" "a stop was asked for"
+    ui_expect_new "Import of $NAME stopping: the remaining items take the file's bodies" "the worker stops"
+    ui_expect_new "Import report: $NAME:" "the stopped import finished with a report" 300
+    report=$(grep "Import report: $NAME:" "$UI_LOG" | tail -1)
+    grep -q ", stopped at .* (item [0-9]*)$" <<< "$report" || ui_fail "the report does not say where it stopped: $report"
+    echo "ok   the report says where it stopped: ${report##*, stopped }"
+    bodies=$(sed -n 's/.*), \([0-9]*\) bodies,.*/\1/p' <<< "$report")
+    [ "${bodies:-0}" -gt 0 ] || ui_fail "no bodies came in: $report"
+    kept=$(($(report_count parametric) + $(report_count partial)))
+    [ "$kept" -gt 0 ] || ui_fail "nothing imported before the stop stayed: $report"
+    [ "$(report_count fallback)" -gt "${full_fallback:-0}" ] ||
+      ui_fail "no more items came in as the file's bodies than without the stop: $report"
+    echo "ok   $kept items parametric (those before the stop, sketches after it), the rest as the file's bodies"
+    echo "     ${report#*: }"
+    ui_expect_new "; stopped at " "the stop is in the import's log line"
+    ui_focus_dialog '^Import Report$'
+    ui_step "close the report (Enter)"       ui_key Return
+    ui_focus_main
+    expect_title "${NAME%.f3d}* - MitCad"
+    ui_mark
+    ui_step "open the part once more (Ctrl+O)" open_f3d
+    ui_expect_new "Import of $NAME started" "the import started again"
+    sleep 2
+    ui_focus_dialog '^Import$'
+    ui_step "cancel (Esc)"                   ui_key Escape
+    ui_expect_new "Import of $NAME cancelled" "the import was cancelled"
+    ui_focus_main
+    sleep 1
+    tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "Imported $NAME|Import report|New document" &&
+      ui_fail "the cancelled import changed the document"
+    expect_title "${NAME%.f3d}* - MitCad"
+    echo "ok   the open document stays as it was"
+  fi
 else
   echo "skip .f3d import: MITCAD_F3D_CORPUS is not set"
 fi

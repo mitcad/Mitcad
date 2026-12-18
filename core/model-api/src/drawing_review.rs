@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Base views that no longer show all of what they stand for (mitcad#3649,
-//! GitHub mitcad/Mitcad#1244; commands.md, "Out-of-date views"): the
+//! GitHub mitcad/Mitcad#1244; reference/drawing-views.md, "Out-of-date views"): the
 //! drawing query's `out_of_date`, `missing` and `gone` of a view, the
 //! sheets' and the `drawings` query's summaries, the scopes the commands
 //! record, and the review marks an export draws when asked to

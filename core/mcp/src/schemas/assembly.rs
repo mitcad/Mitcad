@@ -145,7 +145,7 @@ fn components(name: &str) -> Option<Value> {
                 "name": text("Its name; default the next Component<n>"),
                 "transform": transform("Where its occurrence is placed; default where it is"),
                 "activate": flag(true, "Activate the new component"),
-                "policy": {"type": ["string", "object"], "description": format!("Its design policy: a preset (hybrid, part or assembly) or an object of settings (true or false) over the general defaults: {POLICY_SETTINGS}; the general defaults when left out")}
+                "policy": {"type": ["string", "object"], "description": format!("Its design policy: a preset (hybrid, part or assembly) or an object of settings (true or false) over the general defaults: {POLICY_SETTINGS}, and movement (free, joints or play); the general defaults when left out")}
             },
             "required": [],
             "examples": [{"cmd": "create_component", "name": "Bracket"},
@@ -472,7 +472,7 @@ fn others(name: &str) -> Option<Value> {
             "properties": {
                 "component": component(),
                 "preset": choice(&["hybrid", "defaults", "part", "assembly"], "A preset applied first (defaults is hybrid)"),
-                "policy": {"type": "object", "additionalProperties": {"type": "boolean"}, "description": format!("Settings to change, each true or false: {POLICY_SETTINGS}")}
+                "policy": {"type": "object", "additionalProperties": {"type": ["boolean", "string"]}, "description": format!("Settings to change, each true or false: {POLICY_SETTINGS}; and movement, how its components may be moved and kept moved: free (default), joints (only along their joints, assembly constraints and rigid groups) or play (no kept moves, poses only)")}
             },
             "required": [],
             "examples": [{"cmd": "set_policy", "preset": "part"},

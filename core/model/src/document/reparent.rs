@@ -352,6 +352,13 @@ impl Rewrite<'_> {
                 changed |= self.link(link)?;
             }
         }
+        // The curves of other components a path runs along (mitcad#5438)
+        // follow it too.
+        if let Some(links) = def.path_links_mut() {
+            for link in links.values_mut() {
+                changed |= self.link(link)?;
+            }
+        }
         // A primitive on another component's face (mitcad#4306): its links
         // are all it refers to other components by.
         if let Some(links) = def.primitive_links_mut() {

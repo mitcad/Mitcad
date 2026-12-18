@@ -334,6 +334,11 @@ public:
   // all back.
   bool commit();
   void rollback();
+  // A place in the action to take back to (mitcad#5277): its undo depth
+  // now. rollbackTo() takes back the commands run after it and keeps those
+  // before, as when a step of two commands is refused at the second.
+  int mark();
+  void rollbackTo(int mark);
 
 private:
   // Logs the constraints a new one replaced (mitcad#287) and keeps them
@@ -672,6 +677,10 @@ public:
   bool flashing() const { return !m_flashed.isEmpty(); }
   // The grid's fixed spacing (mm), or 0: snap steps follow the zoom (U5).
   void setGridStep(double step) { m_gridStep = step; }
+  // Show dimensions and Show constraints: not in the design; saved in the
+  // settings (showSketchDimensions, showSketchConstraints,
+  // SketchPreferences.hpp, on when nothing is saved, mitcad#5365), and a
+  // change holds at once in every document window and at the next start.
   bool showDimensions() const { return m_showDimensions; }
   void setShowDimensions(bool on);
   bool showConstraints() const { return m_showConstraints; }
@@ -1248,6 +1257,21 @@ private:
   // Show axes as another window's palette (or this one's) set it, without
   // logging it again (mitcad#4352).
   void applyShowAxes(bool on);
+  // Show dimensions and Show constraints as another window's controller
+  // (or this one's) set them, without saving or logging them again: this
+  // window's overlay and palette follow (mitcad#5365).
+  void applyShowDimensions(bool on);
+  void applyShowConstraints(bool on);
+  // Whether the value fields over the view are dark now (mitcad#5162):
+  // Preferences › Sketch › Dark value fields on a dark view is on and the
+  // view's background is dark (OcctViewer::backgroundDark).
+  bool darkFields() const;
+  // A value field's style sheet, light or dark as darkFields says.
+  QString fieldStyle(bool invalid) const;
+  // Every open value field, its name label, the value editor with its name
+  // and R/Ø switch styled again: the preference, the view's background or
+  // the theme changed (mitcad#5162).
+  void restyleFields();
   // The combs read again for the curves the option shows, from the sketch
   // query's answer last read (mitcad#2520); logged when they change.
   void updateCurvatureComb();
@@ -1604,6 +1628,10 @@ private:
   // point and side; m_dragEntity is the spline.
   QString m_dragHandlePoint;
   bool m_dragHandleAfter = true;
+  // Why the model refused the handle drag's first refused step (its
+  // dimensions hold it, mitcad#4728): the status line says it when the
+  // drag changed nothing. Empty for none.
+  QString m_dragHandleRefusal;
   // A left press on an axis a command's input takes, or on an axis or the
   // origin a click selects (axisPickEvent()): its pick id, until the
   // release picks it or a drag hands the press on to the view.

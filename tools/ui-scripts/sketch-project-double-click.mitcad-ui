@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# Project's double-click on another sketch's curve (mitcad#5278, cloud
+# report #2022) on sketch-project-double-click.json's Sketch2 (F3, on a
+# plane 10 above XY) over Sketch1 (F1 on XY: the rectangle c3 bottom, c6
+# right, c8 top, c10 left; c11 leaving its corner (-20, -10); the open
+# polyline c13, c16, c18):
+#   1. Project with Options…: a double-click on the rectangle's bottom
+#      side takes the four sides into Geometry together; Esc cancels.
+#   2. Project: a single click on the polyline's middle line projects that
+#      line alone; a double-click on the rectangle's bottom side projects
+#      its four sides, the first click's side not taken back.
+#   3. Esc ends Project; Undo takes the four sides back in one step and
+#      leaves the polyline's line; Redo brings them again.
+#   4. Project again: a double-click on the corner line projects it alone
+#      (its chain); one on the polyline's first line projects its other
+#      two lines, the middle one being in the sketch already; a single
+#      click on the polyline's last line takes back that line's pick.
+# Run by tools/ui-sketch-project-double-click-test.sh and, on Windows,
+# tools/ui-windows-sketch-project-double-click-test.ps1.
+wait-idle
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 ' 20
+key F6
+wait-idle
+
+# 1. Project with Options…: the loop goes into Geometry as one batch.
+mark
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
+wait-idle
+sketch-dblclick -5 -10
+wait-log '^Project with Options… Geometry: double-click on .*: loop c3, c6, c8, c10 of F1$' 30
+wait-log '^Project with Options… Geometry: 4 ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/project-double-click-options.png'
+key Escape
+wait-log '^Command Project with Options… cancelled' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.0' '^null$'
+
+# 2. Project: one click projects one curve; a double-click the loop.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 25 -5
+wait-log '^Project Geometry: .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.0.source.curve' '^c16$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1' '^null$'
+mark
+sketch-dblclick -5 -10
+wait-log '^Project Geometry: loop c3, c6, c8, c10 of F1 applied$' 30
+wait-idle
+expect-no-log '^Project Geometry: .* taken back$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1.source.curve' '^c3$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.4.source.sketch' '^F1$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.5' '^null$'
+screenshot '${MITCAD_TEST_WORK}/project-double-click-loop.png'
+
+# 3. Esc ends Project; the loop is one undo step.
+mark
+key Escape
+wait-log '^Closed Project after 5$' 10
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.0.source.curve' '^c16$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.1' '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.4.source.sketch' '^F1$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.5' '^null$'
+
+# 4. The corner line's chain is itself; the polyline's chain adds the
+#    two lines not in the sketch; a single click takes back one pick.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-dblclick -25 -15
+wait-log '^Project Geometry: double-click on .*: chain c11 of F1$' 30
+wait-idle
+expect-no-log '^Project Geometry: .* taken back$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.5.source.curve' '^c11$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.6' '^null$'
+mark
+sketch-dblclick 20 -15
+wait-log '^Project Geometry: chain c13, c16, c18 of F1 applied$' 30
+wait-idle
+expect-log '^Project Geometry: .* not taken: '
+expect-no-log '^Project Geometry: .* taken back$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.7.source.sketch' '^F1$'
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.8' '^null$'
+mark
+sketch-click 20 10
+wait-log '^Project Geometry: .* taken back$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F3"}' 'projections.7' '^null$'
+screenshot '${MITCAD_TEST_WORK}/project-double-click-chains.png'
+key Escape
+wait-log '^Closed Project after ' 10
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

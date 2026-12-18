@@ -72,6 +72,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/DesignTags.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/ExpressionCheck.hpp"
 #include "../framework/Dialogs.hpp"
@@ -1206,6 +1207,8 @@ public:
 ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
     : QDialog(parent), m_host(host) {
   setObjectName(QStringLiteral("parametersDialog"));
+  // "Parameters — <design>" once its window names it (setDesignName,
+  // mitcad#5185).
   setWindowTitle(tr("Parameters"));
   setWindowIcon(themeIcon(QStringLiteral("parameters")));
   // Room for the limits' columns (mitcad#665), and for the tabs and the
@@ -1906,6 +1909,15 @@ ParametersDialog::~ParametersDialog() {
   m_table->selectionModel()->disconnect(this);
   m_table->model()->disconnect(this);
   m_table->disconnect(this);
+}
+
+void ParametersDialog::setDesignName(const QString& design) {
+  const QString title = designCueTitle(tr("Parameters"), design);
+  if (title == windowTitle()) {
+    return;
+  }
+  setWindowTitle(title);
+  qDebug().noquote() << QStringLiteral("Parameters window title: %1").arg(title);
 }
 
 void ParametersDialog::refresh() {

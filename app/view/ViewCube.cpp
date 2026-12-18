@@ -124,9 +124,11 @@ const Glass& glassFor(bool dark) { return dark ? kDarkGlass : kLightGlass; }
 const QColor& plainFill(bool dark) { return dark ? kDarkGlass.top : kLightGlass.bottom; }
 
 // A lit, one-coloured fill (Phong), culled from behind as the cube's own.
-// `ambient` is the share of the view's ambient light it reflects; the view
-// gives that light 1 / kAmbientReflectance times its intensity for OCCT's
-// own materials (mitcad#4698), so the cube's share is scaled back by it.
+// `ambient` is the share of the ambient light it reflects; the view gives
+// that light 1 / kAmbientReflectance times its intensity for OCCT's own
+// materials (mitcad#4698), so the cube's share is scaled back by it. The
+// cube's lights are its own, always the default ones (its layer's,
+// OcctViewer::applyLights, mitcad#5368), whatever Light sources holds.
 occ::handle<Graphic3d_AspectFillArea3d> litAspect(const Quantity_Color& color, double ambient, double diffuse,
                                                   double transparency) {
   Graphic3d_MaterialAspect material(Graphic3d_NameOfMaterial_UserDefined);

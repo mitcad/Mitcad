@@ -902,6 +902,7 @@ fn geometry(record: &Record<'_>) -> Result<Converted, Error> {
                 height: record.f64_or(40, 0.0)?,
                 rotation: record.f64_or(50, 0.0)?.to_radians(),
                 content: text::single_line(record.string(1).unwrap_or_default()),
+                ..Default::default()
             });
             in_ocs(geometry, position[2])
         }
@@ -924,6 +925,7 @@ fn geometry(record: &Record<'_>) -> Result<Converted, Error> {
                 height: record.f64_or(40, 0.0)?,
                 rotation: rotation.rem_euclid(std::f64::consts::TAU),
                 content: text::multi_line(&content),
+                ..Default::default()
             })))
         }
         _ => Ok(Converted::Unsupported),

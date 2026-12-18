@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Hole Selection on Drill (H1b, core/model-api/src/commands-2.md "CAM: Hole
+// Hole Selection on Drill (H1b, core/model-api/src/reference/manufacturing.md "CAM: Hole
 // Selection on Drill (H1b)"): what the Drill panel says of the holes a
 // drilling drills, from cam_holes. Plain Qt Core, so that the app's unit
 // tests take it without the window.

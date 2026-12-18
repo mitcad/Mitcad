@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Sheet-metal items (mitcad#211): the decoded sheet items of the dump
 //! (`SCHEMA.md`, *Sheet metal*) as Mitcad's native sheet features
-//! (`commands.md`, *Sheet rules and base Face*, *Folded sheet features*).
+//! (`reference/sheet-metal.md`, *Sheet rules and base Face*, *Folded sheet features*).
 //!
 //! A sheet item's detail is `{"sheet": {"kind": ..., ...}}`, written by the
 //! `.ipt` and `.f3d` decoders alike. A face brings the rules its body
@@ -347,6 +347,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             Some("unfold") => self.sheet_unfold_item(sheet),
             Some("refold") => self.sheet_refold_item(sheet),
             Some("contour") => crate::contour::Contours::sheet_contour_item(self, index, sheet),
+            Some("convert") => crate::convert::Converts::sheet_convert_item(self, sheet),
             Some(kind) => Err(format!("a sheet-metal {kind}: not translated yet")),
             None => Err("a sheet-metal item of no kind".to_owned()),
         }

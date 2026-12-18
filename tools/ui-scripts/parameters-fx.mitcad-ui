@@ -21,7 +21,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters new name at '
 wait-idle
 
@@ -41,7 +41,7 @@ wait-log '^Parameter fx spare expression: Edit Formula with 7$'
 wait-log '^Formula editor opened for parameter spare with: 7$'
 focus-dialog '^Formula Editor$'
 button '^Cancel$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Formula editor for parameter spare canceled$'
 expect-no-log '^Parameter browser opened for '
 wait-idle
@@ -68,7 +68,7 @@ focus-widget formulaText
 key ctrl+a
 type '9'
 button '^OK$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^New parameter b1 expression from Edit Formula: 9$'
 wait-log '^Created user parameter b1 = 9 mm [(]mm[)] in the new row$'
 expect-no-log '^Parameter browser opened for '
@@ -89,7 +89,7 @@ button '^Edit Formula'
 wait-log '^Formula editor opened for parameter used with: 21$'
 focus-dialog '^Formula Editor$'
 button '^Cancel$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Formula editor for parameter used canceled$'
 wait-idle
 expect-model-parameter used 20
@@ -103,13 +103,13 @@ button '^Edit Formula'
 wait-log '^Formula editor opened for new parameter [(]no name[)] with:'
 focus-dialog '^Formula Editor$'
 button '^Cancel$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Formula editor for new parameter [(]no name[)] canceled$'
 expect-no-log '^Created user parameter'
 expect-no-log '^Parameter browser opened for '
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never '^Parameter browser opened for '
 expect-never 'TestDriver: FAIL'

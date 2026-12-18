@@ -425,8 +425,11 @@ void TimelineHistoryList::updateMarks() {
       }
       const QString uid = uidOf(row);
       const bool on = chosen.contains(uid);
-      if (row->isSelected() != on) {
-        row->setSelected(on);
+      // The sketch sketch mode edits, selected as its mark (mitcad#5214);
+      // not logged as selected.
+      const bool edited = !uid.isEmpty() && uid == m_owner.editedFeature();
+      if (row->isSelected() != (on || edited)) {
+        row->setSelected(on || edited);
       }
       if (on) {
         names << row->text(0);
@@ -466,6 +469,16 @@ void TimelineHistoryList::scrollToFeature(const QString& uid) {
       return;
     }
   }
+}
+
+QRect TimelineHistoryList::featureRect(const QString& uid) const {
+  for (QTreeWidgetItem* row : m_featureRows) {
+    if (row != nullptr && uidOf(row) == uid) {
+      QTreeWidgetItem* shown = row->parent() != nullptr && !row->parent()->isExpanded() ? row->parent() : row;
+      return visualItemRect(shown).intersected(viewport()->rect());
+    }
+  }
+  return QRect();
 }
 
 void TimelineHistoryList::showMarked() {
@@ -718,7 +731,25 @@ void TimelineHistoryList::hoverRow(QTreeWidgetItem* row) {
       emit m_owner.mountHoverLeft();
     }
   }
+  // The pointer left a 2D sketch's row (mitcad#5214).
+  if (m_hover != nullptr && row != m_hover && kindOf(m_hover) == Kind::Feature) {
+    const int first = firstOf(m_hover);
+    if (first >= 0 && first < m_owner.itemCount() && m_owner.itemFeature(first).uid == uidOf(m_hover) &&
+        m_owner.itemIsStepsSketch(first)) {
+      emit m_owner.sketchHoverLeft();
+    }
+  }
   m_hover = row;
+  // Resting on a 2D sketch's row brings its steps (mitcad#5214).
+  QString sketch;
+  if (row != nullptr && kindOf(row) == Kind::Feature) {
+    const int first = firstOf(row);
+    if (first >= 0 && first < m_owner.itemCount() && m_owner.itemFeature(first).uid == uidOf(row) &&
+        m_owner.itemIsStepsSketch(first)) {
+      sketch = uidOf(row);
+    }
+  }
+  m_owner.restOnSketch(sketch);
   QString uid;
   if (row != nullptr && kindOf(row) == Kind::Feature) {
     uid = uidOf(row);
@@ -1162,6 +1193,12 @@ bool TimelineHistoryList::viewportEvent(QEvent* event) {
       const QRect rect = visualItemRect(row);
       emit m_owner.mountListRequested(uidOf(row), QRect(viewport()->mapToGlobal(rect.topLeft()), rect.size()));
       return true;
+    }
+    // A 2D sketch's row: its work steps above it too (mitcad#5214), as the
+    // strip's cell; the tooltip as before.
+    if (kindOf(row) == Kind::Feature && current && m_owner.itemIsStepsSketch(first)) {
+      const QRect rect = visualItemRect(row);
+      emit m_owner.sketchStepsRequested(uidOf(row), QRect(viewport()->mapToGlobal(rect.topLeft()), rect.size()));
     }
     switch (kindOf(row)) {
     case Kind::Feature:

@@ -44,6 +44,19 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-chain-remark.mitcad-ui
 cp -R "$reported" "$work/reported" || { echo "FAIL: the reported design could not be copied" >&2; exit 1; }
 design=$(find "$work/reported" -name '*.mitcad' -type f | sort | head -1)
 [ -n "$design" ] || { echo "FAIL: no design in the reported folder" >&2; exit 1; }
+# Fillet6 (not what this test is about) names its two edges, between the
+# end face's pieces and the side, by pieces of pieces (#0#0, #0#1), as the
+# end face was split when the design was saved. Since port patch 5107
+# (mitcad#5107) the earlier roundings leave the end face's edges with the
+# wall whole and the pieces are named one level less deep (#0, #1). In the
+# copy the two edges are named by the faces' own names and their place
+# among the edges between them, which holds with either naming.
+if ! sed -e 's/)#0#1|F2:side(c21\[c24+c29,c22+c25\])}/)|F2:side(c21[c24+c29,c22+c25])}#1/' \
+  -e 's/)#0#0|F2:side(c21\[c24+c29,c22+c25\])}/)|F2:side(c21[c24+c29,c22+c25])}#0/' "$design" > "$work/design.mitcad" ||
+  ! cp "$work/design.mitcad" "$design"; then
+  echo "FAIL: the copy's Fillet6 could not be renamed" >&2
+  exit 1
+fi
 ui_start_display
 UI_WINDOW_WAIT=180 ui_start_app --ui=qt --no-mcp --open "$design"
 for _ in $(seq 1 6000); do

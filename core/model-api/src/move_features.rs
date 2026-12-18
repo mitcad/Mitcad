@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of Move Features into a Component (mitcad#171, see
-//! `commands.md`, "Moving features into components").
+//! `reference/assemblies.md`, "Moving features into components").
 
 use serde::Deserialize;
 use serde_json::{Value, json};

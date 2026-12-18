@@ -37,6 +37,15 @@ pub mod text;
 pub mod wrap;
 // Sheet metal base flanges of closed profiles (mitcad#2930).
 pub mod sheet;
+// The contours a later use of a shared sketch chose, and an extrusion's
+// start (mitcad#5199).
+pub mod contours;
+// Insert bends of a curved wall, as a conversion to sheet metal
+// (mitcad#5444).
+pub mod insert_bends;
+// The dimensions and relations of the sketches of parts saved in 2006 or
+// before (mitcad#5441).
+pub mod dims;
 
 #[cfg(test)]
 mod dressup_tests;
@@ -52,9 +61,68 @@ pub fn stream_name(configuration: u32) -> String {
     format!("Contents/Config-{configuration}-ResolvedFeatures")
 }
 
+/// The configuration's model stream, which parts saved before the feature
+/// stream was kept hold their feature tree in (mitcad#5441).
+pub fn model_stream_name(configuration: u32) -> String {
+    format!("Contents/Config-{configuration}")
+}
+
+/// The bytes of a configuration's feature tree: its feature stream
+/// ([`stream_name`]); in a part that keeps no feature stream at all (saved
+/// before the format kept one, `_MO_VERSION_3100` and older), the tree its
+/// model stream keeps, from the stream's start to the part's relations
+/// ([`archive::model_stream`], [`archive::model_tree_end`]): the nodes
+/// and their objects are laid out as in a feature stream, the differences
+/// read where they lie (a sketch record's shorter header, a dimension's
+/// value 4 bytes on, an extrusion's shorter start). None where neither is
+/// found.
+pub fn tree_stream(part: &crate::PartFile, configuration: u32) -> Option<&[u8]> {
+    if let Some(stream) = part.container.get(&stream_name(configuration)) {
+        return Some(stream);
+    }
+    if keeps_feature_streams(part) {
+        return None;
+    }
+    let model = part.container.get(&model_stream_name(configuration))?;
+    if !archive::model_stream(model) {
+        return None;
+    }
+    let tree = &model[..archive::model_tree_end(model)];
+    (!archive::nodes(tree).is_empty()).then_some(tree)
+}
+
+/// Whether the part keeps feature streams (for any configuration): parts
+/// saved since the 2007 versions do.
+fn keeps_feature_streams(part: &crate::PartFile) -> bool {
+    part.container
+        .names()
+        .any(|n| n.to_ascii_lowercase().ends_with("-resolvedfeatures"))
+}
+
+/// Why a configuration's history was not read where [`design_of_read`]
+/// gives none, in words: a part that keeps a model stream for it but no
+/// tree read in it ([`tree_stream`]) keeps its tree in a form not read yet;
+/// one without either keeps none for it (mitcad#5441).
+pub fn tree_not_read_reason(part: &crate::PartFile, configuration: u32) -> &'static str {
+    if part
+        .container
+        .get(&model_stream_name(configuration))
+        .is_some()
+        && !keeps_feature_streams(part)
+    {
+        TREE_NOT_READ_YET
+    } else {
+        "the part keeps no feature tree for its configuration"
+    }
+}
+
+/// [`tree_not_read_reason`] of a part whose tree is kept in a form the
+/// reader does not read yet.
+pub const TREE_NOT_READ_YET: &str = "the feature tree of parts of this version is not read yet";
+
 /// The design of a part's configuration; None when the part keeps no
-/// feature stream for it. The stored bodies' cylindrical faces give the
-/// holes' centres.
+/// feature tree for it that is read ([`tree_stream`]). The stored bodies'
+/// cylindrical faces give the holes' centres.
 pub fn design_of(part: &crate::PartFile, configuration: u32, label: &str) -> Option<Design> {
     design_of_read(part, configuration, label, None)
 }
@@ -68,13 +136,13 @@ pub fn design_of_read(
     label: &str,
     read: Option<&crate::PartBodies>,
 ) -> Option<Design> {
-    let stream = part.container.get(&stream_name(configuration))?;
+    let stream = tree_stream(part, configuration)?;
     let faces = stored_faces(part, configuration, &design::feature_order(stream), read);
     let mut design = design::design_with(stream, label, &faces);
     // A text without a character format is in the document's font.
     if let Some(font) = part
         .container
-        .get(&format!("Contents/Config-{configuration}"))
+        .get(&model_stream_name(configuration))
         .and_then(text::document_font)
     {
         design::texts_in_font(&mut design.dump, &font);
@@ -130,6 +198,39 @@ pub fn read_report(design: &Design, configuration: &str) -> serde_json::Value {
         });
     }
     value
+}
+
+/// An item of a part's replayed history as [`outcomes_by_kind`] reads it:
+/// its name, its object type (`Sketch` for a sketch) and its outcome
+/// (`parametric`, `partial`, `fallback` or `skipped`).
+pub struct ReplayedItem<'a> {
+    pub name: &'a str,
+    pub object_type: &'a str,
+    pub outcome: &'a str,
+}
+
+/// The outcomes of a part's features in its replay, by kind (mitcad#2930):
+/// for each kind the history read, how many of its features came in with
+/// each outcome, and (`no item`) how many the replay has no item of. A
+/// feature is its item of the same name; a feature that comes in as a
+/// sketch and a feature of one name (a hole's slot, cut as its outline) is
+/// its item that is not a sketch, a sketch its sketch. The import sums them
+/// over a corpus, so that the share of parametric features is counted per
+/// kind in every run.
+pub fn outcomes_by_kind(design: &Design, items: &[ReplayedItem]) -> serde_json::Value {
+    let mut out: std::collections::BTreeMap<&str, std::collections::BTreeMap<&str, usize>> =
+        std::collections::BTreeMap::new();
+    for f in &design.features {
+        let kind = f.kind.name();
+        let sketch = kind == "sketch";
+        let own = items
+            .iter()
+            .rfind(|i| i.name == f.name && (i.object_type == "Sketch") == sketch)
+            .or_else(|| items.iter().rfind(|i| i.name == f.name));
+        let outcome = own.map_or("no item", |i| i.outcome);
+        *out.entry(kind).or_default().entry(outcome).or_default() += 1;
+    }
+    serde_json::json!(out)
 }
 
 /// The warning a part's import gives when its feature history was looked

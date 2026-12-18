@@ -13,7 +13,7 @@ class QShowEvent;
 
 namespace mitcad {
 
-// Bindings (mitcad#809; the model's mitcad#800, commands.md "Bindings:
+// Bindings (mitcad#809; the model's mitcad#800, reference/core.md "Bindings:
 // values from expressions"): a body's appearance and material, a face's
 // appearance, a feature's suppression and the visibility of a body or an
 // occurrence follow an expression of parameters. The context menus open the

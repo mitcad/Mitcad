@@ -142,13 +142,121 @@ pub fn placement_line(local_first: bool) -> &'static str {
     }
 }
 
-/// The listed nodes when the switch is on; None while it is off.
+/// The listed nodes when the switch is on, without those the cluster's
+/// watch keeps out (`DIR/state/kept-out`, `read_kept_out`); None while it
+/// is off.
 pub fn switched_on(dir: &Path) -> Option<Vec<Listed>> {
+    switched_on_with_kept_out(dir).map(|(listed, _)| listed)
+}
+
+/// The nodes that take work and those left out, each with the reason.
+pub type Split = (Vec<Listed>, Vec<(String, String)>);
+
+/// The listed nodes when the switch is on, without those kept out by the
+/// cluster's watch, and those kept out with the reason; None while it is
+/// off.
+pub fn switched_on_with_kept_out(dir: &Path) -> Option<Split> {
+    listed_when_on(dir).map(|listed| without_kept_out(listed, &read_kept_out(dir)))
+}
+
+/// Every listed node when the switch is on, those kept out by the
+/// cluster's watch included (a caller that reads `KEPT_OUT` again while
+/// it waits); None while it is off.
+pub fn listed_when_on(dir: &Path) -> Option<Vec<Listed>> {
     if !dir.join(SWITCH).is_file() {
         return None;
     }
     let text = std::fs::read_to_string(dir.join(NODES)).unwrap_or_default();
     Some(parse_nodes(&text))
+}
+
+/// The nodes the cluster's watch keeps out (mitcad_private#374): a node
+/// whose NFS session is squeezed or whose I/O stalled gets nothing new
+/// until it has been drained, reset and found healthy again.
+pub const KEPT_OUT: &str = "state/kept-out";
+/// How often a run reads `KEPT_OUT` again (as the queue reads `NODES`).
+pub const KEPT_OUT_EVERY: Duration = Duration::from_secs(30);
+
+/// A node kept out by the cluster's watch: its address and the rest of its
+/// line (when and why, as the watch wrote it).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptOut {
+    pub ip: String,
+    pub note: String,
+}
+
+/// The lines of `KEPT_OUT`: `ip since reason...` (the address first, the
+/// rest free text). Empty lines and `#` comments are left out, and a
+/// second line of the same address.
+pub fn parse_kept_out(text: &str) -> Vec<KeptOut> {
+    let mut kept: Vec<KeptOut> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (ip, note) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        if kept.iter().any(|k| k.ip == ip) {
+            continue;
+        }
+        kept.push(KeptOut {
+            ip: ip.to_owned(),
+            note: note.trim().to_owned(),
+        });
+    }
+    kept
+}
+
+/// The nodes the cluster's watch keeps out now; an unreadable or missing
+/// file keeps none out.
+pub fn read_kept_out(dir: &Path) -> Vec<KeptOut> {
+    std::fs::read_to_string(kept_out_file(dir))
+        .map(|text| parse_kept_out(&text))
+        .unwrap_or_default()
+}
+
+/// Where the folder's `KEPT_OUT` is: in the folder itself when it is
+/// there; else, when the folder's switch is a link (a cluster folder of
+/// its own, such as the release build's, whose `enabled` links to the
+/// cluster's), in the folder the switch links into, which the watch keeps.
+pub fn kept_out_file(dir: &Path) -> PathBuf {
+    let own = dir.join(KEPT_OUT);
+    if own.exists() {
+        return own;
+    }
+    match std::fs::read_link(dir.join(SWITCH)) {
+        Ok(target) => dir
+            .join(target)
+            .parent()
+            .map_or(own, |real| real.join(KEPT_OUT)),
+        Err(_) => own,
+    }
+}
+
+/// Why a node kept out by the watch takes nothing new.
+pub fn kept_out_reason(kept: &KeptOut) -> String {
+    if kept.note.is_empty() {
+        format!("kept out by the cluster's watch ({KEPT_OUT})")
+    } else {
+        format!(
+            "kept out by the cluster's watch ({KEPT_OUT}: {})",
+            kept.note
+        )
+    }
+}
+
+/// The listed nodes without those kept out by the watch (by address or
+/// name), and those kept out with the reason.
+pub fn without_kept_out(listed: Vec<Listed>, kept: &[KeptOut]) -> Split {
+    let mut taking = Vec::new();
+    let mut left_out = Vec::new();
+    for node in listed {
+        match kept.iter().find(|k| k.ip == node.ip || k.ip == node.host) {
+            Some(k) => left_out.push((node.host, kept_out_reason(k))),
+            None => taking.push(node),
+        }
+    }
+    (taking, left_out)
 }
 
 /// A node's agent's reading.
@@ -563,15 +671,32 @@ pub fn will_take_any(c: &Candidate, m: &Movable, hosts: &[Option<Host>], caps: &
 /// holds the candidate's prediction once they have ended (a node's budget
 /// counts its running tests' memory, `node_budget`), and it refuses the
 /// candidate now only for what those tests free when they end (a slot,
-/// memory, the load or the memory floor; not a UI entry's room or a lock,
-/// which other tests do not take from it).
+/// memory, the lane's share of the memory, the load or the memory floor;
+/// not a UI entry's room or a lock, which other tests do not take from it).
+///
+/// The lane's share (`Refusal::LaneReserve`, mitcad#4946): while the
+/// check's priority lane waits, a node whose other tests hold more than
+/// their share of its memory refuses an entry outside the lane before its
+/// load is read. Without it here, a node at its CPU gate that refused an
+/// entry of `NODE_WALL` or more by the lane's share instead counted as one
+/// that will never take it; with every node so, the entry started on the
+/// machine of the run, which `for_a_node` keeps it from (the compile gate,
+/// when the lane waits and the nodes fill, is when
+/// `cli.f3d_edit_reported` started there). That share is freed as the
+/// other tests end, as a slot is. A long entry is not held back by the
+/// lane's share at all (`schedule::admit_node`), so the nodes held for one
+/// are the same.
 pub fn drains_to(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
     host.running.count > 0
         && may_leave(m, cap)
         && host.limits.budget >= c.prediction.memory
         && matches!(
             schedule::admit_node(c, &host.running, &host.now, &host.limits),
-            Err(Refusal::Parallel | Refusal::Memory | Refusal::Available | Refusal::Cpu)
+            Err(Refusal::Parallel
+                | Refusal::Memory
+                | Refusal::LaneReserve
+                | Refusal::Available
+                | Refusal::Cpu)
         )
 }
 
@@ -865,11 +990,21 @@ pub struct Node {
     /// here) after it was left out.
     pub started: usize,
     pub again_here: usize,
+    /// Kept out by the cluster's watch now (`KEPT_OUT`, read again every
+    /// `KEPT_OUT_EVERY`): no new test starts there, its running tests end
+    /// there (the watch drains it before a reset).
+    pub kept_out: Option<String>,
 }
 
 impl Node {
     pub fn up(&self) -> bool {
         self.down.is_none()
+    }
+
+    /// Whether a new test may start there: up and not kept out by the
+    /// cluster's watch.
+    pub fn takes_new(&self) -> bool {
+        self.up() && self.kept_out.is_none()
     }
 
     /// The agent's last reading and when it came.
@@ -890,6 +1025,10 @@ pub struct Cluster {
     pub reserve: u64,
     /// The listed nodes left out at the start, with the reason.
     pub left_out: Vec<(String, String)>,
+    /// The cluster's folder, for `KEPT_OUT`.
+    dir: PathBuf,
+    /// When `KEPT_OUT` was last read.
+    kept_read: Option<Instant>,
 }
 
 impl Cluster {
@@ -908,11 +1047,14 @@ impl Cluster {
         reserve: u64,
         kept_out: &[String],
     ) -> Option<Cluster> {
-        let listed = switched_on(dir)?;
-        if listed.is_empty() {
+        let (listed, watch_kept) = switched_on_with_kept_out(dir)?;
+        if listed.is_empty() && watch_kept.is_empty() {
             return None;
         }
         let (listed, mut left_out) = keep_out(listed, kept_out);
+        // The nodes the cluster's watch keeps out (mitcad_private#374) are
+        // not asked: a node whose file system stalls would hold the probe.
+        left_out.extend(watch_kept);
         let agents: Vec<Agent> = listed.iter().map(|n| Agent::start(n.ip.clone())).collect();
         let probes_dir = out.join("nodes");
         let _ = std::fs::create_dir_all(&probes_dir);
@@ -959,6 +1101,7 @@ impl Cluster {
                     down: None,
                     started: 0,
                     again_here: 0,
+                    kept_out: None,
                 }),
             }
         }
@@ -966,9 +1109,54 @@ impl Cluster {
             nodes,
             reserve,
             left_out,
+            dir: dir.to_owned(),
+            kept_read: Some(Instant::now()),
         })
     }
 
+    /// Reads `KEPT_OUT` again when `KEPT_OUT_EVERY` has passed since the
+    /// last read and marks the run's nodes: a node kept out by the
+    /// cluster's watch takes no new test (`Node::takes_new`) while its
+    /// running tests end there; a node no longer listed takes tests again.
+    /// Returns the changes as lines for the run's output.
+    pub fn refresh_kept_out(&mut self, now: Instant) -> Vec<String> {
+        if self
+            .kept_read
+            .is_some_and(|at| now.saturating_duration_since(at) < KEPT_OUT_EVERY)
+        {
+            return Vec::new();
+        }
+        self.kept_read = Some(now);
+        mark_kept_out(&mut self.nodes, &read_kept_out(&self.dir))
+    }
+}
+
+/// Marks the nodes the watch keeps out (`kept`) and clears the others;
+/// the changes as lines (`Cluster::refresh_kept_out`).
+fn mark_kept_out(nodes: &mut [Node], kept: &[KeptOut]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for node in nodes {
+        let now = kept
+            .iter()
+            .find(|k| k.ip == node.listed.ip || k.ip == node.listed.host)
+            .map(kept_out_reason);
+        match (&node.kept_out, &now) {
+            (None, Some(reason)) => lines.push(format!(
+                "node {} takes no new test: {reason}; its running tests end there",
+                node.listed.host
+            )),
+            (Some(_), None) => lines.push(format!(
+                "node {} takes tests again: the cluster's watch no longer keeps it out",
+                node.listed.host
+            )),
+            _ => {}
+        }
+        node.kept_out = now;
+    }
+    lines
+}
+
+impl Cluster {
     /// The run's first line on the cluster.
     pub fn line(&self) -> String {
         let taking: Vec<String> = self
@@ -1471,6 +1659,91 @@ mod tests {
         let (kept, left_out) = keep_out(listed, &[]);
         assert_eq!(kept.len(), 3);
         assert!(left_out.is_empty());
+    }
+
+    #[test]
+    fn the_nodes_the_watch_keeps_out_get_nothing_new() {
+        // mitcad_private#374: the cluster's watch lists a node whose NFS
+        // session is squeezed in DIR/state/kept-out until its reset passes.
+        let kept = parse_kept_out(
+            "# kept out by the watch\n\
+             10.0.0.2 2026-12-17T10:00:00+02:00 NFSSLOT 1 of 16 slots\n\
+             \n10.0.0.2 later line\nnode-c\n",
+        );
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0].ip, "10.0.0.2");
+        assert_eq!(
+            kept[0].note,
+            "2026-12-17T10:00:00+02:00 NFSSLOT 1 of 16 slots"
+        );
+        assert_eq!(kept[1].note, "");
+        let listed = parse_nodes("10.0.0.1 m1 node-a\n10.0.0.2 m2 node-b\n10.0.0.3 m3 node-c\n");
+        let (taking, left_out) = without_kept_out(listed, &kept);
+        let ips: Vec<&str> = taking.iter().map(|n| n.ip.as_str()).collect();
+        assert_eq!(ips, ["10.0.0.1"]);
+        assert_eq!(left_out[0].0, "node-b");
+        assert!(left_out[0].1.contains("kept out by the cluster's watch"));
+        assert!(left_out[0].1.contains("NFSSLOT 1 of 16 slots"));
+        assert_eq!(left_out[1].0, "node-c");
+
+        // Through the cluster's folder, as every caller reads it.
+        let dir =
+            std::env::temp_dir().join(format!("mitcad-testrun-kept-out-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        std::fs::write(dir.join(SWITCH), "").unwrap();
+        std::fs::write(dir.join(NODES), "10.0.0.1 m1 node-a\n10.0.0.2 m2 node-b\n").unwrap();
+        // No file: none kept out.
+        assert!(read_kept_out(&dir).is_empty());
+        assert_eq!(switched_on(&dir).unwrap().len(), 2);
+        std::fs::write(dir.join(KEPT_OUT), "10.0.0.2 since 10:00 NFSSTALL\n").unwrap();
+        let on = switched_on(&dir).unwrap();
+        assert_eq!(on.len(), 1);
+        assert_eq!(on[0].host, "node-a");
+        let (on, kept) = switched_on_with_kept_out(&dir).unwrap();
+        assert_eq!(on.len(), 1);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].0, "node-b");
+        // The callers that read it again while they wait get every node.
+        assert_eq!(listed_when_on(&dir).unwrap().len(), 2);
+        // An unreadable file (here a folder) keeps no node out.
+        std::fs::remove_file(dir.join(KEPT_OUT)).unwrap();
+        std::fs::create_dir_all(dir.join(KEPT_OUT)).unwrap();
+        assert!(read_kept_out(&dir).is_empty());
+        assert_eq!(switched_on(&dir).unwrap().len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cluster_folder_whose_switch_links_reads_the_kept_out_nodes_where_it_links() {
+        // The release build's cluster folder has a nodes.txt of its own and
+        // links its switch to the cluster's (mitcad_private#374).
+        let base = std::env::temp_dir().join(format!(
+            "mitcad-testrun-kept-out-link-{}",
+            std::process::id()
+        ));
+        let cluster = base.join("cluster");
+        let release = base.join("release");
+        std::fs::create_dir_all(cluster.join("state")).unwrap();
+        std::fs::create_dir_all(&release).unwrap();
+        std::fs::write(cluster.join(SWITCH), "").unwrap();
+        std::fs::write(cluster.join(KEPT_OUT), "10.0.0.2 since NFSSLOT\n").unwrap();
+        std::os::unix::fs::symlink(cluster.join(SWITCH), release.join(SWITCH)).unwrap();
+        std::fs::write(
+            release.join(NODES),
+            "10.0.0.1 m1 node-a\n10.0.0.2 m2 node-b\n",
+        )
+        .unwrap();
+        assert_eq!(kept_out_file(&release), cluster.join(KEPT_OUT));
+        let on = switched_on(&release).unwrap();
+        assert_eq!(on.len(), 1);
+        assert_eq!(on[0].host, "node-a");
+        // A file of the folder's own goes first.
+        std::fs::create_dir_all(release.join("state")).unwrap();
+        std::fs::write(release.join(KEPT_OUT), "").unwrap();
+        assert_eq!(kept_out_file(&release), release.join(KEPT_OUT));
+        assert_eq!(switched_on(&release).unwrap().len(), 2);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
@@ -2319,5 +2592,86 @@ mod tests {
         let tiny = test(30.0, 0.1, 0.25);
         assert_eq!(fill(&threads, &tiny), 18);
         assert_eq!(fill(&hybrid, &tiny), 10);
+    }
+
+    #[test]
+    fn the_edit_test_of_mitcad_4946_waits_for_a_node() {
+        // mitcad#4946: `cli.f3d_edit_reported`, predicted 177 to 235 s from
+        // its runs on nodes, was no long entry and started on the machine
+        // of the run at the compile gate in 11 of the 18 checks from
+        // bundle-dev-952 to -966 (that machine calm for a moment, the
+        // nodes at their CPU gate), where it ran 292 to 401 s beside the
+        // next bundle's build (170 to 258 s on a node). Under mitcad#4906's
+        // rule (`NODE_WALL`) it waits for a node in all of them, without
+        // being a long entry.
+        for wall in [177.0, 235.0] {
+            assert!(!schedule::long_entry(&test(wall, 1.6, 0.8)));
+            assert!(for_a_node(wall, false, 0.1, 0.9, true));
+            assert!(for_a_node(wall, false, 0.95, 0.9, false));
+        }
+        // 17 one-core tests of the node's 18 under its gate: it refuses the
+        // 1.6 cores now and will take them once one of those has ended.
+        let edit = test(180.0, 1.6, 0.8);
+        let busy: Vec<Candidate> = (0..17).map(|_| test(100.0, 1.0, 0.25)).collect();
+        let (host, cap) = node(12.0, &busy);
+        let plain = movable_of(&edit);
+        assert!(!takes(&edit, &plain, host.as_ref().unwrap(), cap));
+        let will = will_take(&edit, &plain, host.as_ref().unwrap(), cap);
+        assert!(will);
+        let waits = Movable {
+            for_a_node: for_a_node(edit.prediction.wall, false, 0.1, 0.9, will),
+            ..plain
+        };
+        let short = test(60.0, 1.0, 0.5);
+        let movable = [waits, movable_of(&short)];
+        // Not here; a short test still starts here.
+        assert_eq!(here_first(&movable, &[cap]), vec![1]);
+        // The node is not held for it (no long entry): a one-core test,
+        // which fits under the gate (0.85 + 0.05), takes the room meanwhile.
+        let candidates = [edit.clone(), short.clone()];
+        assert_eq!(place(&candidates, &movable, &[host], &[cap]), Some((1, 0)));
+        // With room for it, the node takes it before the shorter test.
+        let (roomy, cap) = node(14.0, &busy[..2]);
+        assert_eq!(place(&candidates, &movable, &[roomy], &[cap]), Some((0, 0)));
+    }
+
+    #[test]
+    fn a_node_refusing_by_the_lanes_share_will_take_the_entry_later() {
+        // mitcad#4946: at the compile gate the check's priority lane waits
+        // while the nodes fill. A node at its CPU gate whose other tests
+        // hold more than their share of its memory refuses
+        // `cli.f3d_edit_reported` (180 s, 1.6 cores, 2 GiB) by the lane's
+        // share before its load is read. That share is freed as those tests
+        // end, so the node will take it: it waits for the node rather than
+        // starting on the calm machine of the run.
+        let edit = test(180.0, 1.6, 2.0);
+        let busy: Vec<Candidate> = (0..10).map(|_| test(100.0, 1.9, 1.0)).collect();
+        let (host, cap) = node(6.0, &busy);
+        let mut host = host.unwrap();
+        host.now.lane_waiting = true;
+        assert_eq!(
+            schedule::admit_node(&edit, &host.running, &host.now, &host.limits),
+            Err(Refusal::LaneReserve)
+        );
+        let plain = movable_of(&edit);
+        assert!(!takes(&edit, &plain, &host, cap));
+        assert!(drains_to(&edit, &plain, &host, cap));
+        let will = will_take_any(&edit, &plain, &[Some(host.clone())], &[cap]);
+        assert!(will);
+        let waits = Movable {
+            for_a_node: for_a_node(edit.prediction.wall, false, 0.1, 0.9, will),
+            ..plain
+        };
+        assert!(here_first(&[waits], &[cap]).is_empty());
+        // A long entry is not held back by the lane's share: the node is
+        // held for one only for what it is (its load here), as before.
+        let long = test(300.0, 1.6, 2.0);
+        assert_eq!(
+            schedule::admit_node(&long, &host.running, &host.now, &host.limits),
+            Err(Refusal::Cpu)
+        );
+        // An idle node refuses nothing for its tests: none to wait for.
+        let (idle, idle_cap) = node(14.0, &[]);
+        assert!(!drains_to(&edit, &plain, idle.as_ref().unwrap(), idle_cap));
     }
 }

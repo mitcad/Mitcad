@@ -1,0 +1,413 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a cone's rim chamfered alone exactly as wide across the top as a
+round notch's radius, and narrower, the notch beside the cone's seam
+(mitcad#5338, follow-up of mitcad#5283).
+
+The case: a cone frustum of 25 to 10 over 50, a round notch (a cylinder of
+radius 1.2, 10 deep) centred on its top's rim, its axis 0.12001 rad from
+the cone's seam (its near side just past the seam's end), the rim alone
+chamfered 1 down the cone and 1.2 across the top (the top's contact, a
+circle of radius 8.8, touches the notch's innermost point) or 1.1 (the
+notch takes the top's contact too). At 1.2 the result was valid but 0.017
+over the exact volume (the rim walked as a B-spline, its end over the notch
+closed by a three-sided corner); at 1.1 it was invalid.
+
+- SplitKPart's AdjustParam (ChFi3d_Builder_SpKP.cxx): the top's contact,
+  a closed line touching an edge of its face at one point, has one domain
+  of a whole period from that point round to it. Its two ends, taken into
+  the period, fell together, the domain became one of no length, no piece
+  paired with the cone's contact, and the rim's analytic bevel was dropped
+  for a walk. Such a domain (longer than half the period, of no length in
+  it) now runs round from its start, as a domain across the reference
+  parameter does, but only where neither contact was hatched on its
+  face's boundary (snap1 and snap2 zero). A blend whose other contact runs
+  along an edge of its face takes that face away: a boss's foot rounded as
+  wide as the boss's side is high, its contact on the plate touching the
+  plate's edge at one point, was built with the side kept and the solid
+  invalid; it keeps its old result (the kernel's fillet refuses it, and
+  the import builds it its own way).
+- ChFi3d_KPartAcrossSeamAtEnd (ChFi3d_Builder_2.cxx, mitcad#3470): the
+  analytic piece ends at the cone's seam and a walked end piece goes on to
+  the notch's wall. Its contact on the cone ends on the wall's edge; its
+  contact on the top was run on past that section for the end's corner,
+  along the spine's straight extension past the free end, up to the
+  notch's edge (0.035 off the cone's line at 1.2), so the end piece was
+  not found on the analytic piece's lines and stayed a walk: at 1.2 the
+  rim's two ends were then not joined over the notch
+  (ChFi3d_JoinAcrossNotches takes analytic ends only), at 1.1 the end was
+  cut inexactly. Now, where the end piece's contact on the seam's side
+  ends on an edge and its other contact is off the analytic line, the
+  analytic piece is carried on up to the section through the first
+  contact's end (the section of an analytic blend through a point of one
+  contact meets the other where it comes nearest), the end piece's
+  contacts checked up to that section; and where the analytic line on the
+  other side crosses the edge the walk ran on to (not where it only
+  touches it), on to that crossing, the end skewed as SplitKPart leaves an
+  analytic piece whose two contacts end on edges (at 1.1: the notch's wall
+  then cuts it, as with the notch away from the seam). The spine parameter
+  of the new end is searched in the period round the piece's end.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5338.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 2f8c244d..2a866390 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -32260,8 +32260,35 @@ static bool ChFi3d_KPartAcrossSeamAtEnd(
+   const auto aDefined = [](const double f, const double l, const bool periodic, const double t) {
+     return periodic || (t >= f - Precision::PConfusion() && t <= l + Precision::PConfusion());
+   };
++  // (mitcad#5338) E's contact on side ns ending on an edge of its face, and
++  // its contact on the other side, no, run on past that section off P's
++  // line: the walk run on for the end's corner, its contact on side ns out
++  // of its face, along the spine's straight extension past a free end (a
++  // cone's rim chamfered alone 1.2 or 1.1 across the top, a round notch of
++  // radius 1.2 beside the cone's seam: the top's contact run on up to the
++  // notch's edge, 0.035 off the cone's line at 1.2 across). P is then
++  // carried on up to the section through E's end on side ns (the section of
++  // an analytic blend through a point of a contact meets the other contact
++  // where it comes nearest), as where the contact on side no meets no edge
++  // (wider across the top), or, where P's line on side no crosses the edge
++  // the walk ran on to, on to that crossing (below). Before, the end piece
++  // stayed a walk past the seam: at 1.2 the rim's two ends were then not
++  // joined over the notch (0.017 too much material), at 1.1 the solid was
++  // invalid.
++  bool aCut = false;
++  if (E->Vertex(isFirst, ns).IsOnArc() && !E->Vertex(isFirst, ns).IsVertex() && P->Interference(no).LineIndex() > 0
++      && !DStr.Curve(P->Interference(no).LineIndex()).Curve().IsNull())
++  {
++    const ChFiDS_FaceInterference& FE = E->Interference(no);
++    const double                   aTol =
++      std::max(10. * tol3d, FE.LineIndex() > 0 ? DStr.Curve(FE.LineIndex()).Tolerance() : 0.);
++    GeomAPI_ProjectPointOnCurve aPr(E->Vertex(isFirst, no).Point(),
++                                    DStr.Curve(P->Interference(no).LineIndex()).Curve());
++    aCut = aPr.NbPoints() == 0 || aPr.LowerDistance() > aTol;
++  }
+   // P's lines carried on to E's end: each E's end point on P's line, beyond
+-  // P's end, E's middle on it too.
++  // P's end, E's middle on it too. (Where cut, E's contacts up to the
++  // section only.)
+   double tEnd[3] = {0., 0., 0.};
+   for (int s = 1; s <= 2; s++)
+   {
+@@ -32279,13 +32306,41 @@ static bool ChFi3d_KPartAcrossSeamAtEnd(
+       return false;
+     }
+     const double aTol = std::max(10. * tol3d, DStr.Curve(FE.LineIndex()).Tolerance());
+-    const gp_Pnt PE   = E->Vertex(isFirst, s).Point();
+-    GeomAPI_ProjectPointOnCurve aPr(PE, C);
+-    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > aTol)
++    double       t    = 0.;
++    // (Where cut, the parameter on E's line at the section, for its middle.)
++    double tE = 0.;
++    if (aCut && s == no)
+     {
+-      return aRefuse("the end piece's end is off the analytic piece's line");
++      if (!ChFi3d_KPartLineParam(DStr, P, no, E->Vertex(isFirst, ns).Point(), t))
++      {
++        return aRefuse("no section through the end piece's end");
++      }
++      GeomAPI_ProjectPointOnCurve aPrE(C->Value(t), CE);
++      if (aPrE.NbPoints() == 0 || aPrE.LowerDistance() > aTol)
++      {
++        return aRefuse("the end piece's end is off the analytic piece's line");
++      }
++      tE = aPrE.LowerDistanceParameter();
++    }
++    else
++    {
++      const gp_Pnt                PE = E->Vertex(isFirst, s).Point();
++      GeomAPI_ProjectPointOnCurve aPr(PE, C);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > aTol)
++      {
++        return aRefuse("the end piece's end is off the analytic piece's line");
++      }
++      t = aPr.LowerDistanceParameter();
++      if (aCut)
++      {
++        GeomAPI_ProjectPointOnCurve aPrE(PE, CE);
++        if (aPrE.NbPoints() == 0 || aPrE.LowerDistance() > aTol)
++        {
++          return aRefuse("the end piece's end is off its line");
++        }
++        tE = aPrE.LowerDistanceParameter();
++      }
+     }
+-    double       t  = aPr.LowerDistanceParameter();
+     const double pJ = FI.Parameter(isFirst);
+     const double pK = FI.Parameter(!isFirst);
+     if (C->IsPeriodic())
+@@ -32304,7 +32359,8 @@ static bool ChFi3d_KPartAcrossSeamAtEnd(
+     {
+       return aRefuse("the analytic piece's curves end at its end");
+     }
+-    const gp_Pnt aMid = CE->Value(0.5 * (FE.FirstParameter() + FE.LastParameter()));
++    const gp_Pnt aMid = CE->Value(aCut ? 0.5 * (FE.Parameter(!isFirst) + tE)
++                                       : 0.5 * (FE.FirstParameter() + FE.LastParameter()));
+     GeomAPI_ProjectPointOnCurve aPrM(aMid, C);
+     if (aPrM.NbPoints() == 0 || aPrM.LowerDistance() > aTol)
+     {
+@@ -32344,14 +32400,164 @@ static bool ChFi3d_KPartAcrossSeamAtEnd(
+     Y->ChangeInterference(s).SetParameter(tEnd[s], isFirst);
+     Y->ChangeVertex(isFirst, s) = E->Vertex(isFirst, s);
+   }
++  // (Where cut and P's line on side no crosses the edge E's contact there ran
++  // on to: that line carried on to the crossing instead, the end skewed as
++  // SplitKPart leaves an analytic piece's end whose two contacts end on
++  // edges of their faces, for the end's cut by the face beyond (the notch's
++  // wall where the notch takes the top's contact too: the rim chamfered 1.1
++  // across). Not where the line only touches the edge (1.2 across, the
++  // notch's innermost point on the top's contact): the section there.)
++  double WEnd = isFirst ? E->FirstSpineParam() : E->LastSpineParam();
++  bool   aToArc = false;
++  // (The spine parameter W of P's section through the point of parameter t
++  // on its line of side s, past P's end: P's lines taken in the period
++  // round P's end, which the crossing may lie beyond half the period from
++  // P's middle; the search from P's end on, out to Wb at most four times as
++  // far from P's end.)
++  const auto aSectionW = [&](const int s, const double t, const double Wb, double& W) {
++    const occ::handle<Geom_Curve>& Cs  = DStr.Curve(P->Interference(s).LineIndex()).Curve();
++    const double                   pJs = P->Interference(s).Parameter(isFirst);
++    const auto                     aLineParam = [&](const double w, double& tw) {
++      GeomAPI_ProjectPointOnCurve aPr(Spine->Value(w), Cs);
++      if (aPr.NbPoints() == 0)
++      {
++        return false;
++      }
++      tw = aPr.LowerDistanceParameter();
++      if (Cs->IsPeriodic())
++      {
++        tw = ElCLib::InPeriod(tw, pJs - 0.5 * Cs->Period(), pJs + 0.5 * Cs->Period());
++      }
++      return true;
++    };
++    const double WP = isFirst ? P->FirstSpineParam() : P->LastSpineParam();
++    double       ta = 0., tb = 0., a = WP, b = Wb;
++    bool         aIn = false;
++    for (int k = 1; k <= 4 && !aIn; k++)
++    {
++      b   = WP + k * (Wb - WP);
++      aIn = aLineParam(a, ta) && aLineParam(b, tb) && (ta - t) * (tb - t) <= 0.;
++    }
++    if (!aIn)
++    {
++      return false;
++    }
++    for (int it = 0; it < 60; it++)
++    {
++      const double m  = 0.5 * (a + b);
++      double       tm = 0.;
++      if (!aLineParam(m, tm))
++      {
++        return false;
++      }
++      if ((tm - t) * (ta - t) > 0.)
++      {
++        a  = m;
++        ta = tm;
++      }
++      else
++      {
++        b = m;
++      }
++    }
++    W = 0.5 * (a + b);
++    return true;
++  };
++  if (aCut && E->Vertex(isFirst, no).IsOnArc() && !E->Vertex(isFirst, no).IsVertex())
++  {
++    const ChFiDS_FaceInterference&   FI = P->Interference(no);
++    const occ::handle<Geom_Curve>&   C  = DStr.Curve(FI.LineIndex()).Curve();
++    const occ::handle<Geom2d_Curve>& PF = FI.PCurveOnFace();
++    const TopoDS_Edge&               aA = E->Vertex(isFirst, no).Arc();
++    TopoDS_Face                      Fo = TopoDS::Face(DStr.Shape(P->Index(no)));
++    Fo.Orientation(TopAbs_FORWARD);
++    double                          af = 0., al = 0.;
++    const occ::handle<Geom2d_Curve> aPA = BRep_Tool::CurveOnSurface(aA, Fo, af, al);
++    const double                    pJ  = FI.Parameter(isFirst);
++    const double                    pK  = FI.Parameter(!isFirst);
++    double                          aBest = RealLast(), tX = 0., aX = 0.;
++    if (!aPA.IsNull())
++    {
++      // (Crossings found as points, or, where the curves are circles, as
++      // segments of no length: their middles.)
++      Geom2dAPI_InterCurveCurve anInter(PF, new Geom2d_TrimmedCurve(aPA, af, al), Precision::PConfusion());
++      NCollection_Sequence<gp_XY> aX12;
++      for (int i = 1; i <= anInter.NbPoints(); i++)
++      {
++        const IntRes2d_IntersectionPoint& aIP = anInter.Intersector().Point(i);
++        aX12.Append(gp_XY(aIP.ParamOnFirst(), aIP.ParamOnSecond()));
++      }
++      for (int i = 1; i <= anInter.NbSegments(); i++)
++      {
++        const IntRes2d_IntersectionSegment& aSg = anInter.Intersector().Segment(i);
++        if (aSg.HasFirstPoint() && aSg.HasLastPoint())
++        {
++          aX12.Append(0.5
++                      * gp_XY(aSg.FirstPoint().ParamOnFirst() + aSg.LastPoint().ParamOnFirst(),
++                              aSg.FirstPoint().ParamOnSecond() + aSg.LastPoint().ParamOnSecond()));
++        }
++      }
++      for (const gp_XY& aX12i : aX12)
++      {
++        double t = aX12i.X();
++        if (C->IsPeriodic())
++        {
++          t = ElCLib::InPeriod(t, pJ - 0.5 * C->Period(), pJ + 0.5 * C->Period());
++        }
++        gp_Pnt2d aP;
++        gp_Vec2d d1, d2;
++        PF->D1(t, aP, d1);
++        aPA->D1(aX12i.Y(), aP, d2);
++        // (Past P's end, across the edge.)
++        if ((t - pJ) * (pJ - pK) <= 0. || d1.Magnitude() <= gp::Resolution() || d2.Magnitude() <= gp::Resolution()
++            || std::abs(d1.Normalized().Crossed(d2.Normalized())) <= 1.e-3 || std::abs(t - pJ) >= aBest)
++        {
++          continue;
++        }
++        aBest = std::abs(t - pJ);
++        tX    = t;
++        aX    = aX12i.Y();
++      }
++    }
++    const occ::handle<Geom2d_Curve>& PS = FI.PCurveOnSurf();
++    if (aBest < RealLast() && aDefined(C->FirstParameter(), C->LastParameter(), C->IsPeriodic(), tX)
++        && aDefined(PF->FirstParameter(), PF->LastParameter(), PF->IsPeriodic(), tX)
++        && aDefined(PS->FirstParameter(), PS->LastParameter(), PS->IsPeriodic(), tX))
++    {
++      double Wb = WEnd;
++      if (!aSectionW(no, tX, WEnd, Wb))
++      {
++        return aRefuse("no spine parameter of the end piece's crossing");
++      }
++      tEnd[no]            = tX;
++      WEnd                = Wb;
++      ChFiDS_CommonPoint& CP = Y->ChangeVertex(isFirst, no);
++      CP.SetPoint(C->Value(tX));
++      CP.SetArc(CP.Tolerance(), aA, aX, CP.TransitionOnArc());
++      CP.SetParameter(WEnd);
++      Y->ChangeInterference(no).SetParameter(tX, isFirst);
++      aToArc = true;
++    }
++  }
++  if (aCut && !aToArc)
++  {
++    if (!aSectionW(ns, tEnd[ns], WEnd, WEnd))
++    {
++      return aRefuse("no spine parameter of the end piece's section");
++    }
++    ChFiDS_CommonPoint& CP = Y->ChangeVertex(isFirst, no);
++    CP.Reset();
++    CP.SetPoint(DStr.Curve(P->Interference(no).LineIndex()).Curve()->Value(tEnd[no]));
++    CP.SetParameter(WEnd);
++  }
+   if (isFirst)
+   {
+-    Y->FirstSpineParam(E->FirstSpineParam());
++    Y->FirstSpineParam(WEnd);
+     Y->FirstExtensionValue(E->FirstExtensionValue());
+   }
+   else
+   {
+-    Y->LastSpineParam(E->LastSpineParam());
++    Y->LastSpineParam(WEnd);
+     Y->LastExtensionValue(E->LastExtensionValue());
+   }
+   // Split back from the seam: YP with P's other end, YE with the end.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index 75a99abf..80f6dad3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -181,12 +181,22 @@ static occ::handle<ChFiDS_SurfData> CpSD(TopOpeBRepDS_DataStructure&         DSt
+ 
+ //=================================================================================================
+ 
++// (mitcad#5338) Whether hatch domain Dom, its two ends found, runs over more
++// than half of the line's period: a closed line inside its face but at
++// one point of its boundary.
++static bool IsWholePeriod(const HatchGen_Domain& Dom, const double period)
++{
++  return period > 0. && Dom.HasFirstPoint() && Dom.HasSecondPoint()
++         && Dom.SecondPoint().Parameter() - Dom.FirstPoint().Parameter() > 0.5 * period;
++}
++
+ static bool AdjustParam(const HatchGen_Domain& Dom,
+                         double&                f,
+                         double&                l,
+                         const double           wref,
+                         const double           period,
+-                        const double           pitol)
++                        const double           pitol,
++                        const bool             RunsRound = false)
+ {
+   if (Dom.HasFirstPoint())
+   {
+@@ -209,9 +219,18 @@ static bool AdjustParam(const HatchGen_Domain& Dom,
+     return false;
+   }
+ 
++  // (A domain of a whole period, a closed line touching an edge of its face
++  // at one point, its two ends at that point: its ends taken into the
++  // period fall together. It runs round from f, as a domain across wref
++  // does: a cone's rim chamfered exactly as wide across the top as a round
++  // notch's radius, the top's contact touching the notch's innermost point,
++  // mitcad#5338; its domain became one of no length and the rim's analytic
++  // bevel was dropped for a walk. Only where RunsRound: where SplitKPart
++  // found neither contact on its face's boundary.)
++  const bool aWhole = RunsRound && IsWholePeriod(Dom, period);
+   f = ElCLib::InPeriod(f, wref - pitol, wref + period - pitol);
+   l = ElCLib::InPeriod(l, wref + pitol, wref + period + pitol);
+-  if (l < f)
++  if (l < f || (aWhole && l - f <= pitol))
+   {
+     f -= period;
+     return true;
+@@ -2321,13 +2340,36 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+       }
+     }
+ 
++    // (mitcad#5338) A domain of a whole period, a closed contact inside its
++    // face but at one point of an edge, runs round (AdjustParam) only where
++    // neither contact was hatched on its face's boundary (snap1, snap2:
++    // HatchOnBoundary, HatchOffConcaveEdges). A blend whose contact runs
++    // along an edge of its face takes that face away: a boss's foot rounded
++    // as wide as the boss's side is high, its contact on the side along the
++    // side's bottom edge, its contact on the plate touching the plate's edge
++    // at one point. Its domain on the plate falls to no length there, as
++    // before, and the blend is not built here; it was built with the side
++    // kept, the solid invalid.
++    bool aRunsRound = false;
++    if (snap1 == 0. && snap2 == 0.)
++    {
++      for (int i = 1; i <= Nb1 && !aRunsRound; i++)
++      {
++        aRunsRound = IsWholePeriod(H1.Domain(iH1, i), period1);
++      }
++      for (int j = 1; j <= Nb2 && !aRunsRound; j++)
++      {
++        aRunsRound = IsWholePeriod(H2.Domain(iH2, j), period2);
++      }
++    }
++
+     // Filling of SurfData
+     NCollection_Sequence<int> ion1, ion2;
+     for (int i = 1; i <= Nb1; i++)
+     {
+       const HatchGen_Domain& Dom1     = H1.Domain(iH1, Ind1(i));
+       int                    nbcoup1  = 1;
+-      bool                   acheval1 = AdjustParam(Dom1, f1, l1, wref, period1, pitol);
++      bool                   acheval1 = AdjustParam(Dom1, f1, l1, wref, period1, pitol, aRunsRound);
+       if (acheval1)
+       {
+         nbcoup1 = 2;
+@@ -2338,7 +2380,7 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+         {
+           const HatchGen_Domain& Dom2     = H2.Domain(iH2, j);
+           int                    nbcoup2  = 1;
+-          bool                   acheval2 = AdjustParam(Dom2, f2, l2, wref, period2, pitol);
++          bool                   acheval2 = AdjustParam(Dom2, f2, l2, wref, period2, pitol, aRunsRound);
+           if (acheval2)
+           {
+             nbcoup2 = 2;

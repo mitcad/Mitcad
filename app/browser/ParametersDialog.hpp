@@ -75,6 +75,11 @@ public:
   };
   void setNavigation(Navigation navigation) { m_navigation = std::move(navigation); }
 
+  // The design whose parameters these are (mitcad#5185), given by its
+  // window as its name changes: the title is "Parameters — <design>", as a
+  // floated panel's (designCueTitle), "Parameters" without a name.
+  void setDesignName(const QString& design);
+
 private:
   // Limits' columns come after the first six (whose numbers test scripts
   // use); a user parameter's delete button last (mitcad#2202).

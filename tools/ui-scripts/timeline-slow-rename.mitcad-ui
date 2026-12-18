@@ -17,6 +17,8 @@
 #   9. F2 on the selected feature opens the editor after a first click
 #      on it (mitcad#4695): Enter renames Sketch1 Profile, Esc keeps
 #      Plane1's name.
+#  10. With Fillet's panel open, the slow second click on Plane1 is
+#      refused as the menu's Rename (mitcad#5426): no editor.
 # Run by tools/ui-timeline-slow-rename-test.sh (Linux) in the Floating and
 # the Docked layout; the runner counts the edits and the editors.
 expect-ever 'View area'
@@ -143,4 +145,27 @@ wait-idle
 sleep 500
 expect-no-log '^Renamed Plane1 to '
 expect-no-log '^Timeline slow click '
+
+# 10. With Fillet's panel open (mitcad#5426, GitHub mitcad/Mitcad#1741): a
+# first click on Plane1 leaves it the only feature selected, a second one
+# after the double-click interval is refused as the menu's Rename, in the
+# band; no editor opens.
+sleep 1000
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-idle
+click-logged '^Timeline Plane1 at '
+wait-idle
+sleep 1000
+mark
+click-logged '^Timeline Plane1 at '
+wait-log '^Timeline slow click rename of Plane1 refused: Finish the command or the sketch first[.]$' 10
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-idle
+expect-no-log '^Renaming |^Timeline rename editor at '
+mark
+key Escape
+expect-log '^Command Fillet cancelled'
+wait-idle
 expect-never '^Renamed Plane1 to |Recompute failed|TestDriver: FAIL'

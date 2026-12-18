@@ -51,6 +51,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Vec.hxx>
 
+#include "../src/cut_away.hpp"
 #include "../src/face_join.hpp"
 #include "../src/history.hpp"
 #include "check.hpp"
@@ -1098,6 +1099,39 @@ void test_cut_of_a_hole_ending_on_a_passage_of_its_diameter() {
   CHECK_NEAR_TOL(removed(70.98798001480884), on_axis, 1e-4);
 }
 
+void test_cut_away_completely_within_the_tolerance() {
+  // A cut that leaves nothing of its target is taken as the target cut away
+  // only where the target lies within the tool (mitcad#2979), now to the
+  // import's geometric tolerance (mitcad#5280): an imported design's final
+  // body stored in the file, cut by the replay's for the trace, the two
+  // within 0.0007 mm of each other and the file's 1.24e-6 larger in volume,
+  // left nothing and was refused as a loss of the body's faces.
+  const Shape tool(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 10)).Shape());
+  // 0.0005 mm taller: 0.05 mm3 (5e-5) more than the tool, a film far
+  // thinner than the tolerance.
+  const Shape taller(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 10.0005)).Shape());
+  CHECK(detail::lies_within(taller, tool));
+  // 0.5 mm taller: beyond the tolerance's film.
+  const Shape much_taller(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 10.5)).Shape());
+  CHECK(!detail::lies_within(much_taller, tool));
+  // A fin of 0.02 mm3 standing 2 mm out of the top: within the film by its
+  // volume, but its top lies far outside the tool.
+  BRepAlgoAPI_Fuse fused(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 10)).Shape(),
+                         BRepPrimAPI_MakeBox(gp_Pnt(4.95, 4.95, 10), gp_Pnt(5.05, 5.05, 12)).Shape());
+  CHECK(fused.IsDone());
+  if (fused.IsDone()) {
+    const Shape finned(fused.Shape());
+    CHECK(!detail::lies_within(finned, tool));
+  }
+  // The same body and one the tool encloses still are within it.
+  CHECK(detail::lies_within(tool, tool));
+  const Shape inner(BRepPrimAPI_MakeBox(gp_Pnt(1, 1, 1), gp_Pnt(9, 9, 9)).Shape());
+  CHECK(detail::lies_within(inner, tool));
+  // A small tool never swallows a large target.
+  const Shape tiny_tool(BRepPrimAPI_MakeBox(gp_Pnt(4, 4, 4), gp_Pnt(4.5, 4.5, 4.5)).Shape());
+  CHECK(!detail::lies_within(tool, tiny_tool));
+}
+
 } // namespace
 
 void boolean_tests() {
@@ -1132,6 +1166,9 @@ void boolean_tests() {
   // A hole's cut that OCCT left with internal edges, retried (mitcad#2094).
   guarded("test_cut_of_a_hole_ending_on_a_passage_of_its_diameter",
           test_cut_of_a_hole_ending_on_a_passage_of_its_diameter);
+  // A cut that leaves nothing of a target within the tool to the import's
+  // tolerance (mitcad#5280).
+  test_cut_away_completely_within_the_tolerance();
 }
 
 } // namespace test

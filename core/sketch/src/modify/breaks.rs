@@ -87,6 +87,8 @@ impl SketchEdit<'_> {
         // (mitcad#1755), a pattern's from its pattern (mitcad#2007); a
         // projected curve is refused.
         self.free_offsets_of(&[id])?;
+        // A linked Convert to Curve record unlinked (mitcad#4153).
+        self.free_curve_fits_of(&[id], true)?;
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;

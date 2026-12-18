@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+// Fixture of tools/translations/check-contexts.py --self-test: a file's own
+// tr() helpers (mitcad#5342: the movement levels' texts were looked up in
+// "MovementLevels", lupdate filed them under "mitcad" and
+// "mitcad::MovementLevels").
+#include <QCoreApplication>
+
+#include "Classes.hpp.fixture"
+
+namespace mitcad {
+
+class Levels {
+public:
+  QString refusal() const;
+};
+
+namespace {
+
+QString tr(const char* text) { return QCoreApplication::translate("Levels", text); } // expect: unknown Levels
+
+} // namespace
+
+QString levelName() {
+  return tr("Play"); // expect: mismatch Levels | mitcad
+}
+
+QString Levels::refusal() const {
+  return tr("Read-only"); // expect: mismatch Levels | mitcad::Levels
+}
+
+} // namespace mitcad
+
+// A helper with its namespace's context: lupdate files there too.
+namespace mitcad::links {
+namespace {
+
+QString tr(const char* text) { return QCoreApplication::translate("mitcad::links", text); }
+
+} // namespace
+
+QString linkName() { return tr("Link"); }
+
+} // namespace mitcad::links
+
+// A helper that hands over to a class's tr().
+namespace mitcad::other {
+namespace {
+
+QString tr(const char* text) { return Window::tr(text); }
+
+} // namespace
+
+QString otherName() {
+  return tr("Other"); // expect: mismatch mitcad::Window | mitcad::other
+}
+
+// A lambda named tr shadows everything outside the function.
+QString lambdaName() {
+  const auto tr = [](const char* text) { return QCoreApplication::translate("mitcad::other", text); };
+  return tr("Lambda");
+}
+
+QString lambdaElsewhere() {
+  auto tr = [](const char* text) { return QCoreApplication::translate("Known", text); };
+  return tr("Lambda known"); // expect: mismatch Known | mitcad::other
+}
+
+} // namespace mitcad::other

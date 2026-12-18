@@ -27,6 +27,18 @@
 #   times that in a debug build), the import takes no longer
 #   (mitcad#642): about ten times its usual time, so that only a large
 #   regression fails, as the recompute speed tests do;
+# - where a row gives `after the replay:` (the design's target on an idle
+#   machine, whole seconds), the trace says in words why each of its cuts of the
+#   bodies that differ stopped or failed (mitcad#5256,
+#   f3d_design_after_replay), and a time from the trace's "comparing the
+#   final bodies" to its last time stamp over the figure (SLOWER times it
+#   under a time scale) is a note, not a failure, with the comparisons'
+#   time, its slowest two bodies (their faces, their points' time and the
+#   rest) and the bodies the trace cut: the comparison's and the cuts'
+#   deadlines stretch with the machine's load on the wall clock (up to four
+#   times), so a time gate would test the load. A line after the design's
+#   time line (below) gives that time and where it went for every design,
+#   with or without the key;
 # - where a row gives a `volume tolerance:` (relative), every body stored in
 #   the file has a body in the import whose volume is within it, and every
 #   body the file hides is hidden (mitcad#1175);
@@ -35,7 +47,10 @@
 #   face counts included (mitcad#4313);
 # - where a row gives a `surface deviation:` (mm), every body stored in the
 #   file has a body in the import whose surface lies within it of the
-#   stored one's (the body comparison's `max_deviation`; mitcad#4677);
+#   stored one's (the body comparison's `max_deviation`; mitcad#4677),
+#   bodies of over 300 faces measured by their points only
+#   (`MITCAD_IMPORT_EVERY_BODY`, mitcad#5240; one left without a
+#   deviation named on a line, mitcad#5252);
 #   without it, every distance the comparison measured is within the
 #   import's geometric tolerance (the report's `geometric_tolerance`, 0.01
 #   mm; mitcad#4794), so a new difference shows (bodies it did not measure,
@@ -49,7 +64,52 @@
 #   parametric after a retry on the file's exact state (an item whose
 #   replay deviates within the tolerance but whose operation builds only on
 #   the file's state; mitcad#1336): they must come in parametric, as any
-#   other item named parametric.
+#   other item named parametric;
+# - where a row names items `carried:` (mitcad#5252, the checks of the
+#   former f3d.sweep_carried), the import also saves the design, and each
+#   of those items is verified against the file's history with no base
+#   feature of its component between its feature and the next item's (a
+#   base feature the warnings name as the next item's start is printed,
+#   not failed; f3d_design_carried_checks);
+# - where a row gives `body trace:` (mitcad#5255) and the final bodies
+#   differ from the stored ones, each body's measures and the trace's
+#   lines telling where it leaves its history state are printed, not
+#   failed (f3d_design_body_trace);
+# - where a row says `deviation trace: yes` (mitcad#4868), each item's
+#   line against its history state is printed, and then the first item
+#   whose bodies lie farther than 0.01 mm from its state with its own part
+#   of the trace, its walked faces' conversions first among its geometry
+#   lines (mitcad#5202) and the faces only it or only its state has there
+#   (mitcad#5353), or one line saying every item lies within; not failed
+#   (departure_trace), unless the row also says `departure fails: <items>`
+#   (mitcad#5353): then such an item fails the test, and the bodies of
+#   <items>, written while the import ran (MITCAD_IMPORT_DUMP with
+#   MITCAD_IMPORT_DUMP_ITEMS), are kept as `<WORK>/<id>.failed.dump/` and
+#   listed.
+#
+# A row with `diagnosis:` (mitcad#5112) is imported and checked as the
+# others, but what the check finds does not fail the test: each problem is
+# a line `diagnosis, not a failure`, and each item that is not parametric
+# or whose inputs were not read is named by its place with its type,
+# outcome, inputs, report note, deviation and retry (each on one line), how
+# the replay ended, and, for an item that falls back, is partial or is
+# skipped with something to build, its trace lines (those naming it, the
+# decoder's about it, and its own part of the trace, from the line that
+# starts it to the next item's). With no runs of single designs, a design
+# whose fallbacks' causes are not yet known is diagnosed so by the bundle
+# check.
+#
+# A design whose check finds problems keeps that run's trace, report and
+# output as `<WORK>/<id>.failed.trace`, `.failed.json` and `.failed.txt`
+# (mitcad#5233), replaced only by its next failing run: a design that fails
+# in some checks and passes in others is compared with a passing run's
+# `<id>.trace` from them, which the next check overwrites. Each item the
+# row names parametric that is not is a problem line with the report's
+# note on why ("Fillet3 fallback, not parametric (<note>)"), and an import
+# that ran low on memory says so in a line of its own (the report's
+# `low_memory`: where, against which limit, how many items took the
+# file's bodies), so that the check's log itself tells why an item went
+# another way.
 #
 # With SLOWER the imports also try an item from its own start, the route
 # tried first, SLOWER times as long (mitcad-cli import-f3d
@@ -88,7 +148,11 @@
 # definition cut short at its share goes on on its worker.)
 #
 # On a slower machine SLOWER is MITCAD_TEST_TIME_SCALE times more
-# (mitcad#2683): the designs' limits and their own-start time alike.
+# (mitcad#2683) for the designs' limits, and the part's own deadline
+# takes the factor too. The import itself gives every time of an item
+# that factor (its whole time, its own start and a thread's sizing
+# offset; the bridges read the variable), so --own-start-time-scale gets
+# SLOWER without it: the build's factor alone, not the time scale twice.
 #
 # With PART and PARTS (mitcad#4782) only the designs of part PART of PARTS
 # are checked, the rows dealt by their `check time:` as
@@ -151,6 +215,12 @@ set(in_reference_folder "${f3d_in_reference_folder}")
 set(problems "${f3d_row_problems}")
 set(out_of_test "${f3d_out_of_test}")
 set(check_memory "${f3d_check_memory}")
+set(carried_rows "${f3d_carried}")
+set(body_traced "${f3d_body_traced}")
+set(deviation_trace "${f3d_deviation_trace}")
+set(after_replay_limits "${f3d_after_replay_limits}")
+set(probe_rows "${f3d_probes}")
+set(departure_fails "${f3d_departure_fails}")
 
 # One part of the designs (mitcad#4782): dealt by their check times, as the
 # configure step dealt them for the parts' timeouts.
@@ -173,9 +243,16 @@ if(DEFINED PART AND NOT DEFINED DESIGN)
   list(LENGTH part_ids part_count)
   list(JOIN part_ids ", " part_shown)
   # Printed first, so that a part that runs into its TIMEOUT has named its
-  # designs and the limit they make.
-  message("f3d designs: part ${PART} of ${PARTS}: ${part_count} designs, ${f3d_part_${PART}_seconds} s of check time "
-          "(limit ${f3d_part_${PART}_timeout} s): ${part_shown}")
+  # designs and the limit they make: the sum of their check times, which
+  # the limit holds (f3d_design_part_timeout, mitcad#4852), and the time
+  # they take two at once (the longest design or half the sum;
+  # mitcad#4837).
+  math(EXPR part_wall "(${f3d_part_${PART}_seconds} + 1) / 2")
+  if(f3d_part_${PART}_longest GREATER part_wall)
+    set(part_wall ${f3d_part_${PART}_longest})
+  endif()
+  message("f3d designs: part ${PART} of ${PARTS}: ${part_count} designs, ${f3d_part_${PART}_seconds} s of check time, "
+          "${part_wall} s two at once (limit ${f3d_part_${PART}_timeout} s): ${part_shown}")
   # The configure step dealt them with the environment it had: a different
   # deal now (a row file or the lab queue changed since) is named.
   if(DEFINED TIMEOUT AND NOT TIMEOUT STREQUAL "${f3d_part_${PART}_timeout}")
@@ -375,6 +452,25 @@ endif()
 # times more, for the designs' time limits and their own-start time alike.
 # Once, here: a design's child gets the product as its SLOWER.
 set(time_scale "$ENV{MITCAD_TEST_TIME_SCALE}")
+# A design's own budget, its row's check time (a bundle check's time on the
+# usual machines), takes the factor too (the part and each design's child
+# alike): the note on a design over twice it and the part's failure that
+# names a design still running at its deadline compare and name the scaled
+# time, not the usual machines' one.
+set(check_time_scale 1)
+if(time_scale MATCHES "^([1-9][0-9]?|100)$")
+  set(check_time_scale "${time_scale}")
+endif()
+# check_time_text(<out> <seconds>): "<seconds> s", and under a time scale
+# "<seconds> s, <scaled> s at the time scale <factor>".
+function(check_time_text out seconds)
+  set(text "${seconds} s")
+  if(check_time_scale GREATER 1 AND seconds MATCHES "^[0-9]+$")
+    math(EXPR scaled "${seconds} * ${check_time_scale}")
+    string(APPEND text ", ${scaled} s at the time scale ${check_time_scale}")
+  endif()
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
 if(NOT DEFINED DESIGN AND NOT time_scale STREQUAL "" AND NOT time_scale STREQUAL "1")
   if(NOT time_scale MATCHES "^([1-9][0-9]?|100)$")
     message(FATAL_ERROR "MITCAD_TEST_TIME_SCALE must be a whole number from 1 to 100, not \"${time_scale}\"")
@@ -384,6 +480,14 @@ if(NOT DEFINED DESIGN AND NOT time_scale STREQUAL "" AND NOT time_scale STREQUAL
   endif()
   math(EXPR SLOWER "${SLOWER} * ${time_scale}")
   message("f3d designs: time scale ${time_scale} (MITCAD_TEST_TIME_SCALE): limits and own-start time ${SLOWER} times")
+  # The part's own deadline too: ctest's TIMEOUT took the factor when the
+  # build was configured (cmake/TestTimeScale.cmake), the -DTIMEOUT the
+  # part was given did not, and the deadline below it ended the part at a
+  # third of its scaled TIMEOUT (the slower machine's rehearsal of 17.12.).
+  if(DEFINED TIMEOUT AND TIMEOUT MATCHES "^[1-9][0-9]*$")
+    math(EXPR TIMEOUT "${TIMEOUT} * ${time_scale}")
+    message("f3d designs: the part's TIMEOUT ${TIMEOUT} s (${time_scale} times its designs' limit)")
+  endif()
 endif()
 
 file(MAKE_DIRECTORY "${WORK}")
@@ -529,20 +633,22 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
     elseif(state MATCHES "^started ([0-9]+)$")
       math(EXPR ran "${run_end} - ${CMAKE_MATCH_1}")
       if(out_of_time)
-        list(APPEND problems "${id}: still running at the part's deadline, after ${ran} s (its check time ${check_seconds_${id}} s)")
+        check_time_text(budget "${check_seconds_${id}}")
+        list(APPEND problems "${id}: still running at the part's deadline, after ${ran} s (its check time ${budget})")
       else()
         list(APPEND problems "${id}: ended after ${ran} s without its result (FAILED line above)")
       endif()
       math(EXPR named "${named} + 1")
     elseif(state STREQUAL "" AND out_of_time)
-      list(APPEND problems "${id}: not started before the part's deadline (its check time ${check_seconds_${id}} s)")
+      check_time_text(budget "${check_seconds_${id}}")
+      list(APPEND problems "${id}: not started before the part's deadline (its check time ${budget})")
       math(EXPR named "${named} + 1")
     endif()
   endforeach()
   if(out_of_time)
     string(CONCAT out_of_time_line "the part ran out of its time: stopped after ${run_seconds} s at its own deadline, "
                   "${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT of ${TIMEOUT} s (its designs' check times make "
-                  "${f3d_part_${PART}_seconds} s)")
+                  "${f3d_part_${PART}_seconds} s, ${part_wall} s two at once)")
     list(APPEND problems "${out_of_time_line}")
   elseif(NOT status EQUAL 0 AND named EQUAL 0)
     list(APPEND problems "a design${part_name} failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")
@@ -550,7 +656,482 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
   fail_on_problems()
   return()
 endif()
+# A diagnosed design's problems (its row's `diagnosis:`, mitcad#5112) are
+# lines of their own, not failures: those it added since diagnosis_from
+# (the problems' count when it started) are printed and taken out.
+set(diagnosis_from "")
+macro(diagnosis_settle)
+  if(NOT diagnosis_from STREQUAL "")
+    list(LENGTH problems problem_count)
+    if(problem_count GREATER diagnosis_from)
+      list(SUBLIST problems ${diagnosis_from} -1 found)
+      list(SUBLIST problems 0 ${diagnosis_from} problems)
+      foreach(problem IN LISTS found)
+        message("f3d designs: diagnosis, not a failure: ${problem}")
+      endforeach()
+    endif()
+    set(diagnosis_from "")
+  endif()
+endmacro()
+# A trace line shown in a diagnosis (mitcad#5112), cut at 2000 characters
+# (a line may list thousands of curves). A function, not a macro: a macro
+# pastes its arguments into its body, where a quote of the line would end
+# the string.
+function(diagnosis_line id index kind line)
+  string(STRIP "${line}" shown_line)
+  string(LENGTH "${shown_line}" shown_length)
+  if(shown_length GREATER 2000)
+    string(SUBSTRING "${shown_line}" 0 2000 shown_line)
+    set(shown_line "${shown_line} ...")
+  endif()
+  message("f3d designs: diagnosis ${id} #${index} ${kind}: ${shown_line}")
+endfunction()
+# The trace lines of a diagnosed design's item (mitcad#5112): those naming
+# it by its place (`item <i>:` and `(item <i>)`, at most 80), the
+# decoder's lines about it (`decode: item <i + 1>:`), and the item's own
+# part of the trace (`own:`): from the line that starts it to the line that
+# starts the next item, at most 250 lines. The trace counts the items from
+# 1 (`item <i + 1>: <name>`), the report's places from 0: the 60 lines
+# after the first line naming item i, shown before, were mostly the item
+# before it (the sketch of a revolve). The trace's brackets and semicolons
+# are shown as parentheses and commas, as a CMake list would split or join
+# lines at them.
+function(diagnosis_trace id index text)
+  math(EXPR number "${index} + 1")
+  math(EXPR next "${index} + 2")
+  string(REGEX MATCHALL "\nimport: [^\n]*item ${index}[:)][^\n]*" named "${text}")
+  # (Not the line that starts the item before it, `item <i>: <name>`.)
+  list(FILTER named EXCLUDE REGEX "^\nimport: \\([0-9.]+\\) item ${index}: ")
+  list(LENGTH named named_count)
+  set(shown 0)
+  foreach(line IN LISTS named)
+    if(shown GREATER_EQUAL 80)
+      math(EXPR more "${named_count} - ${shown}")
+      message("f3d designs: diagnosis ${id} #${index} trace: ... ${more} more lines")
+      break()
+    endif()
+    diagnosis_line("${id}" "${index}" trace "${line}")
+    math(EXPR shown "${shown} + 1")
+  endforeach()
+  string(REGEX MATCHALL "\ndecode: item ${number}:[^\n]*" decoded "${text}")
+  foreach(line IN LISTS decoded)
+    diagnosis_line("${id}" "${index}" decode "${line}")
+  endforeach()
+  string(REGEX MATCH "\nimport: \\([0-9.]+\\) item ${number}: [^\n]*" header "${text}")
+  if(header STREQUAL "")
+    message("f3d designs: diagnosis ${id} #${index}: no trace line starts the item")
+    return()
+  endif()
+  string(FIND "${text}" "${header}" at)
+  string(SUBSTRING "${text}" ${at} -1 own)
+  string(REGEX MATCH "\nimport: \\([0-9.]+\\) item ${next}: " next_header "${own}")
+  if(NOT next_header STREQUAL "")
+    string(FIND "${own}" "${next_header}" end)
+    string(SUBSTRING "${own}" 0 ${end} own)
+  endif()
+  string(REPLACE "\n" ";" own "${own}")
+  # (The sketch's curves, regions and profile loops one line each: only the
+  # first 10 of each kind, so a sketch of thousands of curves leaves room
+  # for the definitions' lines after them; mitcad#5112, an extrusion's 5859
+  # lines of curves hid why its definitions were refused.)
+  set(listed_curve 0)
+  set(listed_region 0)
+  set(listed_loop 0)
+  set(listed_left 0)
+  set(kept "")
+  foreach(line IN LISTS own)
+    if(line STREQUAL "")
+      continue()
+    endif()
+    set(kind "")
+    if(line MATCHES "^import:   curve c")
+      set(kind curve)
+    elseif(line MATCHES "^import:   region r")
+      set(kind region)
+    elseif(line MATCHES "^import: profile loop ")
+      set(kind loop)
+    endif()
+    if(NOT kind STREQUAL "")
+      if(listed_${kind} GREATER_EQUAL 10)
+        math(EXPR listed_left "${listed_left} + 1")
+        continue()
+      endif()
+      math(EXPR listed_${kind} "${listed_${kind}} + 1")
+    endif()
+    list(APPEND kept "${line}")
+  endforeach()
+  list(LENGTH kept own_count)
+  set(shown 0)
+  foreach(line IN LISTS kept)
+    if(shown GREATER_EQUAL 250)
+      math(EXPR more "${own_count} - ${shown}")
+      message("f3d designs: diagnosis ${id} #${index} own: ... about ${more} more lines")
+      break()
+    endif()
+    diagnosis_line("${id}" "${index}" own "${line}")
+    math(EXPR shown "${shown} + 1")
+  endforeach()
+  if(listed_left GREATER 0)
+    message("f3d designs: diagnosis ${id} #${index} own: ${listed_left} more lines of the sketch's curves, regions and profile loops left out")
+  endif()
+endfunction()
+# The first departure of a row's `deviation trace: yes` (mitcad#5202): the
+# first item whose bodies lie farther from its history state than the
+# import's default geometric tolerance, 0.01 mm (mitcad#224), either way,
+# read from the deviation lines the trace has after each item, and that
+# item's own part of the trace, from the line that starts it to its
+# deviation line: the lines of its walked faces' conversions (the dressup
+# trace, MITCAD_DRESSUP_TRACE: each converted face with how far its boundary
+# moved, boundary_moved in geometry/src/canonical.cpp, and the conversions
+# refused) at most 100, the lines naming the faces only the replay or only
+# the state has (`<item>: departing`, the import's first departing item,
+# core/import-replay/src/departure.rs, mitcad#5353) at most 40, its other
+# geometry lines at most 200, its import lines at most 60, the rest
+# counted, each cut at 600 characters. With no
+# such item, one line says so. Sets departure_first in the caller's scope:
+# the first departing item's deviation line, empty with none. <text> is the trace with a newline first and
+# its brackets and semicolons shown as parentheses and commas. The deviation
+# lines give their distances with four decimals (trace_state_deviation in
+# core/import-replay), compared here in units of 0.0001 mm.
+function(departure_trace id text)
+  string(REGEX MATCHALL "\nimport: [^\n]*: against its history state [^\n]*: the replay's samples [0-9]+\\.[0-9]+ mm off[^\n]*"
+         deviations "${text}")
+  set(first "")
+  foreach(line IN LISTS deviations)
+    if(NOT line MATCHES "the replay's samples ([0-9]+)\\.([0-9][0-9][0-9][0-9]) mm off.* the state's ([0-9]+)\\.([0-9][0-9][0-9][0-9]) mm")
+      continue()
+    endif()
+    # (The replay's distance and the state's, whole millimetres and four
+    # decimals each, kept before the next regular expression resets them.)
+    set(parts "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}" "${CMAKE_MATCH_3}" "${CMAKE_MATCH_4}")
+    set(farther FALSE)
+    foreach(at IN ITEMS 0 2)
+      math(EXPR fraction_at "${at} + 1")
+      list(GET parts ${at} whole)
+      list(GET parts ${fraction_at} fraction)
+      # (No leading zeros: math(EXPR) reads the digits as they are.)
+      string(REGEX REPLACE "^0+([0-9])" "\\1" whole "${whole}")
+      string(REGEX REPLACE "^0+([0-9])" "\\1" fraction "${fraction}")
+      math(EXPR units "${whole} * 10000 + ${fraction}")
+      if(units GREATER 100)
+        set(farther TRUE)
+      endif()
+    endforeach()
+    if(farther)
+      set(first "${line}")
+      break()
+    endif()
+  endforeach()
+  list(LENGTH deviations deviation_count)
+  set(departure_first "" PARENT_SCOPE)
+  if(first STREQUAL "")
+    message("f3d designs: ${id}: every one of the ${deviation_count} items traced lies within 0.01 mm of its history state")
+    return()
+  endif()
+  string(STRIP "${first}" shown_first)
+  message("f3d designs: ${id}: the first departure: ${shown_first}")
+  # (For a row's `departure fails`, mitcad#5353.)
+  set(departure_first "${shown_first}" PARENT_SCOPE)
+  string(FIND "${text}" "${first}" end)
+  string(LENGTH "${first}" first_length)
+  math(EXPR end "${end} + ${first_length}")
+  string(SUBSTRING "${text}" 0 ${end} before)
+  string(REGEX MATCHALL "\nimport: \\([0-9.]+\\) item [0-9]+: [^\n]*" headers "${before}")
+  set(start 0)
+  if(headers)
+    list(GET headers -1 header)
+    string(FIND "${before}" "${header}" start REVERSE)
+  else()
+    message("f3d designs: ${id} departure: no trace line starts the item")
+  endif()
+  string(SUBSTRING "${before}" ${start} -1 own)
+  string(REPLACE "\n" ";" own "${own}")
+  set(walked_shown 0)
+  set(departing_shown 0)
+  set(geometry_shown 0)
+  set(import_shown 0)
+  set(left 0)
+  foreach(line IN LISTS own)
+    if(line STREQUAL "")
+      continue()
+    endif()
+    if(line MATCHES "^dressup-trace: walked ")
+      # (Limited apart: a rounding's conversions come after its build's
+      # lines, which alone may fill the other lines' limit.)
+      if(walked_shown GREATER_EQUAL 100)
+        math(EXPR left "${left} + 1")
+        continue()
+      endif()
+      math(EXPR walked_shown "${walked_shown} + 1")
+    elseif(line MATCHES "^import: [^:]*: departing")
+      # (Limited apart too: they come last, right before the deviation
+      # line, after import lines that may fill their limit.)
+      if(departing_shown GREATER_EQUAL 40)
+        math(EXPR left "${left} + 1")
+        continue()
+      endif()
+      math(EXPR departing_shown "${departing_shown} + 1")
+    elseif(line MATCHES "^import: ")
+      if(import_shown GREATER_EQUAL 60)
+        math(EXPR left "${left} + 1")
+        continue()
+      endif()
+      math(EXPR import_shown "${import_shown} + 1")
+    else()
+      if(geometry_shown GREATER_EQUAL 200)
+        math(EXPR left "${left} + 1")
+        continue()
+      endif()
+      math(EXPR geometry_shown "${geometry_shown} + 1")
+    endif()
+    string(LENGTH "${line}" length)
+    if(length GREATER 600)
+      string(SUBSTRING "${line}" 0 600 line)
+      set(line "${line} ...")
+    endif()
+    message("f3d designs: ${id} departure: ${line}")
+  endforeach()
+  if(left GREATER 0)
+    message("f3d designs: ${id} departure: ... ${left} more lines")
+  endif()
+endfunction()
+# A design whose check found problems (more than the `from` it started
+# with) keeps its run's trace, report and output (mitcad#5233):
+# `<WORK>/<id>.failed.trace`, `.failed.json` and `.failed.txt`, replaced
+# only by its next failing run. The next check overwrites `<id>.trace`,
+# and a design that fails in some checks and passes in others (its
+# replay taking another route) needs a failing run's trace beside a
+# passing one's to find where it went another way.
+function(keep_failed_run id from)
+  list(LENGTH problems now)
+  if(now LESS_EQUAL from)
+    return()
+  endif()
+  set(kept "")
+  foreach(kind IN ITEMS trace json txt)
+    # (Only what this run wrote: an import that ended early leaves the
+    # report of the design's run before.)
+    set(written "")
+    if(EXISTS "${WORK}/${id}.${kind}")
+      file(TIMESTAMP "${WORK}/${id}.${kind}" written "%s")
+    endif()
+    if(written AND NOT written LESS started)
+      file(COPY_FILE "${WORK}/${id}.${kind}" "${WORK}/${id}.failed.${kind}")
+      list(APPEND kept "${id}.failed.${kind}")
+    endif()
+  endforeach()
+  if(kept)
+    list(JOIN kept ", " shown)
+    message("f3d designs: ${id}: the failing run's files kept in ${WORK}: ${shown}")
+  endif()
+endfunction()
+# Hundredths of a second shown as seconds with two decimals.
+function(shown_seconds cs out)
+  math(EXPR whole "${cs} / 100")
+  math(EXPR fraction "${cs} % 100")
+  if(fraction LESS 10)
+    set(fraction "0${fraction}")
+  endif()
+  set(${out} "${whole}.${fraction}" PARENT_SCOPE)
+endfunction()
+# The modelled threads' time (mitcad#5000): each thread's line of its
+# phases (`thread-trace:`, given under the import's trace), summed: in
+# all, joining their pieces into whole faces (`whole=`) and checking the
+# faces they changed (`check=`), so that the check's own log shows what
+# whole faces cost a design without a run of its own. <label> follows the
+# id (empty for the design's own run, " probe" for its probe's).
+function(thread_times id label trace_path)
+  if(NOT EXISTS "${trace_path}")
+    return()
+  endif()
+  file(STRINGS "${trace_path}" thread_lines REGEX "^thread-trace: [^ ]+ faces=[0-9]+ total=")
+  list(LENGTH thread_lines thread_count)
+  if(thread_count GREATER 0)
+    set(thread_total 0)
+    set(thread_whole 0)
+    set(thread_check 0)
+    foreach(line IN LISTS thread_lines)
+      foreach(phase IN ITEMS total whole check)
+        # (`whole=` is also the note of the pieces and faces, `whole=105->25`:
+        # only a time, with its decimals, is summed.)
+        if(line MATCHES " ${phase}=([0-9]+\\.[0-9]+)")
+          report_hundredths("${CMAKE_MATCH_1}" phase_cs)
+          math(EXPR thread_${phase} "${thread_${phase}} + ${phase_cs}")
+        endif()
+      endforeach()
+    endforeach()
+    message("f3d designs: ${id}${label}: ${thread_count} threads in ${thread_total} cs, their whole faces "
+            "${thread_whole} cs, their checks ${thread_check} cs")
+  endif()
+endfunction()
+# The time lines of a design with a probe (its row's `probe:`, mitcad#5261),
+# each under the item in whose part of the trace it stands (`#<place>`, as
+# the report counts them; the trace's `item <i + 1>:` starts it): its
+# definitions evaluated ahead (seconds on the import's clock and of the
+# wall clock), its modelled threads' phases (`thread-trace:`) and its face
+# copy's steps with their seconds (`face-copy:` lines naming a time), at
+# most 300 lines. The items' names stay out of the lines (mitcad#719); the
+# trace's brackets and semicolons are shown as parentheses and commas.
+function(item_time_lines id label trace_path)
+  if(NOT EXISTS "${trace_path}")
+    return()
+  endif()
+  file(READ "${trace_path}" text)
+  string(REPLACE "[" "(" text "\n${text}")
+  string(REPLACE "]" ")" text "${text}")
+  string(REPLACE ";" "," text "${text}")
+  string(REPLACE "\\" "/" text "${text}")
+  string(REGEX MATCHALL
+         "\n(import: \\([0-9.]+\\) item [0-9]+: |import: \\([0-9.]+\\) [^\n]*: definition [0-9]+ evaluated ahead in |face-copy: [^\n]* in [0-9.]+ s|thread-trace: )[^\n]*"
+         lines "${text}")
+  set(where "before the first item")
+  set(shown 0)
+  foreach(line IN LISTS lines)
+    string(SUBSTRING "${line}" 1 -1 line)
+    if(line MATCHES "^import: \\([0-9.]+\\) item ([0-9]+): ")
+      math(EXPR place "${CMAKE_MATCH_1} - 1")
+      set(where "#${place}")
+      continue()
+    endif()
+    if(line MATCHES ": definition ([0-9]+) evaluated ahead in ([0-9.]+ s.*)$")
+      set(shown_line "definition ${CMAKE_MATCH_1} evaluated ahead in ${CMAKE_MATCH_2}")
+    elseif(line MATCHES "^face-copy: (.*)$")
+      set(shown_line "face copy: ${CMAKE_MATCH_1}")
+    elseif(line MATCHES "^thread-trace: (.*)$")
+      set(shown_line "thread: ${CMAKE_MATCH_1}")
+    else()
+      continue()
+    endif()
+    if(shown GREATER_EQUAL 300)
+      message("f3d designs: ${id} ${label}: more time lines in ${trace_path}")
+      break()
+    endif()
+    string(SUBSTRING "${shown_line}" 0 400 shown_line)
+    message("f3d designs: ${id} ${label} ${where}: ${shown_line}")
+    math(EXPR shown "${shown} + 1")
+  endforeach()
+endfunction()
+# A row's probe (mitcad#5261): the design imported once more with the row's
+# switches, as its own run was (the import's trace, the own-start time),
+# its trace, report and output kept as `<id>.probe.trace`, `.probe.json`
+# and `.probe.txt`. Nothing it finds is a failure: it prints its time, each
+# item whose outcome differs from the own run's or that took half a second
+# or more in either run (outcome, seconds, and the probe's note where the
+# outcome differs), the threads' line and its time lines
+# (item_time_lines). Reads the design's run from the caller: `report`,
+# `took`, `own_start`, `path_<id>`.
+function(probe_run id switches)
+  string(REPLACE " " ";" switch_list "${switches}")
+  string(TIMESTAMP probe_started "%s")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 ${switch_list}
+            "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.probe.json" ${own_start}
+    OUTPUT_FILE "${WORK}/${id}.probe.txt" ERROR_FILE "${WORK}/${id}.probe.trace" RESULT_VARIABLE probe_status)
+  string(TIMESTAMP probe_ended "%s")
+  math(EXPR probe_took "${probe_ended} - ${probe_started}")
+  if(NOT probe_status EQUAL 0)
+    message("f3d designs: ${id} probe (${switches}): import-f3d failed (${probe_status}) after ${probe_took} s "
+            "(a probe, not a failure)")
+    return()
+  endif()
+  message("f3d designs: ${id} probe (${switches}): ${probe_took} s in all, the design's own run ${took} s "
+          "(a probe, not a failure; its trace ${WORK}/${id}.probe.trace)")
+  file(READ "${WORK}/${id}.probe.json" probe_report)
+  string(JSON count ERROR_VARIABLE count_missing LENGTH "${probe_report}" designs 0 items)
+  string(JSON own_count ERROR_VARIABLE own_missing LENGTH "${report}" designs 0 items)
+  if(count_missing OR own_missing OR NOT count EQUAL own_count)
+    message("f3d designs: ${id} probe: its items are not those of the own run")
+  elseif(count GREATER 0)
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE ${last})
+      string(JSON index GET "${probe_report}" designs 0 items ${i} index)
+      string(JSON type GET "${probe_report}" designs 0 items ${i} type)
+      string(JSON outcome GET "${probe_report}" designs 0 items ${i} outcome)
+      string(JSON own_outcome GET "${report}" designs 0 items ${i} outcome)
+      set(probe_cs 0)
+      set(own_cs 0)
+      string(JSON seconds ERROR_VARIABLE seconds_missing GET "${probe_report}" designs 0 items ${i} seconds)
+      if(NOT seconds_missing)
+        report_hundredths("${seconds}" probe_cs)
+      endif()
+      string(JSON seconds ERROR_VARIABLE seconds_missing GET "${report}" designs 0 items ${i} seconds)
+      if(NOT seconds_missing)
+        report_hundredths("${seconds}" own_cs)
+      endif()
+      if(outcome STREQUAL own_outcome AND probe_cs LESS 50 AND own_cs LESS 50)
+        continue()
+      endif()
+      shown_seconds(${probe_cs} probe_s)
+      shown_seconds(${own_cs} own_s)
+      set(note "")
+      if(NOT outcome STREQUAL own_outcome)
+        string(JSON note ERROR_VARIABLE note_missing GET "${probe_report}" designs 0 items ${i} note)
+        if(note_missing)
+          set(note "")
+        else()
+          string(REGEX REPLACE "\n[ \t]*" " " note "${note}")
+          string(SUBSTRING "${note}" 0 600 note)
+          set(note "; its note: ${note}")
+        endif()
+      endif()
+      message("f3d designs: ${id} probe #${index} ${type}: ${outcome} in ${probe_s} s; own run: ${own_outcome} "
+              "in ${own_s} s${note}")
+    endforeach()
+  endif()
+  thread_times("${id}" " probe" "${WORK}/${id}.probe.trace")
+  item_time_lines("${id}" "probe" "${WORK}/${id}.probe.trace")
+endfunction()
+# The report's note of item `i` (place in the report's items) on one line,
+# for a problem line (mitcad#5233); empty without one. Semicolons and
+# square brackets are shown as commas and parentheses, as the problems'
+# list would split a line at a semicolon and join lines at an unbalanced
+# bracket; cut at 400 characters.
+function(f3d_design_item_note report i out)
+  string(JSON note ERROR_VARIABLE missing GET "${report}" designs 0 items ${i} note)
+  if(missing)
+    set(${out} "" PARENT_SCOPE)
+    return()
+  endif()
+  string(REGEX REPLACE "[\r\n\t ]+" " " note "${note}")
+  string(REPLACE ";" "," note "${note}")
+  string(REPLACE "[" "(" note "${note}")
+  string(REPLACE "]" ")" note "${note}")
+  string(REPLACE "\\" "/" note "${note}")
+  string(STRIP "${note}" note)
+  string(LENGTH "${note}" length)
+  if(length GREATER 400)
+    string(SUBSTRING "${note}" 0 400 note)
+    set(note "${note} ...")
+  endif()
+  set(${out} "${note}" PARENT_SCOPE)
+endfunction()
+# The report's `low_memory` (mitcad#80) as a line of the design's output
+# (mitcad#5233): where the import first ran low on memory, against which
+# limit, and how many items took the file's bodies while it was. A
+# definition cut short there makes its item fall back, which the problem
+# lines name; this line says why.
+function(f3d_design_low_memory_line report id)
+  string(JSON memory ERROR_VARIABLE missing GET "${report}" designs 0 low_memory memory)
+  if(missing)
+    return()
+  endif()
+  string(JSON item ERROR_VARIABLE item_missing GET "${report}" designs 0 low_memory item)
+  string(JSON items ERROR_VARIABLE items_missing GET "${report}" designs 0 low_memory items)
+  if(item_missing)
+    set(where "before the first item or after the last")
+  else()
+    set(where "at #${item}")
+  endif()
+  if(items_missing)
+    set(items 0)
+  endif()
+  string(REPLACE ";" "," memory "${memory}")
+  message("f3d designs: ${id}: the import ran low on memory ${where} (${memory}), "
+          "${items} items took the file's bodies while it was")
+endfunction()
 foreach(design IN LISTS designs)
+  diagnosis_settle()
+  list(LENGTH problems design_problems_from)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
   list(GET fields 1 parametric)
@@ -582,6 +1163,10 @@ foreach(design IN LISTS designs)
   if(field_count GREATER 7)
     list(GET fields 7 deviation)
   endif()
+  set(check_time "")
+  if(field_count GREATER 8)
+    list(GET fields 8 check_time)
+  endif()
   set(face_difference "")
   if(field_count GREATER 9)
     list(GET fields 9 face_difference)
@@ -589,6 +1174,15 @@ foreach(design IN LISTS designs)
   if(face_difference STREQUAL "")
     set(face_difference 0)
   endif()
+  set(diagnosis "")
+  if(field_count GREATER 10)
+    list(GET fields 10 diagnosis)
+  endif()
+  if(diagnosis STREQUAL "yes")
+    list(LENGTH problems diagnosis_from)
+    message("f3d designs: ${id} is diagnosed: what its check finds is printed, not failed (its row's diagnosis)")
+  endif()
+  set(diagnosed_items "")
   string(REPLACE "," ";" parametric "${parametric}")
   string(REPLACE "," ";" inferred "${inferred}")
   string(REPLACE "," ";" retried "${retried}")
@@ -601,20 +1195,76 @@ foreach(design IN LISTS designs)
   endif()
   set(own_start "")
   if(DEFINED SLOWER)
-    set(own_start --own-start-time-scale "${SLOWER}")
+    # (Without the time scale the import applies itself, mitcad#2683.)
+    set(own_start_slower "${SLOWER}")
+    if(time_scale MATCHES "^([1-9][0-9]?|100)$" AND SLOWER MATCHES "^[1-9][0-9]*$")
+      math(EXPR own_start_slower "${SLOWER} / ${time_scale}")
+      if(own_start_slower LESS 1)
+        set(own_start_slower 1)
+      endif()
+    endif()
+    set(own_start --own-start-time-scale "${own_start_slower}")
+  endif()
+  # A row that gives a `surface deviation:` wants every stored body
+  # measured: also those of over 300 faces, by their points (mitcad#5240).
+  set(every_body "")
+  if(NOT deviation STREQUAL "")
+    set(every_body MITCAD_IMPORT_EVERY_BODY=1)
+  endif()
+  # The items whose results the replay must carry on (the row's `carried:`,
+  # mitcad#5252): the design is saved for their check.
+  set(carried "")
+  set(save_args "")
+  foreach(entry IN LISTS carried_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      set(carried "${CMAKE_MATCH_2}")
+      set(save_args --save "${WORK}/${id}.mitcad")
+      # (Not an earlier run's.)
+      file(REMOVE "${WORK}/${id}.mitcad")
+    endif()
+  endforeach()
+  # A row's `deviation trace: yes` (mitcad#4868): each modelling item's
+  # bodies against its history state, printed below.
+  set(trace_env "")
+  list(FIND deviation_trace "${id}" traced)
+  if(traced GREATER -1)
+    set(trace_env MITCAD_IMPORT_TRACE_DEVIATION=1)
+  endif()
+  # A row's `departure fails: <items>` (mitcad#5353): those items' bodies
+  # written while the import runs, kept when the departure fails the test.
+  set(departure_items "")
+  foreach(entry IN LISTS departure_fails)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      set(departure_items "${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
+  if(NOT departure_items STREQUAL "")
+    # (Not an earlier run's bodies.)
+    file(REMOVE_RECURSE "${WORK}/${id}.dump")
+    file(MAKE_DIRECTORY "${WORK}/${id}.dump")
+    list(APPEND trace_env "MITCAD_IMPORT_DUMP=${WORK}/${id}.dump" "MITCAD_IMPORT_DUMP_ITEMS=${departure_items}")
   endif()
   string(TIMESTAMP started "%s")
   execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1
-            "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.json" ${own_start}
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1 ${every_body} ${trace_env}
+            "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.json" ${own_start} ${save_args}
     OUTPUT_FILE "${WORK}/${id}.txt" ERROR_FILE "${WORK}/${id}.trace" RESULT_VARIABLE status)
   string(TIMESTAMP ended "%s")
+  if(traced GREATER -1 AND EXISTS "${WORK}/${id}.trace")
+    # Each line's brackets (the points) are balanced, so the lines stay
+    # apart as a list.
+    file(STRINGS "${WORK}/${id}.trace" deviation_lines REGEX "^import: .*: against its history state")
+    foreach(line IN LISTS deviation_lines)
+      message("f3d designs: ${id}: ${line}")
+    endforeach()
+  endif()
   math(EXPR took "${ended} - ${started}")
   if(limit AND took GREATER limit)
     list(APPEND problems "${id}: the import took ${took} s, more than its limit of ${limit} s")
   endif()
   if(NOT status EQUAL 0)
     list(APPEND problems "${id}: import-f3d failed (${status})")
+    keep_failed_run("${id}" ${design_problems_from})
     continue()
   endif()
   file(READ "${WORK}/${id}.json" report)
@@ -643,7 +1293,15 @@ foreach(design IN LISTS designs)
       list(FIND parametric "#${index}" named)
     endif()
     if(named GREATER -1 AND NOT outcome STREQUAL "parametric")
-      list(APPEND problems "${id}: ${name} ${outcome}, not parametric")
+      # With the report's note on why (mitcad#5233): a design whose item
+      # falls back in some checks only says in each failing check's log
+      # what went another way, not only in the run's kept files.
+      f3d_design_item_note("${report}" ${i} item_note)
+      if(item_note STREQUAL "")
+        list(APPEND problems "${id}: ${name} ${outcome}, not parametric")
+      else()
+        list(APPEND problems "${id}: ${name} ${outcome}, not parametric (${item_note})")
+      endif()
     endif()
     if(outcome STREQUAL "fallback" AND NOT type STREQUAL "BaseFeature")
       # Named by its place on the timeline, `#<i>`: a name a user gave the
@@ -665,7 +1323,53 @@ foreach(design IN LISTS designs)
        AND may_infer EQUAL -1)
       list(APPEND problems "${id}: ${name}'s inputs ${provenance}, not read")
     endif()
+    # A diagnosed design's items that are not parametric, or whose inputs
+    # were not read (mitcad#5112): outcome, inputs, note, deviation and
+    # retry from the report; the trace lines of those that fall back or are
+    # partial follow below.
+    if(diagnosis STREQUAL "yes"
+       AND (NOT outcome STREQUAL "parametric" OR (NOT provenance_missing AND NOT provenance STREQUAL "read")))
+      if(provenance_missing)
+        set(provenance "not given")
+      endif()
+      string(JSON note ERROR_VARIABLE note_missing GET "${report}" designs 0 items ${i} note)
+      if(note_missing)
+        set(note "none")
+      endif()
+      message("f3d designs: diagnosis ${id} #${index} ${type}: ${outcome}, inputs ${provenance}; note: ${note}")
+      foreach(report_key IN ITEMS deviation accepted_deviation exact_retry geometric_check geometric_deviation
+                                  change_difference verified)
+        string(JSON value ERROR_VARIABLE value_missing GET "${report}" designs 0 items ${i} ${report_key})
+        if(NOT value_missing)
+          # On one line: the JSON comes indented over many lines, of which
+          # a log of the check's own lines kept only the first.
+          string(REGEX REPLACE "\n[ \t]*" " " value "${value}")
+          string(LENGTH "${value}" value_length)
+          if(value_length GREATER 3000)
+            string(SUBSTRING "${value}" 0 3000 value)
+            set(value "${value} ...")
+          endif()
+          message("f3d designs: diagnosis ${id} #${index} ${report_key}: ${value}")
+        endif()
+      endforeach()
+      # (And a skipped item that has something to build: a construction
+      # plane whose geometry was not decoded.)
+      if(outcome STREQUAL "fallback" OR outcome STREQUAL "partial"
+         OR (outcome STREQUAL "skipped" AND NOT note MATCHES "^no geometry"))
+        list(APPEND diagnosed_items "${index}")
+      endif()
+    endif()
   endforeach()
+  f3d_design_low_memory_line("${report}" "${id}")
+  # The row's carried items (mitcad#5252): verified, and no base feature of
+  # their component after them before the next item's feature.
+  if(NOT carried STREQUAL "")
+    f3d_design_carried_checks("${report}" "${WORK}/${id}.mitcad" "${id}" "${carried}")
+    list(APPEND problems ${f3d_carried_problems})
+    foreach(note IN LISTS f3d_carried_notes)
+      message("f3d designs: ${note}")
+    endforeach()
+  endif()
   # Fully parametric (mitcad#2739): a design whose items fall back goes to
   # the lab queue.
   if(fell)
@@ -739,6 +1443,7 @@ foreach(design IN LISTS designs)
   file(STRINGS "${WORK}/${id}.trace" faces REGEX "^import: appearance of face .* in [0-9.]+ s$")
   if(NOT reading OR NOT items)
     list(APPEND problems "${id}: the trace has no reading time or no items")
+    keep_failed_run("${id}" ${design_problems_from})
     continue()
   endif()
   list(GET reading 0 reading)
@@ -752,6 +1457,70 @@ foreach(design IN LISTS designs)
   # inputs as JSON), inside which CMake does not split a list, so lines ran
   # together and most stamps were lost.
   file(READ "${WORK}/${id}.trace" trace_text)
+  # Where the row asks for it (`body trace:`, mitcad#5255): where the final
+  # bodies differ, each body's measures and the trace's lines telling where
+  # it leaves its history state.
+  list(FIND body_traced "${id}" traced)
+  if(traced GREATER -1)
+    f3d_design_body_trace("${report}" "${trace_text}" "${id}")
+    foreach(line IN LISTS f3d_body_trace_lines)
+      message("f3d designs: body trace ${line}")
+    endforeach()
+  endif()
+  # Where the row traces each item's bodies (`deviation trace: yes`,
+  # mitcad#5202): the first item off its history state, with its own part
+  # of the trace, so that the bundle check's log names what that item's
+  # geometry did there.
+  list(FIND deviation_trace "${id}" deviation_traced)
+  if(deviation_traced GREATER -1)
+    string(REPLACE "[" "(" departure_text "\n${trace_text}")
+    string(REPLACE "]" ")" departure_text "${departure_text}")
+    string(REPLACE ";" "," departure_text "${departure_text}")
+    string(REPLACE "\\" "/" departure_text "${departure_text}")
+    departure_trace("${id}" "${departure_text}")
+    # A row's `departure fails` (mitcad#5353): the departure is a failure,
+    # and the bodies dumped for it are kept beside the failing run's trace.
+    if(NOT departure_items STREQUAL "" AND NOT departure_first STREQUAL "")
+      string(LENGTH "${departure_first}" departure_length)
+      if(departure_length GREATER 600)
+        string(SUBSTRING "${departure_first}" 0 600 departure_first)
+        set(departure_first "${departure_first} ...")
+      endif()
+      list(APPEND problems "${id}: an item lies more than 0.01 mm off its history state (the row's \"departure fails\"; its lines above): ${departure_first}")
+      file(REMOVE_RECURSE "${WORK}/${id}.failed.dump")
+      file(GLOB dumped LIST_DIRECTORIES false "${WORK}/${id}.dump/*")
+      list(SORT dumped)
+      if(dumped)
+        file(MAKE_DIRECTORY "${WORK}/${id}.failed.dump")
+        file(COPY ${dumped} DESTINATION "${WORK}/${id}.failed.dump")
+        foreach(f IN LISTS dumped)
+          get_filename_component(f_name "${f}" NAME)
+          file(SIZE "${f}" f_size)
+          message("f3d designs: ${id} departure: body dumped: ${WORK}/${id}.failed.dump/${f_name} (${f_size} bytes)")
+        endforeach()
+      else()
+        message("f3d designs: ${id} departure: no bodies dumped of ${departure_items} (an item not checked against its state, or another name)")
+      endif()
+    endif()
+  endif()
+  # A diagnosed design (mitcad#5112): how its replay ended, and the trace
+  # lines of the items that fall back or are partial.
+  if(diagnosis STREQUAL "yes")
+    string(JSON replay_message ERROR_VARIABLE replay_message_missing GET "${report}" designs 0 replay_message)
+    if(replay_message_missing)
+      set(replay_message "none")
+    endif()
+    message("f3d designs: diagnosis ${id}: replay ${replay_result}: ${replay_message}")
+    if(diagnosed_items)
+      string(REPLACE "[" "(" shown_trace "\n${trace_text}")
+      string(REPLACE "]" ")" shown_trace "${shown_trace}")
+      string(REPLACE ";" "," shown_trace "${shown_trace}")
+      string(REPLACE "\\" "/" shown_trace "${shown_trace}")
+      foreach(index IN LISTS diagnosed_items)
+        diagnosis_trace("${id}" "${index}" "${shown_trace}")
+      endforeach()
+    endif()
+  endif()
   string(REGEX MATCHALL "\nimport: \\[[0-9.]+\\]" stamps "${trace_text}")
   set(replay "0.00")
   set(replay_max 0)
@@ -791,10 +1560,65 @@ foreach(design IN LISTS designs)
     list(APPEND slowest "${entry_item} ${entry_whole}.${entry_fraction} s")
   endforeach()
   string(REPLACE ";" ", " slowest "${slowest}")
+  # The time after the replay (mitcad#5256): the comparison of the final
+  # bodies and the trace's cuts. Every cut that stopped or failed is told in
+  # words (else a failure); a time over the row's `after the replay:`
+  # (SLOWER times it under a time scale) is a note saying where the time
+  # went, not a failure: the comparison's and the cuts' deadlines stretch
+  # with the machine's load on the wall clock.
+  set(after_limit "")
+  foreach(entry IN LISTS after_replay_limits)
+    if(entry MATCHES "^${id}:([0-9]+)$")
+      set(after_limit "${CMAKE_MATCH_1}")
+      if(DEFINED SLOWER)
+        math(EXPR after_limit "${after_limit} * ${SLOWER}")
+      endif()
+    endif()
+  endforeach()
+  f3d_design_after_replay("${WORK}/${id}.trace" "${id}" "${after_limit}")
+  if(NOT after_limit STREQUAL "")
+    list(APPEND problems ${f3d_after_replay_problems})
+    foreach(note IN LISTS f3d_after_replay_notes)
+      message("f3d designs: ${note}")
+    endforeach()
+  endif()
   message("f3d designs: ${id}: ${took} s in all, reading ${reading} s, replay ${replay} s, appearances "
           "${applying} cs; slowest items: ${slowest}; falling back: ${fell}")
+  # (Its own line after the time line, for every design whose trace
+  # compares the final bodies.)
+  if(NOT f3d_after_replay STREQUAL "")
+    message("f3d designs: ${id}: ${f3d_after_replay_shown}")
+  endif()
+  # A design over twice its known-good time is named (mitcad#4837): its
+  # part's TIMEOUT comes from the check times, so a part that runs into it
+  # names the designs that slowed. Not a failure, and the row's check time
+  # stays (it is never raised to fit a slowed design). On a slower machine
+  # twice its check time times the time scale (mitcad#2683): a design on
+  # that machine's pace is not named.
+  if(check_time MATCHES "^[1-9][0-9]*$")
+    math(EXPR twice_known "2 * ${check_time} * ${check_time_scale}")
+    if(took GREATER twice_known)
+      check_time_text(budget "${check_time}")
+      message("f3d designs: ${id}: slowed: ${took} s, more than twice its check time of ${budget}")
+    endif()
+  endif()
+  thread_times("${id}" "" "${WORK}/${id}.trace")
+  # The row's probe (mitcad#5261): both runs' times item by item, then the
+  # import again with the row's switches, as a diagnosis.
+  set(probe "")
+  foreach(entry IN LISTS probe_rows)
+    if(entry MATCHES "^([^:]+):(.*)$" AND CMAKE_MATCH_1 STREQUAL id)
+      set(probe "${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
+  if(NOT probe STREQUAL "")
+    item_time_lines("${id}" "own run" "${WORK}/${id}.trace")
+    probe_run("${id}" "${probe}")
+  endif()
   if(beside GREATER replay_cs)
     list(APPEND problems "${id}: reading (${reading} s) and the appearances (${applying} cs) took longer than the replay (${replay} s)")
   endif()
+  keep_failed_run("${id}" ${design_problems_from})
 endforeach()
+diagnosis_settle()
 fail_on_problems()

@@ -17,7 +17,7 @@
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":829.5752160103599}}},
   {"expect":{"query":{"query":"bend_table","body":"F3.b0"},"result":{"bends":1,"rows":[{"bend":{"feature":"F4","slot":0},"order":1,"radius_mm":3,"direction":"down"}]}}},
   {"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_relief_corner_fillet.dxf"},
-  {"expect":{"query":{"query":"dxf_info","path":"sheet_relief_corner_fillet.dxf"},"result":{"unit":"mm","bounds":{"min":[-30,0],"max":[20.654866776461628,20]}}}},
+  {"expect":{"query":{"query":"dxf_info","path":"sheet_relief_corner_fillet.dxf"},"result":{"unit":"mm","bounds":{"min":[-20.654866776461628,0],"max":[30,20]}}}},
   {"comment":"A drawing's Flat Pattern view and a nested cut sheet take the same blank: 50.654866776461628 x 20, one outer boundary, no hole, one bend line."},
   {"cmd":"add_drawing","size":"A3"},
   {"cmd":"add_drawing_view","drawing":"D1","type":"base","direction":"front","subject":{"type":"flat_pattern","body":"F3.b0"},"at":[150,150],"scale":"1:1"},

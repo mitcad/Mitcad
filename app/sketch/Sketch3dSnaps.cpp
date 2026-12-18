@@ -8,7 +8,7 @@
 // components through their occurrence; the axes through the anchor on the
 // active plane as guidance; and, lowest, the face in front under the
 // pointer (On Face, mitcad#1549). Sketch3dDraw.hpp's chooseSnap() picks the
-// winner; the sources are written as commands.md's "Linked references".
+// winner; the sources are written as reference/sketch-3d.md's "Linked references".
 
 #include "Sketch3dController.hpp"
 
@@ -180,7 +180,7 @@ const std::vector<gp_Pnt>& Sketch3dController::polylineOf(const SelectionItem& i
 
 QJsonObject Sketch3dController::withOccurrence(QJsonObject source, const SelectionItem& item) const {
   // Geometry of another component is linked through where it was picked
-  // and where the sketch's own component is seen (commands.md "Geometry of
+  // and where the sketch's own component is seen (reference/sketch-projections.md "Geometry of
   // other components").
   const QString own = m_host.sketchOccurrence(m_uid);
   if (item.occurrence != own) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Wood Joint (mitcad#2604; commands.md "Wood Joint"; the Build tab's
+//! Wood Joint (mitcad#2604; reference/build.md "Wood Joint"; the Build tab's
 //! Joint command): a woodworking joint between two parts, built on
 //! Mortise and Tenon's model ([`super::mortise_tenon`]); not an assembly
 //! joint ([`super::joint`]):

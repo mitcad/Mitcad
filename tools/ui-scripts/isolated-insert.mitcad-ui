@@ -15,8 +15,11 @@
 #      the insert's undo step, said in the status bar and logged.
 #   3. OK in the Move/Copy it starts: the note is said again as Move
 #      closes, the new component's body is drawn, and its row is never
-#      left out by the isolation.
-#   4. Undo of the Move and of the insert: the isolation as it was.
+#      left out by the isolation. The placement is kept as the
+#      occurrence's own, no Move in the timeline, one undo step with the
+#      insert (mitcad#5477).
+#   4. One Undo takes the insert and its placement back: the isolation as
+#      it was.
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -48,18 +51,22 @@ mark
 key Return
 wait-log '^Moved 1 components [(]' 60
 wait-log 'PB300_mount:1 was outside the isolation; added to it so the new component can be seen[.]' 20
+# Kept as the occurrence's own placement (mitcad#5477): no Move in the
+# timeline, 40 mm along X, one undo step with the insert.
+wait-log '^Component from Web: placed PB300_mount(:1)? at [(]40, ' 30
 wait-idle 60
 expect-shown-body F2.b0 O3 1000
-expect-undo-depth ${baseline} 2
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.uid' '^null$'
+expect-model-text '{"query":"components"}' 'occurrences.uid=O3.transform.0.3' '^(40|39\.9999[0-9]*|40\.0000[0-9]*)$'
+expect-model-text '{"query":"document"}' 'undo' '^Insert PB300_mount\.step$'
 
-# --- 4. Undo takes the Move and then the insert with its isolation back.
-mark
-key ctrl+z
-wait-log '^Undo: ' 20
-wait-idle
+# --- 4. One Undo takes the insert with its placement and its isolation back.
 mark
 key ctrl+z
 wait-log '^Undo: ' 20
 wait-idle
 expect-undo-depth ${baseline} 0
+expect-model-text '{"query":"components"}' 'occurrences.uid=O3.uid' '^null$'
+expect-never 'Component from Web: the Move of .* stays in the timeline'
 expect-never '^Browser eye Root/PB300_mount:1: isolated out$|Recompute failed|OCCT view event failed|TestDriver: FAIL'

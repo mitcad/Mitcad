@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drawing-reattach-balloon.mitcad-ui (mitcad#4574): Component1 (30 x 20 x 5) placed twice (at x 0 and x 40), Component2 (10 x 10 x 10 at x 0, y 30), Drawing1 (D1, A3) with their top view at 1:1, the model's (x, y) on the sheet at (85 + x, 130 + y): Component1's first occurrence from x 85 to 115 and y 130 to 150, Component2 from x 85 to 95 and y 160 to 170. A Bill of Materials placed with its balloons (annotation 1, balloons 2 and 3: Component1 is item 1, Component2 item 2) and a balloon of its own on Component1's lower edge (annotation 4, item 1)."},
+  {"comment": "A design for tools/ui-scripts/drawing-reattach-balloon.mitcad-ui (mitcad#4574): Component1 (30 x 20 x 5) placed twice (at x 0 and x 40), Component2 (10 x 10 x 10 at x 0, y 30), Drawing1 (D1, A3) with their top view at 1:1, the model's (x, y) on the sheet at (85 + x, 130 + y): Component1's first occurrence from x 85 to 115 and y 130 to 150, Component2 from x 85 to 95 and y 160 to 170. A Bill of Materials placed with its balloons (annotation 1, balloons 2 and 3: Component1 is item 1, Component2 item 2) and a balloon of its own on Component1's lower edge (annotation 4, item 1). View 2 (mitcad#5246): their front view at 1:1, the model's (x, z) on the sheet at (85 + x, 55 + z): Component2's upper edge from x 85 to 95 at y 65, above Component1's 5 high front."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}},
@@ -11,5 +11,6 @@
   {"cmd": "add_drawing", "size": "A3"},
   {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [120, 150], "scale": "1:1"},
   {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [300, 120], "balloons": true},
-  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon", "picks": [[100, 130]]}
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon", "picks": [[100, 130]]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "front", "at": [120, 60], "scale": "1:1"}
 ]

@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: bg [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Начало 'Твърди тела' Повърхнини 'Листови детайли' 'Сглобена единица' Изработка '3D печат' Лазер CNC Управление
+expect-ribbon-labels Начало 'Твърди тела' Повърхнини Мрежа 'Листови детайли' 'Сглобена единица' Изработка '3D печат' Лазер CNC Управление
 
 command tools.search
 focus-widget commandSearchInput

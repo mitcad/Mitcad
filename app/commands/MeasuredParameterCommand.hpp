@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Measured Parameter (mitcad#4708, GitHub mitcad/Mitcad#1590; commands.md
+// Measured Parameter (mitcad#4708, GitHub mitcad/Mitcad#1590; reference/parameters.md
 // and app/COMMANDS.md, "Measured Parameter"): the panel that edits the
 // feature Make Parameter… in Measure adds.
 

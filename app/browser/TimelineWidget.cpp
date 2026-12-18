@@ -2,6 +2,7 @@
 #include "TimelineWidget.hpp"
 #include "framework/ModelMessages.hpp"
 #include "Bindings.hpp"
+#include "BrowserPreferences.hpp"
 #include "TimelineHistoryList.hpp"
 #include "TimelinePresentation.hpp"
 
@@ -870,9 +871,11 @@ protected:
       timeline::CellState state;
       bool off = true;
       bool memberSelected = false;
+      bool edited = false; // the sketch sketch mode edits (mitcad#5214)
       for (const int k : cellMembers(i)) {
         const DocumentSnapshot::Feature& member = m_items[k].feature;
         memberSelected = memberSelected || (mountHead && run.contains(member.uid));
+        edited = edited || (!m_owner.m_editedFeature.isEmpty() && member.uid == m_owner.m_editedFeature);
         // An acknowledged warning is painted as ok (mitcad#1935).
         state.state = std::max(state.state, featureState(member.shownStatus()));
         // A linked point or hole of a mount out of date (mitcad#4374):
@@ -890,7 +893,7 @@ protected:
         // The owner's mark (mitcad#1704).
         state.marked = state.marked || m_marked.contains(member.uid);
       }
-      state.selected = run.contains(feature.uid) || memberSelected;
+      state.selected = run.contains(feature.uid) || memberSelected || edited;
       state.hovered = i == m_hover;
       state.rolledBack = off;
       // The status ring stays inside the selection's (mitcad#961).
@@ -1262,6 +1265,12 @@ protected:
         emit m_owner.mountListRequested(m_items[i].feature.uid, QRect(mapToGlobal(at.topLeft()), at.size()));
         return true;
       }
+      // A 2D sketch's cell: its work steps above it too (mitcad#5214); the
+      // window shows them while Sketch steps is Above the timeline.
+      if (m_owner.itemIsStepsSketch(i) && !m_dragItem && !m_dragMarker) {
+        const QRect at = cell(i);
+        emit m_owner.sketchStepsRequested(m_items[i].feature.uid, QRect(mapToGlobal(at.topLeft()), at.size()));
+      }
       QToolTip::showText(help->globalPos(), cellToolTip(i), this, cell(i));
       return true;
     }
@@ -1275,6 +1284,12 @@ private:
     if (m_hover != index && isMountHead(m_hover)) {
       emit m_owner.mountHoverLeft();
     }
+    // The pointer left a 2D sketch's cell (mitcad#5214): its steps go
+    // unless the pointer goes on into them.
+    if (m_hover != index && m_hover >= 0 && m_owner.itemIsStepsSketch(m_hover)) {
+      emit m_owner.sketchHoverLeft();
+    }
+    m_owner.restOnSketch(index >= 0 && m_owner.itemIsStepsSketch(index) ? m_items[index].feature.uid : QString());
     m_hover = index;
     m_hoverTimer.stop();
     const QStringList features = hoverFeaturesAt(index);
@@ -1525,6 +1540,12 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
   m_list = new TimelineHistoryList(*this);
   m_list->hide();
   m_outer->addWidget(m_list, 1);
+  // A sketch's work steps above the timeline (mitcad#5214): what is placed
+  // by the cells or rows follows their scrolling, and the window hears the
+  // selection a click makes.
+  connect(scrollBar, &QScrollBar::valueChanged, this, &TimelineWidget::cellsMoved);
+  connect(m_list->verticalScrollBar(), &QScrollBar::valueChanged, this, &TimelineWidget::cellsMoved);
+  connect(this, &TimelineWidget::featuresClicked, this, [this] { noteSelection(); });
   // The slow second click that renames (mitcad#4576): asked once the
   // double-click interval has passed, when the feature is still the only
   // one selected and the timeline shown.
@@ -1731,6 +1752,7 @@ void TimelineWidget::followList() {
   if (m_presentation == Presentation::List) {
     m_list->updateMarks();
   }
+  noteSelection(); // mitcad#5214
 }
 
 void TimelineWidget::changeEvent(QEvent* event) {
@@ -2999,6 +3021,10 @@ void TimelineWidget::showSearchMenu(const QPoint& globalPosition) {
 }
 
 bool TimelineWidget::eventFilter(QObject* watched, QEvent* event) {
+  // Read-only while a sketch is edited with its steps above (mitcad#5214).
+  if (m_readOnly && readOnlyEvent(watched, event)) {
+    return true;
+  }
   // The rename editor kept inside the visible timeline as it changes size
   // (mitcad#1742).
   if (event->type() == QEvent::Resize && m_scroll != nullptr && watched == m_scroll->viewport()) {
@@ -3112,6 +3138,138 @@ void TimelineWidget::resizeEvent(QResizeEvent* event) {
   if (m_searchList != nullptr && m_searchList->isVisible()) {
     placeSearchList();
   }
+}
+
+// ---------------------------------------------------------------------------
+// A sketch's work steps above the timeline (mitcad#5214)
+
+bool TimelineWidget::itemIsStepsSketch(int i) const {
+  const TimelineStrip::Item* item = m_strip->item(i);
+  if (item == nullptr || m_strip->isHead(i) || m_strip->isMountHead(i) || item->mountMember) {
+    return false;
+  }
+  return item->feature.isAnySketch() && !item->feature.isSpatialSketch();
+}
+
+void TimelineWidget::noteSelection() {
+  const QStringList run = m_strip->selectedRun();
+  if (run == m_noticedSelection) {
+    return;
+  }
+  m_noticedSelection = run;
+  emit selectedFeaturesChanged(run);
+}
+
+void TimelineWidget::setEditedFeature(const QString& uid) {
+  if (uid == m_editedFeature) {
+    return;
+  }
+  m_editedFeature = uid;
+  m_strip->update();
+  if (m_presentation == Presentation::List) {
+    m_list->updateMarks();
+    m_list->viewport()->update();
+  }
+  const int i = uid.isEmpty() ? -1 : m_strip->indexOf(uid);
+  if (i >= 0) {
+    // In sight: its cell (or the one standing for it), or its row.
+    const QRect cell = m_strip->shownRect(i);
+    m_scroll->ensureVisible(cell.center().x(), cell.center().y(), itemSide() * 2, 0);
+    if (m_presentation == Presentation::List) {
+      m_list->scrollToFeature(uid);
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Timeline edited mark: %1")
+                            .arg(i >= 0 ? m_strip->item(i)->feature.name : QStringLiteral("none"));
+}
+
+void TimelineWidget::setReadOnly(bool readOnly) {
+  if (readOnly == m_readOnly) {
+    return;
+  }
+  m_readOnly = readOnly;
+  if (readOnly) {
+    // Ahead of the strip's and the list's own handling (a filter installed
+    // again is moved to the front, not added twice).
+    m_strip->installEventFilter(this);
+    m_list->installEventFilter(this);
+    m_list->viewport()->installEventFilter(this);
+    // No rename editor or slow click waits on, no search list over it.
+    cancelSlowRename();
+    cancelEditing();
+    m_list->cancelRename();
+  }
+  // The playback buttons move the marker.
+  for (const auto& button : std::as_const(m_buttons)) {
+    button.second->setEnabled(!readOnly);
+  }
+  qDebug().noquote() << QStringLiteral("Timeline read-only: %1")
+                            .arg(readOnly ? QStringLiteral("on") : QStringLiteral("off"));
+}
+
+bool TimelineWidget::readOnlyEvent(QObject* watched, QEvent* event) {
+  const bool ours = watched == m_strip || watched == m_list || watched == m_list->viewport();
+  if (!ours) {
+    return false;
+  }
+  switch (event->type()) {
+  case QEvent::MouseButtonPress:
+  case QEvent::MouseButtonDblClick:
+    qDebug().noquote() << QStringLiteral("Timeline read-only: click not taken");
+    return true;
+  case QEvent::MouseButtonRelease:
+  case QEvent::ContextMenu:
+  case QEvent::KeyPress:
+  case QEvent::DragEnter:
+  case QEvent::Drop:
+    return true;
+  case QEvent::MouseMove:
+    // A move with a button held (a drag) moves nothing; the hover's plain
+    // move goes on.
+    return static_cast<QMouseEvent*>(event)->buttons() != Qt::NoButton;
+  default:
+    return false;
+  }
+}
+
+void TimelineWidget::restOnSketch(const QString& uid) {
+  if (uid == m_sketchRestUid) {
+    return;
+  }
+  m_sketchRestUid = uid;
+  if (m_sketchRest == nullptr) {
+    m_sketchRest = new QTimer(this);
+    m_sketchRest->setSingleShot(true);
+    TestSync::watch(m_sketchRest); // UI tests wait for the card to come
+    connect(m_sketchRest, &QTimer::timeout, this, [this] {
+      const QRect anchor = featureAnchor(m_sketchRestUid);
+      if (!m_sketchRestUid.isEmpty() && !anchor.isEmpty()) {
+        emit sketchStepsRequested(m_sketchRestUid, anchor);
+      }
+    });
+  }
+  m_sketchRest->stop();
+  // Only while the steps show above the timeline: no wait otherwise.
+  if (!uid.isEmpty() && sketchStepsPlace() == SketchStepsPlace::Above) {
+    const int wait = style()->styleHint(QStyle::SH_ToolTip_WakeUpDelay, nullptr, this);
+    m_sketchRest->start(wait > 0 ? wait : 700);
+  }
+}
+
+QRect TimelineWidget::featureAnchor(const QString& uid) const {
+  const int i = uid.isEmpty() ? -1 : m_strip->indexOf(uid);
+  if (i < 0) {
+    return QRect();
+  }
+  if (m_presentation == Presentation::List) {
+    const QRect row = m_list->featureRect(uid);
+    return row.isEmpty() ? QRect() : QRect(m_list->viewport()->mapToGlobal(row.topLeft()), row.size());
+  }
+  // The cell standing for it, as much of it as the strip shows.
+  const QRect cell = m_strip->shownRect(i);
+  const QRect sight(m_strip->mapFrom(m_scroll->viewport(), QPoint(0, 0)), m_scroll->viewport()->size());
+  const QRect shown = cell.intersected(sight);
+  return shown.isEmpty() ? QRect() : QRect(m_strip->mapToGlobal(shown.topLeft()), shown.size());
 }
 
 } // namespace mitcad

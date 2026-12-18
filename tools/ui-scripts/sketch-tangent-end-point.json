@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-tangent-end-point.mitcad-ui (mitcad#5277, GitHub mitcad/Mitcad#1714): Sketch1 on XY with two framing points at (-80, -55) and (80, 55) and, apart from each other, the pairs Tangent takes as a curve's end point and a curve. The circles of sketch.add_circle have a fixed centre and a diameter dimension, so the line or arc moves. 1: a circle about (-45, 25), radius 6, and a line from (-33, 20) to (-28, 34). 2: a circle about (-5, 25), radius 6, and an arc about (10, 25) from (14, 25) to (6, 25) over the top. 3: an arc about (-45, 0) from (-39, 0) to (-51, 0) over the top and a line from (-33, -4) to (-26, -14). 4: an ellipse about (-3, 0), major end (5, 0), minor radius 4, and a line from (10, 5) to (16, 14). 5: a standalone point at (40, 22). 6: a rectangle from (32, -6) to (48, 6), whose corners each end two lines. 7: a circle about (40, -22), radius 6, and a line from (40, -28), on the circle, to (47, -38). 8: a circle about (-45, -25), radius 6, and a line from (-33, -30) to (-26, -40). 9: a circle about (-5, -25), radius 6, and a line from (7, -30) to (14, -40)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-80, -55]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [80, 55]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-45, 25], "diameter": 12},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-33, 20], "end": [-28, 34]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-5, 25], "diameter": 12},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [10, 25], "start": [14, 25], "end": [6, 25]},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [-45, 0], "start": [-39, 0], "end": [-51, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-33, -4], "end": [-26, -14]},
+  {"cmd": "sketch.ellipse", "sketch": "F1", "center": [-3, 0], "major": [5, 0], "minor_radius": 4},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [10, 5], "end": [16, 14]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [40, 22]},
+  {"cmd": "sketch.rectangle", "sketch": "F1", "mode": "two_point", "a": [32, -6], "b": [48, 6]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [40, -22], "diameter": 12},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [40, -28], "end": [47, -38]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-45, -25], "diameter": 12},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-33, -30], "end": [-26, -40]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-5, -25], "diameter": 12},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [7, -30], "end": [14, -40]}
+]

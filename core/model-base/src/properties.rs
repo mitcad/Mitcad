@@ -341,6 +341,38 @@ impl PropertyValue {
             (_, value) => return Err(wrong(&value)),
         })
     }
+
+    /// The value as a stored property of type `base` keeps it
+    /// ([`PropertyValue::conform`]), or why it does not fit; a number or
+    /// quantity may also be exactly one parameter reference
+    /// (`{param:Length}`, mitcad#5434, [`parameter_reference`]), kept as
+    /// written and filled in where it is read.
+    pub fn conform_stored(self, base: BaseType) -> Result<Self, String> {
+        match self {
+            Self::Text(t) if takes_own_decimals(base) && parameter_reference(&t).is_some() => {
+                Ok(Self::Text(t))
+            }
+            value => value.conform(base),
+        }
+    }
+}
+
+/// The parameter a value written as exactly one parameter reference names
+/// (mitcad#5434): `{param:Length}` (the prefix in any case, spaces around
+/// the reference and the name left out) gives `Length`; none for any
+/// other text, a text with more than the reference among them.
+pub fn parameter_reference(text: &str) -> Option<&str> {
+    const PREFIX: &str = "param:";
+    let inner = text.trim().strip_prefix('{')?.strip_suffix('}')?.trim();
+    if inner.contains(['{', '}']) {
+        return None;
+    }
+    let prefix = inner.get(..PREFIX.len())?;
+    if !prefix.eq_ignore_ascii_case(PREFIX) {
+        return None;
+    }
+    let name = inner[PREFIX.len()..].trim();
+    (!name.is_empty()).then_some(name)
 }
 
 /// A unit of mass: its symbols and its size in kg.
@@ -1048,7 +1080,7 @@ impl PropertyStore {
                     if property.source == Source::Computed {
                         return Err(error("computed values are not stored".to_owned()));
                     }
-                    property.value = property.value.clone().conform(base).map_err(error)?;
+                    property.value = property.value.clone().conform_stored(base).map_err(error)?;
                     property.imported = property
                         .imported
                         .take()
@@ -1427,5 +1459,32 @@ mod own_decimals_4791_tests {
         // A whole number's value fits its type; its decimals do not.
         assert!(read(Value::Null, "integer", json!(12)).is_ok());
         assert!(read(json!(1), "integer", json!(12)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod parameter_reference_tests {
+    use super::*;
+
+    #[test]
+    fn one_reference_is_a_number_value() {
+        assert_eq!(parameter_reference("{param:Length}"), Some("Length"));
+        assert_eq!(
+            parameter_reference("  { PARAM: total length } "),
+            Some("total length")
+        );
+        assert_eq!(parameter_reference("{param:}"), None);
+        assert_eq!(parameter_reference("{Mass}"), None);
+        assert_eq!(parameter_reference("{param:a} mm"), None);
+        assert_eq!(parameter_reference("{param:a}{param:b}"), None);
+        let reference = PropertyValue::Text("{param:a}".to_owned());
+        assert!(reference.clone().conform_stored(BaseType::Length).is_ok());
+        assert!(reference.clone().conform_stored(BaseType::Number).is_ok());
+        assert!(reference.clone().conform_stored(BaseType::Integer).is_err());
+        assert!(
+            PropertyValue::Text("a {param:a}".to_owned())
+                .conform_stored(BaseType::Length)
+                .is_err()
+        );
     }
 }

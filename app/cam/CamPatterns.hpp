@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// A mill setup's toolpath patterns (PT1-PT2, core/model-api/src/commands-2.md
-// "CAM: toolpath patterns (PT1)"): a run of the setup's operations cut again
+// A mill setup's toolpath patterns (PT1-PT2, core/model-api/src/reference/manufacturing.md
+// "Toolpath patterns"): a run of the setup's operations cut again
 // at more places. What the Browser says of a pattern, the setup's patterns
 // as cam_setup_edit takes them (a pattern put in, changed, taken out, an
 // operation taken out of one) and the Pattern panel's values. Plain Qt Core,

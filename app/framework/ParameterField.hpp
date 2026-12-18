@@ -82,7 +82,7 @@ struct ParameterFieldOptions {
   bool naming = false;
   // The field's own parameter is offered too, as kept as a user parameter
   // (mitcad#1535): a sketch dimension's value that uses its own parameter
-  // keeps that parameter as a user parameter (commands.md, Values), so the
+  // keeps that parameter as a user parameter (reference/core.md, Values), so the
   // parameters that use it are no cycle there either. A command panel's
   // value field too (a feature's value, mitcad#1536); the list's words name
   // a dimension where `sketch` is set, else the field.

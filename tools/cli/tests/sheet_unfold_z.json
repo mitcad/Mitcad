@@ -24,7 +24,7 @@
   {"cmd":"add_feature","def":{"type":"sheet_refold","body":"F3.b0","unfold":"F8"}},
   {"expect":{"feature":"F11","status":"ok","body":"F3.b0","volume":2582.6548245743669,"min":[-30,0,-2],"max":[20,20,18]}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1266.1946710584651,"volume":2532.3893421169302,"bounds":{"min":[-30,0],"max":[33.30973355292326,20]},"regions":[{}],"bends":[{"bend":{"feature":"F4","slot":0},"direction":"down","allowance":5.654866776461628},{"bend":{"feature":"F5","slot":0},"direction":"up","allowance":5.654866776461628}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1266.1946710584651,"volume":2532.3893421169302,"bounds":{"min":[-33.30973355292326,0],"max":[30,20]},"regions":[{}],"bends":[{"bend":{"feature":"F4","slot":0},"direction":"down","allowance":5.654866776461628},{"bend":{"feature":"F5","slot":0},"direction":"up","allowance":5.654866776461628}]}}},
   {"comment":"Thickness 3 changes every allowance, setback and the developed length together."},
   {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":3,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
   {"expect":{"feature":"F11","status":"ok"}},

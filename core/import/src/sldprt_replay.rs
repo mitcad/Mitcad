@@ -76,6 +76,7 @@ mod tests {
             accepted_deviation: None,
             seconds: None,
             evaluated_seconds: None,
+            step_seconds: Vec::new(),
             cleaned_faces: None,
         }
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Library designs of several parts (mitcad#2909; `docs/libraries.md`,
-//! *Parts*; `commands-2.md`, "Library designs of several parts").
+//! *Parts*; `reference/linked-designs.md`, "Library designs of several parts").
 //!
 //! A library component's manifest entry may name **parts**: groups of its
 //! design's bodies by their names (`[{"id": "shell", "name": "Shell",

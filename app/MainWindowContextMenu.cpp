@@ -427,9 +427,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     addCall(QStringLiteral("export"), tr("Export DXF…"), [this, sketch] { exportSketch(sketch); });
   }
   // A planar face's outline for cutting (mitcad#1049): the Make tab's
-  // Export Face as DXF…, here too; a cylindrical or conical face's laid
-  // flat at its own size (mitcad#4131), an oblique cone's too (mitcad#4205):
-  // the faces the command's Face input takes.
+  // Export Face as DXF…, here too, its panel opening with the face for its
+  // Outline (mitcad#5281); a cylindrical or conical face's laid flat at its
+  // own size (mitcad#4131), an oblique cone's too (mitcad#4205): the faces
+  // the command's Face input takes.
   if (selection.size() == 1 && exportsAsDxf(first)) {
     add(m_registry->action(QStringLiteral("make.export_face_dxf")));
   }

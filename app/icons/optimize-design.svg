@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- Optimize Design (mitcad#5143): the design's page, as Design Properties draws it, with an orange broom sweeping out what nothing uses. -->
+<!-- The page ends where the broom sits (mitcad#3474): the dark theme's hollow fill lets through what lies under it. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M3 2 H12 L16 6 V11 L10 17 V20 H3 Z" fill="#eef4fc"/>
+  <path d="M12 2 V6 H16"/>
+  <path d="M6 10 H12 M6 13.5 H10"/>
+  <path d="M21.5 9.5 L16.5 14.5" stroke="#e07b1a" stroke-width="1.6"/>
+  <path d="M15 13 L18 16 L14.5 22 L9.5 22 L11.5 17 Z" fill="#ffffff" stroke="#e07b1a" stroke-width="1.4"/>
+  <path d="M12.5 22 L14 18.5 M15.5 21 L16.5 18" stroke="#e07b1a" stroke-width="1.1"/>
+</svg>

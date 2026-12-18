@@ -19,6 +19,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
 #include <QString>
 #include <QTemporaryDir>
 #include <QWidget>
@@ -200,6 +201,30 @@ void previewOffersIt(const QString& source, const QTemporaryDir& dir) {
   }
 }
 
+// The public response's limit controls the preview for design, imported
+// file and screenshot. On a failed read, all three fit the default.
+void previewWithoutAnAccountUsesThePolicyLimit(const QString& source) {
+  const auto checkPreview = [&](const QJsonObject& answer, qint64 expectedLimit, bool tooLarge) {
+    report::CloudPreview cloud;
+    cloud.withoutAccount = true;
+    cloud.applyPolicyLimit(answer.value(QStringLiteral("policy")).toObject());
+    CHECK(cloud.maxBytes == expectedLimit);
+    const report::Report sent;
+    const report::DesignZip design{QStringLiteral("design.zip"), 100, QString()};
+    report::ReportPreviewDialog preview(sent, picture(), QStringLiteral("cloud.test"), nullptr, QString(),
+                                        design, QStringList(), cloud, source);
+    const auto* designNote = preview.findChild<QLabel*>(QStringLiteral("reportDesignNote"));
+    CHECK(designNote != nullptr && designNote->text().contains(QStringLiteral("larger than")) == tooLarge);
+    const auto* importedNote = preview.findChild<QLabel*>(QStringLiteral("reportImportedNote"));
+    CHECK(importedNote != nullptr && importedNote->text().contains(QStringLiteral("larger than")) == tooLarge);
+    CHECK((preview.findChild<QLabel*>(QStringLiteral("reportScreenshotTooLarge")) != nullptr) == tooLarge);
+  };
+  checkPreview(QJsonObject{{QStringLiteral("policy"), QJsonObject{{QStringLiteral("max_report_bytes"), 16}}}}, 16,
+               true);
+  checkPreview(QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("network")}}}},
+               209715200, false);
+}
+
 } // namespace
 
 int feedbackImportedTests() {
@@ -214,6 +239,7 @@ int feedbackImportedTests() {
   importedWithErrors(source);
   importedFileGone(dir);
   previewOffersIt(source, dir);
+  previewWithoutAnAccountUsesThePolicyLimit(source);
   return failures;
 }
 

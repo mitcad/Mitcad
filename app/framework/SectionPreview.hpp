@@ -6,7 +6,7 @@
 // the bodies at the marker (MainWindow::displayBodies, the model's
 // analysis_clips), and a command's preview, which draws the bodies it
 // changes, moves or makes with their new shapes, has those clipped by the
-// same clip (the clips request's `preview` and `transform`, commands.md),
+// same clip (the clips request's `preview` and `transform`, reference/construction-measure.md),
 // off the UI thread as the section's rounds (framework/SectionWorker.hpp).
 // Until a preview's clips are ready, each body it clips shows the last clip
 // of a preview drawn for it, or the clip the view had before the command:

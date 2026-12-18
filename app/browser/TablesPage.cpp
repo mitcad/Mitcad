@@ -552,7 +552,7 @@ private:
       failing << tr("%1 would fail: %2").arg(who, error);
       qDebug().noquote() << QStringLiteral("Table import fails %1: %2").arg(who, error);
     }
-    // Refused cells and failing parameters refuse the import (commands.md,
+    // Refused cells and failing parameters refuse the import (reference/parameters.md,
     // "Tables as CSV"): said in red, the import disabled.
     QStringList refusing = lines;
     refusing << failing;

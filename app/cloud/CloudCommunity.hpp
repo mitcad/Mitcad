@@ -110,9 +110,10 @@ public:
   // part p1" and "Cloud community: part p1 fetched" ("from the cache").
   void fetchPart(const community::Publication& publication, const QString& licence,
                  std::function<void(const community::Part& part, const QString& error)> done);
-  // Open (mitcad#2978): fetched as fetchPart fetches it, its failure in
-  // Open's words (community::openErrorText).
-  void openPart(const community::Publication& publication, const QString& licence,
+  // Open (mitcad#2978): the publication in the same cache, without a fork
+  // and without an account (`publication_open`, mitcad#2983), its failure
+  // in Open's words (community::openErrorText); the same logs.
+  void openPart(const community::Publication& publication,
                 std::function<void(const community::Part& part, const QString& error)> done);
   // Any core command of MitCad Cloud on a thread of its own, as the others
   // are sent (the Community library's, mitcad#2776, cloud/CloudLibraryData.hpp):
@@ -124,7 +125,8 @@ private:
   // sends nothing.
   void send(const QJsonObject& command, Answer done);
   void nextPicture();
-  void fetch(const community::Publication& publication, const QString& licence, bool opening,
+  // `cmd` (fetchPart's or openPart's) sent for the publication `ref`.
+  void fetch(const QJsonObject& cmd, const QString& ref, bool opening,
              std::function<void(const community::Part& part, const QString& error)> done);
 
   struct PictureJob {

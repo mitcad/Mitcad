@@ -473,6 +473,8 @@ QJsonObject MainWindow::mcpUiState() {
       {QStringLiteral("path"), snapshot.filePath.isEmpty() ? QJsonValue() : QJsonValue(snapshot.filePath)},
       {QStringLiteral("modified"), snapshot.modified},
       {QStringLiteral("read_only"), windowReadOnly()},
+      // The window's movement level (mitcad#5279): play, joints or full.
+      {QStringLiteral("movement_level"), movementLevelId(movementLevel())},
       {QStringLiteral("mode"), modeName(m_mode)},
       {QStringLiteral("busy"), snapshot.busy},
       {QStringLiteral("undo"), document.value(QStringLiteral("undo"))},
@@ -1355,7 +1357,7 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
   // also while the model computes.
   const auto listing = [this](const QString& search, const QString& note) {
     QJsonObject listed = mcp::commandListing(*m_registry, search, [this](const CommandDef& def) {
-      return isAvailable(def) && (!windowReadOnly() || readOnlyCommand(def));
+      return isAvailable(def) && (!keepsNoChange() || readOnlyCommand(def));
     });
     listed.insert(QStringLiteral("document"), m_mcpDocumentId);
     listed.insert(QStringLiteral("mode"), modeName(m_mode));
@@ -1501,8 +1503,8 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
     if (m_mode != Mode::Idle) {
       refuse(QStringLiteral("Finish the sketch or command first."));
     }
-    if (windowReadOnly()) {
-      refuse(readOnlyReason());
+    if (keepsNoChange()) {
+      refuse(keepsNoChangeReason());
     }
     if (!sketchExists(edit)) {
       refuse(QStringLiteral("No feature %1 in the design.").arg(mcp::echoed(edit)));
@@ -1537,8 +1539,8 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
                  .arg(def->name, viewable ? QStringLiteral("ui_dialog with open shows it for viewing.")
                                           : QStringLiteral("run it in the application.")));
     }
-    if (windowReadOnly() && !readOnlyCommand(*def)) {
-      refuse(readOnlyReason());
+    if (keepsNoChange() && !readOnlyCommand(*def)) {
+      refuse(keepsNoChangeReason());
     }
     if (!isAvailable(*def)) {
       refuse(QStringLiteral("%1 is not available now (mode %2).").arg(def->name, modeName(m_mode)));

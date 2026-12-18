@@ -476,7 +476,7 @@ QString valuesColumn(const QJsonObject& parameter) {
   if (values.isString()) {
     return values.toString();
   }
-  // A list of that one entry is read as the column too (commands.md).
+  // A list of that one entry is read as the column too (reference/parameters.md).
   const QJsonArray list = values.toArray();
   if (list.size() == 1 && list.at(0).isString()) {
     const QString only = list.at(0).toString().trimmed();

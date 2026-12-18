@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The developers' text made the users' (mitcad#2606): the command
-//! reference (`core/model-api/src/commands.md`) carries ticket references,
-//! history, test and file names and notes on the code inside, which the
-//! generated API reference leaves out.
+//! reference (the topic files of `core/model-api/src/reference/`) carries
+//! ticket references, history, test and file names and notes on the code
+//! inside, which the generated API reference leaves out.
 //!
 //! The text is cleaned a sentence at a time: ticket references are taken
 //! out where they stand alone or in parentheses (`(mitcad#714)`, `(#12,

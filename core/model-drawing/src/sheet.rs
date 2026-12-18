@@ -207,6 +207,12 @@ pub enum Anchor {
     End,
 }
 
+/// A text's letters (mitcad#5247): regular, bold, italic or both, as the
+/// DXF writer takes them too. Bold letters are wider ([`text_width_in`]);
+/// the PDF and SVG writers take Helvetica's bold and oblique faces for
+/// them. Every text but a table's styled header is regular.
+pub use mitcad_dxf::TextFace;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     Line {
@@ -239,13 +245,16 @@ pub enum Item {
         paint: Gradient,
     },
     /// `height` is the height of capitals (ISO 3098's h), `angle` the
-    /// baseline's direction (radians), `at` the anchor on the baseline.
+    /// baseline's direction (radians), `at` the anchor on the baseline,
+    /// `face` its letters (mitcad#5247: regular but for a table's styled
+    /// headers).
     Text {
         at: P2,
         height: f64,
         angle: f64,
         anchor: Anchor,
         text: String,
+        face: TextFace,
     },
     /// An image (a title block's logo, mitcad#1625) stretched over its box:
     /// `at` its lower left corner, `size` its width and height, the box
@@ -294,12 +303,26 @@ impl Group {
         anchor: Anchor,
         text: impl Into<String>,
     ) {
+        self.styled_text(at, height, angle, anchor, text, TextFace::default());
+    }
+
+    /// A text in its own face (mitcad#5247).
+    pub fn styled_text(
+        &mut self,
+        at: P2,
+        height: f64,
+        angle: f64,
+        anchor: Anchor,
+        text: impl Into<String>,
+        face: TextFace,
+    ) {
         self.items.push(Item::Text {
             at,
             height,
             angle,
             anchor,
             text: text.into(),
+            face,
         });
     }
 
@@ -354,6 +377,21 @@ const WIDTHS: [u16; 95] = [
     334, 260, 334, 584, // '{'..'~'
 ];
 
+/// Helvetica-Bold's advance widths (per 1000 em) of the printable ASCII
+/// characters from the space on (mitcad#5247: a bold header is wider).
+const BOLD_WIDTHS: [u16; 95] = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278,
+    278, // ' '..'/'
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, // '0'..'9'
+    333, 333, 584, 584, 584, 611, 975, // ':'..'@'
+    722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, // 'A'..'M'
+    722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, // 'N'..'Z'
+    333, 278, 333, 584, 556, 333, // '['..'`'
+    556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, // 'a'..'m'
+    611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, // 'n'..'z'
+    389, 280, 389, 584, // '{'..'~'
+];
+
 /// The advance width of a character, per 1000 em.
 fn char_width(c: char) -> u16 {
     match c {
@@ -363,6 +401,20 @@ fn char_width(c: char) -> u16 {
         '±' | '×' => 584,
         c if is_wide(c) => 1000,
         _ => 556,
+    }
+}
+
+/// The advance width of a bold character, per 1000 em (Helvetica-Bold's;
+/// a full-width character stays one em).
+fn bold_char_width(c: char) -> u16 {
+    match c {
+        ' '..='~' => BOLD_WIDTHS[c as usize - 32],
+        'Ø' => 778,
+        'ø' => 611,
+        '°' => 400,
+        '±' | '×' => 584,
+        c if is_wide(c) => 1000,
+        _ => 611,
     }
 }
 
@@ -390,5 +442,20 @@ pub fn is_wide(c: char) -> bool {
 /// How wide a text is in the drawing's font, mm.
 pub fn text_width(text: &str, height: f64) -> f64 {
     let em: f64 = text.chars().map(|c| f64::from(char_width(c))).sum::<f64>() / 1000.0;
+    em * font_size(height)
+}
+
+/// How wide a text is in the drawing's font in this face, mm
+/// (mitcad#5247): bold letters are wider; an oblique letter is as wide as
+/// its upright one.
+pub fn text_width_in(text: &str, height: f64, face: TextFace) -> f64 {
+    if !face.bold {
+        return text_width(text, height);
+    }
+    let em: f64 = text
+        .chars()
+        .map(|c| f64::from(bold_char_width(c)))
+        .sum::<f64>()
+        / 1000.0;
     em * font_size(height)
 }

@@ -158,6 +158,49 @@ pub fn demand_of(files: &BTreeMap<String, FileRun>, declared: Option<usize>) -> 
     Demand::of(files)
 }
 
+/// A dealt corpus test's files now (mitcad#4852): with the files it
+/// declares (`COUNT`), those of its newest runs, a whole run at a time (a
+/// run's rows share their `when`), newest first, until they are at least
+/// that many; without a count all of them. The f3d.corpus_designs parts
+/// are dealt their designs by the rows' known-good times, which change with
+/// the bundles, while a part's profile keeps every file it ever ran for
+/// `FILE_AGE`: in the bundle checks of 15.12.2026 part 7 (10 designs) had
+/// 54 files, nearly the whole corpus, and was planned by them at 9.9 GiB
+/// and 886 s against a measured 2.7 to 3.0 GiB and 120 to 205 s. No node
+/// could take that claim, so it started on the machine of the runs at about
+/// 1100 s, once the check's other steps left it the memory, and ended the
+/// corpus step; the other parts' walls so raised ranked them above part 1,
+/// the longest. The files stay in the profile and in the table handed to
+/// the test (`table`), which orders its own designs by them.
+pub fn current(
+    files: &BTreeMap<String, FileRun>,
+    declared: Option<usize>,
+) -> BTreeMap<String, FileRun> {
+    let Some(count) = declared else {
+        return files.clone();
+    };
+    let mut whens: Vec<u64> = files.values().map(|r| r.when).collect();
+    whens.sort_unstable_by(|a, b| b.cmp(a));
+    whens.dedup();
+    let mut kept = 0;
+    let mut oldest = None;
+    for when in whens {
+        if kept >= count {
+            break;
+        }
+        kept += files.values().filter(|r| r.when == when).count();
+        oldest = Some(when);
+    }
+    match oldest {
+        Some(oldest) => files
+            .iter()
+            .filter(|(_, r)| r.when >= oldest)
+            .map(|(key, r)| (key.clone(), *r))
+            .collect(),
+        None => BTreeMap::new(),
+    }
+}
+
 /// What a corpus test with recorded files asks of the machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Demand {
@@ -624,6 +667,56 @@ mod tests {
         assert_eq!(demand_of(&files, Some(2)), Demand::of(&files));
         assert_eq!(demand_of(&files, None), Demand::of(&files));
         assert_eq!(demand_of(&BTreeMap::new(), Some(0)), None);
+    }
+
+    #[test]
+    fn a_dealt_part_is_planned_by_its_newest_runs_files_not_its_old_deals() {
+        let run = |wall: f64, peak_mib: u64, when: u64| FileRun {
+            wall,
+            peak: peak_mib * MIB,
+            when,
+            ..FileRun::default()
+        };
+        // A part of 3 designs: its last run (when 300) ran "a", "b" and
+        // "c"; older deals gave it "x" (5 GiB, 180 s) and "y" at 100 and
+        // 200, which other parts run now.
+        let mut files = BTreeMap::new();
+        files.insert("x".to_owned(), run(180.0, 5111, 100));
+        files.insert("y".to_owned(), run(150.0, 1410, 200));
+        files.insert("a".to_owned(), run(95.0, 2612, 300));
+        files.insert("b".to_owned(), run(57.0, 2418, 300));
+        files.insert("c".to_owned(), run(10.0, 1103, 300));
+        let now = current(&files, Some(3));
+        assert_eq!(now.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
+        // Planned by them: 162 s of work, its largest peak 2.6 GiB, two
+        // children 256 MiB + 1.25 x (2612 + 2418) MiB, not 1.25 x (5111 +
+        // 2612) MiB, which no node's budget held.
+        let demand = demand_of(&now, Some(3)).unwrap();
+        assert_eq!(
+            (demand.work, demand.longest, demand.files),
+            (162.0, 95.0, 3)
+        );
+        assert_eq!(demand.peak, 2612 * MIB);
+        assert_eq!(
+            children_memory(&peaks(&now), 2, 1.25),
+            PARENT_MEMORY + ((2612 + 2418) * MIB) * 5 / 4
+        );
+        // A newest run cut short (one design, when 400) takes the run
+        // before it too, whole: the count is reached by runs, not files.
+        files.insert("a".to_owned(), run(97.0, 2600, 400));
+        let now = current(&files, Some(3));
+        assert_eq!(now.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
+        // A run with more rows than designs (a design's second key) is
+        // still one run; fewer files than the count keep every run, and
+        // demand_of then waits for the rest as before.
+        assert_eq!(current(&files, Some(1)).len(), 1);
+        assert_eq!(current(&files, Some(2)).len(), 3);
+        assert_eq!(current(&files, Some(9)).len(), 5);
+        assert_eq!(demand_of(&current(&files, Some(9)), Some(9)), None);
+        // Without a declared count (a corpus not dealt) every file counts;
+        // a count of none takes none.
+        assert_eq!(current(&files, None), files);
+        assert!(current(&files, Some(0)).is_empty());
     }
 
     #[test]

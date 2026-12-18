@@ -27,6 +27,13 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-fillet-wheel-busy.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+# The held preview stands for a quick one that the notches outrun
+# (mitcad#1407), not for a slow one that a typed value drops after two
+# seconds (mitcad#1788, mitcad#5452): the drop waits longer than the run
+# (10 minutes; not 60 s, which is how long the driver's steps that need the
+# idle model wait for the held preview before they run anyway, so that the
+# drop raced them).
+export MITCAD_TEST_DROP_PREVIEW_MS=600000
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-wheel-busy.mitcad-ui
 "$cli" run "$here/ui-scripts/fillet-wheel-busy.json" --save "$work/fillet-wheel-busy.mitcad" || exit 1
 ui_start_display

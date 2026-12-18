@@ -2,7 +2,7 @@
 //! Body and face operations of external dumps (their inputs are
 //! fingerprints and feature references the stream decoder does not give):
 //! combine, mirror, circular, rectangular and path patterns, shell, offset
-//! faces, move, split body, hole, thread and replace face (`commands.md`,
+//! faces, move, split body, hole, thread and replace face (`reference/README.md`,
 //! F1, F2 and F4 import tables). Without those inputs a
 //! combine is found with the history: the bodies the next state changed
 //! are its target and tools; so are the faces a replace face replaced.
@@ -3562,7 +3562,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// [`Importer::retire_cut_source`] has it for a cut in place), and the
     /// item is noted so that the base feature of the bodies pasted, the
     /// file's own result, is its translation (`FILE_PASTED_BODIES` in
-    /// lib.rs). Nothing where any of it does not hold: a body cut found in
+    /// lib.rs). Where no body record names a body the item adds (a later
+    /// item moved the body pasted into a component, whose blob keeps it
+    /// under a record of its own, mitcad#5104), each pair of equal bodies
+    /// it adds whose solid a body of the stored design is stands for a body
+    /// cut (the first in the state) and the body pasted. Nothing where any
+    /// of it does not hold: a body cut found in
     /// the replay, a state that does not stand right after the replay's,
     /// or other bodies than one cut and an equal one pasted for each body
     /// named (for each pair the history adds, where no body is named).
@@ -3667,7 +3672,73 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .iter()
             .filter(|(record, _, _)| !before.contains(record))
             .collect();
-        let (pasted, cut): (Vec<_>, Vec<_>) = added.into_iter().partition(|(r, _, _)| kept(r));
+        let (mut pasted, mut cut): (Vec<_>, Vec<_>) =
+            added.into_iter().partition(|(r, _, _)| kept(r));
+        // The design may keep the body pasted under a record of its own
+        // (mitcad#5104): a later item moved it into a component, whose blob
+        // holds it, and no body record names the history's copy. Each pair
+        // of equal bodies the item adds whose solid a body of the stored
+        // design is, a body that no body of the state before is, is a body
+        // cut and the body pasted: the first of the two in the state the
+        // body cut (the history cuts before it pastes), as in the file's
+        // own order of the records where a body record names the body
+        // pasted.
+        if pasted.is_empty() && cut.len() >= 2 {
+            let earlier: Vec<Sig> = match self.oracle.state(kernel, cursor) {
+                Ok(bodies) => bodies.iter().map(|(_, sig)| *sig).collect(),
+                Err(e) => {
+                    refuse(format!("state {cursor}: {e}"));
+                    return;
+                }
+            };
+            let mut design: Vec<Sig> = finals
+                .iter()
+                .filter(|b| self.kept_in_design(crate::stored_record(&b.source)))
+                .filter_map(|b| Sig::of(kernel, &b.shape))
+                .filter(|s| !earlier.iter().any(|e| e.same(s)))
+                .collect();
+            let added = std::mem::take(&mut cut);
+            let mut taken = vec![false; added.len()];
+            for (i, first) in added.iter().enumerate() {
+                if taken[i] {
+                    continue;
+                }
+                let sig = &first.2;
+                let Some(j) = (i + 1..added.len()).find(|&j| !taken[j] && added[j].2.same(sig))
+                else {
+                    continue;
+                };
+                let Some(k) = design.iter().position(|s| s.same(sig)) else {
+                    continue;
+                };
+                design.swap_remove(k);
+                taken[i] = true;
+                taken[j] = true;
+                cut.push(*first);
+                pasted.push(added[j]);
+            }
+            if pasted.is_empty() {
+                // Nothing paired: the bodies stay as they were found.
+                cut = added;
+            } else {
+                // The bodies left unpaired stay unaccounted for, which
+                // the check below refuses.
+                cut.extend(
+                    added
+                        .iter()
+                        .zip(&taken)
+                        .filter(|(_, t)| !**t)
+                        .map(|(a, _)| *a),
+                );
+            }
+            if crate::tracing() && !pasted.is_empty() {
+                eprintln!(
+                    "import: {name}: the design keeps the bodies pasted {:?} under records of \
+                     their own",
+                    pasted.iter().map(|(r, _, _)| r).collect::<Vec<_>>()
+                );
+            }
+        }
         // One body cut and one pasted for each body named (for as many as
         // the history adds where the file kept no reference to them), each
         // body cut the same solid as a body pasted.

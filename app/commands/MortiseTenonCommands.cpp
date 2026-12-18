@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Mortise and Tenon (mitcad#1012; commands.md, "Mortise and Tenon"): a
+// Mortise and Tenon (mitcad#1012; reference/build.md, "Mortise and Tenon"): a
 // tenon on a planar end face of one body and its mortise cut into another
 // body, larger by the clearance; square corners, or rounded by a tool's
 // diameter. Offsets left at 0 are left out (the tenon is centred). A

@@ -824,7 +824,8 @@ private:
 } // namespace
 
 std::optional<QString> askNoteText(QWidget* parent, const QString& what, const QString& current,
-                                   const std::function<QJsonArray()>& parameters) {
+                                   const std::function<QJsonArray()>& parameters,
+                                   const std::function<QStringList()>& templateProperties) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Note"));
   auto* layout = new QVBoxLayout(&dialog);
@@ -845,10 +846,13 @@ std::optional<QString> askNoteText(QWidget* parent, const QString& what, const Q
   text->viewport()->installEventFilter(new NoteTextSizeLog(text));
   form->addRow(QObject::tr("&Text:"), text);
   // A drawing's text (mitcad#2483): Insert Parameter… and Insert
-  // Property… (mitcad#5049) in its menu, and the parameters it refers to
-  // that the design lacks under it.
+  // Property… (mitcad#5049; the title block's names too, mitcad#5145) in
+  // its menu, and the parameters it refers to that the design lacks under
+  // it.
   if (parameters) {
-    drawings::addInsertParameter(text, parameters, [] { return drawings::notePropertyEntries(); });
+    drawings::addInsertParameter(text, parameters, [templateProperties] {
+      return drawings::notePropertyEntries(templateProperties ? templateProperties() : QStringList());
+    });
     QJsonArray known;
     try {
       known = parameters();

@@ -10,15 +10,13 @@
 # and the copy's rim on the underside is two short arcs, one beyond each
 # wall, on the two pieces the rib cuts the underside into. The file bevels
 # both arcs, each bevel ending on the walls' planes. The pattern finds the
-# copy's rim on both pieces since mitcad#4896, but the bevel of the fifth
-# copy (element 4) still fails, on the replay and on the file's own state
-# 466 alike: the arc on one piece is bevelled wider than that piece and
-# cannot meet the rib's wall beyond it, the kernel leaving a corner open
-# (mitcad#5040). #137 falls back, so the row is out of the test until
-# mitcad#5077 fixes the bevel; meanwhile cli.f3d_cusp_profile_rounding_chain
-# (the same design) asks for that cause and prints #137's lines of the
-# import trace where it changes. The rest of the row is what the design is
-# to give then.
+# copy's rim on both pieces since mitcad#4896. In the fifth copy (element
+# 4) the hole's seam lies on the arc beyond one wall, which is then two
+# edges; cutting the band between the walls off joins them into one, and
+# the bevel ends on the walls with the two taken as that one edge
+# (mitcad#5077): #137 is parametric. Where it is not,
+# cli.f3d_cusp_profile_rounding_chain (the same design) prints #137's lines
+# of the import trace.
 # #65, #68 and #80 insert a component and #83 patterns its occurrences:
 # they place copies of a component and build nothing (skipped). The
 # circular pattern #94 of two joining extrusions comes in only after a
@@ -35,11 +33,15 @@
 # where the replay has one, and from #123 on the plate has one face fewer
 # than the file's (22 against 23, the same volume), MitCad joining faces
 # on one surface (mitcad#1261, mitcad#4984): both are pieces of a face the
-# replay has whole, the file's splits (mitcad#4832), so the face counts
-# are the file's.
+# replay has whole, the file's splits (mitcad#4832). The plate is the body
+# the copies of #137 are cut into: it is one face short from #123 on
+# (before #125 22 against 23, before #136 89 against 90), #136 and #137
+# add the file's 1 and 14 faces, and since #137 is
+# parametric (mitcad#5077, no longer the stored body) the final plate has
+# 104 faces against the file's 105: the face difference of 1.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#81,#82,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#130,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141
-out of the test: item #137 falls back until mitcad#5077
 inferred: #110
 retried: #94
 volume tolerance: 1e-4
+face difference: 1
 check time: 280

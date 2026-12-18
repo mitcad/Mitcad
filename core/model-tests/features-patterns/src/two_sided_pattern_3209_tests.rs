@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! A two-sided rectangular pattern (mitcad#3209, commands.md "Two-sided
-//! rectangular patterns"): two runs from the original along one axis, each
+//! A two-sided rectangular pattern (mitcad#3209, reference/solid-features.md
+//! "rectangular_pattern"): two runs from the original along one axis, each
 //! with its own quantity and spacing, sharing the original, without the
 //! copies at the combinations of the two that a grid makes. With the mock
 //! kernel, on a cut 10 mm wide along Y as the reported design has it,

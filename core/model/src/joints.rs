@@ -1182,7 +1182,12 @@ pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<Occur
             .map(|links| links.values().collect())
             .unwrap_or_default(),
     };
-    for link in links {
+    // Curves of other components a path runs along (mitcad#5438).
+    let paths = def
+        .path_links()
+        .into_iter()
+        .flat_map(|links| links.values());
+    for link in links.into_iter().chain(paths) {
         out.extend(&link.source.0);
         out.extend(&link.target.0);
     }

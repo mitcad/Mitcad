@@ -4,7 +4,10 @@
 //! installed (a test tool the dev-env setup scripts install; it is not
 //! shipped). mosquitto is found on `PATH`, in the usual `sbin` folders and
 //! in `C:\Program Files\mosquitto`, or at `MITCAD_MOSQUITTO`; each test
-//! starts its own on free ports in a folder of its own. The TLS tests make
+//! starts its own on free ports in a folder of its own. A mosquitto that
+//! cannot open the configuration file the test writes there (one confined
+//! to files of its own, such as the snap package) counts as none: the
+//! tests say so and are skipped (mitcad#2683). The TLS tests make
 //! a certificate authority and a server certificate for the test with
 //! `openssl` (skipped without it); no key is kept in the repository.
 
@@ -719,7 +722,7 @@ macro_rules! fake_broker_tests {
                 #[test]
                 fn $name() {
                     let Some(mut broker) = super::Mosquitto::start(None, None) else {
-                        eprintln!("mosquitto is not installed: skipped");
+                        eprintln!("mosquitto is not installed or cannot run here: skipped");
                         return;
                     };
                     super::$name(&mut broker);
@@ -890,21 +893,35 @@ fn slashes(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// Whether the mosquitto started with the configuration file in `dir` said
+/// it cannot open that file ([`launch`]'s `mosquitto.out`; mitcad#2683): a
+/// mosquitto confined to files of its own, such as the snap package, whose
+/// `/tmp` is not the test's. Such a machine has no mosquitto the tests can
+/// use, as one without it: the tests say so and are skipped, not failed.
+fn config_unreadable(dir: &Path) -> bool {
+    fs::read_to_string(dir.join("mosquitto.out"))
+        .is_ok_and(|text| text.contains("Unable to open config file"))
+}
+
 /// Starts mosquitto with `config`; None when it ended before it listened
 /// on every one of `ports` (a port taken) or did not start in time.
 ///
 /// A port answering is not enough: another test may have taken it after
 /// it was chosen, and mosquitto, failing to bind it, may still be ending
 /// on a busy machine. It is ready when its own log says "running", which
-/// it writes only after every listener is open.
+/// it writes only after every listener is open. What it prints before its
+/// log is open (that it cannot read `config`) goes to `mosquitto.out`
+/// beside it ([`config_unreadable`]).
 fn launch(program: &Path, config: &Path, ports: &[u16]) -> Option<Child> {
     let log = config.with_file_name("mosquitto.log");
     let _ = fs::write(&log, "");
+    let printed = |out: &Path| fs::File::create(out).map_or_else(|_| Stdio::null(), Stdio::from);
+    let out = config.with_file_name("mosquitto.out");
     let mut child = Command::new(program)
         .arg("-c")
         .arg(config)
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(printed(&out))
         .spawn()
         .expect("mosquitto starts");
     let deadline = Instant::now() + WAIT;
@@ -931,7 +948,9 @@ fn launch(program: &Path, config: &Path, ports: &[u16]) -> Option<Child> {
 }
 
 impl Mosquitto {
-    /// None when mosquitto is not installed. `tls`: a second listener with
+    /// None when mosquitto is not installed, or cannot open the
+    /// configuration file the test writes ([`config_unreadable`],
+    /// said on the test's output). `tls`: a second listener with
     /// TLS; `password`: a user and password every user name is checked
     /// against (anonymous connections stay allowed).
     fn start(tls: Option<&Certificates>, password: Option<(&str, &str)>) -> Option<Mosquitto> {
@@ -998,10 +1017,24 @@ impl Mosquitto {
                     child: Some(child),
                 });
             }
+            // (Not another port: a mosquitto that cannot read its file
+            // never starts here.)
+            if config_unreadable(&dir) {
+                eprintln!(
+                    "{} cannot open its configuration file in {} (a mosquitto confined to files \
+                     of its own, such as the snap package: install the system's package or set \
+                     MITCAD_MOSQUITTO); no mosquitto the tests can use",
+                    program.display(),
+                    dir.display()
+                );
+                let _ = fs::remove_dir_all(&dir);
+                return None;
+            }
         }
         panic!(
-            "mosquitto did not start: {}",
-            fs::read_to_string(dir.join("mosquitto.log")).unwrap_or_default()
+            "mosquitto did not start: {}{}",
+            fs::read_to_string(dir.join("mosquitto.log")).unwrap_or_default(),
+            fs::read_to_string(dir.join("mosquitto.out")).unwrap_or_default()
         );
     }
 
@@ -1068,7 +1101,7 @@ fn mosquitto_tls() {
         return;
     };
     let Some(broker) = Mosquitto::start(Some(&certificates), Some(("alex", "secret"))) else {
-        eprintln!("mosquitto or mosquitto_passwd is not installed: skipped");
+        eprintln!("mosquitto or mosquitto_passwd is not installed, or cannot run here: skipped");
         return;
     };
     let tls_port = broker.tls_port.unwrap();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Exploded views of assemblies (mitcad#2113, `mitcad_model::explode`; see
-//! `commands.md`, "Exploded views"): the commands `add_explode_view`,
+//! `reference/assemblies.md`, "Exploded views"): the commands `add_explode_view`,
 //! `edit_explode_view`, `remove_explode_view` and `auto_explode`, the
 //! queries `explode_views` and `explode_view`, and the warning a command
 //! gives when it deletes an occurrence an explode view moved.

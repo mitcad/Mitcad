@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Cell Grid (mitcad#2238; commands.md, "Cell Grid"): the closed profiles of
+// Cell Grid (mitcad#2238; reference/build.md, "Cell Grid"): the closed profiles of
 // a sketch filled with cells of one shape, kept out of the loops inside
 // them, and cut from bodies in one operation (vents, grilles). The preview
 // shows the cells' tool; its remark (the panel's message and the log) gives
@@ -158,7 +158,7 @@ CommandDef cellGridCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
-    if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    if (oneSketch(profiles, result, QStringLiteral("profiles"), model).isEmpty()) {
       return result;
     }
     const QString shape = state.choice(QStringLiteral("shape"));
@@ -190,7 +190,7 @@ CommandDef cellGridCommand(const CommandContext& context) {
     }
     const Selection& keepouts = state.items(QStringLiteral("keepouts"));
     if (!keepouts.isEmpty()) {
-      if (oneSketch(keepouts, result, QStringLiteral("keepouts")).isEmpty()) {
+      if (oneSketch(keepouts, result, QStringLiteral("keepouts"), model).isEmpty()) {
         return result;
       }
       result.def.insert(QStringLiteral("keepouts"), profileRefsOf(keepouts, state, model));

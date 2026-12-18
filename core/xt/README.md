@@ -286,7 +286,21 @@ are read.
   nanometre (its point then the same within that nanometre). A blend's
   support continued past its ranges is built once per support node, not
   read, continued and converted again for each blend face on it
-  (mitcad#4693, round 5).
+  (mitcad#4693, round 5). A foot on a B-surface past its ranges, on its
+  linear continuation, takes that continuation's own exact derivatives
+  (`NurbsSurface::derivatives_continued`: past one range those of
+  `S(c, v) + (u - c) D(v)`, D the continuation's one-sided difference
+  across the end, from the derivatives at the difference's three points;
+  past both the tangent plane's), where it took the differences of nine
+  continued points (each up to five evaluations) whose second derivatives
+  were the rounding's noise: its search stalled, an offset's foot then
+  rejected its basis's foot and searched on the offset by differences of
+  differences, and the meetings of a blend spine's two offsets took about
+  eleven steps. The three slow parts' profiles (bundle-dev-980) showed
+  95 % of the first part's read in those feet under the blend spines'
+  meetings, the B-surface's search there about 120 µs a call against
+  under 1 µs within the ranges, and the offset's own search 620 µs
+  (mitcad#4693, round 7).
   SP-curves (curves in a surface's parameters, on the fins of
   tolerant edges) exactly as a B-spline on a plane, else through points
   of the surface along them, an interval halved while its middle lies
@@ -415,3 +429,26 @@ rounding past its curve's end taken as the end (and one far past kept);
 a closed curve through crowded points; an SP-curve ending where its
 B-surface collapses found as such (and one ending elsewhere not). The builder's walk from a
 support ending where the face does is `geometry.blend_surfaces`.
+
+## Where a read spends its time
+
+`profile.rs` (mitcad#4693): a profile of the calling thread's scopes,
+begun with `profile::start` and ended with `profile::finish`, which gives
+each call path's calls, its time with the scopes inside and its own time,
+children under their parents, and the scopes' sums over their paths
+(`Report::by_scope`). The reader enters a scope in each step that may
+take long: `parse`, `body`, `face`, `edge`, `edge.project` (an edge's
+vertices projected on its curve), `surface.<kind>` and `curve.<kind>`
+(their conversion), `intersection`, `support.continued`,
+`blend.project` and `blend.seam_arc` (a blend face's extent along its
+spine), `box` and `check` (the body's), and in the exact evaluation
+`foot.<surface kind>` (`foot.tube` for a blend's), `foot_start`,
+`newton`, `curve_foot`, `meet`, `intersection.points`,
+`intersection.continue`, `refine`, `chart`, `contact.points`,
+`contact.at`, `blend_point` and `bounds`. Until a profile is begun in
+the process a scope costs one relaxed atomic load (then, on a thread
+without one, also a look at the thread's state); in a profile, two clock
+reads and a short search among its parent's children. The `.sldprt` reading-time
+tests print their parts' profiles into the checks' logs
+([core/sldprt/README.md](../sldprt/README.md)); the module's own tests
+count calls per call path and own times inside their parents.

@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GeomAbs_JoinType.hxx>
@@ -55,6 +56,14 @@ namespace mitcad::geometry::detail {
 //     roundings), not across the concave edges it stands on (at least
 //     one), reaching no removed face and not every kept face, and taken
 //     away with the same volume check (mitcad#4467): the part stays solid;
+//   - with sharp joins, after that, where an edge of the body moved with the
+//     wall runs backwards (turned_edges: a pad standing on a ball's flat
+//     moved out past its outer corner, a wall a little thinner than half the
+//     pad), the part standing there grown and taken away as at a corner, the
+//     cavity of the rest built, and the part's own hollow built alone (the
+//     body less the rest offset with its foot moved out past the rest's
+//     wall) and joined to it where what it adds keeps the wall from every
+//     kept face (mitcad#5269): the part is hollow, not left solid;
 //   - the part under a face no further from a removed face than the wall
 //     (its offset lies past the removed face, outside the body);
 //   - when the offset fails on them, convex roundings tighter than the wall
@@ -112,8 +121,26 @@ namespace mitcad::geometry::detail {
 // nothing and the body has no point further than twice the wall from every
 // kept face; with such a point the cavity is wrong and null is returned,
 // mitcad#2968).
+//
+// With `rebuilt_only` (mitcad#5337), only the ways that build the inside of
+// the wall with faces meeting along edges the body has not are tried: the
+// cuts along cylinders filled, and the body kept inside balls; the cavity of
+// the body as it is (its inward offset and the steps round it, each of which
+// keeps the body's edges) is not tried. The shell asks for that where an
+// edge of the body, moved with the wall, runs backwards and no way of the
+// body's own offset can follow it (faceops.cpp, lasting_turned_edge).
 ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
-                         double thickness, GeomAbs_JoinType join, const Shape& from);
+                         double thickness, GeomAbs_JoinType join, const Shape& from, bool rebuilt_only = false);
+
+// The part of the body standing on the rest that the cavity grows from the
+// kept face `seed` (index into `body`) at a corner whose inside walls do not
+// meet (mitcad#4467) or along an edge that runs backwards moved with the wall
+// (mitcad#5269): grown across the edges where it turns away from its
+// neighbours, not across the concave edges it stands on. Empty where no part
+// stands there (it reaches a removed face, takes every kept face, or meets
+// the rest along no concave edge). Indices into `body` (mitcad#5337: the
+// shell asks it before its offsets).
+std::vector<int> standing_part_of(const Shape& body, int seed, const std::set<int>& removed);
 
 // An edge of the body between the kept faces `a` and `b` (indices into the
 // body) whose surfaces, moved the wall into the material, do not meet near
@@ -151,6 +178,17 @@ struct UnmetSharpCorner {
 // shell's check that says so in words (unmet_sharp_corner, mitcad#2699).
 std::vector<UnmetSharpCorner> unmet_sharp_corners(const Shape& body, const std::set<int>& removed,
                                                   double thickness);
+
+// The two kept faces (indices into the body) along each edge of `body` that,
+// moved `thickness` into the material with a sharp inside of the wall, runs
+// backwards: the corners at its two ends (where three kept faces or more
+// meet and their moved surfaces have a common point) come the other way
+// round from the edge itself, so the inside of the wall has no such edge (a
+// pad's outer corner standing on a ball below a flat beside the pad: moved
+// in by the wall it lies past the moved flat). Those that run back furthest
+// first. Defined in faceops.cpp beside the shell's refusal that says so in
+// words (turned_edge_error, mitcad#5269).
+std::vector<std::pair<int, int>> turned_edges(const Shape& body, const std::set<int>& removed, double thickness);
 
 // Notes on the result of a shell of the body (inside, by `thickness`, the
 // faces `removed` open) for the body's named faces that have no inside of
@@ -245,6 +283,21 @@ bool shell_tracing();
 // Writes "shell trace: <line>" to stderr when shell_tracing().
 void shell_trace(const std::string& line);
 
+// The shell trace kept in memory (mitcad#4427: a test that prints the trace
+// of one case only when that case fails, so that the check's log names the
+// first failing face without a traced run of its own): while one lives,
+// shell_tracing() is true and shell_trace() appends its lines here instead
+// of writing them to stderr. One at a time; not nested.
+class ShellTraceCapture {
+public:
+  ShellTraceCapture();
+  ~ShellTraceCapture();
+  ShellTraceCapture(const ShellTraceCapture&) = delete;
+  ShellTraceCapture& operator=(const ShellTraceCapture&) = delete;
+  // The lines so far, without the "shell trace: " prefix.
+  std::vector<std::string> lines() const;
+};
+
 // Writes the shape as <MITCAD_SHELL_DUMP>/shell-<stamp>-<n>-<what>.brep when that
 // variable names a folder (mitcad#2462): the geometry kernel's input and
 // result of a shell, to take a failure apart outside MitCad.
@@ -275,5 +328,32 @@ std::string thinning_amounts(double thinnest, double shortfall);
 // Empty where no such point is found.
 std::string closed_opening_error(const Shape& body, const std::set<int>& removed, double thickness,
                                  const TopoDS_Shape& wall);
+
+// (mitcad#5367) The kept faces of `body` (by index) narrower than the wall
+// `thickness` (every point within half of it of the face's boundary) that
+// meet another kept face along a concave edge: an inside wall with rounded
+// joins rounds that edge with a tube as wide as the wall, which reaches past
+// the face's far edge, so that the face's offset vanishes (the step a plate
+// leaves round the foot of a loft standing on it). The geometry kernel's
+// offset, which keeps every face, does not close up there; the cavity leaves
+// the part of such a face solid (with either join), and the Rounded shell's
+// refusal paints them.
+std::vector<int> narrow_beside_concave_edges(const Shape& body, const std::set<int>& removed, double thickness);
+
+// (mitcad#5367) The body with the parts of the faces
+// narrow_beside_concave_edges finds taken away (grown from them as the thin
+// parts are: the step and the plate's sides beside it), the faces round
+// them extended over their roots (the loft's side down to the plate's
+// bottom), its faces named as those they came from. `shape` is null where
+// there are none, or they cannot be taken away (the body would change by
+// more than the wall times their area).
+struct NarrowParts {
+  ShapePtr shape;
+  // The removed faces' indices in it.
+  std::set<int> removed;
+  // The parts' faces, indices into the body.
+  std::vector<int> parts;
+};
+NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness);
 
 } // namespace mitcad::geometry::detail

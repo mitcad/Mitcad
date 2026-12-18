@@ -55,7 +55,10 @@ struct FeatureChanges {
 // that leaves the body's face tangentially then keeps its exact area,
 // which the boolean finds only to the kernel's tolerance. Sets whose edges
 // with the body are not whole holes of the body's faces keep the
-// boolean's pieces.
+// boolean's pieces. A face of either body that the pieces hold in several
+// pieces, one in each of several solids, is named in each as the body's
+// face is (not numbered over the pieces as the cut numbers them,
+// mitcad#5153), so that the copies of its pieces carry one name.
 FeatureChanges feature_changes(const Shape& before, const Shape& after);
 
 // The part of each copy of added material that stands on `body`: `solids[i]`
@@ -66,5 +69,25 @@ FeatureChanges feature_changes(const Shape& before, const Shape& after);
 // under it is null. Copies without a seam are as they are.
 std::vector<ShapePtr> supported_copies(const Shape& body, const std::vector<ShapePtr>& solids,
                                        const std::vector<ShapePtr>& seams);
+
+// (mitcad#5153) `body`, after the copies `tools` (the removed material's
+// copies cut from it, the added material's joined to it) were applied, with
+// the pieces of one face of the copies joined into one face again. A face
+// the features made can lie partly in the material they added and partly in
+// the material they removed (a rounding at a wall's foot that runs over a
+// face of the body before it: the part outside that face bounds the added
+// material, the part inside it the removed): feature_changes then gives a
+// piece of it to each solid, and the cut and the join bring the two pieces
+// back as two faces, on copies of one surface, which the booleans' join of
+// faces leaves apart where the surface is a rational B-spline (a rounding's)
+// (same_surface). Only such pieces are joined: faces of `body` on B-spline
+// surfaces named N or as pieces of it ("N#0", "N#1"), where N is a name
+// that more than one face of the tools holds (feature_changes names each
+// piece as the face it is a piece of), that meet along an edge on one
+// surface (detail::join_surface_pieces, rational surfaces too); the joined
+// face is named N, as the face the features made. Null when there is
+// nothing to join, or the joined faces would not be valid (the pieces then
+// stay as they are).
+ShapePtr join_copied_pieces(const Shape& body, const std::vector<ShapePtr>& tools);
 
 } // namespace mitcad::geometry

@@ -2,6 +2,7 @@
 #include "canonical.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -14,20 +15,26 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Status.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_Modification.hxx>
 #include <BRepTools_Modifier.hxx>
+#include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <ElCLib.hxx>
 #include <ElSLib.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAdaptor_Curve.hxx>
+#include <GeomAdaptor_Surface.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <GeomConvert_ConvType.hxx>
 #include <GeomConvert_CurveToAnaCurve.hxx>
@@ -51,18 +58,23 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <ShapeConstruct_ProjectCurveOnSurface.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
+#include <TopAbs.hxx>
+#include <TopAbs_Orientation.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Ax1.hxx>
@@ -70,14 +82,20 @@
 #include <gp.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
+#include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Dir2d.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
+
+#include "mitcad/geometry/cancel.hpp"
 
 namespace mitcad::geometry::detail {
 namespace {
@@ -236,11 +254,45 @@ std::optional<double> seam_side(const TopoDS_Edge& edge, const TopoDS_Face& face
   return u;
 }
 
+// The pcurve of `curve` (global coordinates, from `first` to `last`) on
+// `surface` as the shape healing projects it: point by point, the
+// parameters of a periodic surface followed along the curve, then
+// approximated, parameterized as the curve is; none where that fails or a
+// point of it lies farther than ten times `precision` from the curve's.
+// For an edge whose projection by GeomProjLib gives none (mitcad#4927: an
+// edge of a chamfer's piece fitted as a cone within 1e-4 had no curve on
+// the cone, and the converted body did not check valid).
+occ::handle<Geom2d_Curve> healed_projection(const occ::handle<Geom_Curve>& curve, double first, double last,
+                                            const occ::handle<Geom_Surface>& surface, double precision) {
+  try {
+    OCC_CATCH_SIGNALS
+    ShapeConstruct_ProjectCurveOnSurface project;
+    project.Init(surface, precision);
+    occ::handle<Geom_Curve> spatial = curve;
+    occ::handle<Geom2d_Curve> pcurve;
+    if (!project.Perform(spatial, first, last, pcurve) || pcurve.IsNull()) {
+      return occ::handle<Geom2d_Curve>();
+    }
+    constexpr int kSamples = 16;
+    for (int k = 0; k <= kSamples; ++k) {
+      const double t = first + (last - first) * k / kSamples;
+      const gp_Pnt2d uv = pcurve->Value(t);
+      if (surface->Value(uv.X(), uv.Y()).Distance(curve->Value(t)) > 10.0 * precision) {
+        return occ::handle<Geom2d_Curve>();
+      }
+    }
+    return pcurve;
+  } catch (const Standard_Failure&) {
+    return occ::handle<Geom2d_Curve>();
+  }
+}
+
 // The faces' and edges' new geometry; every pcurve on a changed face, and
 // of a changed edge, is the projection of the edge's 3D curve, moved into
 // the period of the old pcurve (or of the face's middle); with `lines` a
 // pcurve on a changed face that is a cylinder is a line where it can be
-// (line_on, within `lines`).
+// (line_on, within `lines`). A ring's seam put on its surface's own seam
+// line (ring_seam) has the lines u = 0 and u = the period as its pcurves.
 class Canonical : public BRepTools_Modification {
 public:
   struct Face {
@@ -257,6 +309,12 @@ public:
     occ::handle<Geom_Curve> curve; // in global coordinates
     double first = 0.0;
     double last = 0.0;
+    // A ring's seam on the iso line u = 0 of its face's new surface
+    // (ring_seam): at the edge's parameter t the surface's v is
+    // v0 + dv * t (dv 1 or -1).
+    bool seam_line = false;
+    double v0 = 0.0;
+    double dv = 1.0;
   };
   ShapeData<Face> faces;
   ShapeData<Edge> edges;
@@ -319,12 +377,21 @@ public:
     surface = occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()));
     double tolerance = kExact;
     C.Nullify();
-    if (face != nullptr && lines > 0.0) {
+    if (face != nullptr && edge != nullptr && edge->seam_line && face->ring && BRep_Tool::IsClosed(E, F)) {
+      // (Exactly the surface's seam line; the period below puts each copy
+      // where the face lies beside it.)
+      C = new Geom2d_Line(gp_Pnt2d(0.0, edge->v0), gp_Dir2d(0.0, edge->dv));
+    }
+    if (C.IsNull() && face != nullptr && lines > 0.0) {
       C = line_on(curve, first, last, surface, lines, tolerance);
     }
     if (C.IsNull()) {
       tolerance = kExact;
       C = GeomProjLib::Curve2d(curve, first, last, surface, tolerance);
+    }
+    if (C.IsNull() && face != nullptr) {
+      tolerance = std::max(face->exact, kExact);
+      C = healed_projection(curve, first, last, surface, tolerance);
     }
     if (C.IsNull()) {
       return false;
@@ -374,7 +441,19 @@ public:
     TopoDS_Vertex first;
     TopoDS_Vertex last;
     TopExp::Vertices(E, first, last);
-    P = V.IsSame(first) ? edge->first : edge->last;
+    if (first.IsSame(last)) {
+      // (A closed edge, a circle round the whole turn: its vertex's
+      // orientation in the edge taken forward says which end, as
+      // BRep_Tool::Parameter reads it; the modifier gives the vertex as it
+      // comes in the edge as oriented.)
+      TopAbs_Orientation end = V.Orientation();
+      if (E.Orientation() == TopAbs_REVERSED) {
+        end = TopAbs::Reverse(end);
+      }
+      P = end == TopAbs_REVERSED ? edge->last : edge->first;
+    } else {
+      P = V.IsSame(first) ? edge->first : edge->last;
+    }
     Tol = std::max(BRep_Tool::Tolerance(V), kExact);
     return true;
   }
@@ -742,6 +821,136 @@ std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exa
   return out;
 }
 
+// The directions from `centre` to points of `face` (global coordinates): a
+// grid over its parameter bounds and points along its edges.
+std::vector<gp_Vec> directions_to(const TopoDS_Face& face, const gp_Pnt& centre) {
+  std::vector<gp_Vec> out;
+  const auto add = [&](const gp_Pnt& point) {
+    const gp_Vec to(centre, point);
+    if (to.Magnitude() > Precision::Confusion()) {
+      out.push_back(to.Normalized());
+    }
+  };
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const BRepAdaptor_Surface own(face, false);
+  constexpr int kGrid = 16;
+  for (int i = 0; i <= kGrid; ++i) {
+    for (int j = 0; j <= kGrid; ++j) {
+      add(own.Value(u0 + (u1 - u0) * i / kGrid, v0 + (v1 - v0) * j / kGrid));
+    }
+  }
+  constexpr int kAlong = 32;
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    for (int k = 0; k <= kAlong; ++k) {
+      add(curve.Value(first + (last - first) * k / kAlong));
+    }
+  }
+  return out;
+}
+
+// How far the nearer pole of the sphere through `centre` about `axis` lies
+// from `face`, as the angle seen from the centre: the smallest between the
+// axis (either way) and the directions to the face's points (directions_to).
+double pole_clearance(const std::vector<gp_Vec>& towards, const gp_Dir& axis) {
+  const gp_Vec along(axis);
+  double nearest = kPi / 2.0;
+  for (const gp_Vec& to : towards) {
+    nearest = std::min(nearest, std::acos(std::min(1.0, std::abs(to.Dot(along)))));
+  }
+  return nearest;
+}
+
+// How far `point` lies from `face` (its bounded surface, global coordinates);
+// infinite where that cannot be measured.
+double distance_to_face(const gp_Pnt& point, const TopoDS_Face& face) {
+  BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), face);
+  if (!distance.IsDone() || distance.NbSolution() == 0) {
+    return Precision::Infinite();
+  }
+  return distance.Value();
+}
+
+// A walked face taken as a sphere (global coordinates), about an axis that
+// keeps its poles off the face. Every line through a sphere's centre is an
+// axis of it, but the axis a fit takes is the axis of a face beside it
+// (revolution_on_axis), and its poles are where the sphere's (u, v) fold:
+// an edge through a pole has no pcurve on it (its u jumps half a turn
+// there), a vertex at one leaves the face's wire open in (u, v). A full
+// round's corner over an earlier full round of the same radius is a
+// quarter sphere between a cylinder of each; about either cylinder's axis
+// a pole lies in the middle of the other's edge, and the converted body
+// did not check valid (mitcad#5099). Where a pole lies on the face or
+// within a twentieth of the radius of it, the sphere is turned about its
+// centre: its axis square to the direction of the face's middle, the way
+// that keeps the nearer pole farthest from the face's points.
+occ::handle<Geom_Surface> poles_off(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface) {
+  const occ::handle<Geom_SphericalSurface> sphere = occ::down_cast<Geom_SphericalSurface>(surface);
+  if (sphere.IsNull()) {
+    return surface;
+  }
+  const gp_Pnt centre = sphere->Location();
+  const double radius = sphere->Radius();
+  const gp_Dir own = sphere->Axis().Direction();
+  constexpr double kNear = 0.05;
+  const double off = std::min(distance_to_face(centre.Translated(gp_Vec(own) * radius), face),
+                              distance_to_face(centre.Translated(gp_Vec(own) * -radius), face));
+  if (off > kNear * radius) {
+    return surface;
+  }
+  const std::vector<gp_Vec> towards = directions_to(face, centre);
+  gp_Vec middle(0.0, 0.0, 0.0);
+  for (const gp_Vec& to : towards) {
+    middle += to;
+  }
+  if (towards.empty() || middle.Magnitude() < 1e-6 * static_cast<double>(towards.size())) {
+    return surface;
+  }
+  const gp_Ax2 frame(centre, gp_Dir(middle));
+  const gp_Vec x(frame.XDirection());
+  const gp_Vec y(frame.YDirection());
+  gp_Dir best = own;
+  double clearest = pole_clearance(towards, own);
+  bool turned = false;
+  constexpr int kTurns = 36;
+  for (int k = 0; k < kTurns; ++k) {
+    const double angle = kPi * k / kTurns;
+    const gp_Dir axis(x * std::cos(angle) + y * std::sin(angle));
+    const double clearance = pole_clearance(towards, axis);
+    if (clearance > clearest + 1e-9) {
+      best = axis;
+      clearest = clearance;
+      turned = true;
+    }
+  }
+  if (walked_trace_on()) {
+    int degenerated = 0;
+    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+      degenerated += BRep_Tool::Degenerated(TopoDS::Edge(edges.Current())) ? 1 : 0;
+    }
+    std::fprintf(stderr,
+                 "dressup-trace: walked sphere of radius %.6f about (%.4f, %.4f, %.4f), %d degenerated edges: "
+                 "its pole %.3g from the face about (%.4f, %.4f, %.4f); %s (%.4f, %.4f, %.4f), the poles %.3g rad "
+                 "clear of the face\n",
+                 radius, centre.X(), centre.Y(), centre.Z(), degenerated, off, own.X(), own.Y(), own.Z(),
+                 turned ? "turned about" : "left about", best.X(), best.Y(), best.Z(), clearest);
+  }
+  if (!turned) {
+    return surface;
+  }
+  return occ::handle<Geom_Surface>(new Geom_SphericalSurface(gp_Ax3(centre, best), radius));
+}
+
 // The analytic surface of a walked B-spline face (canonical_walked): the
 // one within 1e-7 as analytic_face gives it, else the surface of revolution
 // about one of `axes` (the axes of the faces beside it) that it lies on
@@ -754,9 +963,10 @@ std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exa
 // along one of those axes or a straight edge of the face that it lies on
 // nearest (cylinder_along: a rounding of a straight edge between two
 // cylinders side by side, mitcad#4927). A new cylinder, cone, sphere or
-// torus has its seam opposite the face's middle; a ring (a face closed round
-// the axis on its one seam, mitcad#4927) has the surface's seam along its
-// own (ring_placed). With `why` (the trace) a face it leaves says there why.
+// torus has its seam opposite the face's middle, a sphere its poles off the
+// face (poles_off, mitcad#5099); a ring (a face closed round the axis on its
+// one seam, mitcad#4927) has the surface's seam along its own (ring_placed).
+// With `why` (the trace) a face it leaves says there why.
 std::optional<Canonical::Face> walked_face(const TopoDS_Face& face, const std::vector<gp_Ax1>& axes,
                                            std::string* why) {
   TopoDS_Edge seam;
@@ -828,7 +1038,7 @@ std::optional<Canonical::Face> walked_face(const TopoDS_Face& face, const std::v
     return best;
   };
   double nearest = kWidest;
-  const occ::handle<Geom_Surface> best = nearest_within(kWidest, nearest);
+  occ::handle<Geom_Surface> best = nearest_within(kWidest, nearest);
   if (best.IsNull()) {
     if (why != nullptr) {
       if (directions.empty()) {
@@ -848,6 +1058,9 @@ std::optional<Canonical::Face> walked_face(const TopoDS_Face& face, const std::v
       }
     }
     return std::nullopt;
+  }
+  if (seam.IsNull()) {
+    best = poles_off(face, best);
   }
   double within = kWidest;
   for (const double step : kWalked) {
@@ -1070,6 +1283,140 @@ occ::handle<Geom_Surface> global_surface(const TopoDS_Face& face) {
   return occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()));
 }
 
+// The parameter of the point of `curve` (from `first` to `last`) nearest
+// `point`: the nearest of evenly spaced samples, then Newton's steps along
+// the curve, kept within the range.
+double nearest_parameter(const occ::handle<Geom_Curve>& curve, double first, double last, const gp_Pnt& point) {
+  constexpr int kSamples = 64;
+  double best = first;
+  double nearest = curve->Value(first).SquareDistance(point);
+  for (int k = 1; k <= kSamples; ++k) {
+    const double t = first + (last - first) * k / kSamples;
+    const double d = curve->Value(t).SquareDistance(point);
+    if (d < nearest) {
+      nearest = d;
+      best = t;
+    }
+  }
+  for (int step = 0; step < 8; ++step) {
+    gp_Pnt at;
+    gp_Vec tangent;
+    curve->D1(best, at, tangent);
+    const double speed = tangent.SquareMagnitude();
+    if (!(speed > 1e-300)) {
+      break;
+    }
+    const double next = std::clamp(best - gp_Vec(point, at).Dot(tangent) / speed, first, last);
+    const bool settled = std::abs(next - best) <= 1e-14 * (1.0 + std::abs(best));
+    best = next;
+    if (settled) {
+      break;
+    }
+  }
+  return best;
+}
+
+// How far a conversion moved a face's boundary (boundary_moved): at the
+// point that moved farthest past what the conversion explains there, else
+// at the one that moved farthest; `at` is that point on the face before.
+struct BoundaryMove {
+  double distance = 0.0;
+  double allowed = 0.0;
+  gp_Pnt at;
+  bool past = false;
+};
+
+// The boundary of `face` against that of `after`, the face the modifier
+// made of it (a walk's conversion, mitcad#5202): each edge's points on the
+// face's surface at its pcurve (each of a seam's two in turn) against the
+// nearer of the new edge's points on the new face's surface at the same
+// point of its curve (where the edge has a new curve, one of `curves`, at
+// the point of the new curve nearest the old one's). A point may move by
+// twice what the conversion explains there: the walk's tolerance at the
+// edge (`within(edge)`, how far the surfaces there moved at most), how far
+// the face's pcurve lay off the edge's curve before, and how far the new
+// curve lies off the old one. A pcurve the projection put elsewhere on the
+// new surface, or a new curve ending away from its corner, moves it
+// farther; such a face still checks valid, the tolerances of its edges and
+// vertices grown to cover the distance, and its area and the solid's
+// volume move by little where the face is narrow (the rounding of a fin's
+// crest 0.31 mm off the file's, mitcad#5202).
+template <class Within>
+BoundaryMove boundary_moved(const TopoDS_Face& face, const TopoDS_Face& after, const BRepTools_Modifier& modifier,
+                            const ShapeData<Canonical::Edge>& curves, Within&& within) {
+  BoundaryMove out;
+  const occ::handle<Geom_Surface> before_surface = BRep_Tool::Surface(face);
+  const occ::handle<Geom_Surface> after_surface = BRep_Tool::Surface(after);
+  if (before_surface.IsNull() || after_surface.IsNull()) {
+    return out;
+  }
+  constexpr int kSamples = 20;
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    double curve_first = 0.0;
+    double curve_last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, curve_first, curve_last);
+    const TopoDS_Edge made = TopoDS::Edge(modifier.ModifiedShape(edge));
+    double made_first = 0.0;
+    double made_last = 0.0;
+    const occ::handle<Geom_Curve> made_curve = BRep_Tool::Curve(made, made_first, made_last);
+    if (pcurve.IsNull() || curve.IsNull() || made_curve.IsNull() || !(first < last)) {
+      continue;
+    }
+    // The new edge's pcurves on the new face (both of a seam).
+    std::vector<occ::handle<Geom2d_Curve>> made_pcurves;
+    const bool closed = BRep_Tool::IsClosed(made, after);
+    for (const TopAbs_Orientation orientation : {TopAbs_FORWARD, TopAbs_REVERSED}) {
+      if (orientation == TopAbs_REVERSED && !closed) {
+        break;
+      }
+      double f = 0.0;
+      double l = 0.0;
+      const occ::handle<Geom2d_Curve> on =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(made.Oriented(orientation)), after, f, l);
+      if (!on.IsNull()) {
+        made_pcurves.push_back(on);
+      }
+    }
+    if (made_pcurves.empty()) {
+      continue;
+    }
+    const bool new_curve = curves.IsBound(edge);
+    const double may = within(edge);
+    for (int k = 0; k <= kSamples; ++k) {
+      const double t = first + (last - first) * k / kSamples;
+      const gp_Pnt2d uv = pcurve->Value(t);
+      const gp_Pnt point = before_surface->Value(uv.X(), uv.Y());
+      const gp_Pnt on_curve = curve->Value(t);
+      const double made_t = new_curve ? nearest_parameter(made_curve, made_first, made_last, on_curve) : t;
+      const gp_Pnt on_made = made_curve->Value(made_t);
+      double distance = -1.0;
+      for (const occ::handle<Geom2d_Curve>& on : made_pcurves) {
+        const gp_Pnt2d made_uv = on->Value(made_t);
+        const double d = after_surface->Value(made_uv.X(), made_uv.Y()).Distance(point);
+        distance = distance < 0.0 ? d : std::min(distance, d);
+      }
+      const double allowed = 2.0 * (may + point.Distance(on_curve) + on_made.Distance(on_curve)) + kExact;
+      const bool past = distance > allowed;
+      const bool worse = past ? !out.past || distance - allowed > out.distance - out.allowed
+                              : !out.past && distance > out.distance;
+      if (worse) {
+        out.distance = distance;
+        out.allowed = allowed;
+        out.at = point;
+        out.past = past;
+      }
+    }
+  }
+  return out;
+}
+
 // The line or circle of a B-spline edge (an ellipse only where no circle
 // lies within the edge's tolerance), or none.
 std::optional<Canonical::Edge> analytic_edge(const TopoDS_Edge& edge, double exact) {
@@ -1141,6 +1488,25 @@ bool elementary(const TopoDS_Face& face) {
   return !surface.IsNull() && surface->IsKind(STANDARD_TYPE(Geom_ElementarySurface));
 }
 
+// Whether `surface` (global coordinates) is regular where it lies nearest
+// `point`, within `within` of it: its two derivatives there span a plane
+// (not a sphere's pole or a cone's apex).
+bool regular_at(const occ::handle<Geom_Surface>& surface, const gp_Pnt& point, double within) {
+  GeomAPI_ProjectPointOnSurf projection(point, surface);
+  if (projection.NbPoints() == 0 || projection.LowerDistance() > within) {
+    return false;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  projection.LowerDistanceParameters(u, v);
+  gp_Pnt on;
+  gp_Vec du;
+  gp_Vec dv;
+  surface->D1(u, v, on, du, dv);
+  const double scale = std::max(du.SquareMagnitude(), dv.SquareMagnitude());
+  return scale > 0.0 && du.Crossed(dv).Magnitude() > 1e-6 * scale;
+}
+
 // The problems BRepCheck finds in `shape` and its sub-shapes, each kind once
 // ("EDGE BRepCheck_InvalidCurveOnSurface, VERTEX ..."), for the trace.
 std::string check_problems(const TopoDS_Shape& shape) {
@@ -1183,6 +1549,415 @@ std::string check_problems(const TopoDS_Shape& shape) {
   return out.empty() ? "no problem named" : out;
 }
 
+// How much the volume of the closed body `after` differs from that of
+// `before`, integrated over the faces in which they differ alone
+// (mitcad#4916). A closed body's volume is the sum of its faces' flux
+// integrals about one point, so the faces the two bodies share (the same
+// face, placed and oriented alike) cancel and the faces of one alone,
+// integrated about one point together, give the difference. A conversion
+// changes a few faces of a body of hundreds or thousands (a text's letters
+// rounded one by one), whose whole volume took far longer to integrate
+// twice than those faces.
+double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after) {
+  // The faces of `before` (by face and placement), with the orientations
+  // they occur in.
+  NCollection_IndexedDataMap<TopoDS_Shape, std::vector<TopAbs_Orientation>, TopTools_ShapeMapHasher> left;
+  for (TopExp_Explorer faces(before, TopAbs_FACE); faces.More(); faces.Next()) {
+    const int index = left.FindIndex(faces.Current());
+    if (index == 0) {
+      left.Add(faces.Current(), std::vector<TopAbs_Orientation>(1, faces.Current().Orientation()));
+    } else {
+      left.ChangeFromIndex(index).push_back(faces.Current().Orientation());
+    }
+  }
+  // The faces of `after` alone as they are and those of `before` alone
+  // turned inside out, in ONE compound: BRepGProp integrates each shape
+  // about its own rough centre (the mean of its vertices), and an open set
+  // of faces has a volume only about a given point, so the faces made and
+  // the faces gone integrated as two shapes (about two centres) did not
+  // give the change: they missed it by about a cubic millimetre on a
+  // design's chamfers and fillets and turned a conversion's check the
+  // other way (mitcad#4916). Together they close, and their volume about
+  // their one centre is the change.
+  BRep_Builder builder;
+  TopoDS_Compound differing;
+  builder.MakeCompound(differing);
+  for (TopExp_Explorer faces(after, TopAbs_FACE); faces.More(); faces.Next()) {
+    const TopoDS_Shape& face = faces.Current();
+    const int index = left.FindIndex(face);
+    if (index != 0) {
+      std::vector<TopAbs_Orientation>& orientations = left.ChangeFromIndex(index);
+      const auto same = std::find(orientations.begin(), orientations.end(), face.Orientation());
+      if (same != orientations.end()) {
+        orientations.erase(same);
+        continue;
+      }
+    }
+    builder.Add(differing, face);
+  }
+  for (int i = 1; i <= left.Extent(); ++i) {
+    for (const TopAbs_Orientation orientation : left.FindFromIndex(i)) {
+      builder.Add(differing, left.FindKey(i).Oriented(TopAbs::Reverse(orientation)));
+    }
+  }
+  GProp_GProps of_differing;
+  BRepGProp::VolumeProperties(differing, of_differing);
+  return of_differing.Mass();
+}
+
+// The new surface of a converted face in global coordinates.
+occ::handle<Geom_Surface> converted_surface(const TopoDS_Face& face, const Canonical::Face& analytic) {
+  TopLoc_Location at;
+  BRep_Tool::Surface(face, at);
+  occ::handle<Geom_Surface> surface = analytic.surface;
+  if (!at.IsIdentity()) {
+    surface = occ::down_cast<Geom_Surface>(surface->Transformed(at.Transformation()));
+  }
+  return surface;
+}
+
+// The parameter on `curve` of the point of it nearest `point`, and how far
+// that lies; false where there is none. (A line or circle in closed form,
+// as an unbounded line has no bounds to search between.)
+bool nearest_on(const occ::handle<Geom_Curve>& curve, const gp_Pnt& point, double& at, double& distance) {
+  const GeomAdaptor_Curve adaptor(curve);
+  if (adaptor.GetType() == GeomAbs_Line) {
+    at = ElCLib::Parameter(adaptor.Line(), point);
+  } else if (adaptor.GetType() == GeomAbs_Circle) {
+    at = ElCLib::Parameter(adaptor.Circle(), point);
+  } else {
+    GeomAPI_ProjectPointOnCurve projection(point, curve);
+    if (projection.NbPoints() == 0) {
+      return false;
+    }
+    at = projection.LowerDistanceParameter();
+  }
+  distance = curve->Value(at).Distance(point);
+  return true;
+}
+
+// The seam `seam` of a ring (a face closed round the axis of its new
+// surface on that one seam, ring_placed) on the surface's own seam line,
+// the iso line u = 0 of `surface` (global coordinates: a circle round a
+// torus's tube or a sphere's meridian, a line along a cylinder or cone),
+// from where its first vertex lies on it to where its last does, running
+// the edge's way. Its pcurves are then the lines u = 0 and u = the period
+// exactly (mitcad#4927: projected, the points of the walked seam, up to the
+// fit's tolerance off that line, came out on either side of the period,
+// and the converted ring did not check valid, its seam's two curves not a
+// period apart and its wire open). None where the edge's middle or a vertex
+// lies farther than ten times `exact` (and the vertex's tolerance) from the
+// line, the edge is closed, or the surface is a sphere.
+std::optional<Canonical::Edge> ring_seam(const TopoDS_Edge& seam, const occ::handle<Geom_Surface>& surface,
+                                         double exact) {
+  const TopoDS_Edge forward = TopoDS::Edge(seam.Oriented(TopAbs_FORWARD));
+  TopoDS_Vertex start;
+  TopoDS_Vertex end;
+  TopExp::Vertices(forward, start, end);
+  if (start.IsNull() || end.IsNull() || start.IsSame(end)) {
+    return std::nullopt;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  TopLoc_Location location;
+  occ::handle<Geom_Curve> old = BRep_Tool::Curve(forward, location, first, last);
+  if (old.IsNull() || !(first < last)) {
+    return std::nullopt;
+  }
+  if (!location.IsIdentity()) {
+    old = occ::down_cast<Geom_Curve>(old->Transformed(location.Transformation()));
+  }
+  // (A sphere's seam line is a half circle whose parameter, the latitude,
+  // does not go round: its seam keeps its projection.)
+  if (surface->IsKind(STANDARD_TYPE(Geom_SphericalSurface))) {
+    return std::nullopt;
+  }
+  const occ::handle<Geom_Curve> iso = surface->UIso(0.0);
+  if (iso.IsNull()) {
+    return std::nullopt;
+  }
+  // Which way the edge runs along the line: its tangent at its middle.
+  gp_Pnt middle;
+  gp_Vec along;
+  old->D1(0.5 * (first + last), middle, along);
+  double at = 0.0;
+  double off = 0.0;
+  if (!nearest_on(iso, middle, at, off) || off > 10.0 * exact) {
+    return std::nullopt;
+  }
+  gp_Pnt on;
+  gp_Vec tangent;
+  iso->D1(at, on, tangent);
+  const bool reversed = along.Dot(tangent) < 0.0;
+  const occ::handle<Geom_Curve> line = reversed ? iso->Reversed() : iso;
+  Canonical::Edge out;
+  for (const auto& end_of : {std::make_pair(start, &out.first), std::make_pair(end, &out.last)}) {
+    double distance = 0.0;
+    if (!nearest_on(line, BRep_Tool::Pnt(end_of.first), *end_of.second, distance) ||
+        distance > 10.0 * exact + BRep_Tool::Tolerance(end_of.first)) {
+      return std::nullopt;
+    }
+  }
+  if (line->IsPeriodic() && out.last <= out.first) {
+    out.last += line->Period();
+  }
+  if (!(out.first < out.last)) {
+    return std::nullopt;
+  }
+  // The line's middle lies on the edge.
+  GeomAPI_ProjectPointOnCurve back(line->Value(0.5 * (out.first + out.last)), old, first, last);
+  if (back.NbPoints() == 0 || back.LowerDistance() > 10.0 * exact + BRep_Tool::Tolerance(forward)) {
+    return std::nullopt;
+  }
+  out.curve = line;
+  out.seam_line = true;
+  // (The reversed line's parameter t is the surface's v = c - t: 2 pi - t
+  // on a circle, -t on a line.)
+  out.v0 = reversed ? iso->ReversedParameter(0.0) : 0.0;
+  out.dv = reversed ? -1.0 : 1.0;
+  return out;
+}
+
+// A surface's meridian about an axis, in the axis's half plane: (distance
+// from the axis, height along it). A line through `at` along `along` (a
+// cylinder, a cone, a plane square to the axis) or a circle about `at` of
+// `radius` (a torus's tube, a sphere centred on the axis).
+struct Meridian {
+  bool circle = false;
+  gp_Pnt2d at;
+  gp_Dir2d along;
+  double radius = 0.0;
+};
+
+// The meridian of `surface` (global coordinates) about `axis`, or none
+// where it is no cylinder, cone, torus about that axis, sphere centred on
+// it or plane square to it.
+std::optional<Meridian> meridian_of(const occ::handle<Geom_Surface>& surface, const gp_Ax1& axis) {
+  const GeomAdaptor_Surface adaptor(surface);
+  const gp_Dir& direction = axis.Direction();
+  const gp_Lin line(axis);
+  const auto height = [&](const gp_Pnt& point) { return gp_Vec(axis.Location(), point).Dot(gp_Vec(direction)); };
+  const auto coaxial = [&](const gp_Ax1& other) {
+    return other.Direction().IsParallel(direction, 1e-9) && line.Distance(other.Location()) <= Precision::Confusion();
+  };
+  Meridian out;
+  switch (adaptor.GetType()) {
+  case GeomAbs_Plane: {
+    const gp_Pln plane = adaptor.Plane();
+    if (!plane.Axis().Direction().IsParallel(direction, 1e-9)) {
+      return std::nullopt;
+    }
+    out.at = gp_Pnt2d(0.0, height(plane.Location()));
+    out.along = gp_Dir2d(1.0, 0.0);
+    return out;
+  }
+  case GeomAbs_Cylinder: {
+    const gp_Cylinder cylinder = adaptor.Cylinder();
+    if (!coaxial(cylinder.Axis())) {
+      return std::nullopt;
+    }
+    out.at = gp_Pnt2d(cylinder.Radius(), height(cylinder.Location()));
+    out.along = gp_Dir2d(0.0, 1.0);
+    return out;
+  }
+  case GeomAbs_Cone: {
+    const gp_Cone cone = adaptor.Cone();
+    if (!coaxial(cone.Axis())) {
+      return std::nullopt;
+    }
+    // The radius grows by tan(semi-angle) along the cone's own axis.
+    const double way = cone.Axis().Direction().Dot(direction) > 0.0 ? 1.0 : -1.0;
+    out.at = gp_Pnt2d(cone.RefRadius(), height(cone.Location()));
+    out.along = gp_Dir2d(way * std::tan(cone.SemiAngle()), 1.0);
+    return out;
+  }
+  case GeomAbs_Sphere: {
+    const gp_Sphere sphere = adaptor.Sphere();
+    if (line.Distance(sphere.Location()) > Precision::Confusion()) {
+      return std::nullopt;
+    }
+    out.circle = true;
+    out.at = gp_Pnt2d(0.0, height(sphere.Location()));
+    out.radius = sphere.Radius();
+    return out;
+  }
+  case GeomAbs_Torus: {
+    const gp_Torus torus = adaptor.Torus();
+    if (!coaxial(torus.Axis())) {
+      return std::nullopt;
+    }
+    out.circle = true;
+    out.at = gp_Pnt2d(torus.MajorRadius(), height(torus.Location()));
+    out.radius = torus.MinorRadius();
+    return out;
+  }
+  default:
+    return std::nullopt;
+  }
+}
+
+// The points where two meridians cross: none where two lines run side by
+// side, a line passes a circle or two circles pass each other (also where
+// they only touch: a rounding's tangent edge is not where they cross).
+std::vector<gp_Pnt2d> crossings(const Meridian& a, const Meridian& b) {
+  std::vector<gp_Pnt2d> out;
+  if (!a.circle && !b.circle) {
+    const double cross = a.along.Crossed(b.along);
+    if (std::abs(cross) < 1e-12) {
+      return out;
+    }
+    const gp_Vec2d between(a.at, b.at);
+    const double t = between.Crossed(gp_Vec2d(b.along)) / cross;
+    out.push_back(a.at.Translated(gp_Vec2d(a.along) * t));
+    return out;
+  }
+  if (a.circle != b.circle) {
+    const Meridian& line = a.circle ? b : a;
+    const Meridian& circle = a.circle ? a : b;
+    const gp_Vec2d along(line.along);
+    const gp_Pnt2d foot = line.at.Translated(along * gp_Vec2d(line.at, circle.at).Dot(along));
+    const double off = foot.Distance(circle.at);
+    if (!(off < circle.radius)) {
+      return out;
+    }
+    const double half = std::sqrt(circle.radius * circle.radius - off * off);
+    out.push_back(foot.Translated(along * half));
+    out.push_back(foot.Translated(along * -half));
+    return out;
+  }
+  const double apart = a.at.Distance(b.at);
+  if (apart < 1e-12 || !(apart < a.radius + b.radius) || !(apart > std::abs(a.radius - b.radius))) {
+    return out;
+  }
+  const double along = (a.radius * a.radius - b.radius * b.radius + apart * apart) / (2.0 * apart);
+  const double half = std::sqrt(std::max(0.0, a.radius * a.radius - along * along));
+  const gp_Vec2d toward = gp_Vec2d(a.at, b.at) / apart;
+  const gp_Vec2d across(-toward.Y(), toward.X());
+  const gp_Pnt2d base = a.at.Translated(toward * along);
+  out.push_back(base.Translated(across * half));
+  out.push_back(base.Translated(across * -half));
+  return out;
+}
+
+// The meridian's direction at `point` on it (unit length; zero at a
+// circle's centre).
+gp_Vec2d meridian_tangent(const Meridian& meridian, const gp_Pnt2d& point) {
+  if (!meridian.circle) {
+    return gp_Vec2d(meridian.along);
+  }
+  const gp_Vec2d radial(meridian.at, point);
+  const double length = radial.Magnitude();
+  return length > 0.0 ? gp_Vec2d(-radial.Y() / length, radial.X() / length) : gp_Vec2d(0.0, 0.0);
+}
+
+// The circle about a common axis that the edge between faces on `one` and
+// `other` (global coordinates; a cylinder, cone, sphere or torus about the
+// axis of one of them, or a plane square to it) lies on exactly where the
+// two cross there (a bevel's edge on the face it was cut from, a bevel
+// meeting a torus; not a rounding's tangent edge, where they only touch):
+// the crossing of their meridians nearest the edge, as a circle round the
+// axis running the edge's way from its first vertex to its last, round the
+// whole turn on a closed edge. Both surfaces hold it, so the faces close
+// along it (mitcad#4927: a bevel round a rim 500 mm out fitted as a cone
+// within 1e-5, its edges left as the kernel's curves up to that far off
+// the cone, no longer closed the volume, which moved by 9e-5 of the whole).
+// None where the edge does not lie within ten times `within` (and its
+// tolerance) of such a circle, or the two meet at less than 3 degrees.
+std::optional<Canonical::Edge> coaxial_circle(const TopoDS_Edge& edge, const occ::handle<Geom_Surface>& one,
+                                              const occ::handle<Geom_Surface>& other, double within) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return std::nullopt;
+  }
+  const TopoDS_Edge forward = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+  TopoDS_Vertex start;
+  TopoDS_Vertex end;
+  TopExp::Vertices(forward, start, end);
+  double first = 0.0;
+  double last = 0.0;
+  TopLoc_Location location;
+  occ::handle<Geom_Curve> old = BRep_Tool::Curve(forward, location, first, last);
+  if (start.IsNull() || end.IsNull() || old.IsNull() || !(first < last)) {
+    return std::nullopt;
+  }
+  if (!location.IsIdentity()) {
+    old = occ::down_cast<Geom_Curve>(old->Transformed(location.Transformation()));
+  }
+  const double reach = 10.0 * within + BRep_Tool::Tolerance(forward);
+  for (const occ::handle<Geom_Surface>& revolved : {one, other}) {
+    const occ::handle<Geom_ElementarySurface> elementary_surface = occ::down_cast<Geom_ElementarySurface>(revolved);
+    if (elementary_surface.IsNull() || revolved->IsKind(STANDARD_TYPE(Geom_Plane))) {
+      continue;
+    }
+    const gp_Ax1 axis = elementary_surface->Axis();
+    const std::optional<Meridian> a = meridian_of(one, axis);
+    const std::optional<Meridian> b = meridian_of(other, axis);
+    if (!a || !b) {
+      continue;
+    }
+    const gp_Lin line(axis);
+    const gp_Vec up(axis.Direction());
+    const auto in_meridian = [&](const gp_Pnt& point) {
+      return gp_Pnt2d(line.Distance(point), gp_Vec(axis.Location(), point).Dot(up));
+    };
+    // The edge round the axis: its points all at one place in the meridian.
+    const gp_Pnt2d middle = in_meridian(old->Value(0.5 * (first + last)));
+    constexpr int kSamples = 8;
+    bool round = true;
+    for (int k = 0; k <= kSamples && round; ++k) {
+      round = in_meridian(old->Value(first + (last - first) * k / kSamples)).Distance(middle) <= reach;
+    }
+    if (!round) {
+      return std::nullopt;
+    }
+    std::optional<gp_Pnt2d> crossing;
+    for (const gp_Pnt2d& point : crossings(*a, *b)) {
+      if (!crossing || point.Distance(middle) < crossing->Distance(middle)) {
+        crossing = point;
+      }
+    }
+    if (!crossing || crossing->Distance(middle) > reach || crossing->X() <= reach) {
+      return std::nullopt;
+    }
+    if (std::abs(meridian_tangent(*a, *crossing).Crossed(meridian_tangent(*b, *crossing))) <
+        std::sin(3.0 * kPi / 180.0)) {
+      return std::nullopt;
+    }
+    // The circle, turning the edge's way, its x towards the first vertex.
+    const gp_Pnt centre = axis.Location().Translated(up * crossing->Y());
+    gp_Pnt point;
+    gp_Vec tangent;
+    old->D1(0.5 * (first + last), point, tangent);
+    gp_Vec normal = up;
+    if (normal.Crossed(gp_Vec(centre, point)).Dot(tangent) < 0.0) {
+      normal.Reverse();
+    }
+    gp_Vec x(centre, BRep_Tool::Pnt(start));
+    x -= normal.Normalized() * x.Dot(normal.Normalized());
+    if (x.Magnitude() < 1e-9) {
+      return std::nullopt;
+    }
+    const gp_Circ circle(gp_Ax2(centre, gp_Dir(normal), gp_Dir(x)), crossing->X());
+    Canonical::Edge out;
+    out.first = 0.0;
+    out.last = start.IsSame(end) ? 2.0 * kPi : ElCLib::Parameter(circle, BRep_Tool::Pnt(end));
+    if (!(out.last > 1e-9)) {
+      return std::nullopt;
+    }
+    out.curve = new Geom_Circle(circle);
+    // Its ends at the vertices, its middle on the edge.
+    if (out.curve->Value(out.first).Distance(BRep_Tool::Pnt(start)) > reach + BRep_Tool::Tolerance(start) ||
+        out.curve->Value(out.last).Distance(BRep_Tool::Pnt(end)) > reach + BRep_Tool::Tolerance(end)) {
+      return std::nullopt;
+    }
+    GeomAPI_ProjectPointOnCurve back(out.curve->Value(0.5 * out.last), old, first, last);
+    if (back.NbPoints() == 0 || back.LowerDistance() > reach) {
+      return std::nullopt;
+    }
+    return out;
+  }
+  return std::nullopt;
+}
+
 // `result` with the faces `changed` (indices) on their new surfaces in
 // `modification`: the edges of those faces converted where they are lines
 // or circles (every face at them analytic), the edges' tolerances covering
@@ -1193,13 +1968,47 @@ std::string check_problems(const TopoDS_Shape& shape) {
 // at it where that is wider (Canonical::Face::exact, canonical_walked); the
 // vertices of such an edge then cover how far its new curve and pcurves end
 // from them. With `refused`, a null result says there what failed (the
-// face's names and its problems, for the trace).
+// face's names and its problems, for the trace). Within a walk's tolerance
+// a ring's seam goes on its surface's seam line (ring_seam) and an edge
+// where two surfaces about one axis cross on the circle they share
+// (coaxial_circle). With `culprits`, a null result lists there the changed
+// faces (indices) it was refused for: a changed face that does not check
+// valid or whose area moved, the changed faces beside a face that no
+// longer checks valid or whose area moved, the changed face whose own
+// share of the volume moved most past what its fit explains (none where
+// the modifier failed or the face count changed).
 ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modification, const std::vector<int>& changed,
-                  double exact, std::string* refused = nullptr) {
+                  double exact, std::string* refused = nullptr, std::vector<int>* culprits = nullptr) {
   // The edges of those faces, where every face at the edge has an
   // analytic surface (the pcurves are then exact projections).
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
   TopExp::MapShapesAndUniqueAncestors(result.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  const auto blame = [&](int index) {
+    if (culprits != nullptr && index >= 0 && std::find(culprits->begin(), culprits->end(), index) == culprits->end()) {
+      culprits->push_back(index);
+    }
+  };
+  // A ring's seam on its new surface's seam line (within a walk's
+  // tolerance; canonical_dressup leaves rings as they are).
+  for (const int i : changed) {
+    const TopoDS_Face& face = result.face(i);
+    const Canonical::Face* analytic = modification->faces.Seek(face);
+    TopoDS_Edge seam;
+    if (analytic == nullptr || !analytic->ring || analytic->exact <= kExact || seams_of(face, seam) != 1 ||
+        modification->edges.IsBound(seam)) {
+      continue;
+    }
+    if (std::optional<Canonical::Edge> on_seam = ring_seam(seam, converted_surface(face, *analytic), analytic->exact)) {
+      modification->edges.Bind(seam, *on_seam);
+    }
+  }
+  // The new or own surface of a face at an edge (global coordinates).
+  const auto surface_at = [&](const TopoDS_Shape& face) {
+    if (const Canonical::Face* analytic = modification->faces.Seek(face)) {
+      return converted_surface(TopoDS::Face(face), *analytic);
+    }
+    return global_surface(TopoDS::Face(face));
+  };
   // How far the edge may lie from its line or circle: `exact`, or the
   // widest tolerance of a changed face at it.
   const auto within_at = [&](const NCollection_List<TopoDS_Shape>& faces) {
@@ -1229,7 +2038,15 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       if (!all_analytic) {
         continue;
       }
-      if (std::optional<Canonical::Edge> analytic = analytic_edge(edge, within_at(faces_of(index)))) {
+      const double within = within_at(faces_of(index));
+      if (within > kExact && faces_of(index).Extent() == 2) {
+        if (std::optional<Canonical::Edge> circle =
+                coaxial_circle(edge, surface_at(faces_of(index).First()), surface_at(faces_of(index).Last()), within)) {
+          modification->edges.Bind(edge, *circle);
+          continue;
+        }
+      }
+      if (std::optional<Canonical::Edge> analytic = analytic_edge(edge, within)) {
         modification->edges.Bind(edge, *analytic);
       }
     }
@@ -1243,6 +2060,8 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
   }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> old_vertices;
   TopExp::MapShapes(result.occt(), TopAbs_VERTEX, old_vertices);
+  ShapeData<double> kernel_tolerance;
+  std::string far_corner;
   // A new edge's tolerance covers how far it lies from its faces' surfaces:
   // an unchanged face's surface can lie off the exact curve by more than
   // the old edge's tolerance (mitcad#339: a stored cone 2.3e-7 off a ring's
@@ -1307,6 +2126,13 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
           if (vertex.IsNull() || old_vertices.Contains(vertex)) {
             continue;
           }
+          // (The tolerance the vertex had, the kernel's, before an edge
+          // before this one widened it.)
+          const double* known = kernel_tolerance.Seek(vertex);
+          const double kernel = known != nullptr ? *known : BRep_Tool::Tolerance(vertex);
+          if (known == nullptr) {
+            kernel_tolerance.Bind(vertex, kernel);
+          }
           const double t = BRep_Tool::Parameter(vertex, edge);
           const gp_Pnt at = BRep_Tool::Pnt(vertex);
           double off = curve->Value(t).Distance(at);
@@ -1321,6 +2147,21 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
             const gp_Pnt2d uv = pcurve->Value(t);
             off = std::max(off, surface->Value(uv.X(), uv.Y()).Distance(at));
           }
+          // At most as far as the kernel's tolerances and the fits explain:
+          // the old curve ended within the vertex's tolerance and its
+          // pcurves within the edge's, and the new ones lie within the
+          // walk's tolerance of those. Farther, a new curve or pcurve ends
+          // away from the corner, and a vertex widened to cover it hides
+          // the move from the validity check (mitcad#5202).
+          const double may = kernel + BRep_Tool::Tolerance(TopoDS::Edge(faces_of.FindKey(i))) +
+                             3.0 * within_at(faces_of(i)) + kExact;
+          if (off > may && far_corner.empty()) {
+            const int at_face = result.face_index(TopoDS::Face(faces_of(i).First()));
+            char text[160];
+            std::snprintf(text, sizeof(text), " converted: a corner lies %.3g off its new edges' ends (%.3g allowed)",
+                          off, may);
+            far_corner = (at_face >= 0 ? trace_names(result.face_names(at_face)) : std::string("[]")) + text;
+          }
           if (1.1 * off > BRep_Tool::Tolerance(vertex)) {
             builder.UpdateVertex(vertex, 1.1 * off);
           }
@@ -1328,6 +2169,62 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       }
     }
   }
+  if (!far_corner.empty()) {
+    if (refused != nullptr) {
+      *refused = far_corner;
+    }
+    return nullptr;
+  }
+  // A degenerated edge of a changed face (a walked surface's side shrunk
+  // to a point: a rounding's corner where its contact with a face is one
+  // point) where the new surface is regular (a sphere whose poles lie off
+  // the face, poles_off) has no pcurve on it and nothing to bound: the
+  // edges on either side meet there in (u, v) as well. It is taken out of
+  // the face's wire, as a degenerated edge belongs only where a surface
+  // folds; at a pole it stays as it was (mitcad#5099). Spheres only: the
+  // other surfaces' conversions with such an edge stay refused, as before.
+  const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
+  bool reshaped = false;
+  for (const int i : changed) {
+    const TopoDS_Face face = TopoDS::Face(modifier.ModifiedShape(result.face(i)));
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+    if (surface.IsNull() || !surface->IsKind(STANDARD_TYPE(Geom_SphericalSurface))) {
+      continue;
+    }
+    const double within = modification->faces.Find(result.face(i)).exact;
+    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More() && !surface.IsNull(); edges.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+      double first = 0.0;
+      double last = 0.0;
+      if (!BRep_Tool::Degenerated(edge) || !BRep_Tool::CurveOnSurface(edge, face, first, last).IsNull()) {
+        continue;
+      }
+      const TopoDS_Vertex vertex = TopExp::FirstVertex(edge);
+      const bool regular =
+          !vertex.IsNull() &&
+          regular_at(surface, BRep_Tool::Pnt(vertex), 10.0 * std::max(BRep_Tool::Tolerance(vertex), within));
+      if (regular) {
+        reshape->Remove(edge);
+        reshaped = true;
+      }
+      if (walked_trace_on() && !vertex.IsNull()) {
+        const gp_Pnt at = BRep_Tool::Pnt(vertex);
+        std::fprintf(stderr,
+                     "dressup-trace: a degenerated edge of a converted face at (%.4f, %.4f, %.4f), no pcurve on "
+                     "the new surface: %s\n",
+                     at.X(), at.Y(), at.Z(),
+                     regular ? "taken out (the surface is regular there)" : "kept (the surface folds there)");
+      }
+    }
+  }
+  TopoDS_Shape whole = modifier.ModifiedShape(result.occt());
+  if (reshaped) {
+    whole = reshape->Apply(whole);
+  }
+  const auto image = [&](const TopoDS_Shape& shape) -> TopoDS_Shape {
+    const TopoDS_Shape modified_shape = modifier.ModifiedShape(shape);
+    return reshaped ? reshape->Value(modified_shape) : modified_shape;
+  };
   // A walk's conversion (canonical_walked) keeps every face it touches as
   // large as it was, within a hundredth: a face whose surface moves by up
   // to 1e-4 changes its area by far less, a face with an edge's pcurve put
@@ -1349,7 +2246,7 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       return true;
     }
     const double before = area_of(face);
-    const double after = area_of(modifier.ModifiedShape(face));
+    const double after = area_of(image(face));
     if (std::abs(after - before) <= 0.01 * std::abs(before) + 1e-9) {
       return true;
     }
@@ -1360,17 +2257,18 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
   };
   std::string problem;
   for (const int i : changed) {
-    if (!BRepCheck_Analyzer(modifier.ModifiedShape(result.face(i))).IsValid()) {
+    if (!BRepCheck_Analyzer(image(result.face(i))).IsValid()) {
       if (refused != nullptr) {
-        *refused = trace_names(result.face_names(i)) + " converted: " +
-                   check_problems(modifier.ModifiedShape(result.face(i)));
+        *refused = trace_names(result.face_names(i)) + " converted: " + check_problems(image(result.face(i)));
       }
+      blame(i);
       return nullptr;
     }
     if (!area_kept(result.face(i), problem)) {
       if (refused != nullptr) {
         *refused = trace_names(result.face_names(i)) + " converted: " + problem;
       }
+      blame(i);
       return nullptr;
     }
   }
@@ -1385,12 +2283,24 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
         continue;
       }
       beside.Add(face);
-      const bool valid = BRepCheck_Analyzer(modifier.ModifiedShape(face)).IsValid();
+      const bool valid = BRepCheck_Analyzer(image(face)).IsValid();
       if (!valid || !area_kept(face, problem)) {
         if (refused != nullptr) {
           const int at = result.face_index(TopoDS::Face(face));
           *refused = (at >= 0 ? trace_names(result.face_names(at)) : std::string("[]")) +
-                     " beside a converted one: " + (valid ? problem : check_problems(modifier.ModifiedShape(face)));
+                     " beside a converted one: " + (valid ? problem : check_problems(image(face)));
+        }
+        // (The converted faces across its edges.)
+        for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+          const int index = faces_of.FindIndex(edges.Current());
+          if (index == 0) {
+            continue;
+          }
+          for (const TopoDS_Shape& other : faces_of(index)) {
+            if (modification->faces.IsBound(other)) {
+              blame(result.face_index(TopoDS::Face(other)));
+            }
+          }
         }
         return nullptr;
       }
@@ -1399,14 +2309,60 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
   std::vector<Shape::NamedFace> named;
   named.reserve(static_cast<std::size_t>(result.face_count()));
   for (int i = 0; i < result.face_count(); ++i) {
-    named.push_back({modifier.ModifiedShape(result.face(i)), result.face_names(i)});
+    named.push_back({image(result.face(i)), result.face_names(i)});
   }
-  auto out = std::make_shared<Shape>(modifier.ModifiedShape(result.occt()), named);
+  auto out = std::make_shared<Shape>(whole, named);
   if (out->face_count() != result.face_count()) {
     if (refused != nullptr) {
       *refused = "the converted body has another number of faces";
     }
     return nullptr;
+  }
+  // A walk's conversion keeps the boundary of every face it touches where
+  // it was, within what the fits explain (boundary_moved): the area and
+  // volume checks above and below do not see a boundary moved along a
+  // narrow face (mitcad#5202: the rounding of a fin's crest, its body 0.31
+  // mm off the file's there, its area and the solid's volume all but
+  // kept). With the trace, a line for each converted face says how far
+  // its boundary moved at most.
+  if (walked) {
+    const auto within_edge = [&](const TopoDS_Edge& edge) {
+      const int index = faces_of.FindIndex(edge);
+      return index == 0 ? exact : within_at(faces_of(index));
+    };
+    const bool trace = walked_trace_on();
+    std::vector<TopoDS_Shape> touched;
+    for (const int i : changed) {
+      touched.push_back(result.face(i));
+    }
+    for (int i = 1; i <= beside.Extent(); ++i) {
+      touched.push_back(beside.FindKey(i));
+    }
+    for (const TopoDS_Shape& shape : touched) {
+      const TopoDS_Face& face = TopoDS::Face(shape);
+      const BoundaryMove moved = boundary_moved(face, TopoDS::Face(image(face)), modifier,
+                                                modification->edges, within_edge);
+      const int at = result.face_index(face);
+      const std::string names = at >= 0 ? trace_names(result.face_names(at)) : std::string("[]");
+      const bool converted = modification->faces.IsBound(face);
+      if (trace && converted) {
+        std::fprintf(stderr,
+                     "dressup-trace: walked face %s: its boundary moved %.3g at most, %.3g allowed there, at (%.4f, "
+                     "%.4f, %.4f)\n",
+                     names.c_str(), moved.distance, moved.allowed, moved.at.X(), moved.at.Y(), moved.at.Z());
+      }
+      if (moved.past) {
+        if (refused != nullptr) {
+          char text[256];
+          std::snprintf(text, sizeof(text),
+                        "%s its boundary moved %.3g at (%.4f, %.4f, %.4f), more than the %.3g its fit explains there",
+                        converted ? " converted:" : " beside a converted one:", moved.distance, moved.at.X(),
+                        moved.at.Y(), moved.at.Z(), moved.allowed);
+          *refused = names + text;
+        }
+        return nullptr;
+      }
+    }
   }
   // A walk's conversion keeps the solid's volume too: a surface within e of
   // a face of area A moves the volume by at most e * A, but where the edges
@@ -1422,23 +2378,109 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       const double within = face != nullptr ? std::max(face->exact, exact) : exact;
       moved += within * std::abs(area_of(result.face(i)));
     }
+    // (The volume after as the volume before and the change over the faces
+    // the conversion made anew: mitcad#4916.) The whole body's volume, for
+    // the share of it allowed, only where the change passes what the fits
+    // explain: a change within that passes whatever the body's volume, and
+    // integrating the whole body (hundreds of walked faces along a gear's
+    // flanks, rounded on both sides) at every round of the conversion made
+    // a design's open run on (mitcad#5380).
+    throw_if_cancelled();
+    const double change = volume_change(result.occt(), out->occt());
     GProp_GProps before;
-    GProp_GProps after;
-    BRepGProp::VolumeProperties(result.occt(), before);
-    BRepGProp::VolumeProperties(out->occt(), after);
-    if (std::abs(after.Mass() - before.Mass()) > 2.0 * moved + 1e-5 * std::abs(before.Mass()) + 1e-9) {
+    if (std::abs(change) > 2.0 * moved + 1e-9) {
+      BRepGProp::VolumeProperties(result.occt(), before);
+    }
+    if (std::abs(change) > 2.0 * moved + 1e-5 * std::abs(before.Mass()) + 1e-9) {
+      // The converted face whose own share of the volume (the shell's
+      // integral over it) moved most past what its fit explains.
+      int worst = -1;
+      double most = 0.0;
+      for (const int i : changed) {
+        const Canonical::Face* face = modification->faces.Seek(result.face(i));
+        const double within = face != nullptr ? std::max(face->exact, exact) : exact;
+        GProp_GProps own_before;
+        GProp_GProps own_after;
+        BRepGProp::VolumeProperties(result.face(i), own_before);
+        BRepGProp::VolumeProperties(image(result.face(i)), own_after);
+        const double past =
+            std::abs(own_after.Mass() - own_before.Mass()) - 2.0 * within * std::abs(area_of(result.face(i)));
+        if (past > most) {
+          most = past;
+          worst = i;
+        }
+      }
       if (refused != nullptr) {
-        char text[160];
-        std::snprintf(text, sizeof(text), "the volume went from %.6f to %.6f, more than the fitted surfaces explain",
-                      before.Mass(), after.Mass());
+        char text[512];
+        std::snprintf(text, sizeof(text),
+                      "the volume went from %.6f to %.6f, more than the fitted surfaces explain; most at %s", before.Mass(),
+                      before.Mass() + change,
+                      worst >= 0 ? trace_names(result.face_names(worst)).c_str() : "no one face");
         *refused = text;
       }
+      blame(worst);
       return nullptr;
     }
   }
   out->set_unified(result.unified());
   out->copy_notes(result);
   return out;
+}
+
+// `modified`, a face at a time: where the converted body is refused for
+// some of the changed faces (`modified`'s culprits), those faces keep the
+// surfaces the kernel gave them and the others are converted again, at
+// most kRounds times; `changed` is left holding the faces converted. Before
+// a face is left so, `replace` may give it another placing of its surface
+// (canonical_dressup: its seam opposite its middle) for one more try. With
+// `trace` a "dressup-trace:" line names each face left and why. Null where
+// nothing is left to convert, a refusal names no face, or `keep_going`
+// says the faces left are not worth converting (canonical_walked: none
+// beyond 1e-7 left).
+template <class Replace, class KeepGoing>
+ShapePtr modified_by_face(const Shape& result, const occ::handle<Canonical>& modification, std::vector<int>& changed,
+                          double exact, bool trace, const char* what, Replace&& replace, KeepGoing&& keep_going) {
+  constexpr int kRounds = 6;
+  for (int round = 0; !changed.empty(); ++round) {
+    // (Each round a whole conversion of the body: stopped between rounds
+    // on a cancel or the dressup's time limit, mitcad#5380.)
+    throw_if_cancelled();
+    std::string refused;
+    std::vector<int> culprits;
+    // (The edges are bound anew for the faces now changed.)
+    modification->edges.Clear();
+    ShapePtr out = modified(result, modification, changed, exact, trace ? &refused : nullptr, &culprits);
+    if (out) {
+      return out;
+    }
+    if (trace) {
+      std::fprintf(stderr, "dressup-trace: %s: the converted body did not check valid (%s)\n", what,
+                   refused.c_str());
+    }
+    if (culprits.empty() || round + 1 >= kRounds) {
+      return nullptr;
+    }
+    for (const int i : culprits) {
+      const TopoDS_Face& face = result.face(i);
+      if (replace(face)) {
+        if (trace) {
+          std::fprintf(stderr, "dressup-trace: %s: face %s tried again with its seam opposite its middle\n", what,
+                       trace_names(result.face_names(i)).c_str());
+        }
+        continue;
+      }
+      modification->faces.UnBind(face);
+      changed.erase(std::remove(changed.begin(), changed.end(), i), changed.end());
+      if (trace) {
+        std::fprintf(stderr, "dressup-trace: %s: face %s left as the kernel built it, the others converted again\n",
+                     what, trace_names(result.face_names(i)).c_str());
+      }
+    }
+    if (!keep_going()) {
+      return nullptr;
+    }
+  }
+  return nullptr;
 }
 
 } // namespace
@@ -1576,7 +2618,7 @@ occ::handle<Geom_Surface> cylinder_along(const TopoDS_Face& face, const gp_Dir& 
   return out;
 }
 
-ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact, bool seams_away) {
+ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact, bool seams_away, bool by_face) {
   try {
     OCC_CATCH_SIGNALS
     const occ::handle<Canonical> modification = new Canonical();
@@ -1594,7 +2636,28 @@ ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact
     if (changed.empty()) {
       return nullptr;
     }
-    return modified(result, modification, changed, exact);
+    if (!by_face) {
+      return modified(result, modification, changed, exact);
+    }
+    // A face refused with the recognized surface's own seam is tried once
+    // more with the seam opposite its middle (a piece of a torus the seam
+    // ran through), then left as the kernel built it.
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> turned;
+    return modified_by_face(
+        result, modification, changed, exact, walked_trace_on(), "faces exact within 1e-7",
+        [&](const TopoDS_Face& face) {
+          if (seams_away || turned.Contains(face)) {
+            return false;
+          }
+          turned.Add(face);
+          const std::optional<Canonical::Face> away = analytic_face(face, exact, true);
+          if (!away) {
+            return false;
+          }
+          modification->faces.ChangeFind(face) = *away;
+          return true;
+        },
+        [] { return true; });
   } catch (const Standard_Failure&) {
     return nullptr;
   }
@@ -1633,11 +2696,92 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       return at >= 0 ? trace_names(result.face_names(at)) : std::string("[]");
     };
     const bool trace = walked_trace_on();
+    // A walked face exact within 1e-7 on a surface of its own (analytic_face)
+    // that lies within kWalked[0] (the join's tolerance) on the exact surface
+    // of a face of the same kind the dressup made beside it (the kernel's
+    // analytic piece of the same blend): put on that surface, its seam
+    // opposite its middle, as a face walked within kWalked[0], rather than
+    // left to the conversion within 1e-7 on the surface recognized from its
+    // own. mitcad#4927: a rounding along a circle came as two pieces of its
+    // torus and a B-spline piece between them, exactly on that torus; the
+    // torus recognized from the piece alone did not check valid on it (its
+    // wire not closed, the face unorientable, with its seam at either
+    // place), and the piece stayed a B-spline beside the rounding's torus
+    // where the file has one torus face. On the piece's own torus, through
+    // the walk's conversion (its edges on the circles where the torus
+    // crosses the faces about its axis), the pieces are one surface, and the
+    // dressup's join of faces on one surface makes them one face. None where
+    // no such face lies beside it, and none for a chamfer's face (left to
+    // that conversion as before: an exact piece of a bevel is joined as the
+    // kernel's own exact bevels are, which this leaves as they were).
+    const auto on_piece_beside = [&](const TopoDS_Face& face,
+                                     const Canonical::Face& analytic) -> std::optional<Canonical::Face> {
+      const int at = result.face_index(face);
+      if (at >= 0) {
+        for (const std::string& name : result.face_names(at)) {
+          if (name.find(":chamfer(") != std::string::npos) {
+            return std::nullopt;
+          }
+        }
+      }
+      TopLoc_Location location;
+      occ::handle<Geom_Surface> own = BRep_Tool::Surface(face, location);
+      if (!own.IsNull() && own->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
+        own = occ::down_cast<Geom_RectangularTrimmedSurface>(own)->BasisSurface();
+      }
+      if (own.IsNull()) {
+        return std::nullopt;
+      }
+      for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+        const int index = faces_of.FindIndex(edges.Current());
+        if (index == 0) {
+          continue;
+        }
+        for (const TopoDS_Shape& other : faces_of(index)) {
+          const TopoDS_Face& beside = TopoDS::Face(other);
+          if (other.IsSame(face) || of_input(beside) || !elementary(beside)) {
+            continue;
+          }
+          const occ::handle<Geom_Surface> surface = global_surface(beside);
+          if (surface.IsNull() || surface->DynamicType() != analytic.surface->DynamicType() ||
+              !lies_on(face, surface, kWalked[0])) {
+            continue;
+          }
+          // In the face's local frame (a copy: placing it may turn it).
+          occ::handle<Geom_Surface> local = occ::down_cast<Geom_Surface>(surface->Copy());
+          if (!location.IsIdentity()) {
+            local = occ::down_cast<Geom_Surface>(local->Transformed(location.Transformation().Inverted()));
+          }
+          if (std::optional<Canonical::Face> on = placed(face, own, local, kWalked[0], true)) {
+            on->exact = kWalked[0];
+            if (trace) {
+              std::fprintf(stderr,
+                           "dressup-trace: walked face %s exact within 1e-7, put on the surface of %s beside it\n",
+                           names_of(face).c_str(), names_of(beside).c_str());
+            }
+            return on;
+          }
+        }
+      }
+      return std::nullopt;
+    };
     std::vector<int> changed;
     bool wider = false;
     for (int i = 0; i < result.face_count(); ++i) {
+      // (Fits of hundreds of walked faces: stopped between them on a
+      // cancel or the dressup's time limit, mitcad#5380.)
+      throw_if_cancelled();
       const TopoDS_Face& face = result.face(i);
       if (of_input(face)) {
+        // (A B-spline face made anew on an input face's surface, under the
+        // trace: left as an input face the dressup only trimmed.)
+        if (trace && input.face_index(face) < 0) {
+          const occ::handle<Geom_Surface> own = BRep_Tool::Surface(face);
+          if (!own.IsNull() && spline_surface(own)) {
+            std::fprintf(stderr, "dressup-trace: walked face %s left: it lies on the surface of an input face\n",
+                         names_of(face).c_str());
+          }
+        }
         continue;
       }
       // The axes of the faces beside it; a face that lies on the surface
@@ -1671,6 +2815,11 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       }
       std::string why;
       if (std::optional<Canonical::Face> analytic = walked_face(face, axes, trace ? &why : nullptr)) {
+        if (analytic->exact <= kExact) {
+          if (std::optional<Canonical::Face> on = on_piece_beside(face, *analytic)) {
+            analytic = on;
+          }
+        }
         wider = wider || analytic->exact > kExact;
         modification->faces.Bind(face, *analytic);
         changed.push_back(i);
@@ -1679,6 +2828,12 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       }
     }
     if (!wider) {
+      if (trace && !changed.empty()) {
+        std::fprintf(stderr,
+                     "dressup-trace: walked faces: none taken beyond 1e-7; %zu exact within it, left to that "
+                     "conversion\n",
+                     changed.size());
+      }
       return nullptr;
     }
     // Pieces of a blend that the kernel started anew where the blend's
@@ -1694,7 +2849,8 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
     // edge then named after the renamed edge): a converted face lying on a
     // piece beside it across such an edge (converted, or one the dressup
     // made analytic) keeps the kernel's surface, and so does that piece
-    // where it was converted.
+    // where it was converted; but for pieces of one chamfer, which are put
+    // on one surface and kept apart (below).
     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
     TopExp::MapShapesAndUniqueAncestors(result.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
     const auto one_surface = [](const TopoDS_Face& a, const TopoDS_Face& b) {
@@ -1741,7 +2897,8 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
     // feature on both faces): a bevel stays in the pieces the kernel made
     // it in (a rim's bevel in two pieces at the cylinder's seam, each
     // named after the contour's first edge, mitcad#3780); only the pieces
-    // of a rounding are joined.
+    // of a rounding are joined. The pieces of one chamfer are put on one
+    // surface all the same, kept apart (below, mitcad#4927).
     const auto chamfer_features = [&](const TopoDS_Face& face) {
       std::vector<std::string> features;
       const int at = result.face_index(face);
@@ -1760,6 +2917,29 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       return std::any_of(fa.begin(), fa.end(),
                          [&fb](const std::string& f) { return std::find(fb.begin(), fb.end(), f) != fb.end(); });
     };
+    // Such pieces of one chamfer are not left on the kernel's surfaces: they
+    // go on one surface (below: a piece onto the surface of the piece beside
+    // it) and stay two faces, each named as the chamfer named it, marked on
+    // the converted body so that the join of faces on one surface leaves
+    // them apart (Shape::keep_apart; mitcad#4927: a rim's bevel the kernel
+    // walked in two pieces at the cylinder's seam stayed two B-splines where
+    // the file has the cone). By a name of each that the other does not
+    // have.
+    const auto own_name = [&](const TopoDS_Face& face, const TopoDS_Face& other) {
+      const int at = result.face_index(face);
+      const int other_at = result.face_index(other);
+      if (at < 0 || other_at < 0) {
+        return std::string();
+      }
+      const NameList& others = result.face_names(other_at);
+      for (const std::string& name : result.face_names(at)) {
+        if (std::find(others.begin(), others.end(), name) == others.end()) {
+          return name;
+        }
+      }
+      return std::string();
+    };
+    std::vector<std::array<std::string, 2>> chamfer_pieces;
     std::vector<int> apart;
     for (const int i : changed) {
       const TopoDS_Face& face = result.face(i);
@@ -1783,10 +2963,30 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
           } else if (elementary(beside)) {
             surface = global_surface(beside);
           }
-          if (surface.IsNull() || surface->DynamicType() != analytic.surface->DynamicType() ||
-              (!one_chamfer(face, beside) && !contact_changes(TopoDS::Edge(edges.Current()), face, beside)) ||
+          if (surface.IsNull() || surface->DynamicType() != analytic.surface->DynamicType()) {
+            continue;
+          }
+          const bool pieces = one_chamfer(face, beside);
+          if ((!pieces && !contact_changes(TopoDS::Edge(edges.Current()), face, beside)) ||
               !lies_on(face, surface, within)) {
             continue;
+          }
+          if (pieces) {
+            const std::string a = own_name(face, beside);
+            const std::string b = own_name(beside, face);
+            if (!a.empty() && !b.empty()) {
+              if (std::none_of(chamfer_pieces.begin(), chamfer_pieces.end(),
+                               [&](const std::array<std::string, 2>& p) { return p[0] == b && p[1] == a; })) {
+                chamfer_pieces.push_back({a, b});
+              }
+              if (trace) {
+                std::fprintf(stderr,
+                             "dressup-trace: walked face %s: a piece of one chamfer with %s on one surface, both "
+                             "put on it and kept apart\n",
+                             names_of(face).c_str(), names_of(beside).c_str());
+              }
+              continue;
+            }
           }
           apart.push_back(i);
           const int at_index = result.face_index(beside);
@@ -1893,24 +3093,41 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       }
       settled[static_cast<std::size_t>(i)] = 1;
     }
-    std::string refused;
-    ShapePtr out = modified(result, modification, changed, kExact, trace ? &refused : nullptr);
+    // (A face the converted body is refused for keeps the kernel's surface,
+    // the others are converted again; while one beyond 1e-7 is left.)
+    ShapePtr out = modified_by_face(
+        result, modification, changed, kExact, trace, "walked faces", [](const TopoDS_Face&) { return false; },
+        [&] {
+          return std::any_of(changed.begin(), changed.end(),
+                             [&](int i) { return modification->faces.Find(result.face(i)).exact > kExact; });
+        });
+    // (The pieces of one chamfer on one surface, kept apart in the join.)
+    if (out) {
+      for (const std::array<std::string, 2>& pair : chamfer_pieces) {
+        out->keep_apart(pair[0], pair[1]);
+      }
+    }
     if (trace && !out) {
-      std::fprintf(stderr,
-                   "dressup-trace: walked faces left as they were: the converted body did not check valid (%s)\n",
-                   refused.c_str());
+      std::fprintf(stderr, "dressup-trace: walked faces left as they were\n");
     } else if (trace) {
       // (The volume before and after, for a conversion that turned a face
-      // inside out or cut a ring the wrong way round.)
+      // inside out or cut a ring the wrong way round: the whole body once
+      // and the faces converted, mitcad#4916.)
       GProp_GProps before;
-      GProp_GProps after;
       BRepGProp::VolumeProperties(result.occt(), before);
-      BRepGProp::VolumeProperties(out->occt(), after);
       std::fprintf(stderr, "dressup-trace: walked faces converted: volume %.6f before, %.6f after\n", before.Mass(),
-                   after.Mass());
+                   before.Mass() + volume_change(result.occt(), out->occt()));
     }
     return out;
-  } catch (const Standard_Failure&) {
+  } catch (const Standard_Failure& failure) {
+    // (Under the trace, so that a conversion stopped by the geometry
+    // kernel's error does not pass without a word: mitcad#4927, a
+    // rounding's walked piece beside its torus with no line of its own.)
+    if (walked_trace_on()) {
+      const char* message = failure.what();
+      std::fprintf(stderr, "dressup-trace: walked faces left as they were: the geometry kernel failed (%s)\n",
+                   message != nullptr ? message : "");
+    }
     return nullptr;
   }
 }

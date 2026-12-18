@@ -1250,7 +1250,11 @@ struct NativeMacWindowState {
       return;
     }
     qDebug().noquote() << QStringLiteral("Timeline slow click renames %1").arg(historyItems[index].title);
-    callbacks.historyRename(key);
+    if (callbacks.historySlowRename) {
+      callbacks.historySlowRename(key);
+    } else {
+      callbacks.historyRename(key);
+    }
   }
   void cancelHistoryRename() {
     [historyRenameTimer invalidate];

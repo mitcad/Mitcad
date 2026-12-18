@@ -1341,6 +1341,7 @@ impl Kernel for OcctKernel {
             options.seconds.unwrap_or(0.0),
             options.booleans_above,
             options.b_sliver_width,
+            options.resolution,
         )
         .map(analysis::comparison)
         .map_err(failed)
@@ -1699,6 +1700,20 @@ impl Kernel for OcctKernel {
                 (!part.is_null()).then_some(part)
             })
             .collect())
+    }
+
+    fn join_copied_pieces(
+        &self,
+        body: &Self::Shape,
+        tools: &[&Self::Shape],
+    ) -> Result<Option<Self::Shape>, KernelError> {
+        let mut list = shape::ffi::new_shape_list();
+        for tool in tools {
+            occt(tool)?;
+            list.pin_mut().push((*tool).clone());
+        }
+        let joined = face_copy::ffi::join_copied_pieces(occt(body)?, &list).map_err(failed)?;
+        Ok((!joined.is_null()).then_some(joined))
     }
 
     // Face boxes (the `.f3d` import's face lookups through a point,
@@ -2295,15 +2310,19 @@ impl Kernel for OcctKernel {
         let (input, chains, direction) = match &spec.tool {
             mitcad_model::TrimTool::Tool(input) => (input, &[][..], [0.0, 0.0, 1.0]),
             mitcad_model::TrimTool::Curves { chains, direction } => (&plane, *chains, *direction),
+            // A curve feature's curve on the surface (mitcad#5358).
+            mitcad_model::TrimTool::OnSurface { chains } => (&plane, *chains, [0.0, 0.0, 1.0]),
         };
         let tool = Tool::new(input)?;
         let (curves, counts) = surface_sweeps::chains(chains);
+        let on_surface = matches!(spec.tool, mitcad_model::TrimTool::OnSurface { .. });
         let data = surface_edits::ffi::TrimData {
-            by_curves: matches!(spec.tool, mitcad_model::TrimTool::Curves { .. }),
+            by_curves: on_surface || matches!(spec.tool, mitcad_model::TrimTool::Curves { .. }),
             chains: counts,
             direction,
             extend: spec.extend,
             keep: spec.keep.iter().flatten().copied().collect(),
+            on_surface,
         };
         surface_edits::ffi::trim_surface(
             occt(spec.body)?,
@@ -4596,6 +4615,27 @@ impl Kernel for OcctKernel {
         spec: &mitcad_model::kernel::WrapBodySpec,
     ) -> Result<Self::Shape, KernelError> {
         wrap_body::wrap_body(body, spec)
+    }
+
+    // Split Face along a curve feature's curve on the faces (mitcad#5358;
+    // surface_edits.rs).
+    fn split_faces_along_curves(
+        &self,
+        _feature: FeatureUid,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        chains: &[Vec<mitcad_model::PathCurve>],
+        extend: bool,
+    ) -> Result<Self::Shape, KernelError> {
+        let (curves, counts) = surface_sweeps::chains(chains);
+        surface_edits::ffi::split_faces_along_curves(
+            occt(body)?,
+            &face_names(faces),
+            &curves,
+            &counts,
+            extend,
+        )
+        .map_err(failed)
     }
 }
 

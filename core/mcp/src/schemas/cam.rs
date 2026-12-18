@@ -38,12 +38,12 @@ pub(super) const COMMANDS: &[&str] = &[
 ];
 
 /// Where posts of the user's own are described (mitcad#2838).
-const MY_POST: &str = "model_reference {\"section\": \"CAM: posts of your own and the changed lines of a repeat post (mitcad#2838)\"}";
+const MY_POST: &str = "model_reference {\"section\": \"CAM: posts of your own\"}";
 
 /// Where the nested fields are described in full.
 const SECTION: &str = "model_reference {\"section\": \"CAM: setups, operations and machines\"}";
 /// Where the tool tables and the libraries are described (mitcad#2839).
-const TOOLS: &str = "model_reference {\"section\": \"CAM: machine libraries edited in place and tool tables (mitcad#2839)\"}";
+const TOOLS: &str = "model_reference {\"section\": \"CAM: machine and tool libraries\"}";
 /// Where a lathe, its tools and turning are described (mitcad#1869).
 const TURNING: &str = "model_reference {\"section\": \"CAM: turning on a lathe\"}";
 
@@ -210,7 +210,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "machine": {
                     "type": "object",
-                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, table (optional, drawn in the simulation only: {{kind t_slot with slots, pitch, width; or grid_plate with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or bed; size [x, y, thickness], position [x, y, z] of its top front left corner in machine coordinates}}), lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
+                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the speeds and feeds calculator's cut sizes), zones, tool_changer, park, table (optional, drawn in the simulation only: {{kind t_slot with slots, pitch, width; or grid_plate with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or bed; size [x, y, thickness], position [x, y, z] of its top front left corner in machine coordinates}}), lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
                     "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
                         "machine": {"type": "object"},
@@ -258,8 +258,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                         "holder": text("Its holder"),
                         "cutting": object("Its default {spindle_rpm, feed, plunge_feed}, values (a feed is a length per minute)"),
                         "cutting_data": {"type": "array", "description": "Its speeds per work material, [{material, spindle_rpm, feed, plunge_feed}] in rpm and mm/min (cam_cutting_calculate's row); left out, the tool it replaces keeps its own", "items": {"type": "object"}},
-                        "insert": object("A turning tool's or boring bar's insert and holder: {insert (an ISO insert code, \"CNMG 120408\"), holder (an ISO holder code, \"PCLNR 2525 M12\", or a boring bar's, \"S25S-PCLNR 12\"), tip_angle, approach_angle (degrees), hand (right, left, neutral)}, each optional; a typed value wins over the code's, and the insert code's corner radius is the nose radius when none is given (model_reference {\"section\": \"CAM: a turning tool's insert and holder (mitcad#2502)\"})"),
-                        "offset": {"type": "integer", "minimum": 1, "maximum": 99, "description": "A lathe tool's offset number on the controller (its geometry and wear offsets: station 3 with offset 13 posts T0313); its station's number when left out (model_reference {\"section\": \"CAM: a lathe tool's own offset number (mitcad#2828)\"})"}
+                        "insert": object("A turning tool's or boring bar's insert and holder: {insert (an ISO insert code, \"CNMG 120408\"), holder (an ISO holder code, \"PCLNR 2525 M12\", or a boring bar's, \"S25S-PCLNR 12\"), tip_angle, approach_angle (degrees), hand (right, left, neutral)}, each optional; a typed value wins over the code's, and the insert code's corner radius is the nose radius when none is given (model_reference {\"section\": \"CAM: a turning tool's insert and holder\"})"),
+                        "offset": {"type": "integer", "minimum": 1, "maximum": 99, "description": "A lathe tool's offset number on the controller (its geometry and wear offsets: station 3 with offset 13 posts T0313); its station's number when left out (model_reference {\"section\": \"CAM: a lathe tool's own offset number\"})"}
                     },
                     "required": ["number", "shape", "diameter"],
                     "additionalProperties": false

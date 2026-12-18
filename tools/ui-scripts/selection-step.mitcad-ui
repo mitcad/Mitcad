@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# Select Parent and Select Child (mitcad#5212) on selection-step.json: the
+# root's Block (F1.b0); Part placed twice, Part:1 (O1) with Plate (F2.b0)
+# and Inner nested in it (O1/O2) with Core (F3.b0), and Part:2 (O3).
+#   1. An edge of Core in Inner: Ctrl+Shift+wheel up selects Core there,
+#      then Inner's occurrence, then Part:1, then says it is at the top;
+#      three notches down in one message walk back to the edge, a fourth
+#      has nothing to go back to. The selection card's arrows follow.
+#   2. The wheel alone, with Ctrl or Shift alone, and with Ctrl+Shift+Alt
+#      steps nothing (it zooms as before).
+#   3. A face of the root's Block through the command search: Select Parent
+#      selects Block, which is at the top (a root body); Select Child gives
+#      the face back.
+#   4. A face of Plate in Part:2 (a component placed twice) through the
+#      selection card's arrows: Plate in O3 (not O1), Part:2, and back down.
+#   5. Another selection ends the way back.
+#   6. In Measure's panel Ctrl+Shift+wheel steps nothing.
+# The selection filters are never changed. Run by
+# tools/ui-selection-step-test.sh (Linux),
+# tools/ui-windows-selection-step-test.ps1 (Windows) and
+# tools/ui-macos-selection-step-test.sh (macOS).
+wait-idle 30
+command view.iso
+command view.fit
+wait-idle
+# Where a click picks each face and edge with no command (each click-pick
+# logs them again with this filter).
+idle-pick-places
+expect-command-enabled view.select_parent true
+expect-command-enabled view.select_child true
+
+# 1. An edge of Core in Inner (O1/O2): up to the top and back by the wheel.
+mark
+click-pick 'edge F3[.]b0/E[{]F3:side[0-9][|]F3:top[}] in O1/O2 at '
+wait-log '^Selected: 1 edge \[edge E\{F3:side[0-9]\|F3:top\} of F3\.b0 in O1/O2\]$'
+wait-log '^Selection card steps: parent on, child off$'
+mark
+wheel 50 50 1 ctrl+shift
+wait-log '^View wheel steps the selection up$'
+wait-log '^Select Parent: 1 edge to 1 body$'
+wait-log '^Selected: 1 body \[body F3\.b0 in O1/O2\]$'
+wait-log '^Selection card steps: parent on, child on$'
+mark
+wheel 50 50 1 ctrl+shift
+wait-log '^Select Parent: 1 body to 1 component$'
+wait-log '^Selected: 1 component \[component C[0-9]+ in O1/O2\]$'
+mark
+wheel 50 50 1 ctrl+shift
+wait-log '^Select Parent: 1 component to 1 component$'
+wait-log '^Selected: 1 component \[component C[0-9]+ in O1\]$'
+wait-log '^Selection card steps: parent off, child on$'
+screenshot '${MITCAD_TEST_WORK}/selection-step-top.png'
+mark
+wheel 50 50 1 ctrl+shift
+wait-log '^Select Parent: at the top \(1 component\)$'
+wait-idle
+expect-no-log '^Selected: '
+mark
+wheel 50 50 -3 ctrl+shift
+wait-log '^View wheel steps the selection down$'
+wait-log '^Select Child: 1 component to 1 component$'
+wait-log '^Select Child: 1 component to 1 body$'
+wait-log '^Select Child: 1 body to 1 edge$'
+wait-log '^Selected: 1 edge \[edge E\{F3:side[0-9]\|F3:top\} of F3\.b0 in O1/O2\]$'
+wait-log '^Selection card steps: parent on, child off$'
+mark
+wheel 50 50 -1 ctrl+shift
+wait-log '^Select Child: nothing to go back to$'
+wait-idle
+expect-no-log '^Selected: '
+
+# 2. Without the gesture's keys the wheel steps nothing.
+mark
+wheel 50 50 1
+wheel 50 50 -1 ctrl
+wheel 50 50 1 shift
+wheel 50 50 -1 ctrl+shift+alt
+wait-idle
+expect-no-log '^View wheel steps the selection'
+expect-no-log '^Select (Parent|Child): '
+expect-no-log '^Selected: '
+# The edge selected since part 1 goes, so that Fit shows everything again
+# (with a selection it fits the selection).
+mark
+key Escape
+wait-log '^Selected: nothing$'
+command view.iso
+command view.fit
+wait-log '^Fit: everything shown$'
+wait-idle
+idle-pick-places
+
+# 3. A root body through the command search: at the top after one step.
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1\.b0\]$'
+mark
+command tools.search
+focus-widget commandSearchInput
+type 'Select Parent'
+expect-command-search 'Select Parent' view.select_parent
+key Return
+wait-log '^Command search chose view.select_parent$'
+wait-log '^Select Parent: 1 face to 1 body$'
+wait-log '^Selected: 1 body \[body F1\.b0\]$'
+wait-log '^Selection card steps: parent off, child on$'
+mark
+command view.select_parent
+wait-log '^Select Parent: at the top \(1 body\)$'
+mark
+command tools.search
+focus-widget commandSearchInput
+type 'Select Child'
+expect-command-search 'Select Child' view.select_child
+key Return
+wait-log '^Command search chose view.select_child$'
+wait-log '^Select Child: 1 body to 1 face$'
+wait-log '^Selected: 1 face \[face F1:top of F1\.b0\]$'
+
+# 4. Plate in Part:2 (a component placed twice) by the card's arrows.
+mark
+click-pick 'face F2[.]b0/F2:top in O3 at '
+wait-log '^Selected: 1 face \[face F2:top of F2\.b0 in O3\]$'
+mark
+button 'Select Parent' selectParentButton
+wait-log '^Selection card Select Parent$'
+wait-log '^Select Parent: 1 face to 1 body$'
+wait-log '^Selected: 1 body \[body F2\.b0 in O3\]$'
+expect-no-log '^Selected: .* in O1\]$'
+mark
+button 'Select Parent' selectParentButton
+wait-log '^Select Parent: 1 body to 1 component$'
+wait-log '^Selected: 1 component \[component C[0-9]+ in O3\]$'
+wait-log '^Selection card steps: parent off, child on$'
+screenshot '${MITCAD_TEST_WORK}/selection-step-card.png'
+mark
+button 'Select Child' selectChildButton
+wait-log '^Selection card Select Child$'
+wait-log '^Select Child: 1 component to 1 body$'
+wait-log '^Selected: 1 body \[body F2\.b0 in O3\]$'
+mark
+button 'Select Child' selectChildButton
+wait-log '^Select Child: 1 body to 1 face$'
+wait-log '^Selected: 1 face \[face F2:top of F2\.b0 in O3\]$'
+wait-log '^Selection card steps: parent on, child off$'
+
+# 5. Another selection ends the way back.
+mark
+command view.select_parent
+wait-log '^Selected: 1 body \[body F2\.b0 in O3\]$'
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1\.b0\]$'
+mark
+command view.select_child
+wait-log '^Select Child: nothing to go back to$'
+wait-idle
+expect-no-log '^Selected: '
+
+# 6. In a command's panel the gesture steps nothing.
+mark
+command inspect.measure
+wait-log '^Command Measure started'
+wait-idle
+mark
+wheel 50 50 1 ctrl+shift
+wait-idle
+expect-no-log '^View wheel steps the selection'
+expect-no-log '^Select (Parent|Child): '
+mark
+key Escape
+wait-log '^Command Measure cancelled'
+wait-idle
+expect-never '^Selection filters: (unrestricted|only )'
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

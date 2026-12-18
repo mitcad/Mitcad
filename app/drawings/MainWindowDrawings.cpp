@@ -241,6 +241,9 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           }
           return false;
         });
+    // The sheet's wheel follows Reverse the zoom direction as the 3D view
+    // does, read at each wheel event (mitcad#5407).
+    m_drawingWorkspace->setReverseZoomReader([this] { return m_viewer->navigation().reverseZoom; });
     // A drawing command's time to the sheet's paint (mitcad#4659).
     connect(m_documentSession, &DocumentSession::jobStarted, m_drawingWorkspace,
             [this](const QString& label, const QString& /*stage*/) { m_drawingWorkspace->modelJobStarted(label); });
@@ -1094,6 +1097,7 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
     return kind == QStringLiteral("base")        ? QObject::tr("Base View")
            : kind == QStringLiteral("projected") ? QObject::tr("Projected View")
            : kind == QStringLiteral("section")   ? QObject::tr("Section View")
+           : kind == QStringLiteral("auxiliary") ? QObject::tr("Auxiliary View")
                                                  : QObject::tr("Detail View");
   };
   // The chosen design's drawings with a view, and the chosen one's views.

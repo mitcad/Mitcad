@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Plastic Feature (mitcad#459; commands.md, "Plastic part features"): one
+// Plastic Feature (mitcad#459; reference/holes-machine-elements.md, "Plastic part features"): one
 // panel for Boss, Lip, Groove, Snap Fit, Rest and Plastic Rule, chosen by
 // its Type. A boss, snap fit or rest stands where the face was clicked (its
 // point, which can be typed); a lip or groove follows the picked rim face.

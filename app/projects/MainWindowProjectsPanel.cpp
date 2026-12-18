@@ -10,7 +10,8 @@
 // Folder. The panel lists the open projects only (mitcad#2469): every
 // window tells its current project (updateOpenProjects) to OpenProjects,
 // whose change every window's panel follows. A design dragged onto the 3D
-// view is inserted there as a component (mitcad#2428, dropProjectDesign in
+// view is inserted there as a component (mitcad#2428; several selected
+// designs together, mitcad#5418; dropProjectDesigns in
 // files/MainWindowFiles.cpp). The panel itself is projects/ProjectsPanel.
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
@@ -162,7 +163,9 @@ void MainWindow::createProjectsPanel() {
   host.showForNaming = [this](bool on) { showProjectsForNaming(on); };
   // A design dragged onto the 3D view (mitcad#2428, files/MainWindowFiles.cpp).
   host.viewTakesDesign = [this](const QPoint& global) { return viewTakesProjectDesign(global); };
-  host.designDroppedOnView = [this](const QString& path, const QPoint& global) { dropProjectDesign(path, global); };
+  host.designDroppedOnView = [this](const QStringList& paths, const QPoint& global) {
+    dropProjectDesigns(paths, global);
+  };
   // The panel's New Design asks the preset as Quick New does (mitcad#3547).
   // In the project it is made in, whose design policy comes first
   // (mitcad#4973).
@@ -982,6 +985,7 @@ void MainWindow::openDesignMoved(const QString& path) {
   qInfo().noquote() << QStringLiteral("Projects panel: the open design follows: %1 -> %2").arg(from, m_filePath);
   // Its edit lock: the old path's released, the new path's taken.
   m_locks->designSaved(m_filePath);
+  scheduleFileWatch(); // the moved file (mitcad#5170)
   updateVersionStatus();
 }
 

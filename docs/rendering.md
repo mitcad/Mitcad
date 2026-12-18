@@ -684,10 +684,10 @@ first denoised frame after a camera change came after 45–60 ms.
 
 ## Materials
 
-A body's appearance (`core/model-base/src/appearance.rs`, commands.md
+A body's appearance (`core/model-base/src/appearance.rs`, reference/app-and-agents.md
 "Appearances") is a physically based parameter set with an optional
 texture for its base colour, which can bring a normal, a roughness, a
-metalness and an occlusion map (mitcad#313, commands.md "Texture map
+metalness and an occlusion map (mitcad#313, reference/app-and-agents.md "Texture map
 sets"); single faces can have appearances of their own, which override
 the body's (mitcad#53). The rendered view, Render Image and `mitcad-cli
 render` use all of it (mitcad#314), the shaded view the base colours of
@@ -794,7 +794,7 @@ the body and of its faces and their textures' base colour images
   tangents from the UV map); on a mesh without texture coordinates
   `geometryOf` gives it a box-projected shader instead.
 - **Along the grain** (mitcad#2186, `MaterialData::textureGrain`,
-  commands.md "Built-in wood and panel textures"): each face from a plane
+  reference/app-and-agents.md "Built-in wood and panel textures"): each face from a plane
   of its own, the image's width along the face's longest side, so the
   built-in woods' grain runs along each panel. The directions come from
   the face's triangles (`app/render/GrainProjection.hpp`, the model's rule
@@ -811,7 +811,7 @@ the body and of its faces and their textures' base colour images
   the rotation and made perpendicular to the normal as box's axes are.
   The grain coordinates carry the body's grain offset (mitcad#2605,
   `grainOffset` of its id, which is its `grainKey`: uid, `@` and the
-  occurrence's path; commands.md "Built-in wood and panel textures"), so
+  occurrence's path; reference/app-and-agents.md "Built-in wood and panel textures"), so
   separate bodies of one wood show different parts of its images and
   every map of the set reads the same part. Such a mesh is the body's
   own: `BodyData::lookKey` names the body when its material or a face
@@ -849,7 +849,7 @@ the body and of its faces and their textures' base colour images
   `roughnessFactor` and `metallicFactor`, `MaterialData::roughnessFactor`
   and `metalnessFactor`) is multiplied by it in a Math node; the glTF
   export writes the factor as glTF's.
-- **Tint** (mitcad#3712): a texture's `tint` (commands.md "Texture map
+- **Tint** (mitcad#3712): a texture's `tint` (reference/app-and-agents.md "Texture map
   sets"; `AppearanceTexture::tint`, sRGB, made linear in
   `MaterialData::textureTint`, sent to the worker as the texture's
   `tint` when it is not white) multiplies the base colour image's colour:
@@ -871,7 +871,7 @@ the body and of its faces and their textures' base colour images
   untinted Cherry and still a warm brown; `tools/ui-texture-tint-look.sh
   <dir>` keeps the pictures of both views.
 - **Displacement** (mitcad#4093): a texture's `displacement` map
-  (commands.md "Displacement maps and sets without a base colour image";
+  (reference/app-and-agents.md "Texture map sets";
   `AppearanceMap::amount`, `MaterialData::displacementMap` and
   `displacementAmount`, sent to the worker as the texture's
   `displacement` and `displacement_amount`) is a grey height read as
@@ -1044,7 +1044,7 @@ Decisions and limits:
 - Face appearances name their faces by topological name, as features
   do, and follow them through recomputes; a sketch change that renames a
   face (a side face whose segment ends on another curve) is followed by
-  the same feature, role and curve (commands.md "Appearances of faces").
+  the same feature, role and curve (reference/app-and-agents.md "Appearances of faces").
   The shaded view and the scene find faces by the names the model lists,
   so a body cut by a section analysis keeps its faces' colours where the
   cut shape keeps their names.
@@ -1106,7 +1106,7 @@ Decisions and limits:
 
 The light, the background, the ground and the film are the document's
 render settings (mitcad#47, `core/model-base/src/render_settings.rs`,
-commands.md "Render settings"), saved with the design; View > Render
+reference/app-and-agents.md "Render settings"), saved with the design; View > Render
 Environment edits them as undo steps ([app/COMMANDS.md](../app/COMMANDS.md)).
 The worker gets the environment, the ground and whether the camera sees
 the environment (`environment` command, `CyclesRenderer::setEnvironment`);
@@ -1206,7 +1206,7 @@ Decisions and limits:
 ## Lights
 
 Lights of the user's own besides the environment's (mitcad#54): the
-render settings' `lights` (commands.md "Render lights"), saved with the
+render settings' `lights` (reference/app-and-agents.md "Render lights"), saved with the
 design, added, changed and deleted as undo steps on the Lights page of
 View > Render Environment ([app/COMMANDS.md](../app/COMMANDS.md)).
 
@@ -1305,7 +1305,7 @@ Decisions and limits:
 
 Render Image (`file.render_image`, the Solid tab's Render group (`RENDER`) and View >
 Visual Style) and `mitcad-cli render` render the visible bodies to an
-image file at the size and quality of the render settings' `output` section (commands.md
+image file at the size and quality of the render settings' `output` section (reference/app-and-agents.md
 "Render output"): the same scene, environment, ground and film as the
 rendered view, in the render worker's batch mode, not the interactive
 one.
@@ -1545,7 +1545,9 @@ device renders on the CPU, as before.
   the run. `MITCAD_RENDER_TEST_THREAD_EXCEPTION=bad_alloc` throws on the
   Automatic choice's session thread (the ctest
   `app.render_worker_thread_exception` and the UI test
-  `render-cpu-restart`).
+  `render-cpu-restart`). The UI test `render-automatic-fillet` renders the
+  reported scene (a filleted extrusion) with Automatic and with the CPU,
+  and fails with the thread failure line when the worker stops.
 - **Kernels**: Cycles' GPU kernels are files it loads at run time
   (`kernel_sm_61.cubin.zst`, `kernel_compute_75.ptx.zst`, …, from
   `<folder>/lib`): `cycles/lib` next to `mitcad-render` in a build folder
@@ -3054,6 +3056,20 @@ scope; they are not inferred from the M1 tests. Qt remains the default UI.
   and no later frame covers it, the style is checked with Rendered off;
   Rendered's own toggle, entered and left twice, returns to the style
   under it (mitcad#3777).
+- `tools/ui-render-automatic-fillet-test.sh` (Windows:
+  `tools/ui-windows-render-automatic-fillet-test.ps1`, ctest
+  `app.ui-windows-render-automatic-fillet`): the scene of a reported
+  worker abort (mitcad#2686), a rectangle extruded with one edge filleted
+  (`tools/ui-scripts/render-automatic-fillet.json`), in the Rendered view
+  with Automatic and then with the CPU chosen explicitly: each renders all
+  its samples on its own device, with no worker stop, no renderer-thread
+  failure and no CPU fallback, and the design stays unchanged and
+  pickable. The test prints both choices' `Render device`, `Render
+  diagnostics` and `Render denoising diagnostics` lines (and on a failure
+  the `Render worker thread failure` line with the device, stage and
+  memory). Automatic chooses the CPU without a supported GPU; on Windows
+  with an NVIDIA GPU it chooses CUDA, the reported path, and `-Worker`
+  can name an installed release's `mitcad-render.exe`.
 - `tools/ui-render-environment-test.sh`: Render Environment on a white box
   and a glass sphere: the Dark Studio renders the box darker than the
   Studio over the same background; a background colour shows without a

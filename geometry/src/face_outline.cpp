@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -13,23 +16,29 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
+#include <BRepTopAdaptor_Tool.hxx>
 #include <BRep_Tool.hxx>
+#include <Contap_Contour.hxx>
+#include <Contap_IType.hxx>
+#include <Contap_Line.hxx>
 #include <Geom2dAPI_InterCurveCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <Geom_Surface.hxx>
-#include <HLRAlgo_Projector.hxx>
-#include <HLRBRep_Algo.hxx>
-#include <HLRBRep_HLRToShape.hxx>
-#include <HLRBRep_TypeOfResultingEdge.hxx>
+#include <HLRTopoBRep_DSFiller.hxx>
+#include <HLRTopoBRep_Data.hxx>
+#include <NCollection_DataMap.hxx>
+#include <NCollection_List.hxx>
+#include <TopAbs_Orientation.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopAbs_State.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
-#include <gp.hxx>
-#include <gp_Ax2.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
@@ -314,33 +323,68 @@ std::vector<ModelCurve> generator_silhouettes(const TopoDS_Face& face, const BRe
   return lines;
 }
 
-// The outlines of another curved face: OCCT's hidden line removal of the
-// face alone (a copy of it: the face is left as it is), seen along d, its
-// outline edges in model space, visible and hidden ones, each once.
-std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d) {
-  const TopoDS_Shape copy = BRepBuilderAPI_Copy(face, true, false).Shape();
-  const occ::handle<HLRBRep_Algo> algo = new HLRBRep_Algo();
-  algo->Add(copy);
-  algo->Projector(HLRAlgo_Projector(gp_Ax2(gp::Origin(), d)));
-  algo->Update();
-  algo->Hide();
-  HLRBRep_HLRToShape out(algo);
-  std::vector<TopoDS_Edge> edges;
-  for (const bool visible : {true, false}) {
-    const TopoDS_Shape found = out.CompoundOfEdges(HLRBRep_OutLine, visible, true);
-    if (found.IsNull()) {
-      continue;
+// Whether MITCAD_DRAWING_TRACE is set: a face whose outline takes long is
+// traced on stderr (mitcad#5041).
+bool tracing() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_DRAWING_TRACE") != 0 || value == nullptr) {
+      return false;
     }
-    for (TopExp_Explorer it(found, TopAbs_EDGE); it.More(); it.Next()) {
-      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-      if (BRep_Tool::Degenerated(edge) || end_on(edge, d)) {
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_DRAWING_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+double ms_since(std::chrono::steady_clock::time_point start) {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+// The outlines of another curved face seen along d: the contour lines on
+// it where its normal is at right angles to d, and its boundary edges the
+// contour runs along, each once (in model space, visible and hidden parts
+// alike). They are the outline edges OCCT's hidden line removal starts
+// from: its contour search over the face's domain (Contap_Contour), made
+// into edges by HLRTopoBRep_DSFiller (a walked line approximated by a
+// B-spline), before anything is hidden. The hiding itself is not run
+// (mitcad#5041): every part of an outline is kept, seen or not, and on a
+// large free-form face it took seconds, a view's picks' build of 70 bodies
+// up to 50 s. The face is left as it is: the edges are made on a copy.
+std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d) {
+  const auto started = std::chrono::steady_clock::now();
+  TopoDS_Face copy = TopoDS::Face(BRepBuilderAPI_Copy(face, true, false).Shape());
+  copy.Orientation(TopAbs_FORWARD);
+  Contap_Contour contour;
+  contour.Init(gp_Vec(d));
+  HLRTopoBRep_Data data;
+  NCollection_DataMap<TopoDS_Shape, BRepTopAdaptor_Tool, TopTools_ShapeMapHasher> tools;
+  // The contour search over the face and its edges, no lines of constant
+  // parameter (as HLRTopoBRep_OutLiner fills them for the hiding).
+  HLRTopoBRep_DSFiller::Insert(copy, contour, data, tools, 0);
+  const double traced = ms_since(started);
+  std::vector<TopoDS_Edge> edges;
+  if (contour.IsDone() && !contour.IsEmpty()) {
+    for (const bool inside : {true, false}) {
+      if (!(inside ? data.FaceHasIntL(copy) : data.FaceHasOutL(copy))) {
         continue;
       }
-      const bool known = std::any_of(edges.begin(), edges.end(), [&edge](const TopoDS_Edge& other) {
-        return other.IsSame(edge) || same_edge(other, edge);
-      });
-      if (!known) {
-        edges.push_back(edge);
+      for (const TopoDS_Shape& shape : inside ? data.FaceIntL(copy) : data.FaceOutL(copy)) {
+        const TopoDS_Edge& edge = TopoDS::Edge(shape);
+        if (BRep_Tool::Degenerated(edge) || end_on(edge, d)) {
+          continue;
+        }
+        const bool known = std::any_of(edges.begin(), edges.end(), [&edge](const TopoDS_Edge& other) {
+          return other.IsSame(edge) || same_edge(other, edge);
+        });
+        if (!known) {
+          edges.push_back(edge);
+        }
       }
     }
   }
@@ -348,6 +392,19 @@ std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d
   curves.reserve(edges.size());
   for (const TopoDS_Edge& edge : edges) {
     curves.push_back(edge_curve(edge));
+  }
+  const double total = ms_since(started);
+  if (tracing() && total >= 100.0) {
+    int walked = 0;
+    for (int i = 1; contour.IsDone() && i <= contour.NbLines(); ++i) {
+      if (contour.Line(i).TypeContour() == Contap_Walking) {
+        walked += contour.Line(i).NbPnts();
+      }
+    }
+    std::fprintf(stderr,
+                 "drawing-trace: a curved face's outline from the kernel, %.1f ms: contour search and its "
+                 "edges %.1f ms (%d lines, %d points walked, %zu edges kept)\n",
+                 total, traced, contour.IsDone() ? contour.NbLines() : 0, walked, curves.size());
   }
   return curves;
 }

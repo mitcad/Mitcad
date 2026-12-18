@@ -775,6 +775,15 @@ impl Api {
     }
 }
 
+/// The Community feedback policy, without an account or app identity.
+pub(crate) fn feedback_policy_without_account(service: &Service) -> Result<Policy> {
+    let response = client()
+        .get(service.url("feedback/policy")?)
+        .send()
+        .map_err(|error| network(&error))?;
+    answer(response)
+}
+
 // Feedback and bug reports (mitcad#1961, the `feedback` module).
 impl Api {
     pub fn feedback_policy(&self) -> Result<Policy> {

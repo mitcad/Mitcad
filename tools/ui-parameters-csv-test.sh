@@ -65,7 +65,7 @@ ui_expect_new "Parameters export at" "Export's place is logged"
 
 echo "--- Export"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Export..."                      ui_click_logged "Parameters export"
 ui_step "type the path, Enter"           ui_type_path "Export Parameters to CSV" "$WORK/exported.csv"
 ui_expect_new "Exported parameters to $WORK/exported.csv: 3 parameter(s)" "exported"
@@ -76,7 +76,7 @@ echo "ok   the file has the header and d1's row"
 
 echo "--- Import, previewed and cancelled"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Import..."                      ui_click_logged "Parameters import"
 ui_step "type the path, Enter"           ui_type_path "Import Parameters from CSV" "$WORK/table.csv"
 ui_focus_dialog '^Import Parameters$'
@@ -102,7 +102,7 @@ echo "ok   nothing changed"
 
 echo "--- Import, accepted"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Import..."                      ui_click_logged "Parameters import"
 ui_step "type the path, Enter"           ui_type_path "Import Parameters from CSV" "$WORK/table.csv"
 ui_focus_dialog '^Import Parameters$'
@@ -119,7 +119,7 @@ ui_expect_new "Parameters favorites: Width" "Width is a favourite"
 
 echo "--- Limits from Mitcad's table (mitcad#665)"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "Import..."                      ui_click_logged "Parameters import"
 ui_step "type the path, Enter"           ui_type_path "Import Parameters from CSV" "$WORK/limits.csv"
 ui_focus_dialog '^Import Parameters$'
@@ -131,7 +131,7 @@ ui_expect_new "Imported parameters from limits.csv: 1 to change" "imported"
 expect_volume 24500 "35 x 35 x 20"
 
 echo "--- One undo step"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK"                             ui_click_logged "Parameters OK"
 ui_focus_main
 ui_mark

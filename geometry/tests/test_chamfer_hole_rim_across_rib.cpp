@@ -20,7 +20,17 @@
 // bevels end on the walls' planes, the walls grown down over the bevels'
 // ends, as modellers build it.
 //
-// Checked: one valid closed solid, every face named, the volume that of the
+// A second case turns the hole so that its seam lies on the arc beyond the
+// higher wall, off its middle (mitcad#5077: a pattern's copy of a hole
+// across a rib, the copy turned so that its seam lands there). That arc is
+// then two edges, the rim of a piece of the plate's top narrower than the
+// bevel near its ends; the cut of the band between the walls opens the
+// hole's face, and the merge after it drops the seam and joins the two
+// edges into one on the cleared body. The route found only edges of the
+// cleared body with a picked edge's middle or ends and built nothing; it
+// now takes the edge the two pieces are joined into.
+//
+// Checked, in both cases: one valid closed solid, every face named, the volume that of the
 // plate, rib and hole less the bevel's frustum (radius 4.25 at the top to
 // 1.75 at 2.5 below it) beyond the two walls, built apart with booleans
 // (within 1e-6), the material between the walls under the rib kept and the
@@ -105,20 +115,6 @@ bool all_faces_named(const Shape& shape) {
   return true;
 }
 
-// The name of the edge whose middle is at p (empty when none is).
-std::string edge_at(const Shape& shape, const gp_Pnt& p) {
-  for (int i = 0; i < shape.edge_count(); ++i) {
-    if (BRep_Tool::Degenerated(TopoDS::Edge(shape.edge(i)))) {
-      continue;
-    }
-    const BRepAdaptor_Curve curve(TopoDS::Edge(shape.edge(i)));
-    if (curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())).Distance(p) < 1e-6) {
-      return shape.edge_name(i);
-    }
-  }
-  return {};
-}
-
 // A rectangle from (x0, y0) to (x1, y1), its sides c<first>...
 Region rectangle(int first, double x0, double y0, double x1, double y1) {
   const std::vector<gp_Pnt2d> points{gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)};
@@ -147,7 +143,28 @@ ShapePtr prism_z(const std::string& feature, std::vector<Region> regions, double
   return extrude(spec);
 }
 
-void test_rim_arcs_on_both_sides_of_a_rib() {
+// The edges of the hole's rim on the plate's top (their middles on the
+// circle at z = 0) beyond the wall at `wall`: y above it (`above`) or below.
+std::vector<std::string> rim_edges_beyond(const Shape& shape, double wall, bool above) {
+  std::vector<std::string> names;
+  for (int i = 0; i < shape.edge_count(); ++i) {
+    if (BRep_Tool::Degenerated(TopoDS::Edge(shape.edge(i)))) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(TopoDS::Edge(shape.edge(i)));
+    const gp_Pnt m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    const bool on_rim = std::abs(m.Z()) < 1e-6 && std::abs(std::hypot(m.X(), m.Y()) - kHole) < 1e-6;
+    if (on_rim && (above ? m.Y() > wall : m.Y() < wall)) {
+      names.push_back(shape.edge_name(i));
+    }
+  }
+  return names;
+}
+
+// The hole's rim bevelled beyond both walls, its seam at `seam` (radians
+// from the x axis; `split`: on the arc beyond the higher wall, which is then
+// two edges).
+void check_rim_arcs_on_both_sides_of_a_rib(double seam, bool split) {
   const ShapePtr plate = prism_z("F1", {rectangle(1, -kHalf, -kHalf, kHalf, kHalf)}, -kThick, 0.0);
   const ShapePtr rib = prism_z("F2", {rectangle(5, -kHalf, kRibLow, kHalf, kRibHigh)}, 0.0, kRibHeight);
   const BooleanResult joined = boolean(BooleanOp::Join, {plate.get()}, *rib);
@@ -163,7 +180,7 @@ void test_rim_arcs_on_both_sides_of_a_rib() {
   round.kind = SegmentKind::Circle;
   round.center = gp_Pnt2d(0.0, 0.0);
   round.radius = kHole;
-  round.rotation = 0.0;
+  round.rotation = seam;
   loop.segments.push_back(round);
   circle.loops.push_back(loop);
   circle.name = "r{c9}";
@@ -174,15 +191,18 @@ void test_rim_arcs_on_both_sides_of_a_rib() {
     return;
   }
   const ShapePtr body = holed.pieces.front().shape;
-  // The two arcs of the rim on the plate's top, beyond the walls.
-  const std::string beyond_high = edge_at(*body, gp_Pnt(0.0, kHole, 0.0));
-  const std::string beyond_low = edge_at(*body, gp_Pnt(0.0, -kHole, 0.0));
-  CHECK(!beyond_high.empty() && !beyond_low.empty());
-  if (beyond_high.empty() || beyond_low.empty()) {
+  // The two arcs of the rim on the plate's top, beyond the walls (the one
+  // beyond the higher wall in two edges where the seam lies on it).
+  const std::vector<std::string> beyond_high = rim_edges_beyond(*body, kRibHigh, true);
+  const std::vector<std::string> beyond_low = rim_edges_beyond(*body, kRibLow, false);
+  CHECK(beyond_high.size() == (split ? 2U : 1U));
+  CHECK(beyond_low.size() == 1U);
+  if (beyond_high.empty() || beyond_low.size() != 1U) {
     return;
   }
   ChamferSet set;
-  set.edges = {beyond_high, beyond_low};
+  set.edges = beyond_high;
+  set.edges.push_back(beyond_low.front());
   set.spec.type = ChamferType::EqualDistance;
   set.spec.distance = kBevel;
   ShapePtr made;
@@ -231,12 +251,29 @@ void test_rim_arcs_on_both_sides_of_a_rib() {
   CHECK(inside(*made, gp_Pnt(0.0, 0.05, 0.5)));
 }
 
+void test_rim_arcs_on_both_sides_of_a_rib() {
+  check_rim_arcs_on_both_sides_of_a_rib(0.0, false);
+}
+
+// The hole's seam on the arc beyond the higher wall, off its middle (at 105
+// degrees; the arc runs from about 62 to 118 degrees): that arc is two
+// edges, as where a pattern's copy of the hole is turned so that its seam
+// lands beyond a wall (mitcad#5077). The cut that takes the material
+// between the walls away opens the hole's face, the merge after it drops
+// the seam and joins the two edges into one, which the dressup of the
+// cleared body is run on.
+void test_seam_on_an_arc() {
+  constexpr double kDegree = 3.14159265358979323846 / 180.0;
+  check_rim_arcs_on_both_sides_of_a_rib(105.0 * kDegree, true);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_hole_rim_across_rib) {
   test::guarded("a hole's rim chamfered on both sides of a rib across it",
                 test::test_rim_arcs_on_both_sides_of_a_rib);
+  test::guarded("the same with the hole's seam on one of the arcs", test::test_seam_on_an_arc);
   if (test::failures == 0) {
     std::puts("test_chamfer_hole_rim_across_rib: all checks passed");
   }

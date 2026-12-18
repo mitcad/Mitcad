@@ -17,7 +17,8 @@
 #   5. Edited from the timeline: the same picks, the same length; Cancel.
 #   6. Sketch1's line made 30 long (to (80, 0)): the edit shows the
 #      curve following the surface, "Length 60 mm · open"; Cancel.
-# Run by the Linux and macOS Composite Curve tests in Floating and Docked.
+# Run by the Linux, macOS and Windows Composite Curve tests in Floating and
+# Docked.
 wait-idle
 
 # 1. The first edge.
@@ -43,8 +44,10 @@ key Return
 wait-log 'Added composite curve of 2 pick[(]s[)]' 30
 wait-idle
 
-# 4. Box2's top front edge and the surface's open top edge, clicked at its
-# middle: built, the open edge stored with its point in a list.
+# 4. Box2's top front edge and the surface's open top edge, clicked where
+# its pick place is (its middle, (60, 0, 10), lies under the Floating
+# layout's Command card in the Windows build VM's 1024 x 768 screen): built,
+# the open edge stored with its middle in a list.
 mark
 command solid.composite_curve
 wait-log '^Command Composite Curve started'
@@ -54,7 +57,7 @@ wait-log '^Preview Composite Curve: ok' 30
 wait-log '^Panel Composite Curve note: Length 30 mm . open$' 30
 wait-idle
 mark
-click-view-point 60,0,10
+click-pick 'edge F4[.]b0/[{]"at":\[60,0,10\],"opening":[^ ]* at '
 wait-log '^Preview Composite Curve: ok' 30
 wait-log '^Panel Composite Curve note: Length 50 mm . open$' 30
 wait-idle

@@ -41,6 +41,8 @@ mod feedback_limits;
 mod libraries;
 // No chat conversation saved with a design is uploaded (mitcad#3289).
 mod conversation;
+// Open from the Community without an account or a fork (mitcad#2983).
+mod community_open;
 
 // The scratch folders' guard (mitcad#5025).
 mod scratch_folders;

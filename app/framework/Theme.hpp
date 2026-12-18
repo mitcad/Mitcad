@@ -294,6 +294,14 @@ enum class ColorRole {
   CamTableHole,
   // The fixtures in Simulate (FX2, OcctViewer::setCamFixtures).
   CamFixture,
+  // The edges behind the faces of the body Shaded with Hidden Edges on
+  // Hover reveals under the pointer (mitcad#5425, GitHub
+  // mitcad/Mitcad#1712): a deep indigo apart from the body's edges and the
+  // Hover color's tint, at least 3:1 on the body's faces and on the hovered
+  // face's tint (the default Hover color's and a light one's). One value:
+  // the lines always lie on the body's light faces, whatever the
+  // background.
+  HoverHiddenEdge,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.

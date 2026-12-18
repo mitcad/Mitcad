@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <functional>
@@ -752,6 +753,60 @@ std::vector<TopoDS_Shape> faces_beside(const std::vector<TopoDS_Shape>& taken, c
   return beside;
 }
 
+// The import's geometric tolerance (mitcad#224), for the trace below: a
+// vertex the removal leaves beside the gap above it is a corner the grown
+// faces did not close (mitcad#5018).
+constexpr double kGapTolerance = 0.01;
+
+// (mitcad#5018) What a removal did at its gap, for the trace: the volume it
+// took (the body's before less the result's; negative where it added), and
+// the vertices of the faces the faces `beside` the gap became (grown or
+// trimmed, or kept as they were): the largest tolerance among them, where
+// that vertex lies, and how many are above the geometric tolerance, and of
+// those how many the removal made (not vertices of the body before it,
+// which may bring such tolerances of their own). The corners the grown
+// faces close meet within it; a vertex bridging a gap (the foot patches'
+// growth on the floor ending short of the side wall, 2.4 to 2.9 mm) is
+// above it.
+std::string gap_measure(BRepAlgoAPI_Defeaturing& step, const TopoDS_Shape& before,
+                        const std::vector<TopoDS_Shape>& beside) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
+  for (const TopoDS_Shape& face : beside) {
+    const NCollection_List<TopoDS_Shape>& into = step.Modified(face);
+    if (into.IsEmpty()) {
+      TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
+    }
+    for (const TopoDS_Shape& piece : into) {
+      TopExp::MapShapes(piece, TopAbs_VERTEX, vertices);
+    }
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> old_vertices;
+  TopExp::MapShapes(before, TopAbs_VERTEX, old_vertices);
+  double largest = 0.0;
+  gp_Pnt at;
+  int above = 0;
+  int made_above = 0;
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(vertices(i));
+    const double tolerance = BRep_Tool::Tolerance(vertex);
+    if (tolerance > kGapTolerance) {
+      ++above;
+      made_above += old_vertices.Contains(vertex) ? 0 : 1;
+    }
+    if (tolerance > largest) {
+      largest = tolerance;
+      at = BRep_Tool::Pnt(vertex);
+    }
+  }
+  char line[360];
+  std::snprintf(line, sizeof line,
+                "volume taken %.3f mm3, the faces beside the gap: %d vertices, the largest tolerance %.6f mm at "
+                "(%.2f, %.2f, %.2f), %d above %.2f mm (%d of them made by the removal)",
+                volume_of(before) - volume_of(step.Shape()), vertices.Extent(), largest, at.X(), at.Y(), at.Z(),
+                above, kGapTolerance, made_above);
+  return line;
+}
+
 }  // namespace
 
 double unwrapped_extension(const std::vector<TopoDS_Shape>& beside, double extension) {
@@ -875,7 +930,58 @@ std::pair<std::set<int>, std::set<int>> chain_and_rounds_along(const Shape& body
                                                                const std::function<bool(const TopoDS_Face&)>& runs) {
   Ancestors edge_faces;
   TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
-  return chain_and_rounds(body, faces, runs, edge_faces);
+  std::pair<std::set<int>, std::set<int>> found = chain_and_rounds(body, faces, runs, edge_faces);
+  // A corner patch a later rounding feature made where its rounding of a
+  // corner runs into earlier roundings (mitcad#4687: a pad's top edges
+  // rounded, then its vertical corners, an octant of a sphere at each top
+  // corner between the two top roundings and the corner's rounding below)
+  // is no rounding beside the chain: it meets two of the roundings beside
+  // the chain smoothly, all made by features before its own, and is taken away
+  // with them as a corner patch (corner_patches). Walked as a B-spline it
+  // met the corner's rounding (a face of the chain) along a side the smooth
+  // test could not measure, and so stayed out of the roundings; taken as
+  // the file's sphere (canonical_walked, mitcad#5099) it meets it smoothly.
+  // Counted among them it made its feature's rounding of the corner one
+  // made with roundings beside the chain (mitcad#4843), taken away and made
+  // again at its old radius instead of moved with the walls.
+  std::vector<int> patches;
+  for (const int p : found.second) {
+    const TopoDS_Face& face = body.face(p);
+    const int own = rounding_feature_of(primary_name(body, p));
+    if (own < 0 || BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Plane) {
+      continue;
+    }
+    std::set<int> met;
+    bool all_earlier = true;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+      if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g < 0 || g == p || found.second.count(g) == 0 || !is_smooth(edge, face, body.face(g))) {
+          continue;
+        }
+        met.insert(g);
+        const int k = rounding_feature_of(primary_name(body, g));
+        all_earlier = all_earlier && k >= 0 && k < own;
+      }
+    }
+    // Only roundings of earlier features: the earlier roundings it meets
+    // (the pad's top roundings, each between two such patches, made by a
+    // feature before theirs) stay roundings beside the chain.
+    if (met.size() >= 2 && all_earlier) {
+      patches.push_back(p);
+    }
+  }
+  for (const int p : patches) {
+    found.second.erase(p);
+    offset_carried_trace("a corner patch between roundings of earlier features, no rounding beside the chain: " +
+                         primary_name(body, p));
+  }
+  return found;
 }
 
 DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, const std::set<int>& chain,
@@ -1355,6 +1461,13 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
             (kept > 0 ? ", " + std::to_string(kept) + " faces kept" : "") +
             (lost > 0 ? ", " + std::to_string(lost) + " faces beside them lost" : "") + " in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
+        // (mitcad#5018) The volume taken and the corners left at the gap:
+        // the measure of the foot corners' vertices and of both far walls'
+        // groups taking the same volume.
+        if (removed && offset_carried_traced()) {
+          offset_carried_trace("the roundings of " + what_of +
+                               " at their gap: " + gap_measure(step, on->occt(), beside));
+        }
         if (!valid) {
           return std::nullopt;
         }

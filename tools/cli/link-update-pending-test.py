@@ -32,7 +32,9 @@ import shutil
 import subprocess
 import sys
 
-TIMEOUT = 300
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(300)
 UPDATED = "is updated from"
 
 

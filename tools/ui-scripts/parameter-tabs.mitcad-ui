@@ -30,7 +30,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters tab order: User Parameters, Model Parameters, Form, Tables$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters tab Model Parameters at '
 wait-log '^Parameters spare name at '
 wait-idle
@@ -176,5 +176,5 @@ wait-idle
 expect-widget-property parametersTabs currentIndex 2
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

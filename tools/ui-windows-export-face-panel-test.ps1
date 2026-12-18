@@ -2,6 +2,7 @@
 # check-all sources: app/MainWindowMake.cpp app/MainWindow.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandSession.cpp core/model-api/src/exchange.rs tools/cli
 # check-all sources: core/model-api/src/cut_sheets.rs core/model-drawing/src/cut_sheet.rs
+# check-all sources: core/model-drawing/src/face_outline.rs
 # Input-driven Windows UI test of Export Face as DXF... with nothing
 # selected (mitcad#1963, GitHub mitcad/Mitcad#408) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted), as
@@ -21,7 +22,13 @@
 #      one on CUT_INNER, 100 x 100 from the origin, and the log line says 1
 #      outer and 1 inner loops; the command sent is logged. Selected first
 #      with Select Only Faces on (the test's F8), so that the click takes
-#      the face, not a rim.
+#      the face, not a rim; the planar face selected first opens the panel
+#      with it (mitcad#5281, Outline at Body along the face), and Export
+#      writes it.
+#   5. This face only (mitcad#5281): the ring's top selected again, the
+#      panel's Outline set to This face only: the command sent has
+#      "outline":"face", the log line says the face alone, and the file
+#      holds the face's own circles, its hole on CUT_INNER.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-export-face-panel-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -184,10 +191,35 @@ Ui-Step 'select the ring''s top'         { Ui-ClickPick "face $ringTop" }
 Ui-ExpectNew 'Selected: 1 face' 'the ring''s top selected'
 Ui-Mark
 Ui-Step 'Export Face as DXF...'          { Ui-ClickLogged 'Ribbon button make.export_face_dxf' }
+Ui-ExpectNew 'Export Face as DXF: a planar face selected, the panel opens with it' 'the panel, not written at once'
+Ui-ExpectNew "Command $name started" 'the panel opened with the face'
+Ui-Step 'Export (Enter)'                 { Ui-Key 'Return' }
 Save-Path (Join-Path $work 'ring-selected.dxf')
-Ui-ExpectNew "Exported $workLogged/ring-selected.dxf: dxf outline of " 'written at once from the Laser tab' 30
+Ui-ExpectNew "Exported $workLogged/ring-selected.dxf: dxf outline of " 'written from the Laser tab''s panel' 30
 Ui-ExpectNew 'along F3:end(r{c1}), 1 outer and 1 inner loops, 100 x 100 mm' 'one outer and one inner loop' 30
+Ui-ExpectNew "Done $name" 'the panel closed'
 Expect-Ring (Join-Path $work 'ring-selected.dxf') 'the ring''s top selected first'
+Ui-Step 'clear the selection (Escape)'   { Ui-Key 'Escape' }
+
+Write-Host '--- This face only of the selected ring''s top (mitcad#5281)'
+Ui-Mark
+Ui-Step 'select the ring''s top'         { Ui-ClickPick "face $ringTop" }
+Ui-ExpectNew 'Selected: 1 face' 'the ring''s top selected again'
+Ui-Mark
+Ui-Step 'Export Face as DXF...'          { Ui-ClickLogged 'Ribbon button make.export_face_dxf' }
+Ui-ExpectNew "Command $name started" 'the panel opened with the face again'
+# The place's name made here: in Ui-Step's action, $name is Ui-Step's own
+# $Name (the step's words; PowerShell's names ignore case).
+$outlineInput = "Panel $name input outline"
+Ui-Step 'This face only (wheel)'         { Ui-WheelLogged $outlineInput -1 }
+Ui-ExpectNew 'Outline = This face only' 'This face only chosen'
+Ui-Step 'Export (Enter)'                 { Ui-Key 'Return' }
+Save-Path (Join-Path $work 'ring-alone.dxf')
+Ui-ExpectNew 'Export Face as DXF command: {"body":"F3.b0","cmd":"export_face_dxf","face":"F3:end(r{c1})","outline":"face"' 'the command sent with the face''s own outline' 30
+Ui-ExpectNew "Exported $workLogged/ring-alone.dxf: dxf face F3:end(r{c1}) of " 'the face alone written' 30
+Ui-ExpectNew ' alone, 1 outer and 1 inner loops, 100 x 100 mm' 'its outer circle and its hole' 30
+Ui-ExpectNew "Done $name" 'the panel closed'
+Expect-Ring (Join-Path $work 'ring-alone.dxf') 'the ring''s top alone'
 Ui-Step 'clear the selection (Escape)'   { Ui-Key 'Escape' }
 
 Ui-Finish 'UI Windows export face panel test'

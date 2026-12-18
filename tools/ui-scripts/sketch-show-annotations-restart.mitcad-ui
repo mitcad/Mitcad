@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show dimensions and Show constraints after a restart
+# (mitcad#5365, GitHub mitcad/Mitcad#1718): the first start
+# (sketch-show-annotations.mitcad-ui) left both unchecked; this start opens
+# Sketch1 of sketch-show-annotations.json with both still unchecked, no
+# value and no symbol drawn. A (Hide/Show Constraints and Dimensions)
+# checks both again, draws them and saves them, which the next start reads
+# (sketch-show-annotations-reopen.mitcad-ui).
+# Run by tools/ui-sketch-show-annotations-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-setting sketch/showDimensions false
+expect-setting sketch/showConstraints false
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show dimensions off$'
+expect-log '^Sketch Sketch1 opens with Show constraints off$'
+command view.fit
+wait-idle
+wait-log '^Sketch symbols drawn: none$' 10
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+expect-no-log '^Sketch dimension halos: '
+screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-restart-off.png'
+
+# A shows both again, and saves them.
+mark
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-log '^Show dimensions on$' 10
+wait-log '^Show constraints on$' 10
+wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
+wait-log '^Sketch dimension halos: 1 (dark|light)$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+expect-setting sketch/showDimensions true
+expect-setting sketch/showConstraints true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-restart-on.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

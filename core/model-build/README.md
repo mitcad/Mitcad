@@ -1,6 +1,6 @@
 # mitcad-model-build
 
-The BUILD tab's planning (mitcad#375; [commands.md](../model-api/src/commands.md),
+The BUILD tab's planning (mitcad#375; [reference/build.md](../model-api/src/reference/build.md),
 "BUILD: profile assemblies"): placing and editing parts, connectors,
 panels, timber members and their joinery, spacing sets, timber frames,
 fasteners, the junctions where profiles meet, end caps (`end_cap.rs`,

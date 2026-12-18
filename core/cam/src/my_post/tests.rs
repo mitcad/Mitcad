@@ -180,7 +180,8 @@ fn every_copy_writes_as_its_dialect() {
         .filter(|id| MyPost::from_builtin(id, "").is_ok())
         .collect();
     // Every milling dialect, MillenniumOS and Estlcam too (mitcad#2880),
-    // but the classic Haas control's (mitcad#2901): its moves across in X
+    // MASSO G3 with its dwell in milliseconds (mitcad#5414), but the
+    // classic Haas control's (mitcad#2901): its moves across in X
     // and Y together as G1 and its dwell's decimal point are more than a
     // post of your own holds.
     assert_eq!(
@@ -208,7 +209,8 @@ fn every_copy_writes_as_its_dialect() {
             "linuxcnc",
             "carvera",
             "carvera_air",
-            "estlcam"
+            "estlcam",
+            "masso"
         ]
     );
     // The options, and probing the work zero (MillenniumOS' G6600).
@@ -1001,5 +1003,99 @@ fn the_first_move_up_choices_are_kept_and_refused_when_they_do_not_hold_together
 fn no_built_in_dialect_keeps_a_length_offset_height() {
     for d in dialects() {
         assert_eq!(d.length_offset_height(), None, "{}", d.id());
+    }
+}
+
+/// The MASSO G3 copy (mitcad#5414): its dwell in milliseconds, a drilling
+/// cycle's `G82 P` too, written as the built-in post writes them; a copy
+/// whose dwell is edited to seconds writes the cycle's dwell in seconds;
+/// its tool numbers 1 to 100.
+#[test]
+fn the_masso_copy_writes_its_dwells_in_milliseconds_and_keeps_its_tool_numbers() {
+    let copy = copy_of("masso");
+    assert_eq!(copy.dwell.as_deref(), Some("G4 P{milliseconds}"));
+    assert_eq!(copy.tool_numbers, Some([1, 100]));
+    assert!(copy.length_offset.is_empty());
+    let builtin = dialect("masso").unwrap();
+    let op = crate::ops::DrillOp {
+        dwell: 0.5,
+        min_peck: 0.0,
+        peck_reduction: 0.0,
+        points: vec![[30.0, 10.0], [10.0, 10.0]],
+        depths: crate::ops::Depths {
+            top: 0.0,
+            bottom: -9.0,
+            step_down: 3.0,
+        },
+        heights: crate::ops::Heights {
+            clearance: 10.0,
+            retract: 2.0,
+            feed: None,
+        },
+        peck: false,
+        chip_break: false,
+        canned_cycle: true,
+        cutting: crate::tool::Cutting {
+            spindle_rpm: 3000.0,
+            feed: 200.0,
+            plunge_feed: 150.0,
+        },
+        order: Default::default(),
+    };
+    let tool = Tool::flat_end_mill(3, 5.0);
+    let mut p = Program::new("Holes", 15.0);
+    p.operations.push(ProgramOp {
+        copy: None,
+        name: "Drill".into(),
+        tool: tool.clone(),
+        spindle_rpm: 3000.0,
+        spindle: SpindleDirection::Cw,
+        coolant: Coolant::Off,
+        toolpath: crate::ops::drill(&op, &tool).unwrap(),
+        notes: String::new(),
+    });
+    let m = machine(ToolChanger::Controller);
+    for canned_cycles in [true, false] {
+        let settings = PostSettings {
+            canned_cycles,
+            ..PostSettings::default()
+        };
+        let expected = post(&p, builtin.as_ref(), &settings, Some(&m)).unwrap();
+        let got = post_milling(&p, &copy, &settings, Some(&m)).unwrap();
+        assert_eq!(got, expected, "cycles {canned_cycles}");
+        // The spin-up dwell of 2.5 s.
+        assert!(got.contains("\nS3000 M3\nG4 P2500\n"), "{got}");
+        if canned_cycles {
+            assert!(got.contains(" Z-9 R2 P500 F150\n"), "{got}");
+        } else {
+            assert!(got.contains("\nG4 P500\n"), "{got}");
+        }
+    }
+    let mut seconds = copy.clone();
+    seconds.dwell = Some("G4 P{seconds}".into());
+    let text = post_milling(
+        &p,
+        &seconds,
+        &PostSettings {
+            canned_cycles: true,
+            ..PostSettings::default()
+        },
+        Some(&m),
+    )
+    .unwrap();
+    assert!(text.contains(" Z-9 R2 P0.5 F150\n"), "{text}");
+    assert!(text.contains("\nG4 P2.5\n"), "{text}");
+    // Milliseconds are a dwell's value only.
+    let mut misplaced = copy.clone();
+    misplaced.pause = vec!["G4 P{milliseconds}".into()];
+    assert!(misplaced.validate().is_err());
+    // Tool 101 refused by both, tool 100 written by both.
+    for (number, ok) in [(101, false), (100, true)] {
+        let mut q = program(Coolant::Flood);
+        q.operations[1].tool = Tool::flat_end_mill(number, 3.0);
+        let expected = post(&q, builtin.as_ref(), &PostSettings::default(), Some(&m));
+        let got = post_milling(&q, &copy, &PostSettings::default(), Some(&m));
+        assert_eq!(got.is_ok(), ok, "T{number}");
+        assert_eq!(outcome(got), outcome(expected), "T{number}");
     }
 }

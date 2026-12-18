@@ -115,6 +115,10 @@ fn exact(def: &FeatureDef) -> Vec<(FeatureUid, Option<BodyUid>, &OccurrenceLink)
             .into_iter()
             .map(|(uid, link)| (uid, None, link)),
     );
+    // Curves of other components a path runs along (mitcad#5438).
+    if let Some(links) = def.path_links() {
+        out.extend(links.iter().map(|(u, l)| (*u, None, l)));
+    }
     out
 }
 

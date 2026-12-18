@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::physical_decimals::ValueStyle;
-use super::property_references::{FilledText, missing_warning, refers};
+use super::property_references::{FilledText, NumberReference, filled_warning};
 use super::{DocState, Document, MaterialSource, ModelError, PartsListRow, invalid};
 use crate::drawing::DecimalSeparator;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
@@ -24,7 +24,8 @@ use crate::kernel::{Kernel, MassProperties};
 use crate::properties::{
     BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET, Property,
     PropertyFilter, PropertyOwner, PropertyStore, PropertyType, PropertyValue, Source, check_key,
-    check_own_decimals, check_set_name, format_value, parse_value, same_name, takes_own_decimals,
+    check_own_decimals, check_set_name, format_value, parameter_reference, parse_value, same_name,
+    takes_own_decimals,
 };
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
@@ -213,6 +214,24 @@ impl<K: Kernel> Document<K> {
     ) -> Result<PropertyValue, ModelError> {
         let store = &self.state.properties;
         let base = store.base_of(ty).map_err(invalid)?;
+        // A number or quantity written as one parameter reference
+        // (mitcad#5434): kept as written, its parameter's unit fitting the
+        // type and its value one the own type allows.
+        if takes_own_decimals(base)
+            && let Value::String(text) = input
+            && let Some(name) = parameter_reference(text)
+        {
+            let current = self.check_parameter_reference(base, name)?;
+            if let (Some(own), Some(current)) = (store.own_type(ty), current)
+                && !own.allows(&PropertyValue::Number(current))
+            {
+                return Err(invalid(format!(
+                    "{} does not allow the parameter's value",
+                    own.name
+                )));
+            }
+            return Ok(PropertyValue::Text(text.trim().to_owned()));
+        }
         let context = self.parameters().context();
         let shown = match unit.filter(|_| base.is_quantity()) {
             Some(unit) => Some(DisplayUnit::parse(base, unit).map_err(invalid)?),
@@ -509,7 +528,7 @@ impl<K: Kernel> Document<K> {
             let Ok(base) = store.base_of(&property.ty) else {
                 continue;
             };
-            let Ok(value) = property.value.clone().conform(base) else {
+            let Ok(value) = property.value.clone().conform_stored(base) else {
                 continue;
             };
             property.value = value;
@@ -634,10 +653,19 @@ impl<K: Kernel> Document<K> {
         }
         for (owner, set, key) in &uses {
             let property = store.get(*owner, set, key).expect("listed by uses_of");
-            if !ty.allows(&property.value) {
+            // A parameter reference by its parameter's value (mitcad#5434);
+            // one that is not filled in by none.
+            let value = match self.state.number_reference(property) {
+                Some(NumberReference::Value(v)) => Some(PropertyValue::Number(v)),
+                Some(_) => None,
+                None => Some(property.value.clone()),
+            };
+            if let Some(value) = value
+                && !ty.allows(&value)
+            {
                 return Err(invalid(format!(
                     "{owner} {set} / {key} has the value {}, which {} would not allow",
-                    format_value(base, &property.value, None, None),
+                    format_value(base, &value, None, None),
                     ty.name
                 )));
             }
@@ -1070,13 +1098,9 @@ impl<K: Kernel> Document<K> {
         for group in self.state.properties.sets(owner) {
             for property in &group.properties {
                 // A value that refers to other values, filled in
-                // (mitcad#4504).
-                let filled = match &property.value {
-                    PropertyValue::Text(text) if refers(&property.value) => {
-                        Some(self.fill_property_text(owner, text, DecimalSeparator::Point))
-                    }
-                    _ => None,
-                };
+                // (mitcad#4504); a number's parameter reference with the
+                // property's own decimals and unit (mitcad#5434).
+                let filled = self.filled_property(owner, property, ValueStyle::SHOWN);
                 shown.push(ShownProperty {
                     set: group.name.clone(),
                     property: property.clone(),
@@ -1204,7 +1228,11 @@ impl<K: Kernel> Document<K> {
             value["written"] = json!(text(&p.value));
             if !filled.missing.is_empty() {
                 value["missing"] = json!(filled.missing);
-                value["warning"] = json!(missing_warning(&filled.missing));
+            }
+            // Also a number's parameter whose unit does not fit
+            // (mitcad#5434).
+            if let Some(warning) = filled_warning(filled) {
+                value["warning"] = json!(warning);
             }
         } else {
             // A number shown rounded or grouped (mitcad#4791) is edited as
@@ -1404,11 +1432,12 @@ impl<K: Kernel> Document<K> {
     /// it is.
     fn shown_text(&self, owner: PropertyOwner, shown: &ShownProperty, style: ValueStyle) -> String {
         let p = &shown.property;
-        if let (PropertyValue::Text(written), Some(filled)) = (&p.value, &shown.filled) {
+        if let Some(filled) = &shown.filled {
             return if style == ValueStyle::SHOWN {
                 filled.text.clone()
             } else {
-                self.fill_property_text_styled(owner, written, style).text
+                self.filled_property(owner, p, style)
+                    .map_or_else(|| filled.text.clone(), |f| f.text)
             };
         }
         let store = &self.state.properties;
@@ -1535,11 +1564,15 @@ impl<K: Kernel> Document<K> {
                 let base = store.base_of(&p.ty).unwrap_or(BaseType::Text);
                 let unit = self.property_unit(&p.ty);
                 // A value that refers to others by what it shows
-                // (mitcad#4504).
-                let filled = shown
-                    .filled
-                    .as_ref()
-                    .map(|f| PropertyValue::Text(f.text.clone()));
+                // (mitcad#4504); a number's parameter reference by the
+                // parameter's value (mitcad#5434).
+                let filled = match self.state.number_reference(p) {
+                    Some(NumberReference::Value(v)) => Some(PropertyValue::Number(v)),
+                    _ => shown
+                        .filled
+                        .as_ref()
+                        .map(|f| PropertyValue::Text(f.text.clone())),
+                };
                 if !filter.matches(base, filled.as_ref().unwrap_or(&p.value), unit, &context) {
                     continue;
                 }

@@ -183,8 +183,30 @@ impl World {
             .map(|s| s.name.clone())
     }
 
-    fn policy_json(&self, account: &str) -> Value {
-        let organisation = self.feedback_organisation(account);
+    pub(super) fn public_feedback_policy(
+        &self,
+        request: &Request,
+        parts: &[&str],
+    ) -> Option<Response> {
+        if request.method != "GET"
+            || parts != ["feedback", "policy"]
+            || request.header("authorization").is_some()
+        {
+            return None;
+        }
+        if request.query.contains_key("organisation_id") {
+            return Some(Response::error(
+                401,
+                "unauthorized",
+                "Sign in to MitCad Cloud.",
+                None,
+            ));
+        }
+        Some(Response::json(200, &self.policy_json(None)))
+    }
+
+    fn policy_json(&self, account: Option<&str>) -> Value {
+        let organisation = account.and_then(|account| self.feedback_organisation(account));
         let member = organisation.is_some();
         let forced = member && self.feedback.forced_private;
         let open = if member { "private" } else { "public" };
@@ -297,7 +319,7 @@ impl World {
         };
         let body = request.json();
         match (request.method.as_str(), parts) {
-            ("GET", ["feedback", "policy"]) => Response::json(200, &self.policy_json(me)),
+            ("GET", ["feedback", "policy"]) => Response::json(200, &self.policy_json(Some(me))),
             ("GET", ["feedback", "report-kinds"]) => {
                 let kinds: Vec<Value> = ["bug", "tweak", "feature", "question"]
                     .iter()

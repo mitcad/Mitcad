@@ -5,11 +5,11 @@ Design note for mitcad#2691's generic part: typed and published user
 parameters, the form metadata of parameters and parameter groups, driven
 defaults that the user may override, the `form` query, and one form panel
 in the app. Status: **being implemented** on the ticket's branch; the
-model, the API, the file and MCP are done (`commands.md`, "Typed
-parameters and parameter forms (mitcad#2691)"), the form panel follows. It
+model, the API, the file and MCP are done (`reference/parameters.md`, "Typed
+parameters and parameter forms"), the form panel follows. It
 builds on parameter limits (mitcad#665), text parameters (mitcad#664),
 configurations ([configurations.md](configurations.md)) and parameter
-groups (mitcad#2180, [commands.md](../core/model-api/src/commands-2.md#parameter-groups-mitcad2180)).
+groups (mitcad#2180, [reference/parameters.md](../core/model-api/src/reference/parameters.md#parameter-groups)).
 
 A configurable design has two audiences: the person who builds it and the
 person who uses it. The builder writes parameters, expressions, options
@@ -497,7 +497,7 @@ sections in the ticket and their own notes.
 
 ## Commands and queries in brief
 
-(Moved here from commands.md, which is at the gate's size limit.)
+(Moved here from the API reference, which was at the gate's size limit.)
 
 The form of a configurable design: its published user parameters as fields
 in sections that are the parameter groups. The design note

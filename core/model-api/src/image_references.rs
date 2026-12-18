@@ -2,7 +2,7 @@
 //! Commands and queries of image references (mitcad#782,
 //! `document/image_references.rs`): images placed on a plane or a planar
 //! face to model from, calibrated by two points, with their opacity and
-//! light bulb. See `commands.md`, "Image references".
+//! light bulb. See `reference/app-and-agents.md`, "Image references".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

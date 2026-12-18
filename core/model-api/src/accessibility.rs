@@ -4,7 +4,7 @@
 //! design in the way, worked out in Rust (`mitcad_model::accessibility`) on
 //! the bodies' triangle meshes (`Kernel::triangle_mesh_faces` for the
 //! analysed bodies, Print Analysis' kept meshes for the obstacles). See
-//! `commands.md`, "Accessibility analysis".
+//! `reference/construction-measure.md`, "Accessibility analysis".
 //!
 //! As Draft Analysis' query (`print.rs`): the bodies are where Print
 //! Analysis places them, a body, reference or obstacle that is gone answers

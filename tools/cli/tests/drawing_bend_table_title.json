@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A drawing Bend Table's cleared title (mitcad#5427) through OCCT: the plate of drawing_flat_pattern_flip.json without its hole, with only its 90 degree Flange F4 (t = 2, r = 3, K = 0.3), its Flat Pattern in a view and a Bend Table at (120, 80). Left out, its title is its own, BENDS (mm), drawn over the grid (the grid from 80 - 5.5 = 74.5 at the drawing's 3.5 mm letters); the drawing query gives the title shown and its own, which the panel's Title field shows. Cleared (an empty title): none shown, the grid where it was, its place the grid's corner. A title typed and then null (its own title back): drawn, the grid still where it was."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 0, "end": 0}}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "front"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [120, 170], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "bend_table", "at": [120, 80]},
+  {"comment": "Its own title while it is left out."},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "bend_table", "broken": false, "rows": 1, "shown_title": "BENDS (mm)", "default_title": "BENDS (mm)", "table": {"place": [120, 80]}, "grid": {"top": 74.5}}]}]}}},
+  {"comment": "Cleared: stored empty, none shown, the grid where it was."},
+  {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1, "table": {"title": ""}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "bend_table", "broken": false, "rows": 1, "shown_title": "", "default_title": "BENDS (mm)", "table": {"title": "", "place": [120, 74.5]}, "grid": {"top": 74.5}}]}]}}},
+  {"comment": "A title typed: drawn, the place back up, the grid where it was."},
+  {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1, "table": {"title": "BENDS"}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "bend_table", "broken": false, "shown_title": "BENDS", "table": {"title": "BENDS", "place": [120, 80]}, "grid": {"top": 74.5}}]}]}}},
+  {"comment": "Cleared again, then null: its own title back."},
+  {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1, "table": {"title": ""}},
+  {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1, "table": {"title": null}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "bend_table", "broken": false, "rows": 1, "shown_title": "BENDS (mm)", "table": {"place": [120, 80]}, "grid": {"top": 74.5}}]}]}}}
+]

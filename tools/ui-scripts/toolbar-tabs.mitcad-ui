@@ -6,8 +6,9 @@
 #      then Customize Toolbar… and Reset Toolbar; Surface unticked hides
 #      its tab, kept in the user's layout layer;
 #   2. the + after the last tab: the same menu; Surface ticked shows its
-#      tab again in its place; Assembly (mitcad#2690) hidden and shown
-#      again the same way;
+#      tab again in its place; Assembly (mitcad#2690) and Mesh
+#      (mitcad#5250, with its groups' buttons) hidden and shown again the
+#      same way;
 #   3. Customize Toolbar… of SOLID: Sweep's check box ticked gives it a
 #      button in Create;
 #   4. Reset Toolbar from Loft's row menu in Create: Sweep's button goes;
@@ -24,49 +25,76 @@ expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
 expect-ever '^Ribbon tabs button at ' 30
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
 wait-idle
 
 # 1. Surface hidden from the SOLID tab's right-click menu.
 mark
 context-menu-logged '^Ribbon tab SOLID at ' Surface
-wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
+wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
 wait-log '^Ribbon tab SURFACE hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
 
 # 2. Surface shown again from the + after the last tab.
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Surface
 wait-log '^Ribbon tab SURFACE shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
 
 # 2b. Assembly (mitcad#2690) hidden and shown again from the + like the
 # other model tabs.
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Build '3D Print' Laser CNC Manage
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-idle
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+
+# 2c. Mesh (mitcad#5250) hidden and shown again from the + like the other
+# model tabs; its groups, every mesh tool a button; the Solid tab's Mesh
+# menu kept, Convert Mesh in it.
+expect-ever '^Ribbon groups of MESH: INSERT, REPAIR, MODIFY, CONVERT, CONSTRUCT, SELECT$' 30
+expect-ever '^Ribbon group MESH/INSERT buttons: insert[.]mesh$' 30
+expect-ever '^Ribbon group MESH/REPAIR buttons: solid[.]mesh_repair, solid[.]mesh_decimate, solid[.]mesh_smooth, solid[.]mesh_remove$' 30
+expect-ever '^Ribbon group MESH/MODIFY buttons: solid[.]mesh_combine, solid[.]mesh_offset, solid[.]mesh_align, solid[.]mesh_plane_cut, solid[.]mesh_segment$' 30
+expect-ever '^Ribbon group MESH/CONVERT buttons: solid[.]convert_mesh, solid[.]mesh_fit_surface, solid[.]mesh_section$' 30
+sleep 300
+mark
+click-logged '^Ribbon tabs button at '
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+popup Mesh
+wait-log '^Ribbon tab MESH hidden$'
 wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
 expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
+sleep 300
+mark
+click-logged '^Ribbon tabs button at '
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+popup Mesh
+wait-log '^Ribbon tab MESH shown$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-idle
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
 
 # 3. Customize Toolbar…: Sweep gets a button in Create.
 sleep 300
@@ -106,17 +134,17 @@ wait-idle
 # of SOLID turns the group off; Reset Toolbar of SOLID brings it back and
 # leaves the Assembly tab hidden as it was.
 expect-ever '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$' 30
-expect-ever '^Ribbon group SOLID/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.constraint_one$' 30
+expect-ever '^Ribbon group SOLID/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.constraint_one, assemble.mode$' 30
 expect-ever '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSERT, SELECT$' 30
-expect-ever '^Ribbon group ASSEMBLY/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode$' 30
+expect-ever '^Ribbon group ASSEMBLY/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode, assemble.mode$' 30
 expect-ever '^Ribbon group ASSEMBLY/INSERT buttons: insert.library_component, insert.component$' 30
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
 sleep 300
 mark
@@ -150,7 +178,7 @@ wait-idle
 sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
 wait-idle

@@ -44,7 +44,9 @@ import shutil
 import subprocess
 import sys
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 PLACE = 1e-5  # mm: a frame where it is expected
 TOP = 18.0  # the board's top face, z
 WIDENED = 40.0  # board_width 100 -> 140

@@ -138,16 +138,34 @@ pub struct ItemReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
     /// The part of `seconds` its definitions took to evaluate on the
-    /// item's own document, s, to the hundredth, on the same clock: the
-    /// rest is its translation and its checks (mitcad#5048). None when it
-    /// evaluated none there (or all in under 0.005 s).
+    /// item's own document, or the replay waited for a worker evaluating
+    /// one ahead, s, to the hundredth, on the same clock: the rest is its
+    /// translation, its checks and a fallback (mitcad#5048). None when it
+    /// evaluated none (or all in under 0.005 s).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub evaluated_seconds: Option<f64>,
+    /// The named steps of its translation that took 0.01 s or more, each
+    /// with its time, s, to the hundredth, on the same clock, in the order
+    /// they first ran (mitcad#2930): where the time before its first
+    /// definition was evaluated went (the regions by the stored bodies, the
+    /// crossings of each set of bodies, the points classified). A step that
+    /// runs inside another counts in both. Empty when none was timed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub step_seconds: Vec<StepSeconds>,
     /// It ran on the bodies of a history state the file stores, with this
     /// many faces narrower than the geometric tolerance taken out
     /// (mitcad#4822); its note says so too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cleaned_faces: Option<usize>,
+}
+
+/// A named step of an item's translation and its time
+/// ([`ItemReport::step_seconds`], mitcad#2930).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StepSeconds {
+    pub step: String,
+    /// s, to the hundredth, on the import's clock.
+    pub seconds: f64,
 }
 
 /// An item's retry on the file's state before it exactly (mitcad#283,
@@ -265,6 +283,14 @@ pub struct HistoryReport {
     /// a sheet-metal body is derived from the body when it is asked for.
     #[serde(skip_serializing_if = "is_zero")]
     pub flat_patterns: usize,
+    /// The import did not use the history (`Options::verify` off,
+    /// `mitcad-cli import-f3d --no-verify`; mitcad#5206): it neither
+    /// checked the replay against the states nor let them choose the
+    /// profiles, edges and bodies the decoded definitions leave open, so
+    /// the replay may differ from the file where the history would have
+    /// chosen. The report's text and its `replay_message` say so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_used: bool,
 }
 
 /// A body's surface deviation measured in part ([`BodyReport::deviation_in_part`],
@@ -644,6 +670,15 @@ impl DesignReport {
             ..at_end
         });
         self.replay_message = self.replay_text();
+        // An import told not to use the history says so (mitcad#5206): a
+        // replay that differs then is no fault the history would show.
+        if self.history.not_used
+            && self.history.states > 0
+            && self.replay_result != ReplayResult::NotReplayed
+        {
+            self.replay_message.push(' ');
+            self.replay_message.push_str(HISTORY_NOT_USED);
+        }
     }
 
     /// [`DesignReport::replay_message`]: what the replay came to, in words.
@@ -811,6 +846,12 @@ pub struct ReferenceReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub item_notes: Vec<ReferenceItemReport>,
 }
+
+/// The sentence a `replay_message` ends with when the import did not use
+/// the history ([`HistoryReport::not_used`], mitcad#5206).
+pub const HISTORY_NOT_USED: &str = "The file's history was not used: it did not choose the \
+     profiles, edges and bodies the decoded definitions leave open, so the replay may differ \
+     from the file.";
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
@@ -1328,7 +1369,15 @@ impl DesignReport {
         if p.undecoded > 0 {
             let _ = writeln!(out, "  parameters not decoded: {}", p.undecoded);
         }
-        if self.history.states > 0 {
+        if self.history.states > 0 && self.history.not_used {
+            let _ = writeln!(
+                out,
+                "  ASM history: {} states, not used: the replay was not checked against them, \
+                 and they did not choose the profiles, edges and bodies the decoded \
+                 definitions leave open",
+                self.history.states
+            );
+        } else if self.history.states > 0 {
             let _ = writeln!(
                 out,
                 "  ASM history: {} states, {} built, {} not rebuilt, {} items matched{}",
@@ -1815,6 +1864,7 @@ mod notice_tests {
                     accepted_deviation: None,
                     seconds: None,
                     evaluated_seconds: None,
+                    step_seconds: Vec::new(),
                     cleaned_faces: None,
                 }
             };
@@ -1964,6 +2014,7 @@ mod notice_tests {
                 accepted_deviation: None,
                 seconds: None,
                 evaluated_seconds: None,
+                step_seconds: Vec::new(),
                 cleaned_faces: None,
             };
         let body = |file: &str| BodyReport {
@@ -2093,6 +2144,91 @@ mod notice_tests {
         assert_eq!(
             not.replay_message,
             "Not replayed: the file's stored bodies came in as they are."
+        );
+    }
+
+    /// (mitcad#5206) An import that did not use the history (`--no-verify`)
+    /// says so: the history line names its states as not used, without
+    /// the counts of states built and items matched, the replay message
+    /// ends with the sentence that the replay may differ from the file,
+    /// and the JSON carries `history.not_used`. With the history used,
+    /// none of it.
+    #[test]
+    fn an_import_without_the_history_says_so() {
+        let design = |not_used: bool| {
+            let mut report = DesignReport {
+                label: "part.f3d".to_owned(),
+                items: vec![ItemReport {
+                    index: 0,
+                    name: "Item0".to_owned(),
+                    object_type: "ExtrudeFeature".to_owned(),
+                    outcome: Outcome::Parametric,
+                    features: Vec::new(),
+                    verified: None,
+                    input_provenance: None,
+                    change_difference: None,
+                    geometric_check: None,
+                    geometric_deviation: None,
+                    note: None,
+                    component: None,
+                    exact_retry: None,
+                    deviation: None,
+                    accepted_deviation: None,
+                    seconds: None,
+                    evaluated_seconds: None,
+                    step_seconds: Vec::new(),
+                    cleaned_faces: None,
+                }],
+                bodies: vec![BodyReport {
+                    file: "Body1".to_owned(),
+                    file_volume: 1000.0,
+                    mitcad: Some("F1.b0 Body1".to_owned()),
+                    mitcad_volume: Some(1400.0),
+                    volume_difference: Some(0.4),
+                    ..BodyReport::default()
+                }],
+                history: HistoryReport {
+                    states: 27,
+                    not_used,
+                    ..HistoryReport::default()
+                },
+                ..DesignReport::default()
+            };
+            report.settle_replay();
+            report
+        };
+        let off = design(true);
+        assert_eq!(off.replay_result, ReplayResult::Differs);
+        assert_eq!(
+            off.replay_message,
+            format!(
+                "Replayed, but its bodies differ from those stored in the file. {HISTORY_NOT_USED}"
+            )
+        );
+        let text = off.text();
+        assert!(
+            text.contains("\n  ASM history: 27 states, not used: the replay was not checked"),
+            "{text}"
+        );
+        assert!(!text.contains("items matched"), "{text}");
+        let json = serde_json::to_value(&off).unwrap();
+        assert_eq!(json["history"]["not_used"], true);
+
+        let on = design(false);
+        assert_eq!(
+            on.replay_message,
+            "Replayed, but its bodies differ from those stored in the file."
+        );
+        assert!(
+            on.text()
+                .contains("\n  ASM history: 27 states, 0 built, 0 not rebuilt, 0 items matched\n"),
+            "{}",
+            on.text()
+        );
+        assert!(
+            serde_json::to_value(&on).unwrap()["history"]
+                .get("not_used")
+                .is_none()
         );
     }
 }

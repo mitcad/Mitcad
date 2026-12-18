@@ -109,9 +109,11 @@ void saveWindowPlace(const QWidget* window);
 // The states a restored window gets for its kept `place`: `beforeShow`
 // before its first show, `afterShow` in the event loop after it, once it
 // has shown at its normal place (mitcad#1710). Where `beforeShow` is asked
-// for (Windows, statesBeforeShow), a kept full screen (with its maximized
-// state under it, when kept) and a kept maximized state are given before
-// the show: Windows' full screen is the window made frameless over its
+// for (Windows, statesBeforeShow), a kept full screen and a kept maximized
+// state are given before the show (a full screen over a maximized window:
+// maximized before the show and full screen once shown, as F11 gives it,
+// since Qt's border in full screen, mitcad#4097, made a window given both
+// before the show maximized only): Windows' full screen is the window made frameless over its
 // whole monitor, and given to a window shown in its frame a moment
 // before, the window opened shifted down and to the right (mitcad#3392);
 // the maximized state the same way, so that the window is shown once,

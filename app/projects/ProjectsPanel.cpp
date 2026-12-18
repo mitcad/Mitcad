@@ -16,12 +16,12 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
-#include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QHideEvent>
+#include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
@@ -32,6 +32,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QStyle>
 #include <QStyleOptionViewItem>
@@ -50,6 +51,7 @@
 #include "../files/SyncState.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -57,6 +59,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "FileTypeIcon.hpp"
 #include "ProjectRowText.hpp"
 #include "ProjectRowDrag.hpp"
 #include "../framework/UiSizes.hpp"
@@ -448,6 +451,7 @@ protected:
   void mousePressEvent(QMouseEvent* event) override {
     setOverView(false);
     m_drag.clear();
+    m_pressedInSelection = QPersistentModelIndex();
     if (event->button() == Qt::LeftButton && !editing()) {
       const QPoint pressed = event->position().toPoint();
       QTreeWidgetItem* item = itemAt(pressed);
@@ -455,6 +459,17 @@ protected:
       if (item != nullptr && (type == ProjectsPanel::RowType::Design || type == ProjectsPanel::RowType::Folder ||
                               type == ProjectsPanel::RowType::File)) {
         m_drag.press(indexFromItem(item), pressed);
+      }
+      // A press without keys on one of several selected designs
+      // (mitcad#5418) keeps them selected, so that a drag onto the 3D view
+      // takes them all; a release without a drag then selects that row
+      // alone, as a click does.
+      if (item != nullptr && type == ProjectsPanel::RowType::Design && item->isSelected() &&
+          (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier)) == 0 &&
+          m_panel.selectedDesigns().size() > 1) {
+        m_pressedInSelection = indexFromItem(item);
+        selectionModel()->setCurrentIndex(m_pressedInSelection, QItemSelectionModel::NoUpdate);
+        return;
       }
     }
     QTreeWidget::mousePressEvent(event);
@@ -480,10 +495,17 @@ protected:
         return;
       }
     }
+    // Pressed among several selected designs (mitcad#5418): the view saw
+    // no press, so it selects nothing by the move.
+    if (m_pressedInSelection.isValid()) {
+      return;
+    }
     QTreeWidget::mouseMoveEvent(event);
   }
 
   void mouseReleaseEvent(QMouseEvent* event) override {
+    const QPersistentModelIndex pressedInSelection = m_pressedInSelection;
+    m_pressedInSelection = QPersistentModelIndex();
     if (m_drag.dragging()) {
       QTreeWidgetItem* dragged = itemFromIndex(m_drag.item());
       QTreeWidgetItem* over = itemAt(event->position().toPoint());
@@ -505,6 +527,14 @@ protected:
     setOverView(false);
     m_drag.clear();
     unsetCursor();
+    if (pressedInSelection.isValid()) {
+      // A click on one of several selected designs: that one alone.
+      if (event->button() == Qt::LeftButton) {
+        selectionModel()->setCurrentIndex(pressedInSelection,
+                                          QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      }
+      return;
+    }
     QTreeWidget::mouseReleaseEvent(event);
   }
 
@@ -649,6 +679,9 @@ private:
   QPersistentModelIndex m_over;
   QPersistentModelIndex m_fileOver; // files from the file manager go here (mitcad#2204)
   bool m_overView = false;          // a design dragged over the 3D view (mitcad#2428)
+  // The design pressed among several selected ones (mitcad#5418), until
+  // the release.
+  QPersistentModelIndex m_pressedInSelection;
 };
 
 // ---------------------------------------------------------------------------
@@ -676,7 +709,10 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
   m_tree->header()->setSectionResizeMode(kState, QHeaderView::ResizeToContents);
   // The status marks follow a selected row's text natively too (mitcad#1080).
   m_tree->setProperty(NativeSelectedIconTintProperty, QVariantList{kState});
-  m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
+  // Several designs with Ctrl+click and Shift+click (mitcad#5418), which a
+  // drag onto the 3D view inserts together; any other row alone
+  // (limitSelection).
+  m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
   m_tree->setUniformRowHeights(true);
@@ -864,6 +900,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
       qInfo().noquote() << QStringLiteral("Projects panel selected %1").arg(key);
     }
   });
+  connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ProjectsPanel::limitSelection);
   connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &ProjectsPanel::contextMenu);
   // Qt's subclass handles pointer activation itself. AppKit dispatches
   // the model-view signal instead, using the same project/design actions.
@@ -989,6 +1026,13 @@ void ProjectsPanel::startRead() {
     return;
   }
   const QString session = m_host.session ? m_host.session() : QString();
+  // A panel without rows yet says that it reads them while it does
+  // (mitcad#5372), as the Project Browser and the Project Picker do; the
+  // rows read replace the words. The Project Browser's text, translated
+  // once.
+  if (m_tree->topLevelItemCount() == 0) {
+    m_tree->setEmptyText(QCoreApplication::translate("ProjectBrowser", "Reading the projects…"));
+  }
   RemoteTask* task = RemoteTask::custom(
       QStringLiteral("project_tree"),
       [open, session](const SyncControl&) { return readProjects(open, QString(), QStringList(), session); }, this);
@@ -1047,7 +1091,16 @@ void ProjectsPanel::applyWaitingRows() {
 }
 
 void ProjectsPanel::rebuild() {
+  // Its time on the UI thread, with the steps' timing (mitcad#5372).
+  ScopedTiming timing("projects panel rows");
   const QString selected = keyOf(m_tree->currentItem());
+  // The other designs selected with it (mitcad#5418), selected again.
+  QStringList alsoSelected;
+  for (const QTreeWidgetItem* design : selectedDesigns()) {
+    if (design != m_tree->currentItem()) {
+      alsoSelected << keyOf(design);
+    }
+  }
   const int scroll = m_tree->verticalScrollBar()->value();
   const QString current = m_host.currentRoot ? m_host.currentRoot() : QString();
   // The folds as kept (another window's panel may have changed them).
@@ -1115,6 +1168,13 @@ void ProjectsPanel::rebuild() {
   }
   if (select != nullptr) {
     m_tree->setCurrentItem(select);
+    if (keyOf(select) == selected && typeOf(select) == RowType::Design && !alsoSelected.isEmpty()) {
+      for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+        if (typeOf(*it) == RowType::Design && alsoSelected.contains(keyOf(*it))) {
+          (*it)->setSelected(true);
+        }
+      }
+    }
   }
   m_tree->verticalScrollBar()->setValue(scroll);
   if (select != nullptr && keyOf(select) != selected) {
@@ -1236,13 +1296,12 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
     item->setToolTip(kState, designTip(row.root, design));
   }
   // Other files (mitcad#2204): after the designs of their folder, with the
-  // system's icon for their type.
-  const QFileIconProvider icons;
+  // system's icon for their type, asked once per type (mitcad#5372).
   for (const ProjectFileRow& file : row.files) {
     const QString absolute = QDir(row.root).filePath(file.path);
     auto* item = new QTreeWidgetItem(ensure(dirOf(file.path)));
     item->setText(kName, lastPart(file.path));
-    item->setIcon(kName, icons.icon(QFileInfo(absolute)));
+    item->setIcon(kName, fileTypeIcon(QFileInfo(absolute)));
     item->setData(kName, kTypeRole, static_cast<int>(RowType::File));
     item->setData(kName, kRootRole, row.root);
     item->setData(kName, kPathRole, file.path);
@@ -2505,8 +2564,66 @@ void ProjectsPanel::droppedOnView(QTreeWidgetItem* dragged, const QPoint& global
   if (typeOf(dragged) != RowType::Design || !m_host.designDroppedOnView) {
     return;
   }
-  qInfo().noquote() << QStringLiteral("Projects panel: drop of %1 on the 3D view").arg(keyOf(dragged));
-  m_host.designDroppedOnView(QDir::cleanPath(QDir(rootOf(dragged)).filePath(pathOf(dragged))), global);
+  // The dragged design first (it goes in at the drop), then the others
+  // selected with it in the rows' order (mitcad#5418).
+  const auto fileOf = [this](const QTreeWidgetItem* design) {
+    return QDir::cleanPath(QDir(rootOf(design)).filePath(pathOf(design)));
+  };
+  QStringList paths{fileOf(dragged)};
+  QStringList keys{keyOf(dragged)};
+  if (dragged->isSelected()) {
+    for (const QTreeWidgetItem* design : selectedDesigns()) {
+      if (design != dragged) {
+        paths << fileOf(design);
+        keys << keyOf(design);
+      }
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Projects panel: drop of %1 on the 3D view").arg(keys.join(QStringLiteral(" | ")));
+  m_host.designDroppedOnView(paths, global);
+}
+
+QList<QTreeWidgetItem*> ProjectsPanel::selectedDesigns() const {
+  QList<QTreeWidgetItem*> designs;
+  for (QTreeWidgetItemIterator it(m_tree, QTreeWidgetItemIterator::Selected); *it != nullptr; ++it) {
+    if (typeOf(*it) == RowType::Design) {
+      designs << *it;
+    }
+  }
+  return designs;
+}
+
+void ProjectsPanel::limitSelection() {
+  if (m_building || m_limitingSelection) {
+    return;
+  }
+  const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
+  if (selected.size() < 2) {
+    return;
+  }
+  // Several designs stay; with any other row, that row alone (the current
+  // one, or the first selected when the current one was just deselected).
+  QTreeWidgetItem* current = m_tree->currentItem();
+  QTreeWidgetItem* anchor = current != nullptr && current->isSelected() ? current : selected.first();
+  const bool designs = typeOf(anchor) == RowType::Design;
+  {
+    const QScopedValueRollback<bool> limiting(m_limitingSelection, true);
+    for (QTreeWidgetItem* item : selected) {
+      if (designs ? typeOf(item) != RowType::Design : item != anchor) {
+        item->setSelected(false);
+      }
+    }
+  }
+  const QList<QTreeWidgetItem*> kept = selectedDesigns();
+  if (kept.size() > 1) {
+    QStringList keys;
+    for (const QTreeWidgetItem* design : kept) {
+      keys << keyOf(design);
+    }
+    qInfo().noquote() << QStringLiteral("Projects panel selected %1 designs: %2")
+                             .arg(kept.size())
+                             .arg(keys.join(QStringLiteral(" | ")));
+  }
 }
 
 // ---------------------------------------------------------------------------

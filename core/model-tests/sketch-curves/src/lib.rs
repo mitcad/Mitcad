@@ -62,3 +62,5 @@ mod sketch_convert_curve_4133_tests;
 // A stored spline the kernel cannot build: named in the recompute's
 // warnings, and opened in the form the kernel builds (mitcad#4817).
 mod sketch_kernel_splines_4817_tests;
+// Linked Convert to Curve and Edit Convert to Curve (mitcad#4153).
+mod sketch_convert_curve_4153_tests;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Corner Seam and Rip on an existing sheet (mitcad#3123; commands.md,
+//! Corner Seam and Rip on an existing sheet (mitcad#3123; reference/sheet-metal.md,
 //! "Corner Seam and Rip").
 //!
 //! Both edit flat faces' material charts, as Sheet Cut to a plane does

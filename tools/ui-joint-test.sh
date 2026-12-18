@@ -77,7 +77,7 @@ EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # check "description" expectations...: the saved design opened by mitcad-cli,
-# with the script's expectations (commands.md, "Scripts").
+# with the script's expectations (reference/core.md, "Scripts").
 check() {
   local description=$1; shift
   local IFS=,

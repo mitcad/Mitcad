@@ -1,0 +1,206 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures: a face next to the gap is not grown across a side
+of its parameter range along which it runs on tangentially into a face
+that stays (mitcad#5018, follow-up of mitcad#4956).
+
+The defeaturing fills the gap of a removed feature with the faces next to
+it, each grown by BRepLib::ExtendFace on all four sides of its parameter
+range and trimmed back by the gap's other faces and its own edges. Across
+a side bordered by a face that stays and that the face meets tangentially
+(a rounding's edge on the floor it is tangent to), the growth lies on or
+along that kept face: the floor cuts the grown face at its old edge while
+the gap's other faces cut it at the end of the growth, the face's boundary
+does not close there, and the rebuilt body closes it with a vertex of the
+gap's size, or the trimmed faces close no solid and the feature is
+refused.
+
+On a reported plate with two pockets (mitcad#5018), the offset of faces
+carrying its chain takes away the pockets' foot roundings along the side
+walls. The far walls' foot patches (B-spline corner pieces between the
+foot rounding along the far wall's chamfer and the rounding between the
+chamfer and the side wall, tangent to the floor along their edge) were
+grown with them: 2.94 in the patch's parameter under that edge, the
+growth lying on the floor. The side wall cut the grown patch to the end of
+that growth, the floor at the patch's edge, and the corner vertex of side
+wall, floor and patch got a tolerance of 2.4 to 2.9 mm, 2.3 mm between the
+two cuts' ends. The next removal (the far walls' group, mitcad#4956)
+joined the floor's line to that vertex 1.24 mm off and took 4 mm3 too
+much. On a pocket whose far walls' foot roundings are B-splines, the
+removal of a side wall's foot rounding was refused at the kernel's own
+reach and took 36.1 mm3 with tolerances above 1e-3 mm at a reach of 4;
+the same pocket with the analytic roundings comes away with 33.7 mm3
+taken.
+
+Now each face next to the gap is grown only across the sides that are not
+bordered wholly by edges along which it is tangent (within 1e-3 rad,
+BRepLib::ContinuityOfFaces) to a face that stays: a side with an edge on a
+face of a feature being removed, an edge on a face it meets at an angle,
+or no edge, is grown as before, and so is a side along a periodic
+direction. The faces grown once for several features (port patch 2459's
+shared extensions) are grown the same way, against the faces of all the
+features. The B-spline pocket now comes away as the analytic one (33.7
+mm3 taken, tolerances 5e-6 mm), at the kernel's own reach and at 4 and 6
+mm, also with every face a B-spline (stock refused, or 33.7 mm3 with
+tolerances above 1e-3 mm).
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 39603c45..d80eff25 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -166,6 +166,109 @@ static void FindSolid(const TopoDS_Shape&
+                       BOPAlgo_Builder&                                           theBuilder,
+                       TopoDS_Shape&                                              theSolOut);
+ 
++//=======================================================================
++// function: SidesToGrow
++// purpose: Of the four sides of a face's parameter range (UMin, UMax,
++//          VMin, VMax), those across which BRepLib::ExtendFace grows the
++//          face to fill a gap (mitcad#5018). A side bordered only by edges
++//          along which the face runs on tangentially into a face that stays
++//          (none of <theRemoved>) is not grown: the kept face goes on from
++//          it there, the growth would lie on or along that face, and their
++//          trims by the gap's other faces then end at places apart. On a
++//          reported plate a corner patch tangent to the floor along its
++//          edge was grown 2.9 mm under that edge, lying on the floor; the
++//          side wall cut it to the end of that growth while the floor cut
++//          it at its edge, and a vertex of 2.4 to 2.9 mm closed the corner.
++//          Sides along the periodic directions are left as they are.
++//=======================================================================
++static void SidesToGrow(const TopoDS_Face&                                            theF,
++                        const NCollection_IndexedDataMap<TopoDS_Shape,
++                                                         NCollection_List<TopoDS_Shape>,
++                                                         TopTools_ShapeMapHasher>&    theEFMap,
++                        const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theRemoved,
++                        bool                                                          theGrow[4])
++{
++  theGrow[0] = theGrow[1] = theGrow[2] = theGrow[3] = true;
++  TopLoc_Location                  aLoc;
++  const occ::handle<Geom_Surface>& aS = BRep_Tool::Surface(theF, aLoc);
++  if (aS.IsNull())
++  {
++    return;
++  }
++  double aUMin = 0.0, aUMax = 0.0, aVMin = 0.0, aVMax = 0.0;
++  BRepTools::UVBounds(theF, aUMin, aUMax, aVMin, aVMax);
++  const double aTolU = 1.e-6 * std::max(1.0, aUMax - aUMin);
++  const double aTolV = 1.e-6 * std::max(1.0, aVMax - aVMin);
++  // The angle within which the face and the kept one count as tangent
++  const double aTolAng = 1.e-3;
++  // Whether each side has edges, and whether all of them are tangent to kept faces
++  bool aHas[4]  = {false, false, false, false};
++  bool aKept[4] = {true, true, true, true};
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(anExp.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF))
++    {
++      continue;
++    }
++    double                          aT1 = 0.0, aT2 = 0.0;
++    const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, theF, aT1, aT2);
++    if (aC2d.IsNull())
++    {
++      continue;
++    }
++    bool anOn[4] = {true, true, true, true};
++    for (int k = 0; k <= 4; ++k)
++    {
++      const gp_Pnt2d aP = aC2d->Value(aT1 + (aT2 - aT1) * k / 4.0);
++      anOn[0]           = anOn[0] && std::abs(aP.X() - aUMin) < aTolU;
++      anOn[1]           = anOn[1] && std::abs(aP.X() - aUMax) < aTolU;
++      anOn[2]           = anOn[2] && std::abs(aP.Y() - aVMin) < aTolV;
++      anOn[3]           = anOn[3] && std::abs(aP.Y() - aVMax) < aTolV;
++    }
++    int aSide = 0;
++    while (aSide < 4 && !anOn[aSide])
++    {
++      ++aSide;
++    }
++    if (aSide == 4)
++    {
++      continue;
++    }
++    aHas[aSide] = true;
++    if (!aKept[aSide])
++    {
++      continue;
++    }
++    const NCollection_List<TopoDS_Shape>* pLF       = theEFMap.Seek(aE);
++    if (pLF == nullptr || pLF->Extent() != 2)
++    {
++      aKept[aSide] = false;
++      continue;
++    }
++    bool isTangent = true;
++    for (NCollection_List<TopoDS_Shape>::Iterator itLF(*pLF); isTangent && itLF.More(); itLF.Next())
++    {
++      const TopoDS_Shape& aN = itLF.Value();
++      if (aN.IsSame(theF))
++      {
++        continue;
++      }
++      isTangent = !theRemoved.Contains(aN)
++                  && BRepLib::ContinuityOfFaces(aE, theF, TopoDS::Face(aN), aTolAng) >= GeomAbs_G1;
++    }
++    aKept[aSide] = isTangent;
++  }
++  const bool isPeriodic[4] = {aS->IsUPeriodic(), aS->IsUPeriodic(), aS->IsVPeriodic(), aS->IsVPeriodic()};
++  for (int i = 0; i < 4; ++i)
++  {
++    if (aHas[i] && aKept[i] && !isPeriodic[i])
++    {
++      theGrow[i] = false;
++    }
++  }
++}
++
+ namespace
+ {
+ //=======================================================================
+@@ -666,7 +769,9 @@ private: //! @name Private methods performing the operation
+       }
+       else
+       {
+-        BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);
++        bool aGrow[4];
++        SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow);
++        BRepLib::ExtendFace(aF, anExtLength, aGrow[0], aGrow[1], aGrow[2], aGrow[3], aFExt);
+       }
+       theFaceExtFaceMap.Add(aF, aFExt);
+       myHistory->AddModified(aF, aFExt);
+@@ -1025,6 +1130,8 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+   {
+     NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>    aNbFeatures;
+     NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aLength;
++    // The faces of all the features (SidesToGrow)
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMAllFeatures;
+     for (NCollection_List<TopoDS_Shape>::Iterator itFt(myFeatures); itFt.More(); itFt.Next())
+     {
+       const TopoDS_Shape& aFeature = itFt.Value();
+@@ -1032,6 +1139,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       for (TopoDS_Iterator aIt(aFeature); aIt.More(); aIt.Next())
+       {
+         aMFeature.Add(aIt.Value());
++        aMAllFeatures.Add(aIt.Value());
+       }
+       for (TopoDS_Iterator aIt(aFeature); aIt.More(); aIt.Next())
+       {
+@@ -1091,7 +1199,15 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+         continue;
+       }
+       TopoDS_Face aFExt;
+-      BRepLib::ExtendFace(TopoDS::Face(itN.Key()), aLength.Find(itN.Key()), true, true, true, true, aFExt);
++      bool aGrow[4];
++      SidesToGrow(TopoDS::Face(itN.Key()), anEFMap, aMAllFeatures, aGrow);
++      BRepLib::ExtendFace(TopoDS::Face(itN.Key()),
++                          aLength.Find(itN.Key()),
++                          aGrow[0],
++                          aGrow[1],
++                          aGrow[2],
++                          aGrow[3],
++                          aFExt);
+       mySharedExtensions.Bind(itN.Key(), aFExt);
+     }
+   }

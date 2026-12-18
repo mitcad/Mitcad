@@ -70,7 +70,7 @@ CommandLayout shippedLayout() {
 
 void layoutTests() {
   const CommandLayout layout = shippedLayout();
-  for (const char* place : {"SOLID/CONSTRUCT", "SURFACE/CONSTRUCT", "SHEET PARTS/CONSTRUCT"}) {
+  for (const char* place : {"SOLID/CONSTRUCT", "SURFACE/CONSTRUCT", "MESH/CONSTRUCT", "SHEET PARTS/CONSTRUCT"}) {
     const QStringList entries = entriesOf(layout.entries(QString::fromLatin1(place)));
     CHECK(!entries.isEmpty());
     // Once, directly after Offset Plane Through Point, and the planes'

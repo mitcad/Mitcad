@@ -30,7 +30,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-parameter-cell depth 2 '^600$' visible
 wait-log '^Parameters new name at '
 wait-idle
@@ -100,9 +100,9 @@ wait-log '^Created user parameter cabinet_lenght = [(]table_lenght[+]sheet_thick
 expect-model-parameter cabinet_lenght 1218 user
 expect-no-log '^Message band full: error '
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never '^(Message band|Status error|Add User Parameter expression problem|Parameter [a-z_]+ expression problem while typed)[^\n]*at byte'
 expect-never 'TestDriver: FAIL'

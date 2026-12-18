@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The frustum with two pads and a row of holes 40 times larger (mitcad#5336; the stress item S4666 of mitcad#4427, its steps as the stress run gives them, the top named instead of picked by a point): a frustum 2000 across at Z = 0 and 800 at its top (Z = 2000), two 96 pads joined side by side from (272, -48) along Y, the second 0.00001 lower; the top moved out 48; then a hole 80 across and 320 deep from the moved top at (-320, -120), in a pattern of 3 along Y 120 apart. Wanted: one valid body, the frustum up to Z = 2048 with the pads joined (built beside it at the end and compared), less the three holes (1536000 pi)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 1000.0, "top_radius": 400.0, "height": 2000.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 2000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [272.0, -48.0], "length": 96.0, "width": 96.0, "height": 96.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 2000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [272.0, 48.0], "length": 96.0, "width": 96.0, "height": 95.99999, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "offset_face", "body": "F1.b0", "faces": ["F1:top"], "distance": 48.0}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "keep": "moved"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1728.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [-320.0, -120.0], "diameter": 80.0, "height": 320.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "rectangular_pattern", "objects": {"type": "features", "features": ["F5"]}, "direction1": {"axis": "y", "quantity": 3, "distance": 120.0}, "distance_type": "spacing"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"body": "F1.b0", "volume_kept": "moved", "added": -4825486.315913922, "tolerance": 1e-6}},
+  {"comment": "The wanted body before the holes: the frustum up to Z = 2048 (its top 385.6 round) with the same pads joined."},
+  {"cmd": "add_feature", "uid": "F11", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 1000.0, "top_radius": 385.6, "height": 2048.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F12", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 2000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [272.0, -48.0], "length": 96.0, "width": 96.0, "height": 96.0, "operation": "join", "participants": ["F11.b0"]}},
+  {"cmd": "add_feature", "uid": "F13", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 2000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [272.0, 48.0], "length": 96.0, "width": 96.0, "height": 95.99999, "operation": "join", "participants": ["F11.b0"]}},
+  {"expect": {"body": "F11.b0", "volume_kept": "moved", "tolerance": 1e-6}}
+]

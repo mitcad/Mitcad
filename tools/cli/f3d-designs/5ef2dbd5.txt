@@ -98,9 +98,33 @@
 # (0.0024 mm2), while at x = 6.5 it runs to the end, as the replay's does
 # at both; the rounding run on the file's own state before it gives the
 # replay's faces (DRAW on the dumped states, mitcad#5047, mitcad#5097).
+# The edge piece and its inner end bound the sliver and the face beside
+# it; a sliver's boundary gives the surface deviation no points, as its
+# interior does not (mitcad#5097; the 0.0257 mm at #37's corner is the
+# same with and without those points).
 # #90 gives the file's 152 faces within 0.0003 mm.
+# The body's full round #74 (radius 1) runs over the corner of an earlier
+# full round of the same radius: a quarter sphere of 3.142 mm2, walked as
+# a B-spline. Taken as a sphere about a cylinder's axis beside it, a pole
+# lay in the middle of the other cylinder's edge and the converted body
+# did not check valid; the sphere's poles are now kept off the face
+# (mitcad#5099). The one face of the face difference is the round's half
+# cylinder of 1.206 mm2 beside that corner, two quarter cylinders on the
+# replay that share one vertex and no edge, so the join of faces on one
+# surface leaves them; the file's half cylinder spans the same stretch,
+# the corner is not made otherwise.
 face difference: 1
 surface deviation: 0.026
 parametric: #17,#30,#51,#87,#89,#91,#92,#95,#97
 inferred: #5,#11,#24,#30,#31,#39,#85,#86,#90
-check time: 64
+check time: 120
+# After its replay (mitcad#5256): the trace's cuts of the final bodies,
+# without limits, took 67 s after the replay before mitcad#4793; after it
+# 19-31 s (15.12.2026), most of them the comparison of one large body
+# with the stored one (14.6 s for a body of 229 faces, the plate's count).
+# On a loaded check 56.46 s (bundle-dev-993, time scale 3; the plate's
+# comparison 41.47 s, 40.20 s of it the volumes and the boolean
+# differences): its booleans never finish within the comparison's time,
+# which stretches with the load, so the design is over its target, a note,
+# until mitcad#5280 fixes that cause.
+after the replay: 15

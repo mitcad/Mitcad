@@ -58,11 +58,12 @@ if(MITCAD_3DXWARE_PREVIEW)
     "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
-# --- Application icon: mitcad.svg -> Mitcad.icns, at build time ---------------
+# --- Application icon: shared branding -> Mitcad.icns, at build time ---------
 # mitcad-iconset (Qt Gui and Svg) renders the SVG to the PNG sizes of an
 # .iconset directory and Apple's iconutil makes the .icns of it.
 find_program(MITCAD_ICONUTIL iconutil REQUIRED)
-set(MITCAD_ICON_SVG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon/mitcad.svg")
+set(MITCAD_ICON_SVG "${CMAKE_CURRENT_SOURCE_DIR}/branding/mitcad.svg")
+set(MITCAD_SMALL_ICON_SVG "${CMAKE_CURRENT_SOURCE_DIR}/branding/mitcad-small.svg")
 set(MITCAD_ICONSET_DIR "${CMAKE_CURRENT_BINARY_DIR}/${MITCAD_BUNDLE_ICON_FILE}.iconset")
 set(MITCAD_ICNS "${CMAKE_CURRENT_BINARY_DIR}/${MITCAD_BUNDLE_ICON_FILE}.icns")
 
@@ -72,9 +73,9 @@ target_link_libraries(mitcad-iconset PRIVATE Qt6::Gui Qt6::Svg mitcad_warnings)
 add_custom_command(
   OUTPUT "${MITCAD_ICNS}"
   COMMAND "${CMAKE_COMMAND}" -E rm -rf "${MITCAD_ICONSET_DIR}"
-  COMMAND mitcad-iconset "${MITCAD_ICON_SVG}" "${MITCAD_ICONSET_DIR}"
+  COMMAND mitcad-iconset "${MITCAD_ICON_SVG}" "${MITCAD_SMALL_ICON_SVG}" "${MITCAD_ICONSET_DIR}"
   COMMAND "${MITCAD_ICONUTIL}" -c icns "${MITCAD_ICONSET_DIR}" -o "${MITCAD_ICNS}"
-  DEPENDS mitcad-iconset "${MITCAD_ICON_SVG}"
+  DEPENDS mitcad-iconset "${MITCAD_ICON_SVG}" "${MITCAD_SMALL_ICON_SVG}"
   COMMENT "Rendering the application icon"
   VERBATIM)
 set_source_files_properties("${MITCAD_ICNS}" PROPERTIES

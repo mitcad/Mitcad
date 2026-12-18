@@ -272,7 +272,14 @@ void withSimilarReports() {
     return;
   }
   summary->setText(QStringLiteral("Fillet handles are too small"));
-  settle(1200);
+  // Until the similar reports' timer has asked (at most 1.2 s), then the
+  // form's refit (mitcad#5182: not a fixed 1.2 s).
+  QElapsedTimer asking;
+  asking.start();
+  while (asked == 0 && asking.elapsed() < 1200) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  settle(200);
   CHECK(asked == 1);
   QWidget* similar = form.findChild<QWidget*>(QStringLiteral("feedbackSimilar"));
   CHECK(similar != nullptr && similar->isVisible());

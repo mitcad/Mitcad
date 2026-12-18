@@ -48,7 +48,7 @@ struct CombRead {
   CombPoint at{};
 };
 
-// The curvature_comb query (core/model-api/src/commands.md "Curvature
+// The curvature_comb query (core/model-api/src/reference/construction-measure.md "Curvature
 // Comb"): `items` as the query takes them; without `scale` the longest
 // tooth is `size` times a quarter of the curves' size. mitcad#3636: with a
 // radius `limit` (mm, more than 0) the portions under it; with `read` the

@@ -20,7 +20,13 @@
 //   collar's top (mitcad#4950); valid, the band's volume.
 // - A band not the face's full length (10 mm, 5 mm from the high end): the
 //   grooves end in walls named knurl_end_low and knurl_end_high, the
-//   volume the band's alone.
+//   volume the band's alone; built at once (mitcad#4994), the side going on
+//   past the band sharing the teeth's tops' edges, one wall per groove.
+// - Crossed knurls with raised and sunken points on ten whole periods of
+//   their crossings, 5 mm below the high end of a 20 x 30 mm rod
+//   (mitcad#4994): built at once, valid, the developed profile's volume.
+// - A rod whose side runs on into a cone from its edge: the knurl over the
+//   whole side ends on the cone's edge, built at once (mitcad#4994).
 // - A small (6 mm, pitch 0.5, crossed raised) and a large (40 mm, pitch
 //   1.2, straight and crossed sunken) diameter.
 // - Refusals in words: a hole's wall, a flat face, grooves too deep for
@@ -42,6 +48,7 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -213,6 +220,68 @@ bool has_name_starting(const g::Shape& shape, const std::string& start) {
   return false;
 }
 
+// The faces with a name that starts with `start`.
+int count_named(const g::Shape& shape, const std::string& start) {
+  int count = 0;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    bool named = false;
+    for (const std::string& name : shape.face_names(i)) {
+      named = named || name.compare(0, start.size(), start) == 0;
+    }
+    count += named ? 1 : 0;
+  }
+  return count;
+}
+
+// A knurl (feature K) on `face` whose band ends inside its face built at
+// once (mitcad#4994), not glued in: every knurled face of the band alone
+// (all but its two ends and its core) a face of the body of its own,
+// `going_on` faces of the knurled face's name (its pieces going on past the
+// band, which share the teeth's tops' edges and are not merged with them),
+// and every other face either one of `others` faces of the body's own
+// (named R:…) or a groove's end wall (named only K:knurl_end_low/high).
+void check_built_at_once(const g::Shape& body, const g::Shape& band, const std::string& face, int going_on,
+                         int others, const char* what) {
+  const std::string knurl = g::face_name("K", "knurl", face) + "#";
+  const std::string low = g::face_name("K", "knurl_end_low", face);
+  const std::string high = g::face_name("K", "knurl_end_high", face);
+  const auto starts = [](const std::string& name, const std::string& start) {
+    return name.compare(0, start.size(), start) == 0;
+  };
+  int knurled = 0;
+  int own = 0;
+  int walls = 0;
+  int unknown = 0;
+  for (int i = 0; i < body.face_count(); ++i) {
+    bool is_knurled = false;
+    bool is_own = false;
+    bool is_wall = false;
+    for (const std::string& name : body.face_names(i)) {
+      is_knurled = is_knurled || starts(name, knurl);
+      is_own = is_own || starts(name, "R:");
+      is_wall = is_wall || starts(name, low) || starts(name, high);
+    }
+    if (is_knurled) {
+      ++knurled;
+    } else if (is_own) {
+      ++own;
+    } else if (is_wall) {
+      ++walls;
+    } else {
+      ++unknown;
+    }
+  }
+  if (knurled + 3 != band.face_count() || count_named(body, face) != going_on || own != others || unknown != 0) {
+    std::fprintf(stderr, "%s: %d knurled faces of the band's %d, %d faces going on, %d own, %d walls, %d other\n",
+                 what, knurled, band.face_count() - 3, count_named(body, face), own, walls, unknown);
+  }
+  CHECK(knurled + 3 == band.face_count());
+  CHECK(count_named(body, face) == going_on);
+  CHECK(own == others);
+  CHECK(walls > 0);
+  CHECK(unknown == 0);
+}
+
 void test_straight_and_diagonal() {
   const double d = 20.0;
   const double length = 30.0;
@@ -334,6 +403,12 @@ void test_partial_band() {
   CHECK_NEAR_TOL(volume(knurled.body->occt()), expected, 1e-6);
   CHECK(has_name_starting(*knurled.body, g::face_name("K", "knurl_end_low", "R:side(c1)")));
   CHECK(has_name_starting(*knurled.body, g::face_name("K", "knurl_end_high", "R:side(c1)")));
+  // Built at once (mitcad#4994): every knurled face of the band, the rod's
+  // side going on below and above it (sharing the teeth's tops' edges, not
+  // merged with them) and its ends, and one end wall per groove at each end.
+  check_built_at_once(*knurled.body, *knurled.band, "R:side(c1)", 2, 4, "partial band");
+  CHECK(count_named(*knurled.body, g::face_name("K", "knurl_end_low", "R:side(c1)")) == size.teeth);
+  CHECK(count_named(*knurled.body, g::face_name("K", "knurl_end_high", "R:side(c1)")) == size.teeth);
   // A band past the face's end is refused.
   spec.offset = 25.0;
   bool refused = false;
@@ -343,6 +418,76 @@ void test_partial_band() {
     refused = std::strstr(e.what(), "runs past the end of the face") != nullptr;
   }
   CHECK(refused);
+}
+
+// Crossed knurls with raised and sunken points on part of a 20 x 30 mm rod
+// (mitcad#4994): a band of ten whole periods of the crossings, 5 below the
+// high end, built at once; valid, the volume the developed profile's over
+// those periods; its time printed (cli.knurl_thread_time measures it
+// against a modelled thread).
+void test_partial_crossed() {
+  const double d = 20.0;
+  const Size size = size_of(d, 1.0, kThirty);
+  const double tau = std::tan(kThirty) / (d / 2.0);
+  const double length = 10.0 * (kKnurlTestPi / size.teeth) / tau;
+  const g::ShapePtr body = rod(d, 30.0);
+  const double before = volume(body->occt());
+  for (const bool raised : {true, false}) {
+    g::KnurlSpec spec = spec_of(raised ? g::KnurlForm::CrossedRaised : g::KnurlForm::CrossedSunken, d, 1.0);
+    spec.full_length = false;
+    spec.length = length;
+    spec.offset = 5.0;
+    spec.high_end = true;
+    const auto start = std::chrono::steady_clock::now();
+    const g::Knurled knurled = g::knurl(*body, spec);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    const char* what = raised ? "partial crossed raised" : "partial crossed sunken";
+    std::printf("%s knurl of pitch 1.0, %.3f mm of a 20 x 30 mm rod: %.2f s, %d faces\n", what, length, seconds,
+                knurled.body->face_count());
+    check_result(*knurled.body, what);
+    const double removed = before - volume(knurled.body->occt());
+    CHECK_NEAR_TOL(removed, length * (kKnurlTestPi * 100.0 - crossed_area(d / 2.0, size, raised)), 2e-4);
+    check_built_at_once(*knurled.body, *knurled.band, "R:side(c1)", 2, 4, what);
+  }
+}
+
+// A rod 20 across whose side runs on into a cone from its edge (a chamfer
+// 2 long to 16 across at the top, mitcad#4994): the knurl over the whole
+// side ends on the cone's edge, the teeth's tops sharing their edges with
+// the cone; built at once, valid, the band's volume alone.
+void test_cone_end() {
+  const gp_Dir up(0, 0, 1);
+  const TopoDS_Shape fused =
+      BRepAlgoAPI_Fuse(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), up), 10.0, 28.0).Shape(),
+                       BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, 28), up), 10.0, 8.0, 2.0).Shape())
+          .Shape();
+  std::vector<g::Shape::NamedFace> names;
+  int planes = 0;
+  for (TopExp_Explorer f(fused, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    std::string name;
+    if (surface.GetType() == GeomAbs_Cylinder) {
+      name = "R:side(c1)";
+    } else if (surface.GetType() == GeomAbs_Cone) {
+      name = "R:cone";
+    } else {
+      name = "R:cap" + std::to_string(planes++);
+    }
+    names.push_back({f.Current(), {name}});
+  }
+  const g::ShapePtr body = std::make_shared<g::Shape>(fused, names);
+  const double before = volume(body->occt());
+  const g::KnurlSpec spec = spec_of(g::KnurlForm::Straight, 20.0, 1.0);
+  const g::Knurled knurled = g::knurl(*body, spec);
+  check_result(*knurled.body, "rod running on into a cone");
+  const Size size{spec.faces.front().teeth, spec.faces.front().depth};
+  CHECK_NEAR_TOL(volume(knurled.body->occt()),
+                 before - 28.0 * (kKnurlTestPi * 100.0 - profile_area(10.0, size, 0.0)), 1e-6);
+  // The rod's foot takes the rim (no wall there); the cone and the top as
+  // they were but for the cone's edge; a wall per groove at the cone.
+  check_built_at_once(*knurled.body, *knurled.band, "R:side(c1)", 0, 3, "rod running on into a cone");
+  CHECK(count_named(*knurled.body, "R:cone") == 1);
+  CHECK(count_named(*knurled.body, g::face_name("K", "knurl_end_high", "R:side(c1)")) == size.teeth);
 }
 
 void test_small_and_large() {
@@ -402,6 +547,8 @@ MITCAD_BUNDLED_TEST(knurl) {
   test::guarded("crossed", test::test_crossed);
   test::guarded("crossed whole rod", test::test_crossed_whole_rod);
   test::guarded("partial band", test::test_partial_band);
+  test::guarded("partial crossed", test::test_partial_crossed);
+  test::guarded("cone end", test::test_cone_end);
   test::guarded("collar", test::test_collar);
   test::guarded("small and large", test::test_small_and_large);
   test::guarded("refusals", test::test_refusals);

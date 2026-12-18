@@ -36,6 +36,7 @@ use mitcad_asm::brep::{
 
 use crate::exact::{Exact, Warm};
 use crate::geom::{self, Nurbs, add, cross, dot, scale, sub, unit};
+use crate::profile;
 use crate::read::{NodeRef, XtFile};
 use crate::schema::node;
 
@@ -307,6 +308,7 @@ pub fn edges(file: &XtFile, options: &Options) -> (Body, Vec<String>) {
 }
 
 fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
+    let _p = profile::scope("body");
     let mut c = Conv {
         file,
         s: options.scale,
@@ -354,7 +356,9 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
                 }
                 let Some(face) = file.node(f) else { continue };
                 let started = std::time::Instant::now();
+                let face_scope = profile::scope("face");
                 let (converted, skipped) = c.face(face);
+                drop(face_scope);
                 // A face that takes long (`MITCAD_IMPORT_TRACE`): its node
                 // and surface's type.
                 if trace && started.elapsed().as_secs_f64() > 1.0 {
@@ -390,8 +394,12 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
             body_started.elapsed().as_secs_f64()
         );
     }
+    let box_scope = profile::scope("box");
     let geometry_box = c.geometry_box();
+    drop(box_scope);
+    let check_scope = profile::scope("check");
     let check = c.body.check(1e-3);
+    drop(check_scope);
     if trace {
         eprintln!(
             "xt: body node {}: box and check, {:.2} s in all",
@@ -518,6 +526,7 @@ impl Conv<'_> {
         if let Some(&e) = self.edges.get(&edge.index()) {
             return Ok(e);
         }
+        let _p = profile::scope("edge");
         let file = self.file;
         // Its end vertex is its first (positive) fin's, its start the
         // next fin's.
@@ -704,8 +713,10 @@ impl Conv<'_> {
         }
         match (start, end) {
             (Some(s), Some(e)) => {
+                let project = profile::scope("edge.project");
                 let (ts, _) = mitcad_asm::convert::project_on_curve(&curve, point(s));
                 let (te, _) = mitcad_asm::convert::project_on_curve(&curve, point(e));
+                drop(project);
                 let along = positive;
                 let (mut t0, mut t1, v0, v1) = if along {
                     (ts, te, s, e)
@@ -768,6 +779,7 @@ impl Conv<'_> {
     }
 
     fn curve_geometry(&mut self, c: NodeRef<'_>) -> Result<(Curve, Option<f64>), String> {
+        let _p = profile::scope(profile::curve_of(c.node_type()));
         let s = self.s;
         // `_what`: the value the data lacks, for the reader of this code.
         let need = |v: Option<[f64; 3]>, _what: &str| {
@@ -869,6 +881,7 @@ impl Conv<'_> {
         towards: Option<[f64; 3]>,
         extend: f64,
     ) -> Result<Curve, String> {
+        let _p = profile::scope("intersection");
         let chart = c.to("chart").ok_or("an intersection without its chart")?;
         let mut points: Vec<[f64; 3]> = chart.vectors("hvec");
         if points.len() < 2 {
@@ -1098,6 +1111,7 @@ impl Conv<'_> {
         n: NodeRef<'_>,
         face: Option<NodeRef<'_>>,
     ) -> Result<(Surface, ParamMap), String> {
+        let _p = profile::scope(profile::surface_of(n.node_type()));
         let s = self.s;
         // `_what`: the value the data lacks, for the reader of this code.
         let need = |v: Option<[f64; 3]>, _what: &str| {
@@ -1596,6 +1610,7 @@ impl Conv<'_> {
 
     /// [`Conv::continued_support_once`], built anew.
     fn continued_support(&self, n: NodeRef<'_>) -> Result<Option<Surface>, String> {
+        let _p = profile::scope("support.continued");
         let half = |(a, b): (f64, f64)| 0.5 * (b - a);
         match n.node_type() {
             node::B_SURFACE => {
@@ -1759,6 +1774,7 @@ impl Conv<'_> {
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         if let Some(face) = face {
+            let project = profile::scope("blend.project");
             for l in chain(self.file, face.ptr("loop"), "next") {
                 let Some(lp) = self.file.node(l) else {
                     continue;
@@ -1775,6 +1791,7 @@ impl Conv<'_> {
                     hi = hi.max(t);
                 }
             }
+            drop(project);
             // Round a closed spine of no range of its own (a circle, an
             // ellipse), the face's arc may cross the spine's seam, where
             // [lo, hi] is the other arc.
@@ -1859,6 +1876,7 @@ impl Conv<'_> {
         spine: &Curve,
         period: f64,
     ) -> Option<(f64, f64)> {
+        let _p = profile::scope("blend.seam_arc");
         let file = self.file;
         let (_, start) = periodic(spine);
         let at = |p: [f64; 3]| {

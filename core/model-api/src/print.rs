@@ -3,7 +3,7 @@
 //! `print_thickness`, `print_estimate` and `print_min_gap` (mitcad#1519)
 //! on bodies at the timeline marker, worked out in Rust (`mitcad_model::print_analysis`) on the meshes and
 //! measures the kernel already gives (`Kernel::triangle_mesh`,
-//! `Kernel::physical_properties`). See `commands.md`, "Print analysis".
+//! `Kernel::physical_properties`). See `reference/printing.md`, "Print analysis".
 //!
 //! A body that is gone, a bed face that cannot be found or a mesh the
 //! kernel cannot make answers `{"error": ...}` (the application shows the

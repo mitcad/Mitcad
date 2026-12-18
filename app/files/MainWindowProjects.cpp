@@ -3,7 +3,7 @@
 // > New Project, Open Project, Open from Cloud, Open Read-Only, Project
 // Settings and Save to Project, and the project indicator. The dialogs
 // are files/ProjectDialogs.hpp and files/ProjectSettings.hpp; the core's
-// side is commands.md, "Projects".
+// side is reference/documents.md, "Projects".
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
 
@@ -179,6 +179,7 @@ void MainWindow::setCurrentProject(const ProjectState& project, bool check) {
     updateOpenProjects(this);
     m_remote->projectChanged(check);
     m_locks->projectChanged();
+    scheduleFileWatch(); // its folder may have become a project (mitcad#5170)
     // MitCad Cloud's uploads and live events follow the project (mitcad#1957).
     if (m_cloud != nullptr) {
       m_cloud->projectChanged(project);

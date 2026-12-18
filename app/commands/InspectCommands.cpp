@@ -5,7 +5,7 @@
 // Analysis (mitcad#2521), Minimum Distance (mitcad#2519), Thickness
 // Analysis (mitcad#2639), Check Geometry (mitcad#3113), Symmetry Check
 // (mitcad#3867) and Physical Properties, on the model's analysis queries
-// (commands.md, "Analysis queries", "Print analysis").
+// (reference/construction-measure.md, "Physical Properties", "Measure", "Print analysis").
 // They show answers; only Section, Print and Draft Analysis and the
 // other analyses leave
 // something behind: OK keeps them in the document as analyses (the
@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -49,6 +50,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSet>
 #include <QSettings>
 #include <QStringList>
 #include <QToolButton>
@@ -63,14 +65,17 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Standard_Failure.hxx>
 #include <GProp_GProps.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <TopoDS_Wire.hxx>
 
 #include "../files/Print3d.hpp"
 #include "../framework/AlignedValues.hpp"
@@ -82,6 +87,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/PanelTree.hpp"
@@ -105,6 +111,7 @@
 #include "SymmetryCheck.hpp"
 #include "ThicknessAnalysis.hpp"
 #include "ThreadOfFace.hpp"
+#include "MeasureSets.hpp"
 #include "MeasuredParameterCommand.hpp"
 #include "../view/MeasurementWire.hpp"
 #include "mitcad/geometry/datum.hpp"
@@ -1550,7 +1557,7 @@ bool hasRow(const std::vector<Inspection::Value>& values, const QString& name) {
   return std::any_of(values.begin(), values.end(), [&name](const Inspection::Value& v) { return v.name == name; });
 }
 
-// The rows of the last pick's callout, by what was picked (mitcad#3551):
+// The rows of a pick's callout, by what was picked (mitcad#3551):
 // a point's X, Y and Z; a body's Volume and Surface area; a full circle's
 // Diameter and Circumference; an arc's Diameter, Arc length and Chord
 // length; a planar face's Area and Total boundary length; a cylindrical
@@ -1598,13 +1605,15 @@ QStringList calloutNames(const std::vector<Inspection::Value>& values, bool plan
   return names;
 }
 
-// The last pick's callout at `anchor`: its group's rows by `names`, keyed
-// as the group's rows hover ("2 Area"), tagged in the pick's input color;
-// the rows marked to tell the session when the pointer is over them.
+// A pick's callout at `anchor`: its group's rows by `names`, keyed as the
+// group's rows hover ("2 Area"), tagged in the pick's input color; the
+// rows marked to tell the session when the pointer is over them. Each
+// pick's callout has a key of its own ("pick1", "pick2"; mitcad#5213: both
+// shown after the second pick), by which it keeps its place and its drag.
 void addPickCallout(MeasureReadout& readout, Inspection::Group& group, int number, const QStringList& names,
                     const gp_Pnt& anchor) {
   MeasureCallout callout;
-  callout.key = QStringLiteral("pick");
+  callout.key = QStringLiteral("pick%1").arg(number);
   callout.anchor = anchor;
   for (const QString& name : names) {
     for (Inspection::Value& value : group.values) {
@@ -1733,8 +1742,9 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
   parts << describeShape(first, a, log, unit);
   // The panel's rows (mitcad#1010): the pair's values, then each pick's.
   result.groups.push_back(pickGroup(1, false, first, context, pickValues(first, a)));
-  // The last pick's own point of the distance (the callout's place
-  // without a click).
+  // Each pick's own point of the distance (its callout's place without a
+  // click).
+  std::optional<gp_Pnt> firstEnd;
   std::optional<gp_Pnt> lastEnd;
   // Values for the history besides the logged ones (mitcad#3702).
   QStringList recorded;
@@ -1771,6 +1781,7 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
           measureComponents(p, q, unit, frame.axes(), frame.sketch);
       insertComponentRows(result.values, components);
       addDistanceReadout(result.readout, p, q, distanceReadoutRow(row), components);
+      firstEnd = p;
       lastEnd = q;
     }
     const auto da = lineDirection(a);
@@ -1809,20 +1820,23 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
     }
     parts << lines.join(QStringLiteral("<br>"));
   }
-  // The last pick's callout (mitcad#3551): at its click, on the curve or
-  // point it picked; else at its own point of the distance, or a point of
-  // it.
+  // Each pick's callout (mitcad#3551; mitcad#5213: the first pick's stays
+  // after the second): at its click, on the curve or point it picked; else
+  // at its own point of the distance, or a point of it.
   {
-    const SelectionItem& last = second != nullptr ? *second : first;
-    const TopoDS_Shape& shape = second != nullptr ? b : a;
-    std::optional<gp_Pnt> anchor = last.at ? nearestOnShape(shape, *last.at) : std::nullopt;
-    if (!anchor) {
-      anchor = lastEnd ? lastEnd : pointOnShape(shape);
-    }
-    const int number = second != nullptr ? 2 : 1;
-    Inspection::Group& group = result.groups.back();
-    if (anchor) {
-      addPickCallout(result.readout, group, number, calloutNames(group.values, false), *anchor);
+    const int picks = second != nullptr ? 2 : 1;
+    for (int number = 1; number <= picks; ++number) {
+      const SelectionItem& item = number == 2 ? *second : first;
+      const TopoDS_Shape& shape = number == 2 ? b : a;
+      const std::optional<gp_Pnt>& end = number == 2 ? lastEnd : firstEnd;
+      std::optional<gp_Pnt> anchor = item.at ? nearestOnShape(shape, *item.at) : std::nullopt;
+      if (!anchor) {
+        anchor = end ? end : pointOnShape(shape);
+      }
+      Inspection::Group& group = result.groups[static_cast<std::size_t>(number - 1)];
+      if (anchor) {
+        addPickCallout(result.readout, group, number, calloutNames(group.values, false), *anchor);
+      }
     }
     result.readout.identity = readoutIdentity(first, second);
   }
@@ -2113,9 +2127,12 @@ Inspection measureClickedPoints(const CommandState& state, const CommandContext&
   if (q) {
     result.groups.push_back(clickedPointGroup(2, *second, *q, context, unit));
   }
-  // The last point's callout with its X, Y and Z, at the point.
-  Inspection::Group& last = result.groups.back();
-  addPickCallout(result.readout, last, q ? 2 : 1, calloutNames(last.values, false), q ? *q : *p);
+  // Each point's callout with its X, Y and Z, at the point (mitcad#5213:
+  // Point 1's stays after Point 2).
+  addPickCallout(result.readout, result.groups[0], 1, calloutNames(result.groups[0].values, false), *p);
+  if (q) {
+    addPickCallout(result.readout, result.groups[1], 2, calloutNames(result.groups[1].values, false), *q);
+  }
   // Another spot on the same face is another measurement: its callouts
   // placed afresh.
   result.readout.identity = readoutIdentity(first, second) + QLatin1Char('\n') + pointText(*p) +
@@ -2149,6 +2166,403 @@ void clickPoint2(const SelectionItem& item, CommandState& state, const CommandCo
   } else {
     state.setItems(kClickPoint2, Selection{item});
   }
+}
+
+// ---------------------------------------------------------------------------
+// Measure's face sets with Tangent Chain and a sheet body's Flat Pattern
+// (mitcad#5421, GitHub mitcad/Mitcad#1740; app/COMMANDS.md "Measure: face
+// sets with Tangent Chain and a sheet's Flat Pattern"). Ctrl + click (Cmd
+// on macOS) adds faces to Selection 1 as it adds edges; with Tangent Chain
+// on a face picked takes its whole tangent chain. Several faces show
+// their Total area and the Boundary length of the set, edges two picked
+// faces share left out; a Ctrl + click on an edge of that boundary turns
+// Selection 1 into the edges of the edge's loop. Under Bodies, a sheet
+// body's group is followed by its Flat Pattern's Outer and Inner.
+
+const QString kMeasureTangentChain = QStringLiteral("tangent_chain");
+
+// The sheets the view shows as their Flat Pattern (Show Flat Pattern,
+// mitcad#210: the developed solid drawn in place of the folded body).
+QSet<QString> shownFlatBodies(const CommandContext& context) {
+  QSet<QString> flat;
+  try {
+    for (const QJsonValue& value : context.queryArray(QStringLiteral("sheet_bodies"))) {
+      const QJsonObject pattern = value.toObject().value(QStringLiteral("flat_pattern")).toObject();
+      if (pattern.value(QStringLiteral("shown")).toBool() &&
+          pattern.value(QStringLiteral("status")).toString() == QStringLiteral("valid")) {
+        flat.insert(value.toObject().value(QStringLiteral("body")).toString());
+      }
+    }
+  } catch (const std::exception&) {
+    flat.clear(); // no sheets read: none shown flat
+  }
+  return flat;
+}
+
+// Why a face, edge or vertex picked on a sheet shown as its Flat Pattern
+// is not measured (mitcad#5421): the `measure` query measures picks on the
+// folded body, whose face of the same name is not the developed face the
+// view shows. Empty when no pick is on such a sheet.
+QString flatShownRefusal(const Selection& first, const Selection& second, const CommandContext& context) {
+  const auto onBody = [](const Selection& picks) {
+    return std::any_of(picks.cbegin(), picks.cend(), [](const SelectionItem& item) {
+      return item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex;
+    });
+  };
+  if (!onBody(first) && !onBody(second)) {
+    return QString();
+  }
+  const QSet<QString> flat = shownFlatBodies(context);
+  if (flat.isEmpty()) {
+    return QString();
+  }
+  for (const Selection* picks : {&first, &second}) {
+    for (const SelectionItem& item : *picks) {
+      if ((item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex) &&
+          flat.contains(item.owner)) {
+        qDebug().noquote() << QStringLiteral("Measure: %1 is on a sheet shown as its Flat Pattern: not measured")
+                                  .arg(item.logDescription());
+        return QObject::tr("This sheet is shown as its Flat Pattern, and Measure measures faces, edges and vertices "
+                           "on the folded sheet. Turn off Show Flat Pattern to measure them, or choose Bodies in "
+                           "Selection Filter for the Flat Pattern's Outer and Inner.");
+      }
+    }
+  }
+  return QString();
+}
+
+// A face picked into `key` with Tangent Chain on (mitcad#5421): the faces
+// of its tangent chain (the model's `tangent_chains` query, as the hover
+// shows it) that the input does not hold yet are added after it, so that a
+// click on a flange takes the bends and flanges that continue it smoothly.
+void addTangentChain(const QString& key, const SelectionItem& item, CommandState& state,
+                     const CommandContext& context) {
+  if (item.kind != SelectKind::Face || item.owner.isEmpty() || !state.checked(kMeasureTangentChain)) {
+    return;
+  }
+  QJsonArray chains;
+  try {
+    chains = context
+                 .queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("tangent_chains")},
+                                          {QStringLiteral("body"), item.owner},
+                                          {QStringLiteral("faces"), true}})
+                 .value(QStringLiteral("chains"))
+                 .toArray();
+  } catch (const std::exception& error) {
+    qWarning().noquote() << QStringLiteral("Measure: the tangent chain of %1 could not be read: %2")
+                                .arg(item.logDescription(), QString::fromUtf8(error.what()));
+    return;
+  }
+  for (const QJsonValue& value : chains) {
+    const QJsonArray chain = value.toArray();
+    if (!chain.contains(QJsonValue(item.name))) {
+      continue;
+    }
+    Selection& picks = state.items(key);
+    int added = 0;
+    for (const QJsonValue& name : chain) {
+      SelectionItem face;
+      face.kind = SelectKind::Face;
+      face.owner = item.owner;
+      face.name = name.toString();
+      face.occurrence = item.occurrence;
+      if (!face.name.isEmpty() && !picks.contains(face)) {
+        picks.append(face);
+        ++added;
+      }
+    }
+    qDebug().noquote() << QStringLiteral("Measure Tangent Chain: %1 takes %2 faces (%3 added)")
+                              .arg(item.logDescription())
+                              .arg(chain.size())
+                              .arg(added);
+    return;
+  }
+}
+
+// A body's edges as a face set's boundary reads them (MeasureSets.hpp):
+// the faces each lies between, its vertices, and, for those on a face of
+// the set, its length and whether it lies on that face's outer wire.
+std::vector<FaceSetEdge> faceSetEdges(const geometry::Shape& body, const std::set<int>& faces) {
+  std::set<int> outer;
+  for (const int face : faces) {
+    const TopoDS_Wire wire = BRepTools::OuterWire(body.face(face));
+    if (wire.IsNull()) {
+      continue;
+    }
+    for (TopExp_Explorer edges(wire, TopAbs_EDGE); edges.More(); edges.Next()) {
+      outer.insert(body.edge_index(edges.Current()));
+    }
+  }
+  std::vector<FaceSetEdge> edges(static_cast<std::size_t>(body.edge_count()));
+  for (int i = 0; i < body.edge_count(); ++i) {
+    FaceSetEdge& edge = edges[static_cast<std::size_t>(i)];
+    edge.faces = body.edge_faces(i);
+    if (faces.count(edge.faces[0]) == 0 && faces.count(edge.faces[1]) == 0) {
+      continue; // not on the set: no length needed
+    }
+    const TopoDS_Edge& shape = body.edge(i);
+    edge.vertices = {{body.vertex_index(TopExp::FirstVertex(shape)), body.vertex_index(TopExp::LastVertex(shape))}};
+    if (!BRep_Tool::Degenerated(shape)) {
+      GProp_GProps props;
+      BRepGProp::LinearProperties(shape, props);
+      edge.length = props.Mass();
+    }
+    edge.outerWire = outer.count(i) > 0;
+  }
+  return edges;
+}
+
+// The faces of a body placement among Selection 1's picks, with the
+// body's shape and their boundary.
+struct PlacedFaceSet {
+  QString owner;
+  QString occurrence;
+  Selection picks;
+  std::shared_ptr<geometry::Shape> body;
+  std::set<int> faces;
+  FaceSetBoundary boundary;
+};
+
+// Selection 1's faces by body placement, each with its boundary; an error
+// in words when a pick is not there any more.
+std::vector<PlacedFaceSet> placedFaceSets(const Selection& picks, const CommandContext& context, QString& error) {
+  std::vector<PlacedFaceSet> sets;
+  for (const SelectionItem& item : picks) {
+    const auto found = std::find_if(sets.begin(), sets.end(), [&item](const PlacedFaceSet& placed) {
+      return placed.owner == item.owner && placed.occurrence == item.occurrence;
+    });
+    if (found != sets.end()) {
+      found->picks.append(item);
+      continue;
+    }
+    sets.push_back(PlacedFaceSet{item.owner, item.occurrence, Selection{item}, nullptr, {}, {}});
+  }
+  for (PlacedFaceSet& set : sets) {
+    set.body = context.bodyShape(set.owner);
+    if (!set.body) {
+      error = QObject::tr("The selection is not there any more.");
+      return {};
+    }
+    for (const SelectionItem& item : std::as_const(set.picks)) {
+      const std::vector<int> found = set.body->find_faces(item.name.toStdString());
+      if (found.empty()) {
+        error = QObject::tr("The selection is not there any more.");
+        return {};
+      }
+      set.faces.insert(found.cbegin(), found.cend());
+    }
+    try {
+      const std::vector<FaceSetEdge> edges = faceSetEdges(*set.body, set.faces);
+      set.boundary = faceSetBoundary(edges, std::vector<int>(set.faces.cbegin(), set.faces.cend()));
+    } catch (const Standard_Failure&) {
+      error = QObject::tr("The boundary of the picked faces could not be measured.");
+      return {};
+    }
+  }
+  return sets;
+}
+
+// Where a row's hover paints a body's face or edge, where its occurrence
+// places it.
+QJsonObject placedTopology(const QString& kind, const QString& body, const QString& name, const QString& occurrence) {
+  QJsonObject place{{QStringLiteral("kind"), kind}, {QStringLiteral("body"), body}, {QStringLiteral("name"), name}};
+  if (!occurrence.isEmpty()) {
+    place.insert(QStringLiteral("occurrence"), occurrence);
+  }
+  return place;
+}
+
+// Selection 1's several faces (mitcad#5421): the group "Selection 1: n
+// faces" with their Total area and the set's Boundary length (with Outer
+// and Inner where it has holes), whose hovers paint the faces and the
+// boundary's edges; the view's callout of the last pick shows them; the
+// history records the count and both values.
+Inspection measureFaceSet(const Selection& picks, const CommandContext& context) {
+  Inspection result;
+  const LengthFormat unit = measureLengthFormat(context);
+  QString error;
+  const std::vector<PlacedFaceSet> sets = placedFaceSets(picks, context, error);
+  if (!error.isEmpty()) {
+    result.error = error;
+    return result;
+  }
+  double area = 0.0;
+  double boundary = 0.0;
+  double outer = 0.0;
+  double inner = 0.0;
+  bool holes = false;
+  QJsonArray facePlaces;
+  QJsonArray edgePlaces;
+  QStringList owners;
+  for (const PlacedFaceSet& set : sets) {
+    try {
+      for (const int face : set.faces) {
+        GProp_GProps props;
+        BRepGProp::SurfaceProperties(set.body->face(face), props);
+        area += props.Mass();
+      }
+    } catch (const Standard_Failure&) {
+      result.error = QObject::tr("The area of a picked face could not be measured.");
+      return result;
+    }
+    boundary += set.boundary.total;
+    outer += set.boundary.outerLength;
+    inner += set.boundary.innerLength;
+    holes = holes || set.boundary.loops.size() > 1;
+    for (const SelectionItem& item : set.picks) {
+      facePlaces.append(placedTopology(QStringLiteral("face"), set.owner, item.name, set.occurrence));
+    }
+    for (const int edge : set.boundary.edges) {
+      const QString name = QString::fromStdString(set.body->edge_name(edge));
+      if (!name.isEmpty()) {
+        edgePlaces.append(placedTopology(QStringLiteral("edge"), set.owner, name, set.occurrence));
+      }
+    }
+    QString owner;
+    try {
+      owner = context.bodyName(set.owner);
+    } catch (const std::exception&) {
+      owner.clear(); // the count alone names them
+    }
+    if (!owner.isEmpty() && !owners.contains(owner)) {
+      owners << owner;
+    }
+  }
+  const int count = static_cast<int>(picks.size());
+  const QString areaText = areaInUnit(area, unit);
+  const QString boundaryText = lengthInUnit(boundary, unit);
+  Inspection::Group group;
+  group.title = QObject::tr("Selection 1: %1 faces").arg(count);
+  group.places = facePlaces;
+  Inspection::Value areaRow = valueRow(QObject::tr("Total area"), areaText);
+  areaRow.tip = QObject::tr("The areas of the picked faces added together, each face once");
+  areaRow.places = facePlaces;
+  group.values.push_back(areaRow);
+  Inspection::Value boundaryRow = valueRow(QObject::tr("Boundary length"), boundaryText);
+  boundaryRow.tip = QObject::tr("The faces' boundary without the edges they share; on a sheet, not the Flat Pattern");
+  boundaryRow.places = edgePlaces;
+  group.values.push_back(boundaryRow);
+  if (holes) {
+    Inspection::Value outerRow = valueRow(QObject::tr("Outer"), lengthInUnit(outer, unit));
+    outerRow.tip = QObject::tr("The length of the outer loop of the picked faces' boundary alone");
+    group.values.push_back(outerRow);
+    Inspection::Value innerRow = valueRow(QObject::tr("Inner"), lengthInUnit(inner, unit));
+    innerRow.tip = QObject::tr("The loops of the holes in the picked faces added together");
+    group.values.push_back(innerRow);
+  }
+  result.groups.push_back(std::move(group));
+  // The last pick's callout: at its click, on the face it picked; else at
+  // a point of it.
+  const SelectionItem& last = picks.last();
+  TopoDS_Shape lastShape;
+  try {
+    lastShape = context.itemShape(last);
+  } catch (const std::exception&) {
+    lastShape.Nullify();
+  }
+  if (!lastShape.IsNull()) {
+    std::optional<gp_Pnt> anchor = last.at ? nearestOnShape(lastShape, *last.at) : std::nullopt;
+    if (!anchor) {
+      anchor = pointOnShape(lastShape);
+    }
+    if (anchor) {
+      addPickCallout(result.readout, result.groups.back(), 1,
+                     {QObject::tr("Total area"), QObject::tr("Boundary length")}, *anchor);
+    }
+  }
+  QStringList identity;
+  for (const SelectionItem& item : picks) {
+    identity << item.logDescription() + QLatin1Char('@') + item.occurrence;
+  }
+  result.readout.identity = identity.join(QLatin1Char('\n'));
+  const QString counted = QObject::tr("%1 faces").arg(count);
+  result.text = QStringLiteral("%1<br><b>%2: %3</b><br><b>%4: %5</b>")
+                    .arg(counted, QObject::tr("Total area"), areaText, QObject::tr("Boundary length"), boundaryText);
+  result.log = QStringLiteral("%1 faces, total area %2, boundary length %3, outer %4, inner %5")
+                   .arg(count)
+                   .arg(n(area), n(boundary), n(outer), n(inner));
+  // For the history (mitcad#648): "3 faces of Body1", the Total area and
+  // the Boundary length.
+  result.record.picked =
+      owners.isEmpty() ? counted : QObject::tr("%1 of %2").arg(counted, owners.join(QStringLiteral(", ")));
+  result.record.values << QStringLiteral("%1 %2").arg(QObject::tr("Total area"), areaText)
+                       << QStringLiteral("%1 %2").arg(QObject::tr("Boundary length"), boundaryText);
+  result.record.main = boundaryText;
+  result.record.kinds = counted;
+  return result;
+}
+
+// A Ctrl + click (Cmd on macOS) on an edge while `key` holds faces
+// (InputDef::ctrlClickTurns, mitcad#5421): the edges of the boundary loop
+// of the faces of the edge's body placement that the edge lies on (the
+// outer loop or a hole's), in the loop's order; none for an edge off the
+// boundary, which stays a plain click.
+std::optional<Selection> boundaryLoopEdges(const QString& key, const SelectionItem& clicked,
+                                           const CommandState& state, const CommandContext& context) {
+  const Selection& held = state.items(key);
+  if (clicked.kind != SelectKind::Edge || held.isEmpty() ||
+      !std::all_of(held.cbegin(), held.cend(), [](const SelectionItem& item) { return item.kind == SelectKind::Face; })) {
+    return std::nullopt;
+  }
+  Selection faces;
+  for (const SelectionItem& item : held) {
+    if (item.owner == clicked.owner && item.occurrence == clicked.occurrence) {
+      faces.append(item);
+    }
+  }
+  if (faces.isEmpty()) {
+    return std::nullopt;
+  }
+  QString error;
+  const std::vector<PlacedFaceSet> sets = placedFaceSets(faces, context, error);
+  if (!error.isEmpty() || sets.size() != 1) {
+    return std::nullopt;
+  }
+  const PlacedFaceSet& set = sets.front();
+  for (const int edge : set.body->find_edges(clicked.name.toStdString())) {
+    const std::vector<int> loop = boundaryLoopOf(set.boundary, edge);
+    if (loop.empty()) {
+      continue;
+    }
+    Selection edges;
+    for (const int member : loop) {
+      SelectionItem item;
+      item.kind = SelectKind::Edge;
+      item.owner = set.owner;
+      item.name = QString::fromStdString(set.body->edge_name(member));
+      item.occurrence = set.occurrence;
+      if (!item.name.isEmpty() && !edges.contains(item)) {
+        edges.append(item);
+      }
+    }
+    qDebug().noquote() << QStringLiteral("Measure boundary loop: %1 lies on a loop of %2 edges of %3 faces")
+                              .arg(clicked.logDescription())
+                              .arg(edges.size())
+                              .arg(faces.size());
+    return edges;
+  }
+  qDebug().noquote() << QStringLiteral("Measure boundary loop: %1 is not on the boundary of the picked faces")
+                            .arg(clicked.logDescription());
+  return std::nullopt;
+}
+
+// A sheet body's Flat Pattern group under Bodies (mitcad#5421): "Body 1:
+// Flat Pattern" with its Total boundary length, Outer and Inner, or one row
+// saying why it cannot be developed; none for a body that is no sheet.
+std::optional<Inspection::Group> flatPatternGroup(int number, const QJsonObject& measured, const LengthFormat& unit) {
+  const std::vector<MeasureRow> rows =
+      flatPatternRows(measured, unit, [](const QString& text) { return modelMessage(text); });
+  if (rows.empty()) {
+    return std::nullopt;
+  }
+  Inspection::Group group;
+  group.title = QObject::tr("Body %1: Flat Pattern").arg(number);
+  for (const MeasureRow& row : rows) {
+    Inspection::Value value = valueRow(row.name, row.value);
+    value.tip = row.tip;
+    group.values.push_back(value);
+  }
+  return group;
 }
 
 // ---------------------------------------------------------------------------
@@ -2217,13 +2631,26 @@ CommandDef measureCommand() {
                                    "or points on faces")),
       // Several edges, or several sketch curves, by Ctrl + click
       // (mitcad#4419): their count and Total length, Selection 2 hidden and
-      // emptied meanwhile.
+      // emptied meanwhile. Several faces too (mitcad#5421): their Total
+      // area and Boundary length; with Tangent Chain on a face picked
+      // takes its tangent chain (the hover shows it), and a Ctrl + click
+      // on an edge of the faces' boundary turns them into the edges of its
+      // loop.
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withTooltip(QObject::tr("The item measured: a face, edge, vertex, datum or sketch item; "
-                                   "Ctrl+click adds edges"))
+                                   "Ctrl+click adds faces and edges"))
           .withVisible(geometry)
           .withSketchesBehind()
-          .withCtrlAdds(SelectKind::Edge | SelectKind::SketchCurve)
+          .withCtrlAdds(SelectKind::Face | SelectKind::Edge | SelectKind::SketchCurve)
+          .withCtrlClickTurns([](const SelectionItem& clicked, const CommandState& s, const CommandContext& context) {
+            return boundaryLoopEdges(QStringLiteral("a"), clicked, s, context);
+          })
+          .withHoverChain(SelectKind::Face, kMeasureTangentChain)
+          .withOnPick(
+              [](const SelectionItem& item, CommandState& s, const CommandContext& context) {
+                addTangentChain(QStringLiteral("a"), item, s, context);
+              },
+              false)
           .withOnChange(onePickBeside(QStringLiteral("a"), QStringLiteral("b"))),
       // After an item selected before the command, the next click is the
       // second (mitcad#3168).
@@ -2234,8 +2661,13 @@ CommandDef measureCommand() {
           })
           .withSketchesBehind()
           .withActiveAfterPreselection(),
+      // Off by default: Measure measures the item clicked (mitcad#5421).
+      checkInput(kMeasureTangentChain, QObject::tr("Tangent Chain"), false)
+          .withTooltip(QObject::tr("A face picked takes the faces that continue it smoothly, up to sharp edges"))
+          .withVisible(geometry),
       selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1)
-          .withTooltip(QObject::tr("The body measured: its volume and surface area"))
+          .withTooltip(
+              QObject::tr("The body measured: its volume and surface area, a sheet's Flat Pattern outline too"))
           .withVisible(bodies),
       selectionInput(QStringLiteral("body_b"), QObject::tr("Body 2"), SelectKind::Body, 0, 1)
           .withTooltip(QObject::tr("A second body: the distance between the two; empty: the first alone"))
@@ -2324,6 +2756,19 @@ CommandDef measureCommand() {
                          {QStringLiteral("sketch_a"), QStringLiteral("sketch_b")},
                          {kClickPoint1, kClickPoint2}};
   const auto measure = [bodies, sketches](const CommandState& state, const CommandContext& context) -> Inspection {
+    // Faces, edges and vertices of a sheet shown as its Flat Pattern are
+    // not measured on the folded sheet (mitcad#5421).
+    if (!bodies(state) && !sketches(state)) {
+      const QStringList keys = pointsOnFaces(state) ? QStringList{kClickPoint1, kClickPoint2}
+                                                    : QStringList{QStringLiteral("a"), QStringLiteral("b")};
+      const QString refusal = flatShownRefusal(state.items(keys.at(0)), state.items(keys.at(1)), context);
+      if (!refusal.isEmpty()) {
+        Inspection refused;
+        refused.error = refusal;
+        refused.record.inputs = keys;
+        return refused;
+      }
+    }
     if (pointsOnFaces(state)) {
       return measureClickedPoints(state, context); // mitcad#4114
     }
@@ -2334,9 +2779,12 @@ CommandDef measureCommand() {
                                                  : QStringList{QStringLiteral("a"), QStringLiteral("b")};
     const Selection& first = state.items(inputs.at(0));
     const Selection& second = state.items(inputs.at(1));
-    // Several edges or sketch curves in Selection 1 (mitcad#4419).
+    // Several edges or sketch curves in Selection 1 (mitcad#4419), several
+    // faces (mitcad#5421).
     if (first.size() > 1) {
-      result = measurePickSet(first, context);
+      const bool faces = std::all_of(first.cbegin(), first.cend(),
+                                     [](const SelectionItem& item) { return item.kind == SelectKind::Face; });
+      result = faces ? measureFaceSet(first, context) : measurePickSet(first, context);
       result.record.inputs = inputs;
       return result;
     }
@@ -2370,7 +2818,8 @@ CommandDef measureCommand() {
     const QJsonObject answer = context.queryObject(request);
     QStringList log;
     QStringList parts;
-    // The second pick's point of the main distance (mitcad#3551).
+    // Each pick's point of the main distance (mitcad#3551).
+    std::optional<gp_Pnt> firstEnd;
     std::optional<gp_Pnt> lastEnd;
     // Shown in the design's unit (mitcad#1165) and its display of lengths
     // (mitcad#3252); the log stays in mm.
@@ -2457,6 +2906,7 @@ CommandDef measureCommand() {
         const std::array<MeasureComponent, 3> components = measureComponents(p, q, unit);
         insertComponentRows(result.values, components);
         addDistanceReadout(result.readout, p, q, distanceReadoutRow(result.values.front()), components);
+        firstEnd = p;
         lastEnd = q;
         addDimension(builder, drawn, p, q);
         result.measurementWire = true;
@@ -2479,6 +2929,13 @@ CommandDef measureCommand() {
           const gp_Pnt p = pointOf(points.at(0));
           const gp_Pnt q = pointOf(points.at(1));
           axisRow.places = segmentPlaces(p, q);
+          // Its callout in the view too (mitcad#5213), beside the main
+          // distance's, on a leader to the dashed segment's middle, keyed
+          // by the row (hovering either lights the other).
+          axisRow.hover = true;
+          if (finitePoint(p) && finitePoint(q)) {
+            addAxisReadout(result.readout, p, q, distanceReadoutRow(axisRow));
+          }
           if (const TopoDS_Edge segment = measurementSegment(p, q); !segment.IsNull()) {
             builder.Add(guides, segment);
           }
@@ -2530,35 +2987,63 @@ CommandDef measureCommand() {
       addThreadRow(rowsB, second.first(), context);
       result.groups.push_back(pickGroup(2, pickBodies, second.first(), context, rowsB));
     }
-    // The last pick's callout in the view (mitcad#3551): at its click,
-    // placed where the model measured it; else at its own point of the
-    // distance, its point, its plane's middle, or a point of its shape.
+    // Each pick's callout in the view (mitcad#3551; mitcad#5213: the first
+    // pick's stays after the second): at its click, placed where the model
+    // measured it; else, in a pair, at its own point of the distance; else
+    // its point, its plane's middle, or a point of its shape.
     {
-      const QJsonObject item = answer.value(pair ? QStringLiteral("b") : QStringLiteral("a")).toObject();
-      const SelectionItem& last = pair ? second.first() : first.first();
-      std::optional<gp_Pnt> anchor = jsonPoint(item.value(QStringLiteral("at")));
-      if (!anchor) {
-        anchor = pair ? lastEnd : std::nullopt;
-      }
-      if (!anchor) {
-        anchor = jsonPoint(item.value(QStringLiteral("point")));
-      }
-      if (!anchor) {
-        anchor = jsonPoint(item.value(QStringLiteral("plane")).toObject().value(QStringLiteral("origin")));
-      }
-      if (!anchor) {
-        try {
-          anchor = pointOnShape(context.itemShape(last));
-        } catch (const std::exception&) {
-          anchor = std::nullopt; // no callout of it; its rows stay in the panel
+      const int picks = pair ? 2 : 1;
+      for (int number = 1; number <= picks; ++number) {
+        const QJsonObject item = answer.value(number == 2 ? QStringLiteral("b") : QStringLiteral("a")).toObject();
+        const SelectionItem& picked = number == 2 ? second.first() : first.first();
+        std::optional<gp_Pnt> anchor = jsonPoint(item.value(QStringLiteral("at")));
+        if (!anchor && pair) {
+          anchor = number == 2 ? lastEnd : firstEnd;
+        }
+        if (!anchor) {
+          anchor = jsonPoint(item.value(QStringLiteral("point")));
+        }
+        if (!anchor) {
+          anchor = jsonPoint(item.value(QStringLiteral("plane")).toObject().value(QStringLiteral("origin")));
+        }
+        if (!anchor) {
+          try {
+            anchor = pointOnShape(context.itemShape(picked));
+          } catch (const std::exception&) {
+            anchor = std::nullopt; // no callout of it; its rows stay in the panel
+          }
+        }
+        Inspection::Group& group = result.groups[static_cast<std::size_t>(number - 1)];
+        if (anchor) {
+          addPickCallout(result.readout, group, number,
+                         calloutNames(group.values, item.value(QStringLiteral("plane")).isObject()), *anchor);
         }
       }
-      Inspection::Group& group = result.groups.back();
-      if (anchor) {
-        addPickCallout(result.readout, group, pair ? 2 : 1,
-                       calloutNames(group.values, item.value(QStringLiteral("plane")).isObject()), *anchor);
-      }
       result.readout.identity = readoutIdentity(first.first(), pair ? &second.first() : nullptr);
+    }
+    // A sheet body's Flat Pattern under Bodies (mitcad#5421): its group
+    // after the bodies' own (which the callouts above count from 1), and
+    // its Outer and Inner in the log and, for one body, the history.
+    QStringList flatRecord;
+    if (pickBodies) {
+      for (int number = 1; number <= (pair ? 2 : 1); ++number) {
+        const QJsonObject item = answer.value(number == 2 ? QStringLiteral("b") : QStringLiteral("a")).toObject();
+        if (std::optional<Inspection::Group> group = flatPatternGroup(number, item, unit)) {
+          result.groups.push_back(std::move(*group));
+        }
+        const QJsonObject flat = item.value(QStringLiteral("flat_pattern")).toObject();
+        if (flat.value(QStringLiteral("outer_boundary_length")).isDouble()) {
+          const double outer = flat.value(QStringLiteral("outer_boundary_length")).toDouble();
+          const double inner = flat.value(QStringLiteral("inner_boundary_length")).toDouble();
+          log << QStringLiteral("flat pattern %1 outer %2, inner %3").arg(number).arg(n(outer), n(inner));
+          flatRecord << QObject::tr("Flat Pattern outer %1").arg(lengthInUnit(outer, unit))
+                     << QObject::tr("Flat Pattern inner %1").arg(lengthInUnit(inner, unit));
+        } else if (flat.value(QStringLiteral("refusal")).isString()) {
+          log << QStringLiteral("flat pattern %1 refused: %2")
+                     .arg(number)
+                     .arg(flat.value(QStringLiteral("detail")).toString(flat.value(QStringLiteral("refusal")).toString()));
+        }
+      }
     }
     if (axes > 0) {
       log << QStringLiteral("axis lines %1").arg(axes);
@@ -2575,6 +3060,9 @@ CommandDef measureCommand() {
     result.log = log.join(QStringLiteral(", "));
     result.record.picked = pickedNames(first.first(), second.isEmpty() ? nullptr : &second.first(), context);
     result.record.values = recordValues(answer, unit);
+    if (!pair) {
+      result.record.values << flatRecord;
+    }
     result.record.inputs = inputs;
     result.record.main = mainValue(result);
     result.record.kinds = pickedKinds(first.first(), second.isEmpty() ? nullptr : &second.first());
@@ -2853,39 +3341,94 @@ CommandDef interferenceCommand(const CommandContext& context) {
     TopoDS_Compound overlaps;
     BRep_Builder builder;
     builder.MakeCompound(overlaps);
-    QStringList rows;
+    // Each pair as a row of the panel (mitcad#5423): its two bodies, its
+    // volume, its overlap and the bodies at their placements.
+    struct PairRow {
+      std::array<QString, 2> names;
+      double cubicMillimetres = 0.0;
+      QString shownVolume;
+      TopoDS_Shape overlap;
+      Selection bodies;
+    };
+    std::vector<PairRow> found;
     QStringList log;
+    Selection listed; // every body of a listed pair, at its placement (Isolate)
     const std::vector<std::array<QString, 2>> labels = interferenceLabels(pairs);
     for (qsizetype i = 0; i < pairs.size(); ++i) {
       const QJsonObject pair = pairs.at(i).toObject();
-      const std::array<QString, 2>& names = labels[static_cast<std::size_t>(i)];
-      const double cubicMillimetres = pair.value(QStringLiteral("volume")).toDouble();
-      const QString volume = n(cubicMillimetres);
+      PairRow row;
+      row.names = labels[static_cast<std::size_t>(i)];
+      row.cubicMillimetres = pair.value(QStringLiteral("volume")).toDouble();
+      const QString volume = n(row.cubicMillimetres);
       // Shown in the design's length unit (mitcad#3391); the log stays in
       // mm³, a mm design's row as it was.
       const QString unit = model.lengthUnit();
-      const QString shownVolume = lengthUnitSize(unit) == 1.0 ? volume + QStringLiteral(" mm³")
-                                                              : volumeInUnit(cubicMillimetres, unit);
-      rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3</td></tr>")
-                  .arg(names[0].toHtmlEscaped(), names[1].toHtmlEscaped(), shownVolume);
-      log << QStringLiteral("%1 x %2: %3").arg(names[0], names[1], volume);
+      row.shownVolume = lengthUnitSize(unit) == 1.0 ? volume + QStringLiteral(" mm³")
+                                                    : volumeInUnit(row.cubicMillimetres, unit);
+      // In the order the check found the pairs.
+      log << QStringLiteral("%1 x %2: %3").arg(row.names[0], row.names[1], volume);
       // Where the two placements meet in the design (mitcad#2685).
-      const TopoDS_Shape overlap = model.analysisShape({{QStringLiteral("shape"), QStringLiteral("interference")},
-                                                        {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
-                                                        {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}});
-      if (!overlap.IsNull()) {
-        builder.Add(overlaps, overlap);
+      row.overlap = model.analysisShape({{QStringLiteral("shape"), QStringLiteral("interference")},
+                                         {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
+                                         {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}});
+      if (!row.overlap.IsNull()) {
+        builder.Add(overlaps, row.overlap);
       }
+      // The two bodies, each at the occurrence that places it (none: the
+      // root's).
+      const QJsonArray occurrences = pair.value(QStringLiteral("occurrences")).toArray();
+      for (int side = 0; side < 2; ++side) {
+        const SelectionItem body{SelectKind::Body, pair.value(side == 0 ? QStringLiteral("a") : QStringLiteral("b")).toString(),
+                                 QString(), QString(), occurrences.at(side).toString()};
+        if (body.owner.isEmpty()) {
+          continue;
+        }
+        if (!row.bodies.contains(body)) {
+          row.bodies.append(body);
+        }
+        if (!listed.contains(body)) {
+          listed.append(body);
+        }
+      }
+      found.push_back(std::move(row));
+    }
+    // Largest first (mitcad#5423); the panel's Volume title reverses them.
+    std::stable_sort(found.begin(), found.end(), [](const PairRow& a, const PairRow& b) {
+      return a.cubicMillimetres > b.cubicMillimetres;
+    });
+    QStringList rows;
+    QSet<QString> keys;
+    for (const PairRow& row : found) {
+      rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3</td></tr>")
+                  .arg(row.names[0].toHtmlEscaped(), row.names[1].toHtmlEscaped(), row.shownVolume);
+      Inspection::Value value;
+      // A row's key is its name: two pairs of the same names apart by a number.
+      value.name = QStringLiteral("%1 × %2").arg(row.names[0], row.names[1]);
+      for (int again = 2; keys.contains(value.name); ++again) {
+        value.name = QStringLiteral("%1 × %2 (%3)").arg(row.names[0], row.names[1]).arg(again);
+      }
+      keys.insert(value.name);
+      value.value = row.shownVolume;
+      value.emphasis = row.overlap;
+      value.marks = row.bodies;
+      result.values.push_back(std::move(value));
     }
     if (pairs.isEmpty()) {
       result.text = QObject::tr("No interference between %1 bodies.").arg(answer.value(QStringLiteral("bodies")).toInt());
       result.log = QStringLiteral("none");
     } else {
+      // The text too (the panel's state for an agent), in the rows' order.
       result.text = QObject::tr("%n interference(s):", nullptr, static_cast<int>(pairs.size())) +
                     QStringLiteral("<table width='100%'>%1</table>").arg(rows.join(QString()));
       result.log = log.join(QStringLiteral("; "));
       result.shape = overlaps;
       result.red = true;
+      result.columns = {QObject::tr("Pair"), QObject::tr("Volume")};
+      result.sortable = true;
+      if (!listed.isEmpty()) {
+        result.actions.push_back({QObject::tr("Isolate"),
+                                  QObject::tr("Shows only the bodies of the listed pairs until Unisolate"), listed});
+      }
     }
     return result;
   };
@@ -3243,7 +3786,7 @@ QVector<QPair<QString, QString>> printMaterials() {
 }
 
 // The printed fit parameter of the gap between bodies printed in place
-// (commands.md, "Printed fit parameters").
+// (reference/holes-machine-elements.md, "Printed fit parameters").
 const QString kPrintInPlaceGap = QStringLiteral("print_in_place_gap");
 
 // The panel's inputs from settings: the settings group's (a new analysis)

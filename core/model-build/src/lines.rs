@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Profiles along sketch lines (mitcad#1965; `commands.md`, "BUILD: profile
+//! Profiles along sketch lines (mitcad#1965; `reference/build.md`, "BUILD: profile
 //! assemblies", *Along sketch lines*): `build_place` with `lines` places one
 //! member of the chosen part along each straight line picked (lines of one
 //! or more sketches, whole sketches, `chain` adding the lines joined to

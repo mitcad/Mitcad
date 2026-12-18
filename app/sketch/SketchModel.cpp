@@ -284,7 +284,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
       p.construction = flag(e, "construction");
       p.reference = flag(e, "reference");
       p.constrained = flag(e, "fully_constrained");
-      p.derived = flag(e, "derived");
+      // An inner control point of a spline that follows its original
+      // pieces (mitcad#4153) is computed as a derived offset's is: not a
+      // point to pick or drag.
+      p.derived = flag(e, "derived") || flag(e, "fitted");
       p.axis = e.value(QStringLiteral("axis")).toString();
       points.push_back(p);
       continue;
@@ -348,8 +351,9 @@ bool SketchModel::load(const QJsonObject& sketch) {
     }
     curves.push_back(c);
   }
-  // A derived offset's spline (P4): only its ends are points to snap to and
-  // pick, its other control points are the offset's.
+  // A derived offset's spline (P4), and one that follows its original
+  // pieces (mitcad#4153): only its ends are points to snap to and pick, its
+  // other control points are the offset's or the conversion's.
   QSet<QString> ends;
   for (const CurveData& c : curves) {
     ends << c.start << c.end << c.center;
@@ -425,6 +429,8 @@ bool SketchModel::load(const QJsonObject& sketch) {
     const QJsonObject path = t.value(QStringLiteral("path")).toObject();
     text.path = path.value(QStringLiteral("curve")).toString();
     text.above = path.value(QStringLiteral("above")).toBool(true);
+    text.pathValign = path.value(QStringLiteral("valign"))
+                          .toString(text.above ? QStringLiteral("baseline") : QStringLiteral("top"));
     text.fit = flag(path, "fit");
     text.flipX = flag(t, "flip_x");
     text.flipY = flag(t, "flip_y");
@@ -606,6 +612,34 @@ bool SketchModel::load(const QJsonObject& sketch) {
     e.variableUnit = q.value(QStringLiteral("variable_unit")).toString(QStringLiteral("none"));
     equations.push_back(e);
   }
+  // Linked Convert to Curve records (mitcad#4153): `"auto"` or a number for
+  // the tolerance and Maximum Control Points.
+  curveFits.clear();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("curve_fits")).toArray()) {
+    const QJsonObject k = value.toObject();
+    CurveFitData f;
+    f.id = k.value(QStringLiteral("id")).toString();
+    for (const QJsonValue& s : k.value(QStringLiteral("sources")).toArray()) {
+      f.sources << s.toObject().value(QStringLiteral("curve")).toString();
+    }
+    for (const QJsonValue& r : k.value(QStringLiteral("results")).toArray()) {
+      f.splines << r.toObject().value(QStringLiteral("spline")).toString();
+    }
+    f.closed = flag(k, "closed");
+    const QJsonObject settings = k.value(QStringLiteral("settings")).toObject();
+    const QJsonValue tolerance = settings.value(QStringLiteral("tolerance"));
+    f.autoTolerance = !tolerance.isDouble();
+    f.tolerance = tolerance.toDouble();
+    const QJsonValue most = settings.value(QStringLiteral("max_control_points"));
+    f.maxControlPoints = most.isDouble() ? most.toInt() : 0;
+    f.keepCorners = flag(settings, "keep_corners");
+    f.cornerAngle = settings.value(QStringLiteral("corner_angle")).toDouble(30.0);
+    f.start = settings.value(QStringLiteral("start")).toString(QStringLiteral("position"));
+    f.end = settings.value(QStringLiteral("end")).toString(QStringLiteral("position"));
+    f.outOfDate = k.value(QStringLiteral("state")).toString() == QStringLiteral("out_of_date");
+    f.reason = k.value(QStringLiteral("reason_message")).toString();
+    curveFits.push_back(f);
+  }
 
   for (const QJsonValue& set : sketch.value(QStringLiteral("conflicts")).toArray()) {
     QStringList ids;
@@ -724,6 +758,24 @@ const EquationData* SketchModel::equationOf(const QString& curve) const {
   for (const EquationData& e : equations) {
     if (e.curve == curve) {
       return &e;
+    }
+  }
+  return nullptr;
+}
+
+const CurveFitData* SketchModel::curveFitOf(const QString& curve) const {
+  for (const CurveFitData& f : curveFits) {
+    if (f.splines.contains(curve)) {
+      return &f;
+    }
+  }
+  return nullptr;
+}
+
+const CurveFitData* SketchModel::outOfDateFit() const {
+  for (const CurveFitData& f : curveFits) {
+    if (f.outOfDate) {
+      return &f;
     }
   }
   return nullptr;

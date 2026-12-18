@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Side snaps in line with the frame's other profiles (mitcad#1886;
-//! `commands.md`, "BUILD: profile assemblies", *In line with other
+//! `reference/build.md`, "BUILD: profile assemblies", *In line with other
 //! profiles*): a part placed on a side may line up with a profile that
 //! does not stand on that side, one beside the target, above or below it,
 //! crossing it or standing on another member: its centre plane on that

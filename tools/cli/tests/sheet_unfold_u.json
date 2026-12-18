@@ -20,7 +20,7 @@
   {"cmd":"add_feature","def":{"type":"sheet_refold","body":"F3.b0","unfold":"F6"}},
   {"expect":{"feature":"F8","status":"ok","body":"F3.b0","volume":2702.6548245743669,"min":[-30,0,-2],"max":[5,20,18]}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1326.1946710584651,"volume":2652.3893421169302,"bounds":{"min":[-45.65486677646163,0],"max":[20.654866776461628,20]},"regions":[{}],"bends":[{"bend":{"feature":"F4","slot":0},"direction":"down","centerlines":[{}]},{"bend":{"feature":"F5","slot":0},"direction":"down","centerlines":[{}]}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1326.1946710584651,"volume":2652.3893421169302,"bounds":{"min":[-20.654866776461628,0],"max":[45.65486677646163,20]},"regions":[{}],"bends":[{"bend":{"feature":"F4","slot":0},"direction":"down","centerlines":[{}]},{"bend":{"feature":"F5","slot":0},"direction":"down","centerlines":[{}]}]}}},
   {"comment":"The flat outline is the union of every developed chart: one closed contour, no internal seams."},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"regions":[{"loops":[{}]}]}}}
 ]

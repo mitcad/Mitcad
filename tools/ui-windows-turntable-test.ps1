@@ -29,10 +29,15 @@ if ($ffmpeg) {
   $env:MITCAD_FFMPEG = $ffmpeg.Source
   $env:TURNTABLE_OUTPUT = 'MP4 video and PNG frames'
   $env:TURNTABLE_PATH = Join-Path $work 'turn.mp4'
+  $env:TURNTABLE_QUALITY_COMBO = 'turntableQuality'
+  $env:TURNTABLE_QUALITY = 'High'
 } else {
   Write-Host 'note: no ffmpeg on the PATH: the PNG frames only'
   $env:TURNTABLE_OUTPUT = 'PNG frames'
   $env:TURNTABLE_PATH = Join-Path $work 'turn-frames'
+  # Only a video has a quality: the script's Quality step picks the output again.
+  $env:TURNTABLE_QUALITY_COMBO = 'turntableOutput'
+  $env:TURNTABLE_QUALITY = 'PNG frames'
 }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '50'

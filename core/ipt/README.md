@@ -8,7 +8,7 @@ expressions, sketches, work planes and features, as the import's dump IR
 the ASM history of the B-rep record, as the `.f3d` import does, or builds
 the stored bodies as base features (`core/ffi/src/ipt_import.rs`,
 `core/ffi/src/ipt_history.rs`, the `import_ipt` command in
-[commands.md](../model-api/src/commands.md#ipt-import), `mitcad-cli
+[reference/import-export.md](../model-api/src/reference/import-export.md#ipt-import), `mitcad-cli
 import-ipt`, File › Open). It also reads `.iam` assemblies: the files they
 refer to and the occurrences that place them ([Assemblies](#assemblies)),
 which the `.iam` import makes MitCad's components and occurrences.
@@ -51,7 +51,7 @@ but not understood further.
 | `draft` | Face drafts (mitcad#2789): the drafted faces and the face their fixed edges lie on, found by their names in the history state before the draft, the pull direction and the angle, as the dump's draft (*Features* below). |
 | `rib`, `boundary_patch` | Ribs and boundary patches (mitcad#2790): a rib's curves, thickness, extent and the side it grows to as MitCad's rib; a boundary patch's sketch regions, or the region its boundary of sketch curves closes, as MitCad's patch (*Features* below). |
 | `testdata`, `testdesign` | Small parts made by these writers: two bodies of MitCad's own ASM writer (a cube and a cylinder), part number, material, inches; the cube with the records of a parameter, a sketch and an extrusion that make it; a part of a mesh feature's tetrahedron; an empty part; the cube and the cylinder with a result list that keeps the cylinder hidden; a cube of keyed faces with styles, face colours and a `Protein` package (mitcad#1367). |
-| `testassembly` | Small assemblies made by these writers and a test project of them (a top assembly as saved on another machine, a sub-assembly, parts found relative to it and by name, a missing one; hidden, grounded and suppressed occurrences; placements that mirror or scale; an assembly converted from a building model with its translation report (the page and its OLE package written here) and parts without bodies, mitcad#1913). |
+| `testassembly` | Small assemblies made by these writers and a test project of them (a top assembly as saved on another machine, a sub-assembly, parts found relative to it and by name, a missing one; hidden, grounded and suppressed occurrences; placements that mirror or scale; an assembly converted from a building model with its translation report (the page and its OLE package written here) and parts without bodies, mitcad#1913; a chain of 41 assemblies nested deeper than the import follows, each placing the next and a part, mitcad#4325). |
 | `translation` | The translation report a converted file keeps as an embedded OLE package: its source, translator and the documents made with their messages (*Converted files and their translation reports* below, mitcad#1913). |
 | `bin/mitcad-ipt-inspect` | `list`, `properties`, `segments`, `records`, `record [--raw]`, `data`, `dump`, `labels`, `stream [--raw]`, `asm`, `bodies [-v|-f]`, `result`, `history`, `parameters`, `typed`, `show`, `constraints`, `prefix`, `flags`, `design [--json]`, `profile [-v]`, `slots` (a sheet-metal group's parts too), `tree`, `find`, `assembly`, `write-test`; for the names (mitcad#242) `words` (a segment's records as u32 words), `nodes`, `names` (each feature's items with their names), `entry`, `brepnames <state>` (the faces and edges of a history state with their naming attributes), `study` (every item resolved in the state before its feature, checked against the file's own `matched` marks); `texts` (the sketch texts, their fonts and glyph contours, mitcad#414); `appearances [--json]` (the styles, defaults, assets and face colours, or the dump's appearance data, mitcad#1367); `translation` (a converted file's translation report, mitcad#1913). |
 
@@ -422,6 +422,17 @@ of several lumps, which the import with the history brings in as one
 body per lump (sources `<record>/<body record>#k`), takes its record's
 appearance and material on every lump, and each face look on the lumps
 that have the face.
+
+Each face look finds its faces through points, passing over the faces
+whose boxes lie farther than the tolerance (`Kernel::face_boxes`). A
+shell's inner faces made as offsets from their definition (mitcad#5236)
+had unbounded boxes, so every point was measured against every such face
+with an extremum search on the offset: a part of 13 such surfaces,
+placed in the two largest assemblies, spent 262–268 s of its 286–292 s
+applying its appearances, and `iam.corpus` went from 150–270 s to
+445–627 s. Faces of offsets now get boxes of their own
+(`geometry/src/query.cpp`, `offset_box`: the basis's box over the face's
+parameters grown by the distance; mitcad#5402).
 
 Not read: textures are named in the notes only, as for `.f3d` files.
 
@@ -869,7 +880,7 @@ plane the import makes, hidden as it is made (`carrier_planes`,
   model lays the text out from these outlines instead of Droid Sans, so
   the text keeps the file's shapes and stays an editable text: a new
   frame, height or alignment re-lays the stored outlines, a new string or
-  font drops them (commands.md, sketch `texts`). Left out with their reason: a text
+  font drops them (reference/sketch-geometry.md, sketch `texts`). Left out with their reason: a text
   in several fonts (`f5e9d2d7`: lines of 1.5 and 3 mm in one text, and no
   glyph contours), a font with a width factor (`11f1b478`: 0.77; MitCad's
   texts keep the font's widths), a text without a frame (not seen); the
@@ -1469,7 +1480,7 @@ body whose thread's faces carry 1e-4 to 4e-4 mm tolerances, the section
 edges of neighbouring thread faces end a few tenths of a micrometre
 apart and OCCT left the tool's pieces inside the body; an imported
 design's cuts are now retried within the join tolerance where the exact
-cut fails so (`Kernel::cut_within`, model `commands.md`, *Cuts within the
+cut fails so (`Kernel::cut_within`, model `reference/solid-features.md`, *Cuts within the
 join tolerance of imported designs*). Items before → after: `9452d970`
 Extrusion6 (a counterbore through threaded holes) 31 → 32 parametric of
 40, its result the file's state (4258.506 mm³, 2800.945 mm²);
@@ -1517,7 +1528,7 @@ thread whose base is as long as the pitch into a 38.25 mm bore 10 mm
 deep, from 2.1 mm below the part to 2.6 mm past the bore's bottom, and
 Extrusion5 joins a ring over the thread's end. MitCad's helix moves such
 a base 0.1 µm off the bore's cylinder into the bore's void so that its
-turns do not touch (the helix section of the model's `commands.md`);
+turns do not touch (the helix section of the model's `reference/sweeps-surfaces.md`);
 past the bottom that sliver lay in the material inside the cylinder and
 the coil cut a slot 0.1 µm thick there (0.024 mm³, two faces of 186 mm²),
 which the ring left as a gap (+372 mm² against the file's state). The
@@ -1567,7 +1578,7 @@ cylinder of its bodies as long as the pitch is now built as the stored
 bodies keep threads, one face per profile edge running all the turns, its
 turns meeting in one edge on that cylinder (a core beyond that side in the
 void, cut away beyond the bodies' faces; the helix section of the model's
-`commands.md`). `d9aec91e` Fillet1, the 0.2 mm rounding of Coil1's crest,
+`reference/README.md`). `d9aec91e` Fillet1, the 0.2 mm rounding of Coil1's crest,
 is parametric and verified (41 → 42 of 46): the crest is an edge between
 the flanks. `d9aec91e` Fillet4 (on Coil2's thread, also built so now)
 still falls back, on the item's time where the kernel's walk failed
@@ -1838,12 +1849,21 @@ of their history state:
 `assembly` reads `.iam` assembly files: the documents an assembly refers
 to and the occurrences that place them; the `.iam` import
 (`core/ffi/src/iam_import.rs`, the `import_iam` command in
-[commands.md](../model-api/src/commands.md#iam-import), `mitcad-cli
+[reference/import-export.md](../model-api/src/reference/import-export.md#iam-import), `mitcad-cli
 import-iam`, File › Open) makes them MitCad's components and occurrences
 and imports each part with the `.ipt` import. Claims are marked as above;
 the test corpus here is 166 assemblies of a private project tree (saved by
 releases from 2016 to 2023, 1 to 459 occurrences each, sub-assemblies
 nested up to seven deep, with the tree's 902 part files).
+
+The import follows sub-assemblies 32 levels below the top; a deeper one
+is an empty component with a warning. Its walk is a recursion of large
+frames with a part's import on top, so it runs on a thread with a 64 MiB
+stack of its own, whatever thread calls it (`core/ffi/src/assembly_stack.rs`,
+mitcad#4325: a part ten sub-assemblies deep in a converted assembly
+overflowed the 1 MiB main-thread stack of the import process on Windows).
+`cli.import_iam_nested` imports a chain of 41 assemblies
+(`testassembly::write_nested_assemblies`) on a 1 MiB main-thread stack.
 
 An assembly is a compound file with the segment database, as a part. The
 root storage's class id is `{e60f81e1-49b3-11d0-93c3-7e0706000000}`

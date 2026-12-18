@@ -29,6 +29,12 @@ $copy = Join-Path $work 'reported'
 Copy-Item -LiteralPath (Join-Path $reportedRoot 'fillet-chain-note') -Destination $copy -Recurse -Force
 $design = Get-ChildItem -LiteralPath $copy -Recurse -File -Filter '*.mitcad' | Sort-Object FullName | Select-Object -First 1
 if (-not $design) { Ui-Fail 'no design in the reported folder' }
+# Fillet6's two edges named so that they hold before and after port patch
+# 5107 (mitcad#5107), as tools/ui-fillet-chain-remark-test.sh says.
+$text = [System.IO.File]::ReadAllText($design.FullName)
+$side = '|F2:side(c21[c24+c29,c22+c25])}'
+$text = $text.Replace(')#0#1' + $side, ')' + $side + '#1').Replace(')#0#0' + $side, ')' + $side + '#0')
+[System.IO.File]::WriteAllText($design.FullName, $text, (New-Object System.Text.UTF8Encoding($false)))
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/fillet-chain-remark.mitcad-ui'

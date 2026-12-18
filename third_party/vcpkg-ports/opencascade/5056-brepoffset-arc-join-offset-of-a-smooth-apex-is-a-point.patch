@@ -1,0 +1,137 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets with rounded joins: a degenerated edge of an offset face whose
+curve stays nearer to its vertex than 2 % of the offset is a point, not
+the circle of a cone's apex, and gets no sphere (mitcad#5056).
+
+The case: a body of the `.f3d` import, a boss's end face rounded with 25
+where the rounding's contact line folds over (the file trims the fold with
+a three-sided patch below the two rolling-ball pieces of each long edge),
+then shelled 2 mm inwards with rounded joins, one plane face removed
+(BRepOffsetAPI_MakeThickSolid, Skin, tolerance 1e-6, GeomAbs_Arc). Each
+three-sided patch is a B-spline face with a degenerated edge at its apex,
+where the two pieces' contacts meet; the patch is smooth across the apex
+within about 1e-4 rad, and its vertex there has the stored body's
+tolerance, 0.0116.
+
+The thick solid raised Standard_ConstructionError without a message
+(MitCad: "the geometry kernel's offset raised an error"), late, after the
+offset shape was built: BRepOffset_MakeOffset::CorrectConicalFaces, which
+in the arc join puts a sphere at every degenerated edge of an offset face
+whose curve is longer than 1e-5 (TolApex: the outward offset of a cone's
+apex, a circle), took the offset of each patch's apex for one. That curve
+is 2e-4 mm long (the normals' turn about the apex times the offset of 2),
+well inside its vertex's tolerance; BRepOffset_Offset::Init had not taken
+it for an apex either (patch 2143: only where the offset iso is longer than
+2 % of the offset). The sphere was made with the offset as its radius,
+negative inwards, and BRepLib::SameParameter on its edge threw.
+
+- CorrectConicalFaces leaves alone, as it leaves an edge shorter than
+  TolApex, a degenerated edge whose ends and five points between lie
+  nearer to its vertex (one vertex at both ends) than 2 % of the offset,
+  Init's bound for an apex: the normals turn by less than about a degree
+  round it, so it is no cone's apex. Where the curve goes farther from
+  the vertex than the vertex's tolerance, the tolerance is widened to it,
+  so that the edge is a point as far as the shape goes (the stored body's
+  apices: 2e-4 inside 0.0116, nothing widened; a pole of revolution
+  leaving the axis 1e-4 rad from square to it: 4e-4 over 5e-7, widened).
+  A cone's apex offset outwards (its curve the offset times the cosine of
+  the half angle) keeps its sphere. Elsewhere nothing changes.
+- With MITCAD_TRACE_OFFSET_CREASE set (patch 2140's trace), each such
+  edge's distance from its vertex, the vertex's tolerance, the bound and
+  the decision are printed.
+
+With the patch the shell of that body is done and valid, 139 faces, 296
+edges and 156 vertices as the file's wall, every inner face 2 mm from the
+body (within 0.0012 at the sampled points); the file's own wall lies up to
+0.06 mm from it, where its inner faces are themselves 1.99 to 2.06 mm from
+the body (the file's offsets of B-spline faces are approximations).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5056.
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 97f914d2..62b7b817 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -94,6 +94,7 @@
+ #include <gp_Pnt.hxx>
+ #include <GProp_GProps.hxx>
+ #include <IntTools_FClass2d.hxx>
++#include <OSD_Environment.hxx>
+ #include <Precision.hxx>
+ #include <Standard_ConstructionError.hxx>
+ #include <Standard_NotImplemented.hxx>
+@@ -7796,6 +7797,35 @@ void BRepOffset_MakeOffset::UpdateFaceOffset()
+   }
+ }
+ 
++//=======================================================================
++// function : DegeneratedSpread
++// purpose  : How far the curve <theCurve> of the degenerated edge <theEdge>
++//            on an offset face (its ends and five points between) goes from
++//            the edge's vertex <theVertex> (one vertex at both ends); -1
++//            where the edge has two vertices or none (mitcad#5056).
++//=======================================================================
++static double DegeneratedSpread(const TopoDS_Edge&       theEdge,
++                                const BRepAdaptor_Curve& theCurve,
++                                TopoDS_Vertex&           theVertex)
++{
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(theEdge, aV1, aV2);
++  if (aV1.IsNull() || aV2.IsNull() || !aV1.IsSame(aV2))
++  {
++    return -1.;
++  }
++  theVertex         = aV1;
++  const gp_Pnt aP   = BRep_Tool::Pnt(aV1);
++  const double aF   = theCurve.FirstParameter();
++  const double aL   = theCurve.LastParameter();
++  double       aMax = 0.;
++  for (int i = 0; i <= 6; ++i)
++  {
++    aMax = std::max(aMax, theCurve.Value(aF + (aL - aF) * i / 6.).Distance(aP));
++  }
++  return aMax;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::CorrectConicalFaces()
+@@ -7845,6 +7875,36 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+           {
+             continue;
+           }
++          // (mitcad#5056) Nor is an edge whose curve stays nearer to its
++          // vertex than 2 % of the offset, the bound below which
++          // BRepOffset_Offset::Init takes no apex either (patch 2143): the
++          // offset of a degenerated edge across which the face is smooth
++          // within a fraction of a degree (a three-sided patch's apex), the
++          // normals turning by less than about one degree round it, not the
++          // circle of a cone's apex. No sphere is put there; the vertex's
++          // tolerance is widened to the curve where it is narrower, so that
++          // the edge is a point as far as the shape goes.
++          TopoDS_Vertex aDegVertex;
++          const double  aSpread = DegeneratedSpread(anEdge, BACurve, aDegVertex);
++          const double  aBound  = std::max(TolApex, 0.02 * std::abs(myOffset));
++          if (!OSD_Environment("MITCAD_TRACE_OFFSET_CREASE").Value().IsEmpty())
++          {
++            std::fprintf(stderr,
++                         "offset trace: degenerated edge of an offset face, its curve %g from its vertex "
++                         "(tolerance %g), the apex bound %g: %s\n",
++                         aSpread,
++                         aDegVertex.IsNull() ? -1. : BRep_Tool::Tolerance(aDegVertex),
++                         aBound,
++                         aSpread >= 0. && aSpread <= aBound ? "a point" : "an apex");
++          }
++          if (aSpread >= 0. && aSpread <= aBound)
++          {
++            if (aSpread > BRep_Tool::Tolerance(aDegVertex))
++            {
++              BRep_Builder().UpdateVertex(aDegVertex, aSpread);
++            }
++            continue;
++          }
+           // Cones.Append( aFace );
+           // Circs.Append( anEdge );
+           // TopoDS_Vertex Vdeg = TopExp::FirstVertex( anEdge );

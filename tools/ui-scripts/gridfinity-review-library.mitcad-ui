@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# The usability review's pictures of the library windows (mitcad#2866), the
+# input script of tools/ui-gridfinity-review-look.sh, on an empty design
+# with the look's Gridfinity library (review-gridfinity) fetched. The main
+# window and the dialog are resized to REVIEW_MAIN_W x REVIEW_MAIN_H and
+# REVIEW_DIALOG_W x REVIEW_DIALOG_H; the pictures go to REVIEW_SHOTS, named
+# with REVIEW_VARIANT (<layout>-<width>-<theme>). ASCII only.
+#   1. Insert from Library on the Gridfinity Bin: its form in place of the
+#      size.
+#   2. Insert: Place Component's card with the bin's options.
+#   3. Place without a pick: the bin dropped in at the origin.
+#   4. The Browser's gear on the bin: Edit Options as a tool card; closed
+#      without a change.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
+wait-idle
+key F6
+wait-idle
+
+# 1. Insert from Library: the bin's form.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+focus-widget librarySearch
+type 'Gridfinity Bin'
+wait-log '^Library browser selected review-gridfinity/gridfinity-bin: version ' 60
+wait-log '^Library form of review-gridfinity/gridfinity-bin$' 60
+wait-idle
+dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-${REVIEW_VARIANT}.png'
+
+# 2. Insert: Place Component's card with the bin's options.
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose review-gridfinity/gridfinity-bin$' 60
+focus-main
+wait-log '^Command Place Component started$' 60
+wait-log '^Placing options form of review-gridfinity/gridfinity-bin$' 60
+wait-log '^Pick places:' 60
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/placing-card-${REVIEW_VARIANT}.png'
+
+# 3. Place without a pick: dropped in at the origin.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component .* from review-gridfinity .*dropped in' 120
+capture bin '^Inserted component (.*) \([a-z]+\) from review-gridfinity '
+wait-idle
+key Escape
+wait-idle
+
+# 4. The gear on the bin's row: Edit Options as a tool card.
+mark
+hover-logged '^Browser Root/${bin:re}:1 at '
+click-logged '^Browser gear Root/${bin:re}:1 at '
+wait-log '^Browser gear click Root/' 30
+wait-log '^Command Edit Options started$' 30
+wait-log '^Edit Options form of ' 60
+wait-log '^Panel Edit Options OK at ' 30
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/edit-options-card-${REVIEW_VARIANT}.png'
+mark
+focus-main
+key Escape
+wait-log '^Edit Options closed without a change$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

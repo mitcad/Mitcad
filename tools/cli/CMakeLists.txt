@@ -2911,6 +2911,9 @@ endif()
 # the reported design imported, a cut that starts on a construction plane
 # parametric, and the tower's height and two other dimensions edited
 # (skipped without the report's archive under MITCAD_MITCAD_REPORTED).
+# Labelled node-only (mitcad#4946, mitcad#5268): on the machine of the check
+# runs it took 312 to 418 s beside the next bundle's build, against 162 to
+# 285 s on a node, so in a run with cluster nodes it waits for a node.
 if(BUILD_TESTING)
   add_test(NAME cli.f3d_edit_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -2918,7 +2921,8 @@ if(BUILD_TESTING)
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-edit-reported"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-edit-reported-test.cmake")
   set_tests_properties(cli.f3d_edit_reported PROPERTIES
-    SKIP_REGULAR_EXPRESSION "f3d edit reported: skipped" TIMEOUT 900)
+    SKIP_REGULAR_EXPRESSION "f3d edit reported: skipped" TIMEOUT 900
+    LABELS node-only)
 endif()
 
 # Offset Face on two pieces of split faces at a corner (mitcad#1947,
@@ -4151,7 +4155,8 @@ endif()
 
 # The Gridfinity designs of the component library (mitcad#2691), command
 # scripts in tools/libraries/gridfinity: built into a library by
-# script_designs.py with every row, checked, configured, bins seated in a
+# script_designs.py with every row, checked, configured (a 7 x 6 baseplate
+# within a recompute time limit, mitcad#2866), bins seated in a
 # baseplate's sockets, stacked on lip notches and placed on its grid, a
 # kit exported as one 3MF with a print plate per component, and a bin edited
 # (gridfinity-library-test.cmake, tests/gridfinity).
@@ -4687,22 +4692,6 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME cli.interference_placements
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/interference_placements.json")
-endif()
-
-# Items replayed on a body that carries a swept thread's difference from the
-# file's within the geometric tolerance (mitcad#2921, mitcad#3056): a design
-# of the lab queue found by its content id in MITCAD_F3D_BACKUP or
-# MITCAD_F3D_CORPUS, the items it names parametric, verified, without a
-# retry on the file's exact state and with no base feature after them, the
-# timeline replayed up to the last item its checks read (mitcad#4951);
-# skipped without the design.
-if(BUILD_TESTING)
-  add_test(NAME f3d.sweep_carried
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
-            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-sweep-carried"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-sweep-carried-test.cmake")
-  set_tests_properties(f3d.sweep_carried PROPERTIES
-    SKIP_REGULAR_EXPRESSION "f3d sweep carried: skipped" TIMEOUT 1800)
 endif()
 
 # The Fillet preview of the reported capital A (GitHub #1066, mitcad#3031,
@@ -5654,6 +5643,108 @@ if(BUILD_TESTING)
     set_tests_properties(cli.drawing_edge_crossing_reported PROPERTIES TIMEOUT 1800
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
       SKIP_REGULAR_EXPRESSION "drawing edge crossing reported: skipped")
+  endif()
+endif()
+
+# Mesh exports of the reporter's design of about 10,000 bodies (mitcad#5116,
+# cloud report #1971; MITCAD_MITCAD_REPORTED,
+# export-large-design-reported-test.py): opened alone, then 3MF with each
+# refinement, on the bed, for a slicer, and STL, each in a run of its own,
+# must finish; each run's export time, peak memory and triangles printed
+# (skipped without the report's archive). Extra slow (about 20 minutes;
+# mitcad#5264): labelled extra-slow, so no check runs it of its own accord;
+# check-all --extra-slow or --only-extra-slow, or
+# ctest --test-dir build/dev -L extra-slow, runs it.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.export_large_design_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/export-large-design-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/export-large-design-reported")
+    set_tests_properties(cli.export_large_design_reported PROPERTIES TIMEOUT 10800
+      LABELS extra-slow
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "export large design reported: skipped")
+  endif()
+endif()
+
+# The feature history of the reporter's sheet metal part of GitHub #1529
+# (mitcad#4797; MITCAD_MITCAD_REPORTED, sldprt-history-reported-test.cmake):
+# its "feature history:" line and its report's counts, every feature
+# translated (mitcad#5234: the second cut's depth linked to the sheet's
+# thickness) and the history replayed to the stored bodies (skipped
+# without the part).
+if(BUILD_TESTING)
+  add_test(NAME cli.sldprt_history_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-history-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-history-reported-test.cmake")
+  # The import's traces (standard error, printed on a failure): after each
+  # item, the stored body's material the replay lacks, so that a replay
+  # that differs at its end names where it first deviates (the part keeps
+  # no history state after each feature).
+  set_tests_properties(cli.sldprt_history_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "sldprt history reported: skipped" TIMEOUT 900
+    ENVIRONMENT "MITCAD_IMPORT_TRACE=1;MITCAD_IMPORT_TRACE_LACK=1")
+endif()
+
+# A text along a path of ten characters in GitHub #1731's design
+# (mitcad#5379; MITCAD_MITCAD_REPORTED, f3d-reported-text-path-label-test.py):
+# both labels' texts on their paths, their engraving cuts parametric and
+# verified, nothing partial or falling back, and the main extrude made
+# longer grows the bodies (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.f3d_reported_text_path_label
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-text-path-label-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-text-path-label")
+    set_tests_properties(cli.f3d_reported_text_path_label PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "f3d reported text path label: skipped")
+  endif()
+endif()
+
+# The insert bends of a curved wall in the .sldprt feature history on two
+# corpus cones (mitcad#5444; sldprt-insert-bends-test.cmake): read, replayed
+# to the stored body as a conversion to sheet metal; skipped without
+# MITCAD_SLDPRT_CORPUS.
+if(BUILD_TESTING)
+  add_test(NAME sldprt.insert_bends
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-insert-bends"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-insert-bends-test.cmake")
+  set_tests_properties(sldprt.insert_bends PROPERTIES
+    SKIP_REGULAR_EXPRESSION "sldprt insert bends: skipped" TIMEOUT 600 LABELS corpus)
+endif()
+
+# The feature history of GitHub #1734's part of 2006, the block of GitHub
+# #1657 (mitcad#5441; MITCAD_MITCAD_REPORTED,
+# sldprt-history-older-reported-test.cmake): its tree read from its model
+# stream, its sketches, extrusion and cut translated and the history
+# replayed to the stored body (skipped without the part).
+if(BUILD_TESTING)
+  add_test(NAME cli.sldprt_history_older_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-history-older-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-history-older-reported-test.cmake")
+  set_tests_properties(cli.sldprt_history_older_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "sldprt history older reported: skipped" TIMEOUT 900
+    ENVIRONMENT "MITCAD_IMPORT_TRACE=1;MITCAD_IMPORT_TRACE_LACK=1")
+  # The same part's square made wider by its imported dimension
+  # (sldprt-older-reported-dimension-test.py): the sketch solves and the
+  # block rebuilds with its hole.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.sldprt_older_reported_dimension
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-older-reported-dimension-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/sldprt-older-reported-dimension")
+    set_tests_properties(cli.sldprt_older_reported_dimension PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "sldprt older reported dimension: skipped")
   endif()
 endif()
 

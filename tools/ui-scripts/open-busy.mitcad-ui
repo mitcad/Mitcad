@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# mitcad#5211: an open is busy, with the wait cursor, from the file chosen
+# until the design is shown, the UI-thread part after the open's job
+# included (the edit lock, the scene, the Browser, the first fit); its
+# progress dialog gets the arrow while it shows; the cursor is released
+# once, also when the open is cancelled or fails. The runner
+# (tools/ui-open-busy-test.sh, tools/ui-windows-open-busy-test.ps1) made
+# plate.mitcad and gear.mitcad (a box each) and broken.mitcad (not a
+# design) in ${MITCAD_TEST_WORK}, and slows every feature a job computes
+# (MITCAD_TEST_RECOMPUTE_DELAY_MS), so that each open shows its progress
+# dialog. MitCad starts on an untitled design; every open replaces the
+# design of this window (Open in the current window).
+#   1. gear.mitcad, cancelled in its progress dialog: the open's cursor
+#      from the open's start, the arrow over the dialog, the cursor off
+#      after the cancel; the untitled design stays.
+#   2. broken.mitcad: the open fails; its cursor is off before the failure
+#      is said.
+#   3. plate.mitcad, to the end: the cursor stays on after the job, until
+#      the design is shown (its "Open plate.mitcad: ..." line).
+# The runner checks the lines' order in the log afterwards. All designs are
+# synthetic.
+expect-ever 'View area'
+wait-idle
+set-setting documents/openInCurrentWindow true
+
+# 1. Cancelled in its progress dialog.
+mark
+open-file '${MITCAD_TEST_WORK}/gear.mitcad'
+wait-log '^Wait cursor on: open gear\.mitcad \(depth 1\)$' 30
+wait-log '^Progress dialog shown: gear\.mitcad$' 30
+expect-log '^Wait cursor yields to a dialog: (mitcad::)?ComputeProgress \(depth 1\)$' 10
+qt-cancel-progress gear.mitcad
+wait-log '^Opening gear\.mitcad cancelled$' 30
+wait-log '^Wait cursor back after a dialog \(depth 1\)$' 10
+wait-log '^Wait cursor off: open gear\.mitcad \(depth 1\)$' 10
+wait-idle 30
+expect-no-log '^Opened .*gear\.mitcad$'
+expect-no-log '^Could not open .*gear\.mitcad'
+
+# 2. A file that is no design: the open fails.
+mark
+open-file '${MITCAD_TEST_WORK}/broken.mitcad'
+wait-log '^Could not open .*broken\.mitcad:' 30
+expect-log '^Wait cursor on: open broken\.mitcad \(depth 1\)$'
+expect-log '^Wait cursor off: open broken\.mitcad \(depth 1\)$'
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle 30
+
+# 3. To the end.
+mark
+open-file '${MITCAD_TEST_WORK}/plate.mitcad'
+wait-log '^Wait cursor on: open plate\.mitcad \(depth 1\)$' 30
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/plate\.mitcad$' 60
+wait-log '^Wait cursor off: open plate\.mitcad \(depth 1\)$' 30
+expect-log '^Open plate\.mitcad: [0-9]+ ms: '
+expect-log '^Wait cursor yields to a dialog: (mitcad::)?ComputeProgress \(depth 1\)$'
+expect-log '^Wait cursor back after a dialog \(depth 1\)$'
+wait-idle 30
+wait-log '^Wait cursor at idle: none set$' 10
+expect-never '^Wait cursor left on after '

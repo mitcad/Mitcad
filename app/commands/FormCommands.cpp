@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Forms (mitcad#1757; commands.md "Form: subdivision surfaces from a
+// Forms (mitcad#1757; reference/sweeps-surfaces.md "Form: subdivision surfaces from a
 // control cage", app/COMMANDS.md "Form"):
 //
 // - Form (the SOLID tab's CREATE menu, a section of its own): a new Form

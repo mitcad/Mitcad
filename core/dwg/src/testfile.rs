@@ -110,6 +110,7 @@ pub fn test_drawing() -> TestDrawing {
             extmin: Some([-1.0, -1.0, 0.0]),
             extmax: Some([81.732, 45.0, 31.0]),
             handseed: Some(0x100),
+            lwdisplay: None,
         },
         layers: vec![(LAYER_0, "0".into(), 7), (LAYER_TUBES, "Tubes".into(), 1)],
         blocks: vec![

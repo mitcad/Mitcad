@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: da [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Legemer Overflader Pladedele Samling Byg 3D-print Laser CNC Administrer
+expect-ribbon-labels Start Legemer Overflader Net Pladedele Samling Byg 3D-print Laser CNC Administrer
 
 command tools.search
 focus-widget commandSearchInput

@@ -70,10 +70,18 @@ walk-commands '^view[.]turntable$'
 wait-idle
 
 # part: other
+# The Mode commands (mitcad#5279) on their own, then back to Full: the last
+# of them, Play, keeps no change, and in it the commands that change the
+# design are off, so that the rest of the walk passed them by and, run in one
+# start as on Windows, Create Sketch below was off (0.93.0 Windows gate).
+walk-commands '^assemble[.]mode'
+command assemble.mode_full
+wait-log '^Mode: Full \(chosen\)$'
+wait-idle
 # Every other command but those that end the design, the window or the app,
 # undo its body, or leave it (a folder, a page, a remote); the model and
 # view parts walk theirs, and the sketch part the sketch's and drawing's.
-walk-commands '.' '^((solid|surface|construct|view|inspect|select)[.]|file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|sketch[.]|drawing[.])'
+walk-commands '.' '^((solid|surface|construct|view|inspect|select)[.]|assemble[.]mode|file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|sketch[.]|drawing[.])'
 wait-idle
 
 # part: sketch

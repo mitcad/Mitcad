@@ -511,6 +511,11 @@ Ui-ExpectNew 'Inserted component Lamp (linked) from test-mounts' 'the lamp dropp
 Ui-ExpectNew 'mount frames base (face)' 'its frame is a joint origin of its component'
 $dropped = (Bodies-Of 'Inserted component Lamp')[0]
 Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
+# The inserted component's rows come in folded (mitcad#5418): its row and
+# its Joints folder are opened to reach the frame.
+Ui-ExpectLog 'Browser inserted rows folded: Root/Lamp:1' "the lamp's rows folded"
+Ui-Step "open the lamp's row"              { Ui-ClickLogged 'Browser arrow Root/Lamp:1' }
+Ui-Step 'open its joints'                  { Ui-ClickLogged 'Browser arrow Root/Lamp:1/Joints' }
 Ui-Mark
 Ui-Step 'Joint (F11)'                      { Ui-Key 'F11' }
 Ui-ExpectNew 'Command Joint started' 'Joint started'

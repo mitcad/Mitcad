@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The library of Flex types (mitcad#1713; `commands.md`, "Flex types"):
+//! The library of Flex types (mitcad#1713; `reference/assemblies.md`, "Flex types"):
 //! the items a Flex feature is made of, kept apart from any design. There
 //! are the built-in types ([`built_in`]: generic round wires, cables and
 //! hoses of common sizes, flat cables and strips), the user's own and the

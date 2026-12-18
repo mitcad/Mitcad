@@ -8,7 +8,12 @@ One `mitcad-cli run --timings` builds, on two shafts 20 across and 30 long
 - the crossed knurl with raised points (RGE) of pitch 1.0 over the whole
   side of F1 (Knurl1, F3): pi 20 cos 30 = 54.41 rounds to 54 teeth,
   1.00767 mm apart across the grooves, 0.45345 deep;
-- a modelled M20x2.5 6g thread over the whole side of F2 (Thread1, F4).
+- a modelled M20x2.5 6g thread over the whole side of F2 (Thread1, F4);
+- the same knurl 15 long, 5 below the high end of a third shaft's side
+  (F5; Knurl2, F6, mitcad#4994): a band that ends inside its face, built
+  at once like the first, its grooves ending in walls.
+
+Each knurl must take at most `MOST_SHARE` of the thread's time.
 
 The knurl is built first, so that whatever the first heavy feature of a run
 costs once falls on it, not on the thread. Each feature's time is its
@@ -72,10 +77,19 @@ STEPS = [
     {"expect": {"feature": "Thread1", "status": "ok"}},
     {"comment": "The knurled shaft's volume from the standard's geometry."},
     {"expect": {"body": "F1.b0", "volume": KNURL_VOLUME, "tolerance": VOLUME_TOLERANCE}},
+    {"comment": "mitcad#4994: the same knurl on part of a third shaft (F5), 15 long, 5 below its high end "
+                "(Knurl2 F6): the band ends inside the face, its grooves in walls."},
+    {"cmd": "add_feature", "def": dict(SHAFT, center=[100, 0])},
+    {"cmd": "add_feature", "def": {"type": "knurl", "faces": [{"body": "F5.b0", "face": "F5:side0"}],
+                                   "form": "crossed_raised", "pitch": 1, "length": 15, "offset": 5}},
+    {"expect": {"feature": "Knurl2", "status": "ok", "body": "F5.b0",
+                "has_face": "F6:knurl_end_low(F5:side0)"}},
 ]
 
 # The steps each feature's time is made of (indices into STEPS).
-TIMED = {"knurl": (4, 5), "thread": (7, 8)}
+TIMED = {"knurl": (4, 5), "thread": (7, 8), "partial knurl": (13, 14)}
+# The knurls each held to MOST_SHARE of the thread's time.
+KNURLS = ("knurl", "partial knurl")
 
 TIMING = re.compile(r"Timing steps\[(\d+)\] [^:]*: ([0-9.]+) ms")
 
@@ -111,7 +125,8 @@ def run(cli, script, attempt):
         if line.startswith("knurl trace:") or line.startswith("boolean-trace:"):
             print(f"  run {attempt}: {line}")
     print(f"run {attempt}: crossed knurl {times['knurl']:.0f} ms, modelled M20 thread {times['thread']:.0f} ms, "
-          f"share {times['knurl'] / times['thread']:.2f}")
+          f"share {times['knurl'] / times['thread']:.2f}; on part of the shaft {times['partial knurl']:.0f} ms, "
+          f"share {times['partial knurl'] / times['thread']:.2f}")
     return times
 
 
@@ -127,17 +142,19 @@ def main():
         json.dump(STEPS, f, indent=1)
 
     best = run(options.cli, script, 1)
-    if best["knurl"] > MOST_SHARE * best["thread"]:
+    if any(best[knurl] > MOST_SHARE * best["thread"] for knurl in KNURLS):
         # Once more: a loaded machine may have slowed either feature.
         again = run(options.cli, script, 2)
         best = {name: min(best[name], again[name]) for name in best}
-    share = best["knurl"] / best["thread"]
-    if share > MOST_SHARE:
-        fail(f"the crossed knurl took {best['knurl']:.0f} ms, {share:.2f} of the modelled M20 thread's "
-             f"{best['thread']:.0f} ms (at most {MOST_SHARE:.2f} allowed)")
-    print(f"ok   the crossed knurl of pitch 1.0 on a 20 x 30 mm shaft took {best['knurl']:.0f} ms, {share:.2f} of a "
-          f"modelled M20 thread's {best['thread']:.0f} ms on the same length; its volume is the standard's "
-          f"{KNURL_VOLUME} mm3")
+    for knurl, what in zip(KNURLS, ("on a 20 x 30 mm shaft", "on 15 mm of a 20 x 30 mm shaft")):
+        share = best[knurl] / best["thread"]
+        if share > MOST_SHARE:
+            fail(f"the crossed knurl {what} took {best[knurl]:.0f} ms, {share:.2f} of the modelled M20 thread's "
+                 f"{best['thread']:.0f} ms (at most {MOST_SHARE:.2f} allowed)")
+    print(f"ok   the crossed knurl of pitch 1.0 on a 20 x 30 mm shaft took {best['knurl']:.0f} ms, "
+          f"{best['knurl'] / best['thread']:.2f} of a modelled M20 thread's {best['thread']:.0f} ms on the same "
+          f"length, on 15 mm of it {best['partial knurl']:.0f} ms ({best['partial knurl'] / best['thread']:.2f}); "
+          f"its volume is the standard's {KNURL_VOLUME} mm3")
     return 0
 
 

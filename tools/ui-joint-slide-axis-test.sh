@@ -96,7 +96,7 @@ BLOCK_AT="35, 10, 50"
 POST_AT="115, -10, 10"
 
 # check FILE "description" expectations...: the design opened by
-# mitcad-cli, with the script's commands and expectations (commands.md,
+# mitcad-cli, with the script's commands and expectations (reference/core.md,
 # "Scripts").
 check() {
   local file=$1 description=$2

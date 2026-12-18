@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Point clouds and Point Cloud Deviation (mitcad#2240,
-//! `mitcad_model::PointCloud`; see `commands.md`, "Point clouds"): the
+//! `mitcad_model::PointCloud`; see `reference/import-export.md`, "Point clouds"): the
 //! commands `insert_point_cloud`, `move_point_cloud`, `place_point_cloud`,
 //! `set_point_cloud_visible`, `rename_point_cloud` and
 //! `delete_point_cloud`, and the queries `point_clouds`,
 //! `point_cloud_points` and `point_cloud_deviation`. The point cloud tools
-//! (mitcad#2516, `mitcad_model::point_cloud_tools`; commands.md "Point
-//! cloud tools"): `align_point_cloud` with its query
+//! (mitcad#2516, `mitcad_model::point_cloud_tools`; reference/import-export.md "Point
+//! clouds"): `align_point_cloud` with its query
 //! `point_cloud_alignment`, `filter_point_cloud` and
-//! `reconstruct_point_cloud`. Survey point clouds (mitcad#3363; commands.md
+//! `reconstruct_point_cloud`. Survey point clouds (mitcad#3363; reference/import-export.md
 //! "Survey point clouds"): `insert_point_cloud`'s `all_points`, streamed
 //! from its path into a point data file, the command `extract_contours`
 //! and the query `terrain_volume`.

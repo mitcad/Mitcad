@@ -4,6 +4,7 @@
 #include <QChar>
 #include <QCoreApplication>
 #include <QSettings>
+#include <QtGlobal>
 
 #include <utility>
 
@@ -61,6 +62,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"drawing.close", QT_TRANSLATE_NOOP("RibbonLabel", "Close")},
     {"drawing.flat_pattern_view", QT_TRANSLATE_NOOP("RibbonLabel", "Flat View")},
     {"drawing.projected_view", QT_TRANSLATE_NOOP("RibbonLabel", "Projected")},
+    {"drawing.auxiliary_view", QT_TRANSLATE_NOOP("RibbonLabel", "Auxiliary")},
     {"drawing.section_view", QT_TRANSLATE_NOOP("RibbonLabel", "Section")},
     {"drawing.detail_view", QT_TRANSLATE_NOOP("RibbonLabel", "Detail")},
     {"drawing.center_mark", QT_TRANSLATE_NOOP("RibbonLabel", "Center")},
@@ -320,6 +322,9 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.kerf_cuts", QT_TRANSLATE_NOOP("RibbonLabel", "Kerf Cuts")},
     {"solid.loft", QT_TRANSLATE_NOOP("RibbonLabel", "Loft")},
     {"solid.mesh_align", QT_TRANSLATE_NOOP("RibbonLabel", "Align Mesh")},
+    // Combine Meshes, a button of the Mesh tab (mitcad#5250): its name is
+    // too long under the icon; the Mesh tab has no other Combine.
+    {"solid.mesh_combine", QT_TRANSLATE_NOOP("RibbonLabel", "Combine")},
     {"solid.mesh_decimate", QT_TRANSLATE_NOOP("RibbonLabel", "Decimate Mesh")},
     {"solid.mesh_fit_surface", QT_TRANSLATE_NOOP("RibbonLabel", "Fit Surface")},
     {"solid.mesh_offset", QT_TRANSLATE_NOOP("RibbonLabel", "Offset Mesh")},
@@ -421,6 +426,23 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"tools.preferences.cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Preferences: Git")},
     // Surface's Projected Curve (mitcad#4962), as the curves above.
     {"solid.projected_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Projected Curve")},
+    // View › Zoom to Scale… (mitcad#5164) pinned to the toolbar: the name,
+    // a shorter "to scale" where the name does not fit under the icon.
+    {"view.zoom_to_scale", QT_TRANSLATE_NOOP("RibbonLabel", "Zoom to Scale")},
+    // Optimize Design… beside Properties in Manage › Design (mitcad#5143).
+    {"file.optimize_design", QT_TRANSLATE_NOOP("RibbonLabel", "Optimize")},
+    // Select Parent and Select Child (mitcad#5212) pinned to the toolbar:
+    // the name, a shorter form ("Parent", "Child") where the name does not
+    // fit under the icon.
+    {"view.select_parent", QT_TRANSLATE_NOOP("RibbonLabel", "Select Parent")},
+    {"view.select_child", QT_TRANSLATE_NOOP("RibbonLabel", "Select Child")},
+    // The Mode's commands on the toolbar (mitcad#5279): Cycle Mode's name
+    // and the names of Play and Joints (movementLevelName, which
+    // tools/command-labels does not read) were too wide under an icon in
+    // some languages.
+    {"assemble.mode_cycle", QT_TRANSLATE_NOOP("RibbonLabel", "Cycle")},
+    {"assemble.mode_play", QT_TRANSLATE_NOOP("RibbonLabel", "Play")},
+    {"assemble.mode_joints", QT_TRANSLATE_NOOP("RibbonLabel", "Joints")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one
@@ -588,6 +610,12 @@ double ribbonLabelFontScale(int iconPercent, int textPercent) {
   return 0.85 * iconPercent / textPercent;
 }
 
-int ribbonLabelWidthLimit(int iconPixels) { return iconPixels * 5 / 2; }
+int ribbonLabelWidthLimit(int iconPixels) {
+#ifdef Q_OS_MACOS
+  return iconPixels * 31 / 10; // the system font's width
+#else
+  return iconPixels * 5 / 2;
+#endif
+}
 
 } // namespace mitcad

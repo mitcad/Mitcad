@@ -281,6 +281,9 @@ void SpaceMouseController::deviceGone() {
 void SpaceMouseController::connected(const QString& device) {
   // Another device may reach further or less far (mitcad#1720).
   m_memory = SpaceMouseMemory();
+  // Its driver's axes are read afresh (mitcad#5095).
+  m_oneAxis.reset();
+  spaceMouseStatus().driverOneAxis = false;
   cancelKeys();
   // The device's labeled keys run their commands by default when their
   // numbers are known: the rotation lock key Lock Rotation (mitcad#1910), a
@@ -445,13 +448,36 @@ void SpaceMouseController::apply() {
   m_moving = rates.moving();
   // The motion's axes in the debug log (mitcad#1720), written as the cap
   // comes to rest, before the view's own line of the motion.
+  // With it how many axes came at once (mitcad#5095), and whether the
+  // device's driver seems to keep only the axis moved most.
   if (rates.moving()) {
-    m_axesLog.add(m_axes);
+    m_axesLog.add(m_axes, spaceMouseMovingAxes(rates));
+    m_motionFromDevice = m_motionFromDevice && m_fromDevice && !m_navigated;
   } else {
+    const QString together = m_axesLog.together();
+    const int sent = m_axesLog.sentTogether();
+    const int strong = m_axesLog.strongAxes();
     const QString line = m_axesLog.take();
     if (!line.isEmpty()) {
       qDebug().noquote() << line;
+      if (!together.isEmpty()) {
+        qDebug().noquote() << together;
+      }
+      if (m_motionFromDevice) {
+        const bool before = m_oneAxis.seen();
+        m_oneAxis.motionEnded(sent, strong);
+        spaceMouseStatus().driverOneAxis = m_oneAxis.seen();
+        if (m_oneAxis.seen() && !before) {
+          qInfo().noquote() << QStringLiteral("3D mouse: the device's axes came one at a time in %1 motions along "
+                                              "several axes; its driver may keep only the axis moved most (its "
+                                              "Dominant setting)")
+                                   .arg(SpaceMouseOneAxisEvidence::kMotions);
+        } else if (!m_oneAxis.seen() && before) {
+          qInfo().noquote() << QStringLiteral("3D mouse: the device's axes came several at once again");
+        }
+      }
     }
+    m_motionFromDevice = true;
   }
   m_hooks.rates(rates);
 }

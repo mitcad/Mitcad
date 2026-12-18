@@ -467,6 +467,7 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         own_state: None,
         untranslated: None,
         faces_refused: false,
+        departure_traced: false,
         missing_fonts: Vec::new(),
         kernel_failed: false,
         start_bases: HashMap::new(),
@@ -602,6 +603,7 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             own_state: None,
             untranslated: None,
             faces_refused: false,
+            departure_traced: false,
             missing_fonts: Vec::new(),
             kernel_failed: false,
             start_bases: HashMap::new(),
@@ -1916,6 +1918,143 @@ fn a_cut_from_another_design_is_the_body_pasted_as_stored() {
         let uid: FeatureUid = paste.features[0].parse().unwrap();
         assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base", "{text}");
         assert_eq!(doc.import_note(uid), None, "{text}");
+        // The block and the body pasted; the body cut is not brought in.
+        assert_eq!(doc.bodies().len(), 2, "{text}");
+        assert!(
+            report.items.iter().all(|i| i.outcome != Outcome::Fallback),
+            "{text}"
+        );
+    }
+}
+
+/// [`RecordGeometry`] whose stored design keeps its bodies as given: under
+/// records of their own, as a component's blob keeps the bodies a later
+/// item moved into the component.
+struct DesignElsewhere {
+    history: RecordGeometry,
+    design: Vec<StoredBody<MockShape>>,
+}
+
+impl StoredGeometry<MockShape> for DesignElsewhere {
+    fn state_count(&mut self) -> usize {
+        self.history.state_count()
+    }
+
+    fn state(&mut self, index: usize) -> Result<Vec<StoredBody<MockShape>>, String> {
+        self.history.state(index)
+    }
+
+    fn item_state(&mut self, index: i64) -> Option<usize> {
+        self.history.item_state(index)
+    }
+
+    fn final_bodies(&mut self) -> Result<Vec<StoredBody<MockShape>>, String> {
+        Ok(self.design.clone())
+    }
+}
+
+/// A cut and paste of a body cut from another design (mitcad#4045) whose
+/// body pasted the stored design keeps under a record of its own
+/// (mitcad#5104: a later item moved it into a component, whose blob holds
+/// it): no body record names either of the two equal bodies the history
+/// adds in the item's state. The body the stored design keeps is the same
+/// solid as them, so the first of them is the body cut, which leaves the
+/// states from the item's on, and the base feature of the other, the body
+/// pasted, is the item's translation (parametric, read). Without that body
+/// in the stored design the route is not taken.
+#[test]
+fn a_body_cut_from_another_design_is_pasted_where_the_design_keeps_it_elsewhere() {
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference)[0].clone();
+    // The body cut and the body pasted, the same solid (see
+    // a_cut_from_another_design_is_the_body_pasted_as_stored).
+    let pasted = MockShape::imported("body pasted", 6);
+    let mut cut = pasted.clone();
+    cut.bounds = Some(mitcad_model::BoundingBox {
+        min: [20.0; 3],
+        max: [30.0; 3],
+    });
+    // Stored bodies by their ids: the block #0, the body cut #2, the body
+    // pasted #3, none of the latter two named by a body record.
+    let after = vec![block.clone(), cut, pasted.clone()];
+    let stored = |shape: &MockShape, source: &str| StoredBody {
+        shape: shape.clone(),
+        name: None,
+        source: source.to_owned(),
+        component: None,
+        id: None,
+        lineage: None,
+    };
+    for keeps_pasted in [true, false] {
+        let geometry = TestGeometry {
+            states: vec![
+                Vec::new(),
+                vec![block.clone()],
+                after.clone(),
+                after.clone(),
+            ],
+            items: HashMap::from([(1, 1), (2, 2)]),
+            ids: true,
+            ..TestGeometry::default()
+        };
+        // The stored design: the block, and the body pasted in another
+        // blob (or not at all).
+        let mut design = vec![stored(&block, "BREP.test.smbh#0")];
+        if keeps_pasted {
+            design.push(stored(&pasted, "BREP.other.smbh#1"));
+        }
+        let mut items = first.clone();
+        items.push(json!({"index": 2, "name": "CutPasteBodies1",
+                          "objectType": "CopyPasteBodies",
+                          "detail": {"sourceBody": []},
+                          "_f3d": {"base_name": "CutPasteBodies"}}));
+        let mut value = serde_json::to_value(timeline_dump(items)).unwrap();
+        value["_f3d"] = json!({"appearance": {"bodies": [
+            {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
+            {"entity": 302, "name": "Body2", "blob": "BREP.other.smbh", "record": 1}
+        ]}});
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &dump(value),
+            &mut DesignElsewhere {
+                history: RecordGeometry(geometry),
+                design,
+            },
+            &Options::default(),
+        );
+        let text = report.text();
+        assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+        let paste = &report.items[2];
+        if !keeps_pasted {
+            assert_ne!(paste.outcome, Outcome::Parametric, "{text}");
+            continue;
+        }
+        assert_eq!(paste.outcome, Outcome::Parametric, "{text}");
+        assert_eq!(
+            paste.input_provenance,
+            Some(InputProvenance::Read),
+            "{text}"
+        );
+        assert!(
+            paste
+                .note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("bodies cut from another design")),
+            "{text}"
+        );
+        let uid: FeatureUid = paste.features[0].parse().unwrap();
+        assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base", "{text}");
         // The block and the body pasted; the body cut is not brought in.
         assert_eq!(doc.bodies().len(), 2, "{text}");
         assert!(

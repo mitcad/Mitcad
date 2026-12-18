@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A BUILD part's automatic name follows its designation (mitcad#2030;
-//! `commands.md`, "BUILD: a part's automatic name"). A placed part is
+//! `reference/build.md`, "BUILD: a part's automatic name"). A placed part is
 //! named after its designation (`Profile 30x30 B8 L=300`, made unique with
 //! ` (1)`, ` (2)`, ...); when a command changes what the designation is
 //! made of (a typed length, a bound length that follows its face, an along

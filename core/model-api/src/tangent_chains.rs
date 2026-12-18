@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `tangent_chains` query (mitcad#290, see `commands.md`, "Tangent
+//! The `tangent_chains` query (mitcad#290, see `reference/dress-ups.md`, "Tangent
 //! chains"): the edges a fillet or chamfer with a tangent chain rounds
 //! together, and the faces a face tool with one takes together, for the
 //! application's hover.

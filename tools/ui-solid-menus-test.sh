@@ -14,7 +14,8 @@
 # through the real UI, in the Docked and the Floating layout: SOLID's
 # MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
 # SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY,
-# RULES and CONSTRUCT (mitcad#3955), ASSEMBLY's ASSEMBLE (mitcad#2690) and
+# RULES and CONSTRUCT (mitcad#3955), MESH's INSERT, REPAIR, MODIFY, CONVERT and
+# CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690) and
 # INSERT (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
@@ -35,8 +36,10 @@ export MITCAD_CLOUD_AVAILABLE=1
 
 MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
-MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body | Convert Mesh"
-MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
+MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body"
+# The Mesh menu: second places of the Mesh tab's tools, Convert Mesh first
+# (mitcad#5250).
+MODIFY="$MODIFY | Mesh > [Convert Mesh | Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
 MODIFY="$MODIFY | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]"
 MODIFY="$MODIFY | - | Move/Copy | Clone Body | Align"
 MODIFY="$MODIFY | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]"
@@ -46,12 +49,12 @@ ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | 
 # Pose Component (mitcad#3494), then Capture Position and Show Position
 # (mitcad#3395) end the motion section.
 ASSEMBLE="$ASSEMBLE | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position"
-ASSEMBLE="$ASSEMBLE | - | Let It Hang | - | Animate Joint | Motion Study… | Explode…"
+ASSEMBLE="$ASSEMBLE | - | Let It Hang | - | Animate Joint | Motion Study… | Explode… | - | Mode"
 # The Assembly tab's Assemble group laid out wide (mitcad#2859), then its
 # Insert group of the commands that put components in.
 ASSEMBLY_BUTTONS="solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin"
 ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint"
-ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.animate_joint, assemble.explode"
+ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.animate_joint, assemble.explode, assemble.mode"
 ASSEMBLY_INSERT="Insert from Library | Insert Component | Place Component | - | From an Open Design…"
 ASSEMBLY_INSERT="$ASSEMBLY_INSERT | Component from Web… | - | Components in This Design…"
 CONSTRUCT="Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges"
@@ -90,10 +93,16 @@ SHEET_MODIFY="$SHEET_MODIFY | - | Unfold | Refold | Flat Pattern | Show Flat Pat
 SHEET_MODIFY="$SHEET_MODIFY | - | Export Flat Pattern… | Create Drawing of Flat Pattern… | Export Bend Table…"
 RULES="Sheet Rules | Edit Sheet Rules"
 MANAGE_RULES="$RULES | - | Plastic Rules"
-DESIGN="Recompute All | Units… | - | Design Properties…"
+DESIGN="Recompute All | Units… | - | Design Properties… | Optimize Design…"
 MATERIALS="Edit Materials… | Edit Appearances…"
 LIBRARIES="Components in This Design… | Publish to Library… | Library Manager…"
 SHARE="Publish Design to MitCad Cloud… | Web Viewer… | Update Web Viewer"
+# The Mesh tab (mitcad#5250): every mesh tool a button in its group, Insert
+# Mesh a second place of Solid › Insert's.
+MESH_INSERT="Insert Mesh"
+MESH_REPAIR="Repair Mesh | Decimate Mesh | Smooth Mesh | Remove Region"
+MESH_MODIFY="Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh"
+MESH_CONVERT="Convert Mesh | Fit Surface | Mesh Section"
 
 # last_line "prefix": the last log line containing the prefix, without the
 # prefix and what is before it.
@@ -146,10 +155,16 @@ check_layout() {
   check_buttons "$layout" SURFACE/CREATE "sketch.create, surface.extrude, surface.patch"
   check_buttons "$layout" SURFACE/MODIFY "surface.trim, surface.thicken"
   check_buttons "$layout" SURFACE/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"
+  check_buttons "$layout" MESH/INSERT "insert.mesh"
+  check_buttons "$layout" MESH/REPAIR "solid.mesh_repair, solid.mesh_decimate, solid.mesh_smooth, solid.mesh_remove"
+  check_buttons "$layout" MESH/MODIFY \
+    "solid.mesh_combine, solid.mesh_offset, solid.mesh_align, solid.mesh_plane_cut, solid.mesh_segment"
+  check_buttons "$layout" MESH/CONVERT "solid.convert_mesh, solid.mesh_fit_surface, solid.mesh_section"
+  check_buttons "$layout" MESH/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"
   check_buttons "$layout" "SHEET PARTS/CREATE" "sketch.create, sheet.face, sheet.flange, sheet.bend"
   check_buttons "$layout" "SHEET PARTS/MODIFY" "sheet.unfold, sheet.flat_pattern"
   check_buttons "$layout" "SHEET PARTS/RULES" "sheet.rules"
-  check_buttons "$layout" SOLID/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one"
+  check_buttons "$layout" SOLID/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one, assemble.mode"
   check_buttons "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLY_BUTTONS"
   check_buttons "$layout" ASSEMBLY/INSERT "insert.library_component, insert.component"
   check_buttons "$layout" MANAGE/PARAMETERS "solid.parameters, manage.favorite_parameters"
@@ -158,7 +173,7 @@ check_layout() {
   check_buttons "$layout" MANAGE/LIBRARIES "tools.library_parts, tools.publish_library, tools.library_manager"
   check_buttons "$layout" MANAGE/SHARE "cloud.publish_design"
   check_buttons "$layout" MANAGE/RULES "sheet.rules, manage.plastic_rules"
-  check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, file.design_properties"
+  check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, file.design_properties, file.optimize_design"
   check_menu "$layout" SOLID/MODIFY "$MODIFY"
   check_menu "$layout" SOLID/CONSTRUCT "$CONSTRUCT"
   check_menu "$layout" SOLID/INSPECT "$INSPECT"
@@ -166,6 +181,11 @@ check_layout() {
   check_menu "$layout" SURFACE/CREATE "$SURFACE_CREATE"
   check_menu "$layout" SURFACE/MODIFY "$SURFACE_MODIFY"
   check_menu "$layout" SURFACE/CONSTRUCT "$SURFACE_CONSTRUCT"
+  check_menu "$layout" MESH/INSERT "$MESH_INSERT"
+  check_menu "$layout" MESH/REPAIR "$MESH_REPAIR"
+  check_menu "$layout" MESH/MODIFY "$MESH_MODIFY"
+  check_menu "$layout" MESH/CONVERT "$MESH_CONVERT"
+  check_menu "$layout" MESH/CONSTRUCT "$CONSTRUCT"
   check_menu "$layout" "SHEET PARTS/CREATE" "$SHEET_CREATE"
   check_menu "$layout" "SHEET PARTS/MODIFY" "$SHEET_MODIFY"
   check_menu "$layout" "SHEET PARTS/RULES" "$RULES"

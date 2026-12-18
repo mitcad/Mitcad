@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The BUILD tab (mitcad#375; the model's side in commands.md, "BUILD:
+// The BUILD tab (mitcad#375; the model's side in reference/build.md, "BUILD:
 // profile assemblies"; app/COMMANDS.md, "BUILD"): frames of slot profiles
 // with their connectors, panels and linear parts.
 //
@@ -1351,7 +1351,7 @@ Choices mitreChoices(const CommandState& state) {
 }
 
 // The auto length: the face the ray from the new end meets, as the preview
-// of the fields without a length names it (commands.md, `build_preview`'s
+// of the fields without a length names it (reference/build.md, `build_preview`'s
 // `length.target`); the fields' length binds to it in `mode`. An empty
 // target when nothing is in the way (the fields as they were); false with
 // the problem when the preview is refused. Profile's and Timber's.
@@ -1422,7 +1422,7 @@ QString toFaceNote(const SelectionItem& item, const QString& offset, const Comma
 }
 
 // The panel's fields; with an auto length the preview names its target
-// first (commands.md, `build_preview`'s `length.target`), and the length
+// first (reference/build.md, `build_preview`'s `length.target`), and the length
 // binds to it.
 Placement placement(const Shared& shared, const QString& role, const CommandState& state,
                     const CommandContext& context, const Part& part, bool profile) {
@@ -2914,7 +2914,7 @@ CommandDef placeCommand(const SharedPtr& shared, DocumentHost& host, const QStri
 // member is mostly drawn from point to point and repeated at a spacing
 // (studs at 600, joists at 400, deck boards with a gap), which Profile's
 // slot clicks do not need. Timber drives the same model commands as
-// Profile (build_place with `to`, `lie` and `spacing`; commands.md, "BUILD:
+// Profile (build_place with `to`, `lie` and `spacing`; reference/build.md, "BUILD:
 // timber construction"); the group's pickers list timber only, Profile's
 // none. Timber's modes:
 //
@@ -3104,7 +3104,7 @@ gp_Vec vectorInHost(const gp_Vec& world, const CommandContext& context) {
 
 QJsonArray vectorJson(const gp_Vec& vector) { return QJsonArray{vector.X(), vector.Y(), vector.Z()}; }
 
-// How many members a set lays out (commands.md, *Spacing sets*), for the
+// How many members a set lays out (reference/build.md, *Spacing sets*), for the
 // panel: over `span` with `width` along the set; 0 when it cannot say.
 // Boards that join (`cover` above 0, mitcad#477) step by their cover width
 // with no gap.
@@ -3140,7 +3140,7 @@ bool placesOnMember(const CommandState& state) {
   return how == kOnMember || (how == kSpacing && state.choice(kOver) != kOverFaces);
 }
 
-// The spacing's fields for build_place (commands.md, *Spacing sets*).
+// The spacing's fields for build_place (reference/build.md, *Spacing sets*).
 QJsonObject spacingFields(const CommandState& state) {
   const QString mode = state.choice(kSpacingMode).isEmpty() ? kCentre : state.choice(kSpacingMode);
   QJsonObject spacing{{QStringLiteral("mode"), mode}, {QStringLiteral("distance"), state.expression(kDistance)}};
@@ -3279,7 +3279,7 @@ PointsPlacement pointsPlacement(const Shared& shared, const CommandState& state,
 
 // A board row (or battens) over the picked supporting faces: the first
 // member by two points across them at their start, repeated along them to
-// their end (commands.md, *Spacing sets*: `along` and `length`).
+// their end (reference/build.md, *Spacing sets*: `along` and `length`).
 struct RowPlacement {
   QJsonObject fields;
   QString problem;
@@ -3903,7 +3903,7 @@ InputDef onMemberOnly(InputDef input) {
 //
 // The TIMBER group's Wall and Floor / Roof (mitcad#520; the Timber tool's
 // Frame mode before) make a wall, a floor or a roof frame from a few values
-// (build_frame; commands.md, "BUILD: timber frames"), its members of the
+// (build_frame; reference/build.md, "BUILD: timber frames"), its members of the
 // part chosen and two wood screws at each junction; Timber Frame (MODIFY)
 // lays a frame out again with other values. Each tool shows only its
 // kind's inputs; Floor / Roof chooses between its two kinds at the top.

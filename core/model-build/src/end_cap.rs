@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! End caps (mitcad#2243; `commands.md`, "BUILD: profile assemblies", *End
+//! End caps (mitcad#2243; `reference/build.md`, "BUILD: profile assemblies", *End
 //! caps*): `build_end_cap` closes ends of profiles cut to length with
 //! plates made of their sections, each a BUILD part of its own (role
 //! `end_cap`, named `<member> End Cap`) whose body is an `end_cap` feature

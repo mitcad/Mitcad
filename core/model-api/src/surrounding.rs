@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The `surrounding_bodies` query (mitcad#3114, GitHub mitcad/Mitcad#989;
-//! commands.md, "Surrounding bodies"): the bodies placed in the design
+//! reference/app-and-agents.md, "Surrounding bodies"): the bodies placed in the design
 //! whose true shortest distance to one placed body (a body in the
 //! occurrence that places it) is at most a distance, 1 mm by default,
 //! touching and overlapping ones included. The 3D view's Show Surrounding

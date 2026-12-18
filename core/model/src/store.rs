@@ -503,6 +503,11 @@ struct VariantHead {
     /// dots are where its copies are after a warm open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     element_points: Vec<Option<[f64; 3]>>,
+    /// What a pattern with a Boundary or increments made (mitcad#5454), so
+    /// that a pattern or mirror of it computed after a warm open repeats
+    /// the copies it made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copy_steps: Option<crate::features::pattern_steps::CopySteps>,
     /// Where a path pattern's copies run along its path (mitcad#3419), so
     /// that its panel shows its Start Point after a warm open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1055,6 +1060,7 @@ impl ResultStore {
                 piece_choices: output.piece_choices.clone(),
                 midsurface: output.midsurface.clone(),
                 element_points: output.element_points.clone(),
+                copy_steps: output.copy_steps.clone(),
                 path_run: output.path_run.clone(),
                 flange_sizes: output.flange_sizes.clone(),
                 setback_corners: output.setback_corners.clone(),
@@ -1414,6 +1420,7 @@ fn restore<K: Kernel>(
         piece_choices: head.piece_choices.clone(),
         midsurface: head.midsurface.clone(),
         element_points: head.element_points.clone(),
+        copy_steps: head.copy_steps.clone(),
         path_run: head.path_run.clone(),
         flange_sizes: head.flange_sizes.clone(),
         setback_corners: head.setback_corners.clone(),

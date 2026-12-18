@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The SURFACE group (mitcad#455; commands.md, "Surface modelling" and
+// The SURFACE group (mitcad#455; reference/sweeps-surfaces.md, "Surface modelling" and
 // "Patch, Stitch and Thicken"): surface bodies made by Surface Extrude,
 // Surface Revolve, Surface Sweep and Surface Loft (the solid features with
 // "surface" set), filled, sewn and made solid by Patch, Stitch and Thicken
@@ -78,23 +78,42 @@ CommandDef surfaceCommand(const char* id, const QString& name, const char* icon,
 // alone may be of several sketches (mitcad#3212, addSheetInputs). With
 // `bodyEdges` (Surface Extrude and Surface Revolve, mitcad#5020) edges of
 // one body alone too, open or closed, in one plane or not: the model's
-// `profile_edges`.
-QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches = false, bool bodyEdges = false) {
-  const SelectFilter kinds = bodyEdges ? SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Edge
-                                       : SelectKind::Profile | SelectKind::SketchCurve;
+// `profile_edges`. With `curveFeatures` (Surface Extrude and Surface
+// Revolve, mitcad#5021) a curve feature's curve too, clicked in the view or
+// the Browser: the model's `curves: {"feature"}`.
+QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches = false, bool bodyEdges = false,
+                              bool curveFeatures = false) {
+  SelectFilter kinds = SelectKind::Profile | SelectKind::SketchCurve;
+  if (bodyEdges) {
+    kinds |= SelectKind::Edge;
+  }
+  if (curveFeatures) {
+    kinds |= SelectKind::Feature;
+  }
+  const QString tooltip =
+      bodyEdges && curveFeatures
+          ? QObject::tr("Profiles' boundaries, sketch curves, edges of one body, or a curve feature's curve")
+      : bodyEdges ? QObject::tr("Profiles' boundaries, sketch curves of one sketch or several, or edges of one body")
+      : curveFeatures
+          ? QObject::tr("Profiles' boundaries, sketch curves of one sketch or several, or a curve feature's curve")
+      : acrossSketches
+          ? QObject::tr("Profiles' boundaries and sketch curves, open or closed; curves alone may be of several "
+                        "sketches")
+          : QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, of one sketch");
   InputDef profiles =
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), kinds, 1, 0)
-          .withTooltip(bodyEdges ? QObject::tr("Profiles' boundaries, sketch curves of one sketch or several, or "
-                                               "edges of one body")
-                       : acrossSketches
-                           ? QObject::tr("Profiles' boundaries and sketch curves, open or closed; curves alone "
-                                         "may be of several sketches")
-                           : QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, "
-                                         "of one sketch"))
-          .withAccepts([&context](const SelectionItem& item) {
+          .withTooltip(tooltip)
+          .withAccepts([&context, curveFeatures](const SelectionItem& item) {
+            if (item.kind == SelectKind::Feature) {
+              return curveFeatures && isFeatureCurve(item);
+            }
             return isEdgeItem(item) || planeCurveTakes(item, context);
           })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState& state) {
+            if (item.kind == SelectKind::Feature && !isFeatureCurve(item)) {
+              return QObject::tr("This feature makes no curve: pick sketch curves, profiles or a curve feature's "
+                                 "curve.");
+            }
             const Selection& held = state.items(QStringLiteral("profiles"));
             if (isEdgeItem(item)) {
               return std::all_of(held.begin(), held.end(), isEdgeItem)
@@ -105,17 +124,24 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
             if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
               return QObject::tr("Profiles holds body edges, which go alone: clear Profiles first.");
             }
+            if (item.kind == SelectKind::Feature) {
+              return QString();
+            }
             return planeCurveRefusal(item, context);
           });
   if (bodyEdges) {
-    // Edges of one body alone (mitcad#5020).
+    // Edges of one body alone (mitcad#5020); a curve feature's curve not
+    // beside them (mitcad#5021).
     profiles.withPickRule(
         nullptr, [&context](const SelectionItem& item, const CommandState& state) {
           const Selection& held = state.items(QStringLiteral("profiles"));
           if (isEdgeItem(item)) {
             return edgeJoins(item, held);
           }
-          return std::none_of(held.begin(), held.end(), isEdgeItem) && planeCurveTakes(item, context);
+          if (std::any_of(held.begin(), held.end(), isEdgeItem)) {
+            return false;
+          }
+          return item.kind == SelectKind::Feature || planeCurveTakes(item, context);
         });
   }
   return {
@@ -131,7 +157,7 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
 // sketches are one profile of curves joined across them.
 bool addSheetInputs(QJsonObject& def, const CommandState& state, const CommandContext& context, Built& result,
                     bool acrossSketches = false) {
-  const Selection& picked = state.items(QStringLiteral("profiles"));
+  Selection picked = state.items(QStringLiteral("profiles"));
   // Edges of one body alone (mitcad#5020): open or closed, in one plane
   // or not, as the model's `profile_edges`.
   QJsonObject edges;
@@ -145,13 +171,45 @@ bool addSheetInputs(QJsonObject& def, const CommandState& state, const CommandCo
     def.insert(QStringLiteral("operation"), QStringLiteral("new_body"));
     return true;
   }
+  // A curve feature's curve (mitcad#5021, sheetInputs' `curveFeatures`):
+  // one, as `curves`, beside profiles but not beside sketch curves.
+  Selection features;
+  for (qsizetype i = picked.size() - 1; i >= 0; --i) {
+    if (isFeatureCurve(picked.at(i))) {
+      features.prepend(picked.takeAt(i));
+    }
+  }
+  if (!features.isEmpty()) {
+    if (features.size() > 1) {
+      result = Built::failure(QObject::tr("Pick one curve feature's curve; join several with Composite Curve."),
+                              QStringLiteral("profiles"));
+      return false;
+    }
+    if (std::any_of(picked.begin(), picked.end(),
+                    [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; })) {
+      result = Built::failure(QObject::tr("Pick sketch curves or a curve feature's curve, not both."),
+                              QStringLiteral("profiles"));
+      return false;
+    }
+    if (!picked.isEmpty()) {
+      const QString sketch = oneSketch(picked, result, QStringLiteral("profiles"), context);
+      if (sketch.isEmpty()) {
+        return false;
+      }
+      def.insert(QStringLiteral("profiles"), profileRefsOf(picked, state, context));
+    }
+    def.insert(QStringLiteral("curves"), QJsonObject{{QStringLiteral("feature"), features.first().owner}});
+    def.insert(QStringLiteral("surface"), true);
+    def.insert(QStringLiteral("operation"), QStringLiteral("new_body"));
+    return true;
+  }
   if (acrossSketches && curvesOfSeveralSketches(picked)) {
     def.insert(QStringLiteral("profile_curves"), profileCurvesOf(picked, state.checked(QStringLiteral("chain"))));
     def.insert(QStringLiteral("surface"), true);
     def.insert(QStringLiteral("operation"), QStringLiteral("new_body"));
     return true;
   }
-  const QString sketch = oneSketch(picked, result, QStringLiteral("profiles"));
+  const QString sketch = oneSketch(picked, result, QStringLiteral("profiles"), context);
   if (sketch.isEmpty()) {
     return false;
   }
@@ -216,6 +274,15 @@ bool sheetEditable(const QJsonObject& feature, const CommandContext& context) {
          pathItems(feature.value(QStringLiteral("curves")), context).has_value();
 }
 
+// --- A curve feature's curve in Surface Extrude (mitcad#5021)
+
+// Whether Profiles hold a curve feature's curve: it lies in no sketch
+// plane, so Along gives the model's `direction` (alongOf).
+bool picksCurveFeature(const CommandState& state) {
+  const Selection& items = state.items(QStringLiteral("profiles"));
+  return std::any_of(items.begin(), items.end(), [](const SelectionItem& item) { return isFeatureCurve(item); });
+}
+
 QString sheetCount(const CommandState& state) {
   int profiles = 0;
   int curves = 0;
@@ -251,12 +318,13 @@ bool holdsEdges(const CommandState& state) {
   return std::any_of(profiles.begin(), profiles.end(), isEdgeItem);
 }
 
-// The way Surface Extrude's Along picks for body edges (mitcad#5020): a
-// straight line's direction or a plane's normal, in the design; none
-// without a pick, or without body edges in Profiles.
+// The way Surface Extrude's Along picks for body edges (mitcad#5020) or a
+// curve feature's curve (mitcad#5021): a straight line's direction or a
+// plane's normal, in the design; none without a pick, or without body
+// edges or a curve feature in Profiles.
 std::optional<gp_Dir> alongOf(const CommandState& state, const CommandContext& context) {
   const Selection& along = state.items(QStringLiteral("along"));
-  if (along.isEmpty() || !holdsEdges(state)) {
+  if (along.isEmpty() || !(holdsEdges(state) || picksCurveFeature(state))) {
     return std::nullopt;
   }
   const SelectionItem& item = along.first();
@@ -323,17 +391,24 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
                                   QObject::tr("Pushes profiles' boundaries and sketch curves into surfaces, "
                                               "without caps"));
   def.featureType = QStringLiteral("extrude");
-  // Edges of one body too (mitcad#5020).
-  def.inputs = sheetInputs(context, true, true);
+  // Edges of one body too (mitcad#5020); a curve feature's curve too
+  // (mitcad#5021), along the Along pick.
+  def.inputs = sheetInputs(context, true, true, true);
   def.inputs += {
       // The way a surface of body edges goes instead of their plane's
       // normal (mitcad#5020, the model's `direction`): edges in no one
-      // plane need one.
+      // plane need one; a curve feature's curve, in no sketch plane,
+      // always does (mitcad#5021).
       selectionInput(QStringLiteral("along"), QObject::tr("Along"), kPlaneKinds | kStraightLineKinds, 0, 1)
-          .withTooltip(QObject::tr("The way body edges go: a straight edge, an axis or a plane's normal"))
+          .withTooltip(QObject::tr("The way the surface goes: a straight edge, an axis, a sketch line or a plane's "
+                                   "normal"))
           .withAccepts([](const SelectionItem& item) { return isPlanar(item) || isStraightLine(item); })
+          .withRefusedHint([](const SelectionItem&, const CommandState&) {
+            return QObject::tr("Pick a straight edge, an axis, a sketch line or a plane: the surface goes along "
+                               "it.");
+          })
           .withoutMeshes()
-          .withVisible(holdsEdges),
+          .withVisible([](const CommandState& state) { return holdsEdges(state) || picksCurveFeature(state); }),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withTooltip(QObject::tr("One Side, Two Sides with a distance each, or Symmetric: Distance each way")),
       // Both at Preferences › General › Default distance when one is set
@@ -351,8 +426,11 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(choiceIs(QStringLiteral("direction"), kOneSide)),
   };
   def.init = newestProfile;
-  // A body's edges are a profile too (mitcad#5020).
-  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
+  // A body's edges are a profile too (mitcad#5020), and a curve feature's
+  // curve (mitcad#5021).
+  def.enabled = [&context] {
+    return hasSketches(context, true) || hasBodies(context) || hasFeatureCurves(context);
+  };
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("extrude")}};
@@ -403,6 +481,23 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
     const QJsonObject kept = state.object(QStringLiteral("kept"));
     if (kept.contains(QStringLiteral("direction"))) {
       definition.insert(QStringLiteral("direction"), kept.value(QStringLiteral("direction")));
+    }
+    // A curve feature's curve (mitcad#5021): along the Along pick's
+    // direction, or an edited extrusion's own while Along is empty.
+    if (picksCurveFeature(state)) {
+      if (!state.items(QStringLiteral("along")).isEmpty()) {
+        const std::optional<gp_Dir> way = alongOf(state, model);
+        if (!way) {
+          return Built::failure(QObject::tr("The picked item gives no direction: pick a straight edge, an axis, a "
+                                            "sketch line or a plane."),
+                                QStringLiteral("along"));
+        }
+        definition.insert(QStringLiteral("direction"), QJsonArray{way->X(), way->Y(), way->Z()});
+      } else if (!definition.contains(QStringLiteral("direction"))) {
+        return Built::failure(QObject::tr("Select what to extrude the curve feature's curve along: a straight "
+                                          "edge, an axis, a sketch line or a plane."),
+                              QStringLiteral("along"));
+      }
     }
     if (kept.value(QStringLiteral("curves_as_drawn")).toBool() && definition.contains(QStringLiteral("curves"))) {
       definition.insert(QStringLiteral("curves_as_drawn"), true);
@@ -488,8 +583,9 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
                                               "surfaces"));
   def.featureType = QStringLiteral("revolve");
   const auto partial = choiceIs(QStringLiteral("type"), QStringLiteral("angle"));
-  // Edges of one body too (mitcad#5020).
-  def.inputs = sheetInputs(context, true, true);
+  // Edges of one body too (mitcad#5020), and a curve feature's curve
+  // (mitcad#5021).
+  def.inputs = sheetInputs(context, true, true, true);
   def.inputs += {
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge, 1, 1)
@@ -513,8 +609,11 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
             return partial(s) && s.choice(QStringLiteral("direction")) == kTwoSides;
           }),
   };
-  // A body's edges are a profile too (mitcad#5020).
-  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
+  // A body's edges are a profile too (mitcad#5020), and a curve feature's
+  // curve (mitcad#5021).
+  def.enabled = [&context] {
+    return hasSketches(context, true) || hasBodies(context) || hasFeatureCurves(context);
+  };
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("revolve")}};
@@ -959,6 +1058,9 @@ std::optional<QVector<Selection>> loftSectionItems(const QJsonObject& feature, c
         return std::nullopt;
       }
       sections.append(*items);
+    } else if (type == QStringLiteral("feature_curve")) {
+      // A curve feature's curve (mitcad#5021), as the view picks it.
+      sections.append(Selection{featureCurveItem(str(section, "feature"))});
     } else if (const auto items = pathItems(section, context)) {
       sections.append(*items);
     }
@@ -981,7 +1083,7 @@ bool loftPairsEdges(const CommandState& state) {
   const Selection& items = state.items(QStringLiteral("sections"));
   return state.rows(kLoftRails) == 0 && !state.checked(QStringLiteral("closed")) &&
          std::any_of(items.begin(), items.end(), [](const SelectionItem& item) {
-           return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::Edge;
+           return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::Edge || isFeatureCurve(item);
          });
 }
 
@@ -1031,6 +1133,10 @@ LoftInputChecks surfaceLoftInputChecks(const CommandContext& context) {
     if (type == QStringLiteral("edges")) {
       return loftEdgeSectionItems(section, context).has_value();
     }
+    // A curve feature's curve (mitcad#5021), shown as its feature.
+    if (type == QStringLiteral("feature_curve")) {
+      return !str(section, "feature").isEmpty();
+    }
     return type == QStringLiteral("profile") || type == QStringLiteral("face");
   };
   checks.rail = [&context](const QJsonValue& rail) {
@@ -1066,13 +1172,23 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       // Loft's (mitcad#2345). Edges of bodies and free edges of surface
       // bodies too, those that meet one section's chain (mitcad#2395,
       // loftSectionGroups).
+      // A curve feature's curve, clicked in the view or the Browser, a
+      // section of its own among curve sections (mitcad#5021).
       selectionInput(QStringLiteral("sections"), QObject::tr("Sections"),
-                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Edge | SelectKind::Face | kPointKinds,
+                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Edge | SelectKind::Face |
+                         SelectKind::Feature | kPointKinds,
                      2, 0)
-          .withTooltip(QObject::tr("Sections in order: sketch curves or chains of edges, or profiles and faces; "
+          .withTooltip(QObject::tr("Sections in order: sketch curves, curve features, edge chains, profiles, faces; "
                                    "points first or last"))
-          .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
+          .withAccepts([&context](const SelectionItem& item) {
+            return (item.kind != SelectKind::Feature || isFeatureCurve(item)) && spatialPathTakes(item, context);
+          })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            // Another feature's row (a 3D sketch's too) is not a section:
+            // its curves are picked in the view.
+            if (item.kind == SelectKind::Feature && !isFeatureCurve(item)) {
+              return QString();
+            }
             return spatialPathRefusal(item, context);
           })
           .withOpenings(kLoftWholeOpening)
@@ -1189,6 +1305,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("face")},
                                     {QStringLiteral("body"), item.owner},
                                     {QStringLiteral("face"), item.name}});
+      } else if (isFeatureCurve(item)) {
+        // A curve feature's curve (mitcad#5021), a curve section of its
+        // own.
+        curves = true;
+        sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("feature_curve")},
+                                    {QStringLiteral("feature"), item.owner}});
       } else if (item.kind == SelectKind::SketchCurve) {
         // A planar or a 3D sketch's curve, its chain the section; with
         // Chain Selection off the picked curves alone, joined end to end
@@ -1649,7 +1771,7 @@ CommandDef patchCommand(const CommandContext& context) {
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("patch")}};
     if (!profiles.isEmpty()) {
-      if (oneSketch(profiles, result, QStringLiteral("boundary")).isEmpty()) {
+      if (oneSketch(profiles, result, QStringLiteral("boundary"), model).isEmpty()) {
         return result;
       }
       definition.insert(QStringLiteral("profiles"), profileRefsOf(profiles, state, model));
@@ -2225,10 +2347,10 @@ bool extendsToObject(const CommandState& state) {
   return state.choice(QStringLiteral("extent")) == kExtendToObject;
 }
 
-QJsonValue extendTargetOf(const Selection& items, Built& error) {
+QJsonValue extendTargetOf(const Selection& items, Built& error, const CommandContext& context) {
   const QString input = QStringLiteral("to");
   if (items.first().kind == SelectKind::SketchCurve) {
-    const QString sketch = oneSketch(items, error, input);
+    const QString sketch = oneSketch(items, error, input, context);
     for (const SelectionItem& item : items) {
       if (item.kind != SelectKind::SketchCurve) {
         error = Built::failure(QObject::tr("Select sketch curves, or one edge, face, body or plane."), input);
@@ -2279,7 +2401,7 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
                                    "its curvature")),
   };
   def.enabled = [&context] { return hasBodies(context); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("extend_surface")}};
     if (addSheetEdges(definition, state, result).isEmpty()) {
@@ -2291,7 +2413,7 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Select the object to extend up to."), QStringLiteral("to"));
       }
       Built error;
-      const QJsonValue target = extendTargetOf(to, error);
+      const QJsonValue target = extendTargetOf(to, error, model);
       if (!error.error.isEmpty()) {
         return error;
       }
@@ -2345,9 +2467,9 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("body"), QObject::tr("Surface"), SelectKind::Body, 1, 1)
           .withTooltip(QObject::tr("A surface body; a solid is cut by Split Body"))
           .withoutMeshes(),
-      toolInput(QObject::tr("Trimming Tool")),
+      toolInput(QObject::tr("Trimming Tool"), true), // a curve feature's curve too (mitcad#5358)
       checkInput(QStringLiteral("extend"), QObject::tr("Extend Trimming Tool"), true)
-          .withTooltip(QObject::tr("Extends a face or sketch curves of the tool so that they cut across the surface")),
+          .withTooltip(QObject::tr("Extends a face, sketch curves or a curve on the surface so that they cut across it")),
       toolOffsetInput(),
   };
   def.inputs += directionInputs();
@@ -2358,7 +2480,7 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
           .withActiveAfterPreselection(), // after a surface and tool selected before (mitcad#3168)
   };
   def.enabled = [&context] { return hasBodies(context); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& body = state.items(QStringLiteral("body"));
     if (body.isEmpty()) {
@@ -2366,7 +2488,7 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("trim_surface")},
                            {QStringLiteral("body"), body.first().owner}};
-    if (!addTool(definition, state, result)) {
+    if (!addTool(definition, state, result, model)) {
       return result;
     }
     QJsonArray keep;

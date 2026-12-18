@@ -2657,4 +2657,47 @@ fn the_writers_draw_a_sheet_with_its_drawings_line_widths() {
         ..LineWidths::ISO_128
     });
     assert_eq!(weight(&odd, "THIN"), Some(25));
+
+    // The DWG's layers the same (mitcad#5403: every one had the default
+    // weight and Continuous): each layer's weight and line type, the
+    // dashed pens' line types with their dashes, and line weights shown
+    // when the file is opened.
+    let dwg = |sheet: &Sheet| {
+        let file = mitcad_dwg::read(&crate::dwg::write(sheet).unwrap()).unwrap();
+        assert!(file.failed.is_empty(), "{:?}", file.failed);
+        assert_eq!(file.header.as_ref().and_then(|h| h.lwdisplay), Some(true));
+        mitcad_dwg::flat::drawing(&file)
+    };
+    for sheet in [&asme, &iso, &odd] {
+        let expected = crate::dxf::drawing(sheet);
+        let back = dwg(sheet);
+        for layer in &expected.layers {
+            let got = back
+                .layer(&layer.name)
+                .unwrap_or_else(|| panic!("{}", layer.name));
+            assert_eq!(got.lineweight, layer.lineweight, "{}", layer.name);
+            assert!(
+                got.linetype.eq_ignore_ascii_case(&layer.linetype),
+                "{}: {}",
+                layer.name,
+                got.linetype
+            );
+        }
+        assert_eq!(back.linetypes, expected.linetypes);
+    }
+    let back = dwg(&iso);
+    let layer = |name: &str| {
+        back.layer(name)
+            .map(|l| (l.lineweight, l.linetype.to_ascii_uppercase()))
+    };
+    assert_eq!(layer("VISIBLE"), Some((Some(35), "CONTINUOUS".into())));
+    assert_eq!(layer("THIN"), Some((Some(18), "CONTINUOUS".into())));
+    assert_eq!(layer("EXTRA_THICK"), Some((Some(70), "CONTINUOUS".into())));
+    assert_eq!(layer("HIDDEN"), Some((Some(18), "DASHED".into())));
+    assert_eq!(layer("TEXT"), Some((None, "CONTINUOUS".into())));
+    assert_eq!(dwg(&odd).layer("THIN").and_then(|l| l.lineweight), Some(25));
+    assert_eq!(
+        dwg(&asme).layer("VISIBLE").and_then(|l| l.lineweight),
+        Some(60)
+    );
 }

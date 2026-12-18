@@ -10,7 +10,9 @@
 # view with a Bill of Materials and a balloon on the first component):
 # Re-attach... from its right-click menu, a click on the second component,
 # and the balloon shows that component's item number, which the status
-# bar says; one undo step takes it back.
+# bar says; one undo step takes it back. Since mitcad#5246 (a front view
+# added): the hover during its Re-attach answers an edge, and a click on
+# the front view moves it there, item 2, one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-reattach-balloon-test.sh
@@ -34,5 +36,6 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'balloon re-attach driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drawing Re-attach: balloon 4 shows item 2' 'the balloon shows the new component'"'"'s number'
+ui_expect_log 'Drawing Re-attach: annotation 4 moves to view 2' 'a balloon moves to another view'
 ui_expect_log 'TestDriver: done' 'a balloon re-attached to another component and undone'
 ui_finish 'UI drawing re-attach balloon'

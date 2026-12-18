@@ -41,6 +41,10 @@ struct FinishedImage {
   double seconds = 0.0;
   QDateTime finished;
   std::uint64_t number = 0; // 1, 2, …: the window's renders in turn; 0: none yet
+  // Rendered through the view's own camera (not a shot, a named view or a
+  // row of Render All Shots): the Render workspace's Save… numbers its
+  // file (mitcad#5432).
+  bool currentView = false;
 };
 
 // The render for the log: "render 2 of 320 x 240 pixels, finished

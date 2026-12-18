@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The BUILD tab's planning (mitcad#375; `commands.md`, "BUILD: profile
+//! The BUILD tab's planning (mitcad#375; `reference/build.md`, "BUILD: profile
 //! assemblies"), a crate of its own above `mitcad-model` (mitcad#777):
 //! placing, editing, connecting, panels and removing (`place.rs`,
 //! `connect.rs`), timber members, joinery, spacing sets, frames and

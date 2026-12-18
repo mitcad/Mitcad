@@ -1898,6 +1898,7 @@ pub fn dxf(parts: &[PlacedPart], labels: bool) -> mitcad_dxf::Drawing {
                     height,
                     rotation: 0.0,
                     content: part.name.clone(),
+                    ..Default::default()
                 }),
             );
         }

@@ -8,6 +8,10 @@
 #      Component2's upper edge; one edit with its picks, one undo step; it
 #      shows item 2, and the status bar says so.
 #   2. Undo: item 1 again.
+#   3. (mitcad#5246) Re-attached to Component2's upper edge on the front
+#      view (view 2, the model's (x, z) on the sheet at (85 + x, 55 + z)):
+#      the hover answers the edge, the click moves the balloon to view 2,
+#      item 2; one undo step takes it back.
 # Run by tools/ui-drawing-reattach-balloon-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
@@ -54,6 +58,37 @@ wait-idle
 expect-undo-depth ${start} 1
 
 # 2. Undo: item 1 again, in one step.
+mark
+key ctrl+z
+wait-log '^Drawing annotations drawn: .*[|] 4 = 1$'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 3. Balloon 4 to Component2's upper edge on the front view (mitcad#5246):
+# the hover answers it, the click moves the balloon there, item 2; one
+# undo step. Balloon 4 is still selected from step 1 (the undo keeps it),
+# so its click logs no new selection.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 4 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach: annotation 4 from pick 1 of 1 on view 1$'
+wait-idle
+mark
+drawing-sheet-move 90 65
+wait-log '^Drawing hover: line at .* on view 2$'
+wait-log '^Drawing hover words: .+'
+wait-idle
+mark
+drawing-sheet-click 90 65
+wait-log '^Drawing Re-attach: annotation 4 moves to view 2$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"view":2)'
+wait-log '^Drawing Re-attach: balloon 4 shows item 2$'
+wait-log '^Drawing Re-attach done: annotation 4 balloon on view 2 = 2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
 mark
 key ctrl+z
 wait-log '^Drawing annotations drawn: .*[|] 4 = 1$'

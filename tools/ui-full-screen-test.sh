@@ -12,7 +12,10 @@
 #      View › Full Screen enter and leave full screen from a normal window
 #      (back at its place and size) and from a maximized one (maximized
 #      again); the check mark follows a full screen set on the window
-#      itself; a command's panel stays usable through the change.
+#      itself; a command's panel stays usable through the change; in full
+#      screen the workspace list, Command Search, the Create drop-down, a
+#      sketch palette's drop-down and the menu button's menu open and work
+#      (mitcad#4097, GitHub mitcad/Mitcad#1394).
 #   2. tools/ui-scripts/full-screen-custom-key.mitcad-ui, F11 saved as
 #      Toolbar Panel's own key: it stays the user's, nothing clashes, and
 #      View › Full Screen works without a key.

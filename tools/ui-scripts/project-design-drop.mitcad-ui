@@ -7,7 +7,7 @@
 # tools/ui-macos-project-design-drop-test.sh. The runner made the Local
 # project ${MITCAD_TEST_PROJECT} with assembly.mitcad (a 20 mm cube from the
 # origin, its top face at Z 20: tools/ui-scripts/project-design-drop-assembly.json),
-# bracket.mitcad (a 10 x 10 x 5 mm block, 500 mm3:
+# bracket.mitcad and washer.mitcad (each a 10 x 10 x 5 mm block, 500 mm3:
 # project-design-drop-part.json) and back.mitcad (which links
 # assembly.mitcad: project-design-drop-back.json), and opened
 # assembly.mitcad. All files are synthetic.
@@ -21,6 +21,10 @@
 #      at what is under the drop's pixel by then).
 #   3. back.mitcad (links this design) and assembly.mitcad (this design)
 #      dropped: refused in words, nothing asked, nothing inserted.
+#   4. bracket.mitcad and washer.mitcad (the same block) selected with
+#      Ctrl+click and dropped together (mitcad#5418): one question, one
+#      undo step, the dragged one at the drop and the other beside it, each
+#      Browser row folded.
 wait-idle
 capture-undo-depth before
 expect-ever '^Projects row ${MITCAD_TEST_PROJECT} at ' 30
@@ -46,6 +50,8 @@ key Return
 focus-main
 wait-log '^Insert Component: linked, whole design$' 10
 wait-log '^Inserted component bracket \(linked\) from bracket\.mitcad$' 30
+# Its Browser row comes in folded (mitcad#5418).
+wait-log '^Browser inserted rows folded: [^/]+/bracket:1$' 20
 wait-idle 30
 expect-no-log '^Projects panel: drag .* to |^Projects panel: drop of .* refused'
 expect-undo-depth ${before} 1
@@ -119,4 +125,42 @@ wait-idle
 expect-no-log '^Insert Component asked: '
 expect-undo-depth ${before} 2
 expect-model-bodies 3 9000
+
+# 4. Several designs at once (mitcad#5418): bracket.mitcad clicked,
+# washer.mitcad Ctrl+clicked, washer.mitcad dragged onto the cube's top
+# face: one Linked or Copy question for both, both in as one undo step,
+# washer.mitcad (the dragged one) at the drop's point (17, 2, 20) and
+# bracket.mitcad beside it along X, 10 mm past its box (17 + 10 + 10 = 37);
+# each Browser row folded. The point is a spot of the top face that the
+# blocks of steps 1 and 2 (10..20 and 4..14 in X and Y) neither cover nor
+# hide from the home view.
+mark
+click-logged '^Projects row ${MITCAD_TEST_PROJECT}/bracket\.mitcad at '
+click-logged '^Projects row ${MITCAD_TEST_PROJECT}/washer\.mitcad at ' left ctrl
+wait-log '^Projects panel selected 2 designs: ${MITCAD_TEST_PROJECT}/bracket\.mitcad \| ${MITCAD_TEST_PROJECT}/washer\.mitcad$' 10
+focus-main
+wait-idle
+drag-logged-to-view-point '^Projects row ${MITCAD_TEST_PROJECT}/washer\.mitcad at ' 17,2,20
+wait-log '^Projects panel: drop of ${MITCAD_TEST_PROJECT}/washer\.mitcad \| ${MITCAD_TEST_PROJECT}/bracket\.mitcad on the 3D view$' 10
+wait-log '^Projects panel: washer\.mitcad, bracket\.mitcad dropped on the 3D view at [0-9]+,[0-9]+$' 10
+wait-log '^Projects panel: washer\.mitcad goes in at the face under the drop, at ' 10
+wait-log '^Insert Component asked: 2 designs: washer\.mitcad, bracket\.mitcad$' 20
+focus-dialog '^Insert Component$' 20
+key Return
+focus-main
+wait-log '^Insert Component: 2 of 2 designs in: washer\.mitcad, bracket\.mitcad$' 30
+wait-log '^Insert Component: one undo step: Insert 2 components$' 10
+wait-log '^Browser inserted rows folded: [^/]+/washer:1$' 20
+wait-log '^Browser inserted rows folded: [^/]+/bracket[^/]*$' 20
+wait-idle 30
+expect-undo-depth ${before} 3
+expect-model-bodies 5 10000
+capture-model-number x3 '{"query":"components"}' occurrences.2.world.0.3
+capture-model-number y3 '{"query":"components"}' occurrences.2.world.1.3
+capture-model-number z3 '{"query":"components"}' occurrences.2.world.2.3
+capture-model-number x4 '{"query":"components"}' occurrences.3.world.0.3
+expect-near ${x3} 17 0 0.5
+expect-near ${y3} 2 0 0.5
+expect-near ${z3} 20 0 0.01
+expect-near ${x4} 37 0 1
 expect-never 'TestDriver: FAIL'

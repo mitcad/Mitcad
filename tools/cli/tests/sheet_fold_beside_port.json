@@ -54,5 +54,5 @@
   {"comment": "It unfolds to the L-shaped panel and its flaps."},
   {"cmd": "set_flat_pattern", "body": "F4.b0", "stationary": {"feature": "F4", "slot": 0}},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [0, -30], "max": [140, 100]}}}}
+    "result": {"status": "valid", "bounds": {"min": [-140, -30], "max": [0, 100]}}}}
 ]

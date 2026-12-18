@@ -23,4 +23,4 @@ parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8
 inferred: #4
 time limit: 220
 volume tolerance: 1e-6
-check time: 31
+check time: 47

@@ -232,6 +232,12 @@ const Allowed kAllowed[] = {
     {"moved_seams.cpp", "about = \"face \" + std::to_string(f)",
      "edges_near_seam(): a face looked at in the seam move's developer trace, printed by the Shell with "
      "MITCAD_SHELL_TRACE (mitcad#4662), not a user text"},
+    {"node_dressup.cpp", "\"%s%.4g mm3 in %.4g x %.4g x %.4g mm\"",
+     "solids_traced(): a solid's volume and box size in the tube nodes' developer trace on stderr with "
+     "MITCAD_DRESSUP_TRACE (mitcad#5074), not a point and not a user text"},
+    {"blend.cpp", "trace_line(\"conic re-cut: edge \"",
+     "trace_invalid_recut(): an edge of a re-cut that did not check valid in the dressups' developer trace "
+     "(MITCAD_DRESSUP_TRACE, mitcad#5074, collected for tests mitcad#5148), not a user text"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

@@ -2,7 +2,7 @@
 #pragma once
 
 // A sketch edit the model refuses for conflicting constraints (mitcad#1566,
-// core/model-api/src/commands.md "Conflicting constraints"): its message
+// core/model-api/src/reference/sketch-constraints.md "Conflicting constraints"): its message
 // says in words what cannot hold, and its last line lists the ids of the
 // constraints and dimensions that block the change ("[conflicts: k5, k7]",
 // "[conflicts: none]"). The application shows the message without that

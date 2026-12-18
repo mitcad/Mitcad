@@ -20,6 +20,9 @@
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QGlyphRun>
+#include <QInputMethodEvent>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -31,6 +34,11 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QTextCharFormat>
+#include <QTextDocument>
+#include <QTextLayout>
 #include <QTimer>
 
 namespace mitcad {
@@ -913,12 +921,139 @@ void TestDriver::testAssistantSetup(const QString& mode) {
   qInfo().noquote() << QStringLiteral("Assistant setup UI: %1").arg(mode);
 }
 
+// Korean in the chat panel (mitcad#4011, tools/ui-chat-hangul-test.py).
+namespace {
+
+// The characters of `text` that `font` and Qt's font fallback draw with no
+// glyph (the missing glyph, index 0), as U+XXXX, each once; spaces, control
+// and format characters and the object replacement character (a notice's
+// inline icon in its plain text) are not looked at. Each character is laid
+// out alone, as the fallback chooses a font for it.
+QJsonArray missingGlyphs(const QString& text, const QFont& font) {
+  QJsonArray missing;
+  QSet<uint> seen;
+  const QList<uint> characters = text.toUcs4();
+  for (const uint code : characters) {
+    const char32_t c = static_cast<char32_t>(code);
+    const QChar::Category category = QChar::category(c);
+    if (QChar::isSpace(c) || category == QChar::Other_Control || category == QChar::Other_Format ||
+        code == static_cast<uint>(QChar::ObjectReplacementCharacter) || seen.contains(code)) {
+      continue;
+    }
+    seen.insert(code);
+    QTextLayout layout(QString::fromUcs4(&c, 1), font);
+    layout.beginLayout();
+    layout.createLine();
+    layout.endLayout();
+    bool drawn = false;
+    bool blank = false;
+    for (const QGlyphRun& run : layout.glyphRuns()) {
+      for (const quint32 glyph : run.glyphIndexes()) {
+        drawn = true;
+        blank = blank || glyph == 0;
+      }
+    }
+    if (!drawn || blank) {
+      missing.append(QStringLiteral("U+%1").arg(code, 4, 16, QLatin1Char('0')).toUpper());
+    }
+  }
+  return missing;
+}
+
+// What a chat row shows: a Markdown answer as its document reads, rich text
+// (a problem notice) as its plain text, plain text as it is.
+QString shownText(const QLabel* label) {
+  if (label->textFormat() == Qt::MarkdownText) {
+    QTextDocument document;
+    document.setMarkdown(label->text());
+    return document.toPlainText();
+  }
+  if (label->textFormat() == Qt::RichText) {
+    QTextDocument document;
+    document.setHtml(label->text());
+    return document.toPlainText();
+  }
+  return label->text();
+}
+
+// chat-rows PATH: the shown chat panel's rows of messages, answers, notices
+// and approval cards, in their order, one JSON object a line in UTF-8:
+// `row` (its object name), `text` (the label's text as it was given),
+// `shown` (as it reads) and `missing_glyphs` (missingGlyphs of `shown` in
+// the label's font). Empty when it is fine, else what is wrong.
+QString writeChatRows(const QString& path, int* count) {
+  QWidget* panel = nullptr;
+  const QWidgetList widgets = QApplication::allWidgets();
+  for (QWidget* widget : widgets) {
+    if (widget->objectName() == QLatin1String("chatPanel") && widget->isVisible()) {
+      panel = widget;
+      break;
+    }
+  }
+  if (panel == nullptr) {
+    return QStringLiteral("no chat panel is shown");
+  }
+  static const QStringList kRows{QStringLiteral("chatUser"), QStringLiteral("chatAnswer"), QStringLiteral("chatNotice"),
+                                 QStringLiteral("chatApprovalText")};
+  QByteArray lines;
+  *count = 0;
+  const QList<QLabel*> labels = panel->findChildren<QLabel*>();
+  for (const QLabel* label : labels) {
+    if (!kRows.contains(label->objectName()) || !label->isVisibleTo(panel)) {
+      continue;
+    }
+    const QString shown = shownText(label);
+    const QJsonObject row{{QStringLiteral("row"), label->objectName()},
+                          {QStringLiteral("text"), label->text()},
+                          {QStringLiteral("shown"), shown},
+                          {QStringLiteral("missing_glyphs"), missingGlyphs(shown, label->font())}};
+    lines += QJsonDocument(row).toJson(QJsonDocument::Compact) + '\n';
+    ++*count;
+  }
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || file.write(lines) != lines.size() || !file.commit()) {
+    return QStringLiteral("the chat rows could not be written to %1").arg(QDir::toNativeSeparators(path));
+  }
+  return QString();
+}
+
+// input-method COMMIT PREEDIT: what a system input method (a Korean one
+// composing a syllable from its jamo) gives the focused field: COMMIT
+// written into it, PREEDIT shown as the text being composed after it
+// (underlined, the cursor at its end); either may be ''. Empty when it was
+// given, else what is wrong.
+QString sendInputMethod(const QString& commit, const QString& preedit) {
+  QWidget* target = QApplication::focusWidget();
+  if (target == nullptr || !target->testAttribute(Qt::WA_InputMethodEnabled)) {
+    return QStringLiteral("no field that takes an input method has the focus");
+  }
+  QList<QInputMethodEvent::Attribute> attributes;
+  if (!preedit.isEmpty()) {
+    QTextCharFormat composing;
+    composing.setFontUnderline(true);
+    attributes << QInputMethodEvent::Attribute(QInputMethodEvent::TextFormat, 0, static_cast<int>(preedit.size()),
+                                               composing);
+  }
+  attributes << QInputMethodEvent::Attribute(QInputMethodEvent::Cursor, static_cast<int>(preedit.size()), 1);
+  QInputMethodEvent event(preedit, attributes);
+  event.setCommitString(commit);
+  QCoreApplication::sendEvent(target, &event);
+  qInfo().noquote() << QStringLiteral("TestDriver: input method committed '%1', composing '%2' in %3")
+                           .arg(commit, preedit, target->objectName());
+  return QString();
+}
+
+} // namespace
+
 // This file's steps (mitcad#2173): their specs and their chain.
 namespace {
 
 const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-assistant-setup", 1, 1, TestDriver::kIdle},
     {"agent-menu", 2, 2, TestDriver::kIdle},
+    // Korean in the chat panel (mitcad#4011).
+    {"chat-rows", 1, 1, TestDriver::kIdle},
+    {"input-method", 2, 2, TestDriver::kInputOfTarget},
 };
 
 } // namespace
@@ -926,11 +1061,24 @@ const TestDriver::StepSpec kStepSpecs[] = {
 const TestDriver::StepArea TestDriver::kAssistantSteps{
     kStepSpecs, std::size(kStepSpecs), &TestDriver::runAssistantStep};
 
-void TestDriver::runAssistantStep(const QString& name, const QStringList& a, int) {
+void TestDriver::runAssistantStep(const QString& name, const QStringList& a, int line) {
   if (name == QLatin1String("expect-assistant-setup")) {
     testAssistantSetup(a.at(0));
   } else if (name == QLatin1String("agent-menu")) {
     agentMenuChoice(a.at(0), a.at(1));
+  } else if (name == QLatin1String("chat-rows")) {
+    int count = 0;
+    const QString problem = writeChatRows(a.at(0), &count);
+    if (!problem.isEmpty()) {
+      fail(line, problem);
+      return;
+    }
+    qInfo().noquote() << QStringLiteral("TestDriver: %1 chat rows written").arg(count);
+  } else if (name == QLatin1String("input-method")) {
+    const QString problem = sendInputMethod(a.at(0), a.at(1));
+    if (!problem.isEmpty()) {
+      fail(line, problem);
+    }
   }
 }
 

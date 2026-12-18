@@ -31,7 +31,7 @@ class RenderLightsOverlay;
 }
 
 // The document's render settings as a panel (mitcad#47, mitcad#54;
-// core/model-api/src/commands.md, "Render settings" and "Render lights"):
+// core/model-api/src/reference/app-and-agents.md, "Render settings" and "Render lights"):
 // the environment (a studio, outdoor or an HDR image, its strength and
 // rotation, the sun), the background, the ground, the film (exposure, view
 // transform) on one page, the user's lights (added, chosen, placed by

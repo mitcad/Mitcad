@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The Selection Filters menu stays open while its rows are ticked and
+# unticked (mitcad#5424, Cloud report #2078), on part.mitcad (a 20 mm cube,
+# opened by the runner), in the layout the runner gives:
+#   1. The SELECT group's menu, its Selection Filters opened by the
+#      keyboard and Edges chosen with Return: Edges off, and Selection
+#      Filters still the open menu, with every row; it logged its rows'
+#      places and did not close.
+# The script then stays: the runner (tools/ui-selection-filters-menu-test.sh)
+# clicks the open menu's rows with the real pointer and closes it with Esc.
+expect-ever 'View area'
+wait-idle
+mark
+click-logged '^Ribbon SOLID/SELECT at '
+wait-log '^Ribbon menu SOLID/SELECT: '
+popup 'Selection Filters/Edges'
+wait-log '^Selection filter Edges: off$'
+expect-popup-entries '^Unrestricted [|] Only [|] Bodies [|] Faces [|] Edges [|] Vertices [|] Profiles [|] Sketch Curves [|] Sketch Points [|] Construction Geometry [|] Select All Filters$'
+# The rows' names in parentheses: the driver logs each step's line, and the
+# runner's clicks take the last line with "row Bodies at " in the log.
+wait-log '^Menu Selection Filters row (Bodies) at [0-9]+,[0-9]+$'
+wait-log '^Menu Selection Filters row (Select All Filters) at [0-9]+,[0-9]+$'
+expect-no-log '^Menu Selection Filters hidden$'
+stay

@@ -180,12 +180,14 @@ std::optional<PointsChoice> askPointsInsert(QWidget* parent, const QString& file
 // Insert Mesh: millimetres per unit of the file, and whether the mesh
 // bodies are converted to solids by Convert Mesh's Faceted Solid
 // (mitcad#1082) with its weld tolerance (mm) and merge angle (degrees);
-// the choice to convert is remembered.
+// the choice to convert is remembered. `toOrigin`: Move to origin
+// (mitcad#5435), import_file's `to_origin`, remembered too.
 struct MeshInsertChoice {
   double unitMillimetres = 1.0;
   bool convert = false;
   double tolerance = 0.01;
   double angleDegrees = 0.5;
+  bool toOrigin = false;
 };
 std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& file);
 

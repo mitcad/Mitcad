@@ -87,7 +87,10 @@ between the wall and the strip's end face keeps the cap's old top vertex
 where that face grows up to the rounding. That is the end of a ride on a
 narrow face's far edge as OCCT makes it (a ledge 2 by 1 against a straight
 wall, without the corner, rounded alone, has it at both ends), not this
-patch's piece (mitcad#5082). A ledge of that width and length rounded with
+patch's piece. Port patch 5082 makes that edge whole
+([fillet-edge-overflow.md](fillet-edge-overflow.md#5082-chfi3d-ride-end-face-edge-with-the-wall-grown-whole)):
+with it the design's state gives the file's 337 edges and 210 vertices,
+and the other version the file's 403 and 256. A ledge of that width and length rounded with
 exactly 3 failed to start, with or without the corner, while 2.9 and 3.1
 built: the start's search took the wall's start point from a ball it
 rejected, which at the cap's height touches the wall exactly on the rounded

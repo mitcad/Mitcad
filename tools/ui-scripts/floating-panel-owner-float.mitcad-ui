@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# The floated panels owned by the main window as the window system holds
+# them (mitcad#4368, after mitcad#4326; GitHub mitcad/Mitcad#1488), the
+# first start with nothing kept, Docked:
+#   1. the Browser floated with its Float button;
+#   2. the Command panel floated at a place;
+#   3. the Timeline floated, hidden from View › Panels and shown again
+#      from there.
+# Each panel's native window is then owned by the main window's, out of
+# the task bar, and a normal window (expect-dock-owned: X11
+# WM_TRANSIENT_FOR, _NET_WM_STATE_SKIP_TASKBAR, _NET_WM_WINDOW_TYPE_NORMAL;
+# Windows GW_OWNER, no WS_EX_APPWINDOW). The script then waits for the file
+# ${MITCAD_PANEL_OWNER_READ}/float: the Linux runner makes it once it has
+# read the same windows again with xprop, the Windows runner before the
+# start. MitCad keeps the floating panels when it ends, for
+# floating-panel-owner-restored.mitcad-ui.
+# Run by tools/ui-floating-panel-owner-test.sh (Linux) and
+# tools/ui-windows-floating-panel-owner-test.ps1 (Windows).
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+sleep 300
+wait-idle
+
+# 1. The Browser with its Float button.
+dock-float-button browserDock
+expect-dock-area browserDock floating
+sleep 300
+wait-idle
+
+# 2. The Command panel floated at a place. The places lie wholly on the
+# smallest test screen, the Windows build VM's 1024x768 (Linux's Xvfb is
+# 1600x1000): a floating panel kept off its screen is docked at the next
+# start (floatingFrameStays), and the restored run expects all three
+# floating (0.93.0 Windows gate).
+dock-float commandDock 560 60 420 600
+expect-dock-area commandDock floating
+sleep 300
+wait-idle
+
+# 3. The Timeline floated, hidden and shown again from View › Panels.
+dock-float timelineDock 100 560 700 160
+expect-dock-area timelineDock floating
+sleep 300
+wait-idle
+menu View/Panels/Timeline
+expect-dock timelineDock hidden
+sleep 300
+wait-idle
+menu View/Panels/Timeline
+expect-dock timelineDock shown
+sleep 500
+wait-idle
+
+# Each one's native window as the window system holds it.
+expect-dock-owned browserDock
+expect-dock-owned commandDock
+expect-dock-owned timelineDock
+expect-file '${MITCAD_PANEL_OWNER_READ}/float' 30
+expect-never 'TestDriver: FAIL'

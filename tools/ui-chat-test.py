@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/agent app/mcp/ChatGate.hpp app/mcp/LiveServer.cpp app/mcp/AgentIndicator.cpp app/mcp/AssistantSetup.cpp
+# check-all sources: app/agent app/mcp/ChatGate.hpp app/mcp/LiveServer.cpp app/mcp/EndpointLimits.cpp app/mcp/AgentIndicator.cpp app/mcp/AssistantSetup.cpp
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/TitleBar.cpp app/tests/chat_test_agent.cpp
 # check-all sources: core/mcp/src/chat core/mcp/src/guide.rs core/mcp/guide core/ffi/src/chat.rs tools/cli/mcp.cpp tools/cli/mcp-connect.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverAssistant.cpp
@@ -92,6 +92,12 @@ discovery and chat folders:
             to fix and marks both, the other is not offered instead, How to
             fix names the shared sign-in, Open Claude Desktop opens its link,
             and the other entry chosen shows the same error and line
+  full      MitCad's listener full (mitcad#5208): eight assistants
+            connected through the real bridge; a ninth one's tool call is
+            answered "too many assistants", not "not running"; the chat's
+            Codex still connects its own bridge and adds two boxes; a
+            server Codex started beside it is named once; MitCad quitting
+            with the idle chat deletes no running process
   account   each agent (mitcad#1126): an account failure (a message queued
             meanwhile is not sent and says so), How to fix, Check again
             failing for the account, for the network (the account's reason
@@ -132,6 +138,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -155,12 +162,93 @@ def install_stub(stub, clients, name="claude"):
     target.chmod(0o755)
 
 
+# The test driver's pacing of this test's own runs (mitcad#5330): a 10 ms
+# tick and a 50 ms settle after an input instead of the driver's 50 and
+# 250 ms. main() sets it; the tests that import run() (Sign in Again, the
+# groups' look, the Korean round trip) keep the driver's default. MITCAD_TEST_STEP_MS and
+# MITCAD_TEST_SETTLE_MS given by the caller win. The focus races the settle
+# once covered (mitcad#4381) wait for the X server's time in the driver
+# (TestInputTime); the steps that wait for something outside the app wait
+# for its signal (wait-log, expect-file), not for a pause.
+# The chat panel looks for a missing agent every 250 ms instead of 3 s
+# (MITCAD_TEST_CHAT_POLL_MS): five steps wait for an agent found meanwhile
+# (floating, both account runs, ollama, acp). The driver's step times
+# (MITCAD_TEST_STEP_TIMES) go into each run's log, and every run's seconds
+# into run-times.txt beside the logs: where the test's time goes.
+PACING = {}
+FAST_PACING = {"MITCAD_TEST_STEP_MS": "10", "MITCAD_TEST_SETTLE_MS": "50", "MITCAD_TEST_CHAT_POLL_MS": "250",
+               "MITCAD_TEST_STEP_TIMES": "1"}
+# Each run's times (RunTime) and the test's parts with their start
+# (mitcad#5330): run-times.txt splits the test's time into the parts, each
+# part into its runs and the harness's own time between them, each run into
+# its steps and the application's start and exit.
+RUN_TIMES = []
+PARTS = []
+
+
+def part(name):
+    """The runs from here on belong to the test's part name."""
+    PARTS.append((name, time.monotonic()))
+
+
+class RunTime:
+    """One run's seconds from its log's step times (MITCAD_TEST_STEP_TIMES):
+    the steps from the first to "done", the rest the application's start and
+    exit, and the slowest step."""
+
+    def __init__(self, name, seconds, log_path):
+        self.part = PARTS[-1][0] if PARTS else ""
+        self.name = name
+        self.seconds = seconds
+        self.steps = 0
+        self.step_seconds = 0.0
+        self.slowest = 0.0
+        self.slowest_step = ""
+        times = []
+        step = ""
+        try:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        for line in text.splitlines():
+            if line.startswith("TestDriver: time "):
+                try:
+                    at = float(line.split()[2])
+                except (IndexError, ValueError):
+                    continue
+                if times and at - times[-1] > self.slowest:
+                    self.slowest, self.slowest_step = at - times[-1], step
+                times.append(at)
+            elif line.startswith("TestDriver: line "):
+                step = line[len("TestDriver: "):]
+                self.steps += 1
+        if len(times) > 1:
+            self.step_seconds = times[-1] - times[0]
+
+    def __str__(self):
+        text = "%-26s %6.1f s: start and exit %5.1f s, %3d steps %5.1f s" % (
+            self.name, self.seconds, self.seconds - self.step_seconds, self.steps, self.step_seconds)
+        if self.slowest_step:
+            text += ", slowest %.1f s (%s)" % (self.slowest, self.slowest_step[:90])
+        return text
+
+
+def logged(text, start):
+    """Whether the application itself logged a line starting with start.
+    The test driver's echo of a script step ("TestDriver: line 10: wait-log
+    '...'") quotes the same words mid-line, so an on_log gate that searched
+    the whole log passed before the application showed them (mitcad#5329)."""
+    return any(line.startswith(start) for line in text.splitlines())
+
+
 def run(app, name, work, out, chrome, script, extra_args=(), on_log=None, timeout=300, extra_env=None):
     env = dict(os.environ)
     # The API agents' keys stay out of the user's keychain (phase 2).
     env.pop("ANTHROPIC_API_KEY", None)
     env["MITCAD_TEST_KEYCHAIN"] = "off"
-    env.update(extra_env or {})
+    # Codex's configuration is the run's own (mitcad#5208: the chat turns
+    # off the MCP servers of the config.toml there).
+    env["CODEX_HOME"] = str(work / "codex-home")
     for variable in ("MITCAD_SETTINGS_DIR", "MITCAD_AUTOSAVE_DIR", "MITCAD_PROJECTS_DIR", "MITCAD_THUMBNAIL_DIR",
                      "MITCAD_CRASH_DIR", "MITCAD_MCP_DISCOVERY_DIR", "MITCAD_CHAT_DIR", "MITCAD_CHAT_AGENT_DIR"):
         env[variable] = str(work / variable.lower())
@@ -169,25 +257,38 @@ def run(app, name, work, out, chrome, script, extra_args=(), on_log=None, timeou
                MITCAD_TEST_LOG_URLS="1", MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en",
                MITCAD_NO_UPDATE_CHECK="1",
                QT_FORCE_STDERR_LOGGING="1", MITCAD_LOG_VOLUMES="1")
+    # The run's own values last (mitcad#4011: the Korean round trip's save
+    # path and language).
+    env.update(extra_env or {})
+    # The fast pacing where neither the caller nor the run set its own
+    # (mitcad#5330).
+    for variable, value in PACING.items():
+        env.setdefault(variable, value)
     source = work / (name + ".mitcad-ui")
     source.write_text("\n".join(script) + "\n", encoding="utf-8")
     env["MITCAD_TEST_INPUT"] = str(source)
     log_path = out / (name + ".log")
     with gui_lock() as gui_options, log_path.open("wb") as log:
+        started = time.monotonic()
         process = subprocess.Popen([app, "--ui=qt", "--chrome=" + chrome, "--no-recovery",
                                     "--mcp-folder", str(work / "designs"), *extra_args],
                                    env=env, stdout=log, stderr=subprocess.STDOUT, **gui_options)
         deadline = time.monotonic() + timeout
-        acted = False
-        while process.poll() is None:
-            if time.monotonic() > deadline:
-                process.kill()
-                process.wait()
-                raise RuntimeError(name + ": timed out; see " + str(log_path))
-            if on_log is not None and not acted:
-                if on_log(log_path.read_text(encoding="utf-8", errors="replace")):
-                    acted = True
-            time.sleep(0.2)
+        # The harness's callback reads the log until it has acted; then (or
+        # without one) the run's end is waited for, not polled.
+        while on_log is not None and process.poll() is None and time.monotonic() <= deadline:
+            if on_log(log_path.read_text(encoding="utf-8", errors="replace")):
+                break
+            time.sleep(0.1)
+        try:
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError(name + ": timed out; see " + str(log_path)) from None
+        finally:
+            RUN_TIMES.append(RunTime(name, time.monotonic() - started, log_path))
+            print("run " + str(RUN_TIMES[-1]), flush=True)
     text = log_path.read_text(encoding="utf-8", errors="replace")
     if process.returncode or "TestDriver: done" not in text or \
             any(line.startswith("TestDriver: FAIL") for line in text.splitlines()):
@@ -346,11 +447,26 @@ class Service(BaseHTTPRequestHandler):
         try:
             self.event("content_block_start", {"type": "content_block_start", "index": 0,
                                                "content_block": {"type": "text", "text": "Waiting to be stopped."}})
+            # The UI script's signal that the answer is streaming: its Stop
+            # waits for this file, not for a pause (mitcad#5330).
+            Path(self.log_path).with_name("api-streaming").touch()
             for _ in range(200):
                 self.event("ping", {"type": "ping"})
-                time.sleep(0.3)
+                # The client's end is seen at once: its socket reads as
+                # closed (or reset). A write alone noticed it only one or
+                # two pings later, after the application might have quit,
+                # and the record came too late for the test (mitcad#5330).
+                readable, _, _ = select.select([self.connection], [], [], 0.3)
+                if readable and not self.connection.recv(1, socket.MSG_PEEK):
+                    break
+            else:
+                return
         except OSError:
-            self.record({"api": "anthropic", "stopped": True})
+            pass
+        self.record({"api": "anthropic", "stopped": True})
+        # The UI script's signal that the request ended: it waits for this
+        # file before it goes on, so the record is there when it quits.
+        Path(self.log_path).with_name("api-stopped").touch()
 
     def openai(self, body):
         messages = body.get("messages", [])
@@ -607,10 +723,12 @@ def modeling_guide_index():
 
 def main():
     app, stub, output = sys.argv[1:4]
+    PACING.update(FAST_PACING)
     if len(sys.argv) > 4:
         os.environ["PATH"] = sys.argv[4] + os.pathsep + os.environ.get("PATH", "")
     out = Path(output).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    part("panel")
     with tempfile.TemporaryDirectory(prefix="chat-", dir=out) as temporary:
         work = Path(temporary)
         (work / "designs").mkdir()
@@ -744,7 +862,7 @@ def main():
         ]
 
         def installed_when_asked(log):
-            if INSTALL_PAGE in log:
+            if logged(log, INSTALL_PAGE):
                 install_stub(stub, work / "clients")
                 return True
             return False
@@ -976,7 +1094,9 @@ def main():
             raise RuntimeError("the draft did not go with its text and its one picture after both were added "
                                "to the design: " + json.dumps(sent))
 
+    part("references")
     reference_runs(app, stub, out, pictures_log)
+    part("new design, Codex, agents")
 
     # A design from a design (mitcad#1266): the agent reads the open design,
     # makes a new one beside it with document_new and builds in it, with no
@@ -1027,6 +1147,11 @@ def main():
         install_stub(stub, work / "clients", "codex")
         (work / "claude-signed-in").write_text("", encoding="utf-8")
         (work / "codex-signed-in").write_text("", encoding="utf-8")
+        # An MCP server of the user's own Codex configuration (mitcad#5208):
+        # turned off in the chat's thread.
+        (work / "codex-home").mkdir()
+        (work / "codex-home" / "config.toml").write_text(
+            '[mcp_servers.desktop_bridge]\ncommand = "mitcad-cli"\nargs = ["mcp", "--connect"]\n', encoding="utf-8")
         codex = [
             "wait-idle",
             "command view.chat",
@@ -1092,9 +1217,10 @@ def main():
             "expect-model-bodies 1 1000",
             "set-setting chat/approvals model",
             # Stop: turn/interrupt ends the running turn.
+            # Stop at once: a turn whose id has not come yet is interrupted
+            # once it comes (core/mcp/src/chat/codex.rs, interrupt).
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
-            "sleep 500",
             "button '^Stop$' chatStop",
             "wait-log 'Chat: stopping Codex \\(turn/interrupt\\)' 30",
             "wait-log 'Chat notice: Stopped\\.' 30",
@@ -1125,9 +1251,13 @@ def main():
             raise RuntimeError("the chosen model did not go to Codex's thread")
         if any(start["params"]["config"].get("developer_instructions") != claude_guidance for start in threads):
             raise RuntimeError("Codex's new or resumed thread did not get the same core and guide index as Claude Code")
-        servers = threads[0]["params"]["config"]["mcp_servers"]
-        if list(servers) != ["mitcad"] or "--chat-session" not in servers["mitcad"]["args"]:
-            raise RuntimeError("Codex was not given MitCad's bridge alone")
+        for start in threads:
+            servers = start["params"]["config"]["mcp_servers"]
+            if sorted(servers) != ["desktop_bridge", "mitcad"] or "--chat-session" not in servers["mitcad"]["args"]:
+                raise RuntimeError("Codex was not given MitCad's bridge and the user's server: " + repr(servers))
+            if servers["desktop_bridge"] != {"command": "mitcad-cli", "args": ["mcp", "--connect"], "enabled": False}:
+                raise RuntimeError("the user's own MCP server was not turned off in Codex's thread: "
+                                   + repr(servers["desktop_bridge"]))
         # mitcad#2757: the new and the resumed thread pass the bridge's calls
         # to MitCad, which asks by the chat's approvals; Codex declined none.
         for start in threads:
@@ -1275,7 +1405,10 @@ def main():
             "expect-widget-property chatSetup text 'Install Claude Code'",
         ]
         run(app, "desktop", work, out, "floating", desktop)
+    part("MCP listener")
     desktop_connected_runs(app, stub, out)
+    full_listener_runs(app, stub, out)
+    part("accounts")
     for agent_name, shown_name, error_code, reason in (
             ("claude", "Claude Code", "org-disabled", "your organization has disabled access"),
             ("codex", "Codex", "signed-out", "sign-in is missing or has expired")):
@@ -1293,6 +1426,7 @@ def main():
             agent_gone = work / "agent-gone.png"
             agent_removed = work / "agent-removed"
             agent_back = work / "agent-back.png"
+            unblocked = work / "account-unblocked"
             state_line = "'" + shown_name + " cannot use this account: " + reason + "'"
             account = [
                 "wait-idle", "command view.chat", "wait-log 'Chat panel: ready' 60",
@@ -1347,8 +1481,9 @@ def main():
                 "expect-widget-property chatCheckAccount visible true",
                 "expect-widget-property chatState text " + state_line,
                 # Change the scripted service's state, then run the same
-                # production recheck path again in another fresh process.
-                "screenshot '" + str(recovered) + "'", "sleep 500",
+                # production recheck path again in another fresh process;
+                # the harness says when it has (mitcad#5330: no pause).
+                "screenshot '" + str(recovered) + "'", "expect-file '" + str(unblocked) + "' 30",
                 "mark", "button '^Check again$' chatCheckAccount",
                 "wait-log 'Chat: " + shown_name + " account check passed' 60",
                 "wait-log 'Chat panel: ready' 60",
@@ -1373,6 +1508,7 @@ def main():
                     install_stub(stub, work / "clients", agent_name)
                 if recovered.exists():
                     blocked.unlink(missing_ok=True)
+                    unblocked.write_text("", encoding="utf-8")
                     return True
                 return False
             text = run(app, "account-" + agent_name, work, out, "floating", account, on_log=account_harness)
@@ -1388,8 +1524,11 @@ def main():
             if len(sessions) != 5:
                 raise RuntimeError(agent_name + ": the probe and New Conversation need fresh sessions")
 
+    part("API agents")
     api_runs(app, out)
+    part("Agent Client Protocol")
     acp_runs(app, stub, out)
+    part("")
     print("PASS: chat panel: setup, approvals, one undo step per message, stop, history and resume, both layouts, "
           "Codex, the agent switcher and the model choice, the Anthropic API and a local model (phase 2), "
           "a custom command over the Agent Client Protocol")
@@ -1645,6 +1784,134 @@ def desktop_connected_runs(app, stub, out):
                                repr([message["text"] for message in messages]))
 
 
+def full_listener_runs(app, stub, out):
+    """A full listener (mitcad#5208): eight assistants connected through the
+    real bridge take every client slot of MitCad's listener. A ninth
+    bridge answers its tool call with "too many assistants", never "MitCad
+    is not running"; the chat's Codex still gets its own bridge in, and its
+    calls change the design; a server of Codex's own that the thread did
+    not turn off is named once; MitCad quitting with the idle chat leaves
+    Codex its time to end (no QProcess warning)."""
+    cli = bridge_program(app)
+    with tempfile.TemporaryDirectory(prefix="chat-full-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        install_stub(stub, work / "clients")
+        install_stub(stub, work / "clients", "codex")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        (work / "codex-signed-in").write_text("", encoding="utf-8")
+        (work / "codex-other-server").write_text("", encoding="utf-8")
+        connect_signal = work / "full-connect.png"
+        script = [
+            "wait-idle", "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "mark",
+            "qt-choice chatAgentChoice Codex",
+            "wait-log 'Chat: agent Codex' 30",
+            "wait-log 'Chat: Codex [0-9.]+ found, signed in' 60",
+            "wait-log 'Chat panel: ready' 60",
+            # The eight assistants connect now, one after another (the
+            # harness).
+            "screenshot '" + str(connect_signal) + "'",
+            "wait-log 'Agent indicator: 8 agents connected' 180",
+            *send("a box from codex"),
+            "wait-log 'Chat panel: notice'",
+            "button '^Continue$' chatContinue",
+            "wait-log 'Chat: Codex started \\(new thread\\)' 30",
+            "wait-log 'Chat: MitCad.s tools connected in Codex' 60",
+            "wait-log 'Chat: the message.s 2 step\\(s\\) merged into .AI: a box from codex.' 120",
+            "expect-model-bodies 2 7000",
+            "wait-log 'Chat notice \\(warning\\): Codex also started MCP servers of your own configuration: "
+            "codex_apps\\.' 30",
+            "expect-no-log 'MitCad.s tools did not start'",
+            # The chat's connection is not one of the eight.
+            "expect-no-log 'Agent indicator: 9 agents connected'",
+        ]
+        clients = []
+        ninth = {}
+
+        def ninth_bridge():
+            """A ninth assistant's bridge: its tool call while the eight hold
+            every slot."""
+            env = dict(os.environ, MITCAD_MCP_DISCOVERY_DIR=str(work / "mitcad_mcp_discovery_dir"))
+            process = subprocess.Popen([str(cli), "mcp", "--connect"], env=env, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            ninth["process"] = process
+            for message in ({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                             "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                                        "clientInfo": {"name": "assistant-9", "version": "test"}}},
+                            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                             "params": {"name": "document_list", "arguments": {}}}):
+                process.stdin.write(json.dumps(message).encode("utf-8") + b"\n")
+            process.stdin.flush()
+            for line in process.stdout:
+                answer = json.loads(line)
+                if answer.get("id") == 2:
+                    ninth["answer"] = answer
+                    return
+
+        def connect_when_asked(text):
+            if not connect_signal.exists():
+                return False
+            # Only the application's own lines: the driver's echo of the
+            # script's "wait-log 'Agent indicator: 8 agents connected'"
+            # matched too and let the ninth start before the eighth
+            # (mitcad#5329).
+            shown = [int(count) for count in
+                     re.findall(r"^Agent indicator: (\d+) agents connected", text, re.M)]
+            if logged(text, "Agent indicator: connected: "):
+                shown.append(1)
+            shown = max(shown, default=0)
+            if len(clients) < 8:
+                # One at a time, each once the one before is shown.
+                if shown >= len(clients):
+                    number = len(clients) + 1
+                    clients.append(connect_client(cli, work, "assistant-%d" % number,
+                                                  out / ("full-client-%d.log" % number)))
+                return False
+            if shown < 8:
+                return False
+            ninth["thread"] = threading.Thread(target=ninth_bridge, daemon=True)
+            ninth["thread"].start()
+            return True
+        try:
+            text = run(app, "full", work, out, "floating", script, on_log=connect_when_asked)
+            if "thread" in ninth:
+                ninth["thread"].join(timeout=60)
+        finally:
+            for process, log in clients:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                log.close()
+            if "process" in ninth:
+                ninth["process"].kill()
+                ninth["process"].wait()
+        answer = ninth.get("answer")
+        if answer is None:
+            raise RuntimeError("full: the ninth assistant's bridge did not answer its tool call")
+        result = answer.get("result", {})
+        words = result.get("content", [{}])[0].get("text", "")
+        if not result.get("isError") or "MitCad has too many assistants connected (8 at most)" not in words or \
+                "not running" in words:
+            raise RuntimeError("full: the ninth assistant was not told that MitCad is full: " + repr(answer))
+        if "Chat: Codex's conversation closed" not in text:
+            raise RuntimeError("full: the chat's Codex was not ended as MitCad quit")
+        destroyed = [line for line in text.splitlines() if "QProcess: Destroyed while process" in line]
+        if destroyed:
+            raise RuntimeError("full: a process was deleted while it ran: " + repr(destroyed))
+        messages = lines(work / "chat-messages.jsonl")
+        if [message["text"] for message in messages] != ["a box from codex"]:
+            raise RuntimeError("full: the message did not reach Codex once: " + repr(messages))
+
+
 def api_runs(app, out):
     """Phase 2: the API agents against this script's scripted service."""
     with tempfile.TemporaryDirectory(prefix="chat-api-", dir=out) as temporary:
@@ -1701,11 +1968,17 @@ def api_runs(app, out):
                 # Stop ends the streamed answer; the next message goes on.
                 *send("wait for me"),
                 "wait-log 'Chat panel: working' 30",
-                "sleep 800",
+                # The service streams its answer (Service.anthropic_wait's
+                # signal): Stop then ends a running request.
+                "expect-file '" + str(work / "api-streaming") + "' 30",
                 "button '^Stop$' chatStop",
                 "wait-log 'Chat: stopping Anthropic API' 30",
                 "wait-log 'Chat notice: Stopped\\.' 30",
                 "wait-log 'Chat panel: ready' 30",
+                # The service saw the request end (Service.anthropic_wait's
+                # signal; mitcad#5330: checked only after the run, its record
+                # could come after the application had quit).
+                "expect-file '" + str(work / "api-stopped") + "' 30",
                 *send("hello again"),
                 "wait-log 'Chat: turn ended \\(success\\)' 60",
                 "screenshot '" + str(out / "chat-api.png") + "'",
@@ -1791,7 +2064,8 @@ def api_runs(app, out):
         ]
 
         def server_when_missing(log):
-            if "Chat: no answer from Ollama at" in log and "Open URL (test, not opened): https://ollama.com" in log:
+            if logged(log, "Chat: no answer from Ollama at") and \
+                    logged(log, "Open URL (test, not opened): https://ollama.com"):
                 servers.append(serve(port, requests, ""))
                 return True
             return False
@@ -1876,9 +2150,10 @@ def acp_runs(app, stub, out):
             "wait-log 'Chat: turn ended \\(end_turn\\)' 60",
             "expect-file '" + str(saved) + "'",
             # Stop: session/cancel ends the running prompt.
+            # Stop at once: a prompt not given to the agent yet ends in
+            # MitCad, a given one is cancelled (core/mcp/src/chat/acp.rs).
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
-            "sleep 500",
             "button '^Stop$' chatStop",
             "wait-log 'Chat: stopping the custom command \\(session/cancel\\)' 30",
             "wait-log 'Chat notice: Stopped\\.' 30",
@@ -1946,5 +2221,36 @@ def acp_runs(app, stub, out):
             raise RuntimeError("the loaded session's replay was shown again after reopening")
 
 
+def write_run_times(output):
+    """Every run's seconds (application start to exit, split into its steps
+    and the rest), then each part of the test: its seconds, its runs' and the
+    harness's own between them (mitcad#5330); written beside the runs' logs
+    and printed."""
+    if not RUN_TIMES:
+        return
+    text = "".join(str(run_time) + "\n" for run_time in RUN_TIMES)
+    text += "\nparts:\n"
+    ends = [start for _, start in PARTS[1:]] + [time.monotonic()]
+    for (name, start), end in zip(PARTS, ends):
+        runs = [run_time for run_time in RUN_TIMES if run_time.part == name]
+        if not name or not runs and end - start < 0.05:
+            continue
+        seconds = sum(run_time.seconds for run_time in runs)
+        steps = sum(run_time.step_seconds for run_time in runs)
+        text += "%-26s %6.1f s: %2d runs %6.1f s (steps %5.1f s, start and exit %5.1f s), harness %5.1f s\n" % (
+            name, end - start, len(runs), seconds, steps, seconds - steps, end - start - seconds)
+    total = sum(run_time.seconds for run_time in RUN_TIMES)
+    steps = sum(run_time.step_seconds for run_time in RUN_TIMES)
+    whole = ends[-1] - PARTS[0][1] if PARTS else total
+    text += "%-26s %6.1f s: %2d runs %6.1f s (steps %5.1f s, start and exit %5.1f s), harness %5.1f s\n" % (
+        "together", whole, len(RUN_TIMES), total, steps, total - steps, whole - total)
+    Path(output).joinpath("run-times.txt").write_text(text, encoding="utf-8")
+    print(text, end="", flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        if len(sys.argv) > 3:
+            write_run_times(sys.argv[3])

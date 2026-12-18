@@ -7,8 +7,9 @@
 // answers read; Copy offered by the publication's license and the
 // account (Sign In… with the app's own identity, nothing where the license
 // allows no copy); Copy to My Projects forking, opening the working copy
-// in its folder and opening it; the failures in words; the pictures kept
-// on this computer and not fetched again.
+// in its folder and opening it; Open asking for the files without an
+// account and without a fork (mitcad#2983); the failures in words; the
+// pictures kept on this computer and not fetched again.
 #include "UnitTests.hpp"
 #include "cloud/CloudCommunity.hpp"
 #include "cloud/CommunityData.hpp"
@@ -235,7 +236,20 @@ void errorTests() {
   const QString signedOut = community::openErrorText(failed("signed_out", ""));
   CHECK(signedOut.contains(QLatin1String("Opening")));
   CHECK(!signedOut.contains(QLatin1String("Copying")));
-  CHECK(community::openErrorText(failed("bad_request", "licence_not_allowed")).contains(QLatin1String("license")));
+  // What only Open meets (mitcad#2983): each in words of its own, without
+  // a code or an address.
+  const QStringList open{community::openErrorText(failed("forbidden", "project_not_public")),
+                         community::openErrorText(failed("invalid", "no_design")),
+                         community::openErrorText(failed("other", "bad_package")),
+                         community::openErrorText(failed("too_large", "too_large"))};
+  for (const QString& text : open) {
+    CHECK(!text.isEmpty());
+    CHECK(!text.contains(QLatin1String("_")));
+    CHECK(!text.contains(QLatin1String("http")));
+    CHECK(open.count(text) == 1);
+  }
+  CHECK(open.at(0).contains(QLatin1String("private")));
+  CHECK(!open.at(3).contains(QLatin1String("picture")));
   CHECK(community::openErrorText(failed("network", "network")) == community::errorText(failed("network", "network")));
   CHECK(community::openErrorText(QJsonObject{{QStringLiteral("error"), QJsonValue()}}).isEmpty());
 }
@@ -336,6 +350,40 @@ void cloudTests(const QString& folder) {
   CHECK(recorder.opened.isEmpty());
   cloud.signIn();
   CHECK(recorder.signIns == 1);
+
+  // Open (mitcad#2983): the files asked for without an account, by the
+  // command that makes no fork, into the cache of Community parts.
+  qputenv("MITCAD_COMMUNITY_PARTS_DIR", QByteArray("/cache"));
+  recorder.account = false;
+  recorder.sent.clear();
+  recorder.answers = {parse(R"({"root": "/cache/k/pub-1", "designs": ["/cache/k/pub-1/gears.mitcad"],
+      "cached": false, "part": {"publication": {"id": "pub-1", "short_id": "p1", "title": "Planetary gear set",
+      "state": "published"}, "fork": {"project_id": "", "licence": "", "reused": false}}, "error": null})")};
+  community::Part part;
+  QString openError = QStringLiteral("not answered");
+  const auto took = [&](const community::Part& got, const QString& text) {
+    part = got;
+    openError = text;
+  };
+  community::Publication opened;
+  opened.shortId = QStringLiteral("p1");
+  cloud.openPart(opened, took);
+  CHECK(openError.isEmpty());
+  CHECK(part.read);
+  CHECK(part.designs == QStringList{QStringLiteral("/cache/k/pub-1/gears.mitcad")});
+  CHECK(recorder.sent.size() == 1);
+  CHECK(recorder.sent.at(0).value(QStringLiteral("cmd")).toString() == QLatin1String("publication_open"));
+  CHECK(recorder.sent.at(0).value(QStringLiteral("ref")).toString() == QLatin1String("p1"));
+  CHECK(recorder.sent.at(0).value(QStringLiteral("dir")).toString() == QLatin1String("/cache"));
+  CHECK(!recorder.sent.at(0).contains(QStringLiteral("licence")));
+  CHECK(recorder.signIns == 1);
+  // A service that asks for an account: said for opening.
+  recorder.answers = {parse(R"({"error": {"class": "signed_out", "message": "x", "detail": null}})")};
+  cloud.openPart(opened, took);
+  CHECK(!part.read);
+  CHECK(openError.contains(QLatin1String("Opening")));
+  recorder.account = true;
+  qunsetenv("MITCAD_COMMUNITY_PARTS_DIR");
 
   // A picture kept on this computer is not fetched again.
   qputenv("MITCAD_THUMBNAIL_DIR", QDir(folder).filePath(QStringLiteral("thumbs")).toUtf8());

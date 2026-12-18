@@ -784,8 +784,20 @@ Codex's `config.toml`:
  "features.web_search_request": false, "web_search": "disabled"}
 ```
 
-`mcp_servers` names MitCad's bridge alone, so that your other MCP
-servers are not started. Codex has no setting that removes its
+Codex merges the thread's `mcp_servers` with the table of your
+`config.toml` (a reported run of Codex 0.177.4 started every server of
+the user's beside the bridge, mitcad#5208), so naming the bridge alone
+does not keep your other MCP servers out. The chat therefore reads
+`config.toml` (in `CODEX_HOME`, else `~/.codex`) and gives each server
+named there under `mcp_servers` again, its own table with
+`"enabled": false`, which Codex reads as "do not start this server"
+(the whole table, so that the entry is complete whether Codex merges a
+server's table or replaces it). Your file is not changed. A server that
+starts all the same (one Codex adds itself, such as its apps server, one
+from another configuration layer, or a Codex that does not know
+`enabled`) is named once per conversation in a warning in the panel:
+its tools are not MitCad's, and the panel's **Approvals** do not apply to
+them. Codex has no setting that removes its
 `apply_patch` tool; the read-only sandbox keeps it from changing files,
 and a request to change one is declined. Codex asks nothing itself
 (`approvalPolicy` `never`): the approvals are MitCad's, enforced by its
@@ -809,6 +821,15 @@ ended 5 seconds later, the process is ended and the next message resumes
 the thread. Codex names its threads itself: the conversation goes on
 with the thread id that `thread/start` returns.
 
+The chat's bridge always gets into MitCad's listener, also when 8
+assistants connected from elsewhere take all of its client slots
+([mcp.md](mcp.md), mitcad#5208). A bridge refused for that answers Codex's
+`initialize` with the words "MitCad has too many assistants connected",
+and the panel's notice names that cause. When the conversation ends (the
+window closes, the design or the model changes, **New Conversation**),
+Codex's input is closed and it has 3 s to end before it is ended, also
+when its window is gone meanwhile or MitCad quits.
+
 The protocol messages were checked against the JSON Schema that `codex
 app-server generate-json-schema` writes for codex-cli 0.157.1 (its
 stable API, without `--experimental`), and the configuration keys
@@ -819,10 +840,11 @@ change of the protocol touches that file and its tests only.
 What only a run with a real, signed-in Codex can show (the schema does
 not say it):
 
-- whether `mcp_servers` in the thread's `config` replaces the table of
-  your `config.toml` or is merged with it (Codex layers the overrides
-  over your configuration; another MCP server's start is logged as
-  `other_mcp_server`, a key Codex ignores as `config_warning`);
+- that `"enabled": false` in the thread's `config` keeps a server of
+  your `config.toml` from starting (the thread's `mcp_servers` is merged
+  with yours, as the reported run of Codex 0.177.4 showed; another MCP
+  server's start is logged as `other_mcp_server` and named in the panel,
+  a key Codex ignores as `config_warning`);
 - that the built-in tools are really gone from the thread (shell,
   `view_image`, web search) and which tools of newer features are on by
   default;

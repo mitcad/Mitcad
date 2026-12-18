@@ -249,6 +249,7 @@ impl Builder<'_> {
             tidied: c.tidied,
             check,
             stored_blends: Vec::new(),
+            offsets: Default::default(),
         };
         let source = Source {
             document: "",

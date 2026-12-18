@@ -56,6 +56,7 @@ os.waitpid(child, 0)
         seq: 1,
         cgroup: false,
         env: vec![],
+        cwd: None,
     })
     .unwrap();
     let mut fixture = Fixture { process, root };

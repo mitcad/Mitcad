@@ -2,7 +2,7 @@
 #pragma once
 
 // The sketch being edited as the model's `sketch` query describes it
-// (core/model-api/src/commands.md, "Sketch commands (S1)"): solved points
+// (core/model-api/src/reference/sketch-geometry.md, "Sketch commands (S1)"): solved points
 // and curves, constraints, dimensions and status, in sketch coordinates.
 
 #include <optional>
@@ -155,6 +155,9 @@ struct TextData {
   QStringList frame;   // the frame's corner points (a text in a frame)
   QString path;        // the curve a text runs along
   bool above = true;
+  // Which height of the text is on its path (mitcad#5231): the path's
+  // valign, else baseline (above) or top.
+  QString pathValign = QStringLiteral("baseline");
   bool fit = false;
   bool flipX = false;
   bool flipY = false;
@@ -187,7 +190,7 @@ struct TextData {
   QString spacingExpression;
 };
 
-// A pattern of the sketch (commands.md, `sketch.circular_pattern`).
+// A pattern of the sketch (reference/sketch-geometry.md, `sketch.circular_pattern`).
 struct PatternData {
   QString id;   // k7
   QString type; // circular, rectangular
@@ -222,7 +225,7 @@ struct PatternData {
   QString gap2;
 };
 
-// An instance of a design's sketch block (mitcad#2110; commands.md,
+// An instance of a design's sketch block (mitcad#2110; reference/sketch-geometry.md,
 // "Sketch blocks"): the `sketch` query's `blocks`.
 struct BlockInstanceData {
   QString id;        // k9
@@ -237,7 +240,7 @@ struct BlockInstanceData {
   int lost = 0;         // constraints an edit of the block took the geometry of
 };
 
-// An offset of the sketch (commands.md, `sketch.offset`).
+// An offset of the sketch (reference/sketch-geometry.md, `sketch.offset`).
 struct OffsetData {
   QString id; // k9
   QStringList curves; // its source chain
@@ -251,6 +254,25 @@ struct OffsetData {
   // share one distance (Symmetric).
   QString pair;
   bool symmetric = false;
+};
+
+// A linked Convert to Curve (the `sketch` query's `curve_fits`,
+// mitcad#4153): its splines follow their original pieces; Edit Convert to
+// Curve opens with its settings.
+struct CurveFitData {
+  QString id;           // k9
+  QStringList sources;  // the original pieces in path order
+  QStringList splines;  // its splines in path order
+  bool closed = false;
+  bool autoTolerance = true; // Tolerance: Auto
+  double tolerance = 0.0;    // mm, when not Auto
+  int maxControlPoints = 0;  // 0: Auto
+  bool keepCorners = false;
+  double cornerAngle = 30.0; // degrees
+  QString start = QStringLiteral("position"); // the end conditions
+  QString end = QStringLiteral("position");
+  bool outOfDate = false;
+  QString reason; // why it is out of date, in words
 };
 
 // An equation curve's formulas (the `sketch` query's `equations`,
@@ -371,6 +393,8 @@ public:
   std::vector<TextData> texts;
   std::vector<PatternData> patterns;
   std::vector<OffsetData> offsets;
+  // Linked Convert to Curve records (mitcad#4153).
+  std::vector<CurveFitData> curveFits;
   // Equation curves' formulas (mitcad#2237).
   std::vector<EquationData> equations;
   // Instances of the design's sketch blocks (mitcad#2110).
@@ -455,6 +479,10 @@ public:
   const OffsetData* otherSideOf(const OffsetData& offset) const;
   // The formulas of an equation curve (mitcad#2237); null for another.
   const EquationData* equationOf(const QString& curve) const;
+  // The linked Convert to Curve whose spline `curve` is (mitcad#4153); null
+  // for another curve. The first one out of date, null when none is.
+  const CurveFitData* curveFitOf(const QString& curve) const;
+  const CurveFitData* outOfDateFit() const;
   // A curve of the face's outline the sketch got when it was made
   // (mitcad#2197), and whether it is chosen to bound profiles (Profile
   // Boundary, mitcad#2551).

@@ -5,14 +5,18 @@
 #include <cstddef>
 #include <memory>
 #include <numeric>
+#include <utility>
 
 #include <QAction>
 #include <QCollator>
+#include <QEvent>
 #include <QLatin1String>
 #include <QMenu>
+#include <QObject>
 #include <QPointer>
 #include <QSettings>
 #include <QStringList>
+#include <QTimer>
 #include <QVariant>
 #include <QWidgetAction>
 #include <QtLogging>
@@ -68,31 +72,67 @@ bool hasSubmenu(const QMenu* menu) {
 
 QMenu* sortedCopyOf(QMenu* source, QWidget* parent);
 
+// The source menu a submenu copy was made of (a QObject*, cleared when the
+// source goes), and a copy's refill on its way (SourceWatch).
+constexpr const char* kCopySourceProperty = "mitcadMenuSortCopySource";
+constexpr const char* kRefillPendingProperty = "mitcadMenuSortRefillPending";
+
+QMenu* copySource(const QMenu* copy) {
+  return qobject_cast<QMenu*>(copy->property(kCopySourceProperty).value<QObject*>());
+}
+
 // Fills the copy with the source's entries in the sorted order: the
 // source's own actions, a separator and a submenu's row the copy's own (a
-// submenu a sorted copy of its own). What an earlier fill made goes.
+// submenu a sorted copy of its own). A submenu's copy made by an earlier
+// fill is kept for the same submenu, filled again, so that a refill never
+// deletes a submenu copy that is open or opening (mitcad#5273: Qt goes on
+// with a submenu it opens after its aboutToShow); only those of submenus
+// the source no longer has go, closed first. The entries stay where they
+// are when the order is the same.
 void fillSortedCopy(QMenu* copy, QMenu* source) {
   const QList<QAction*> earlier = copy->actions();
+  QList<QMenu*> earlierCopies;
+  QList<QAction*> earlierSeparators;
   for (QAction* action : earlier) {
-    copy->removeAction(action);
     if (QMenu* submenu = action->menu(); submenu != nullptr && submenu->parent() == copy) {
-      submenu->deleteLater(); // an earlier submenu copy, with its row
-    } else if (action->parent() == copy) {
-      action->deleteLater(); // an earlier separator
+      earlierCopies.append(submenu);
+    } else if (action->isSeparator() && action->parent() == copy) {
+      earlierSeparators.append(action);
     }
   }
+  QList<QAction*> wanted;
   const auto* heading = source->property(kMenuHeadingActionProperty).value<QAction*>();
   for (QAction* action : sortedMenuActions(source->actions(), heading)) {
     if (action->isSeparator()) {
-      QAction* separator = copy->addSeparator();
+      QAction* separator = nullptr;
+      if (!earlierSeparators.isEmpty()) {
+        separator = earlierSeparators.takeFirst();
+      } else {
+        separator = new QAction(copy);
+        separator->setSeparator(true);
+      }
       separator->setText(action->text());
       separator->setVisible(action->isVisible());
+      wanted.append(separator);
       continue;
     }
     if (QMenu* submenu = action->menu()) {
+      QMenu* submenuCopy = nullptr;
+      for (QMenu* candidate : std::as_const(earlierCopies)) {
+        if (copySource(candidate) == submenu) {
+          submenuCopy = candidate;
+          break;
+        }
+      }
+      if (submenuCopy != nullptr) {
+        earlierCopies.removeOne(submenuCopy);
+        fillSortedCopy(submenuCopy, submenu);
+      } else {
+        submenuCopy = sortedCopyOf(submenu, copy);
+      }
       // The submenu's row as the source has it: enabled, shown, checked
       // (a material whose appearance is chosen inside), its tip.
-      QAction* row = copy->addMenu(sortedCopyOf(submenu, copy));
+      QAction* row = submenuCopy->menuAction();
       row->setText(action->text());
       row->setIcon(action->icon());
       row->setIconVisibleInMenu(action->isIconVisibleInMenu());
@@ -104,15 +144,82 @@ void fillSortedCopy(QMenu* copy, QMenu* source) {
       row->setChecked(action->isChecked());
       row->setEnabled(action->isEnabled());
       row->setVisible(action->isVisible());
+      wanted.append(row);
       continue;
     }
-    copy->addAction(action);
+    wanted.append(action);
+  }
+  if (wanted != earlier) {
+    // What goes out first, then each entry at its place: those already in
+    // the same order stay where they are (an open submenu's row too).
+    for (QAction* action : earlier) {
+      if (!wanted.contains(action)) {
+        copy->removeAction(action);
+      }
+    }
+    QList<QAction*> current = copy->actions();
+    for (qsizetype i = 0; i < wanted.size(); ++i) {
+      if (i < current.size() && current.at(i) == wanted.at(i)) {
+        continue;
+      }
+      copy->insertAction(i < current.size() ? current.at(i) : nullptr, wanted.at(i));
+      current = copy->actions();
+    }
+  }
+  // What the source no longer has: an earlier submenu copy (closed if it
+  // is open) with its row, an earlier separator.
+  for (QMenu* gone : std::as_const(earlierCopies)) {
+    if (gone->isVisible()) {
+      gone->hide();
+    }
+    gone->deleteLater();
+  }
+  for (QAction* gone : std::as_const(earlierSeparators)) {
+    gone->deleteLater();
   }
 }
 
+// A shown copy whose source got, lost or changed an entry after the copy
+// opened (a submenu that fills itself once the model can be read,
+// fillMenuWhenShown, mitcad#5273): filled again from the main loop, once
+// for the changes of a moment, never inside a menu's opening.
+class SourceWatch : public QObject {
+public:
+  SourceWatch(QMenu* copy, QMenu* source) : QObject(copy), m_copy(copy), m_source(source) {
+    source->installEventFilter(this);
+  }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    const QEvent::Type type = event->type();
+    if (watched == m_source.data() &&
+        (type == QEvent::ActionAdded || type == QEvent::ActionRemoved || type == QEvent::ActionChanged) &&
+        !m_copy.isNull() && m_copy->isVisible() && !m_copy->property(kRefillPendingProperty).toBool()) {
+      m_copy->setProperty(kRefillPendingProperty, true);
+      const QPointer<QMenu> copy = m_copy;
+      const QPointer<QMenu> source = m_source;
+      QTimer::singleShot(0, m_copy.data(), [copy, source] {
+        if (copy.isNull()) {
+          return;
+        }
+        copy->setProperty(kRefillPendingProperty, QVariant());
+        if (!source.isNull() && copy->isVisible()) {
+          fillSortedCopy(copy, source);
+        }
+      });
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  QPointer<QMenu> m_copy;
+  QPointer<QMenu> m_source;
+};
+
 // A sorted copy of the source with its parent: filled now and again each
 // time it is about to show, after the source's own aboutToShow has run (a
-// submenu that fills itself as it opens, the browser's Material); its
+// submenu that fills itself as it opens, the browser's Material), and
+// while it is shown when the source's entries change (SourceWatch); its
 // aboutToHide, triggered and hovered also the source's, so that what is
 // connected to the source (a context menu's "when it closes") still runs.
 QMenu* sortedCopyOf(QMenu* source, QWidget* parent) {
@@ -121,7 +228,10 @@ QMenu* sortedCopyOf(QMenu* source, QWidget* parent) {
   copy->setIcon(source->icon());
   copy->setToolTipsVisible(source->toolTipsVisible());
   copy->setSeparatorsCollapsible(source->separatorsCollapsible());
+  copy->setProperty(kCopySourceProperty, QVariant::fromValue<QObject*>(source));
+  QObject::connect(source, &QObject::destroyed, copy, [copy] { copy->setProperty(kCopySourceProperty, QVariant()); });
   fillSortedCopy(copy, source);
+  new SourceWatch(copy, source);
   const QPointer<QMenu> from(source);
   QObject::connect(copy, &QMenu::aboutToShow, copy, [copy, from] {
     if (from) {

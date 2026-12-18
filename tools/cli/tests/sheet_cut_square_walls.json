@@ -25,7 +25,7 @@
   {"expect":{"query":{"query":"faces","body":"F3.b0","geometry":true,"normal":[-0.3420201433256688,0,0.9396926207859083],"normal_tolerance":1e-05},"result":{"total":1,"faces":[{"area":70,"bbox":{"min":[-12.195036952715489,5,29.65797985667433],"max":[-11.255344331929582,75,30]}}]},"tolerance":1e-05}},
   {"comment":"No face is left as the cutter made it (its horizontal faces at z = 30)."},
   {"expect":{"query":{"query":"faces","body":"F3.b0","normal":[0,0,1],"max_area":200},"result":{"total":0}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bounds":{"min":[-31.92023974960203,-31.92023974960203],"max":[131.92023974960205,111.92023974960203]}},"tolerance":1e-05}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bounds":{"min":[-131.92023974960205,-31.92023974960203],"max":[31.92023974960203,111.92023974960203]}},"tolerance":1e-05}},
   {"comment":"The cutter's own walls: the four horizontal cut faces stay, the sheet is lost with the reason, and the Flat Pattern is refused."},
   {"cmd":"edit_feature","uid":"F9","def":{"type":"extrude","profiles":[{"sketch":"F8","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"symmetric","distance":150},"operation":"cut","participants":["F3.b0"],"sheet_walls":"cutter"}},
   {"expect":{"feature":"F9","status":"warning","error_contains":"the cut keeps the cutter's walls","body":"F3.b0"}},

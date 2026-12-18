@@ -4,7 +4,10 @@
 # builds them into a library of the build tree (every feature and every
 # configuration row computed), `library check` passes, and the designs
 # are opened and configured (tests/gridfinity/bins.json, baseplate.json,
-# drawer.json, case.json); then, in the library's folder, bins linked with their
+# drawer.json, case.json), and a 7 x 6 baseplate, open and with holes,
+# recomputes within a time limit (baseplate-7x6.json,
+# baseplate-7x6-holes.json run with --timings, mitcad#2866); then, in the
+# library's folder, bins linked with their
 # options are seated in a baseplate's sockets and stacked on a bin with lip
 # notches without overlapping it (seated.json), placed on the
 # baseplate's grid by their foot frames (place.json), bins seated in a
@@ -81,6 +84,35 @@ foreach(pair "bins;gridfinity-bin" "baseplate;gridfinity-baseplate" "drawer;grid
   list(GET pair 0 script)
   list(GET pair 1 id)
   cli(ok run "${SCRIPTS}/${script}.json" --open "${designs}/${id}.mitcad")
+endforeach()
+
+# A 7 x 6 baseplate recomputes within a few seconds (mitcad#2866): the
+# baseplate opened and set to 7 x 6 cells, open (baseplate-7x6.json) and
+# with magnet and screw holes (baseplate-7x6-holes.json), each run with
+# --timings; the times of the script's steps (the configure's recompute and
+# the expectations after it) add up to less than the limit, a generous one
+# for a loaded test machine. On a failure the message has every step's time
+# and the last recompute's time of each feature, which name the slow one.
+# (Times a slower machine's time scale, mitcad#2683.)
+include("${CMAKE_CURRENT_LIST_DIR}/test-time-scale.cmake")
+test_time_scale_limit(recompute_limit_ms 20000 recompute_limit_text UNIT " ms")
+foreach(script baseplate-7x6 baseplate-7x6-holes)
+  cli(ok run "${SCRIPTS}/${script}.json" --open "${designs}/gridfinity-baseplate.mitcad" --timings)
+  string(REGEX MATCHALL "Timing steps\\[[0-9]+\\] [^\n]*: [0-9]+\\.[0-9]+ ms" steps "${out}")
+  list(LENGTH steps step_count)
+  if(step_count EQUAL 0)
+    message(FATAL_ERROR "${script}.json logged no step times:\n${out}")
+  endif()
+  set(total_ms 0)
+  foreach(step IN LISTS steps)
+    string(REGEX REPLACE ".*: ([0-9]+)\\.[0-9]+ ms$" "\\1" ms "${step}")
+    math(EXPR total_ms "${total_ms} + ${ms}")
+  endforeach()
+  if(total_ms GREATER recompute_limit_ms)
+    message(FATAL_ERROR "the 7 x 6 baseplate (${script}.json) took ${total_ms} ms, over its limit of "
+                        "${recompute_limit_text}:\n${out}")
+  endif()
+  message(STATUS "gridfinity library: ${script}.json in ${total_ms} ms (limit ${recompute_limit_ms} ms)")
 endforeach()
 
 # Bins seated, stacked and placed, linked from the library's folder.

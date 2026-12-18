@@ -313,6 +313,10 @@ fn build_part_in(
             "builder_messages": r.messages.iter().take(20).map(ToString::to_string).collect::<Vec<_>>(),
             // All of them, so that a list cut at 20 is not read as all.
             "builder_message_count": r.messages.len(),
+            // Where its build went (each step's seconds, the edges healing
+            // projected), so that a slow body names its slow step in every
+            // run, a check's too (mitcad#4954).
+            "build_steps": r.build_steps.to_string(),
             // The stored geometry's kinds, by count.
             "surfaces": kind_counts(xb.body.faces.iter().map(|f| xb.body.surfaces[f.surface].kind())),
             "curves": kind_counts(xb.body.edges.iter().map(|e| xb.body.curves[e.curve].kind())),
@@ -1507,8 +1511,17 @@ impl Document {
         Ok(result)
     }
 
-    /// The bridge's `import_sldprt`: the report as JSON, or text.
+    /// The bridge's `import_sldprt`: the report as JSON, or text. On a
+    /// thread with the assembly import's stack (mitcad#4325): a `.sldasm`
+    /// assembly's sub-assemblies are placed by recursion.
     pub(crate) fn import_sldprt(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        crate::assembly_stack::on_assembly_stack(self, |document| {
+            document.import_sldprt_here(path, json)
+        })
+    }
+
+    /// [`Document::import_sldprt`] on this thread.
+    fn import_sldprt_here(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
         let json = if json.trim().is_empty() { "{}" } else { json };
         let options: Options = serde_json::from_str(json)
             .map_err(|e| ApiError(format!("invalid import options: {e}")))?;
@@ -1520,8 +1533,16 @@ impl Document {
         })
     }
 
-    /// `{"cmd": "import_sldprt", "path": ..., ...}`.
-    pub(crate) fn import_sldprt_command(&mut self, mut command: Value) -> Result<Value, ApiError> {
+    /// `{"cmd": "import_sldprt", "path": ..., ...}`, on a thread with the
+    /// assembly import's stack (mitcad#4325).
+    pub(crate) fn import_sldprt_command(&mut self, command: Value) -> Result<Value, ApiError> {
+        crate::assembly_stack::on_assembly_stack(self, |document| {
+            document.import_sldprt_command_here(command)
+        })
+    }
+
+    /// [`Document::import_sldprt_command`] on this thread.
+    fn import_sldprt_command_here(&mut self, mut command: Value) -> Result<Value, ApiError> {
         let path = command
             .get("path")
             .and_then(Value::as_str)

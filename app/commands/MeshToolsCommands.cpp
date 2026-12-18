@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Mesh tools for reverse engineering (mitcad#1871; commands.md, "Mesh tools
+// Mesh tools for reverse engineering (mitcad#1871; reference/import-export.md, "Mesh tools
 // for reverse engineering"), in the SOLID tab's MODIFY group under Mesh,
 // after Convert Mesh:
 // - Mesh Section: a mesh body's sections into sketches on a plane, one or

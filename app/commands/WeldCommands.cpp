@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Weld (mitcad#2644; commands.md and app/COMMANDS.md, "Weld"): the Build
+// Weld (mitcad#2644; reference/build.md and app/COMMANDS.md, "Weld"): the Build
 // tab's weld between two parts in the 3D model, in the Connect group, by
 // its Type: a fillet, a groove (its angle and root gap), spots or a stake
 // weld. The first part's joint edges are those picked, or every edge of

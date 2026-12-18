@@ -36,7 +36,9 @@ import os
 import subprocess
 import sys
 
-TIMEOUT = 300
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(300)
 AT = 1e-3  # mm, as the UI test reads the positions
 DIRECTION = 1e-6
 

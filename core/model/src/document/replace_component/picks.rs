@@ -99,6 +99,10 @@ pub(super) enum Links {
 
 const LINKS: &[&str] = &["links"];
 const DATUM_LINKS: &[(&str, &str)] = &[("datum_links", "links")];
+/// A Pipe's or a Loft's links of the curves of other components its paths
+/// run along (mitcad#5438): by feature, with no map by body, so a marked
+/// pick's link stays where it is.
+const PATH_LINKS: &[(&str, &str)] = &[("datum_links", "")];
 const LINK: &[&str] = &["link"];
 const OCCURRENCE: &[&str] = &["occurrence"];
 
@@ -160,9 +164,12 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             ..Places::default()
         }),
         // Each profile's own link (mitcad#3585), as below.
+        // And the curves of other components its paths run along
+        // (mitcad#5438), as a Curve on Face's ends.
         D::Sweep(_) => Links::At(Places {
             own: LINK,
             bodies: &["body_links"],
+            features: &[("datum_links", "body_links")],
             ..Places::default()
         }),
         // The objects' links, and a cut scope's places with their paths;
@@ -173,13 +180,12 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             bodies: &["object_links"],
             ..Places::default()
         }),
-        // Each profile's (a Loft's profile section's) own link
+        // Each profile's own link
         // (mitcad#3553, mitcad#3585).
         D::Patch(_)
         | D::Emboss(_)
         | D::Helix(_)
         | D::CellGrid(_)
-        | D::Loft(_)
         | D::SheetFace(_)
         | D::SheetCut(_)
         | D::SheetPerforate(_) => Links::At(Places {
@@ -239,7 +245,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Mirror(_)
         | D::Align(_)
         | D::Scale(_)
-        | D::Pipe(_)
         | D::Coil(_)
         | D::Rib(_)
         | D::Web(_)
@@ -337,6 +342,20 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::CurveOnFace(_) => Links::At(Places {
             bodies: LINKS,
             features: DATUM_LINKS,
+            ..Places::default()
+        }),
+        // A Pipe's path along a curve of another component (mitcad#5438),
+        // as a Curve on Face's ends.
+        D::Pipe(_) => Links::At(Places {
+            features: PATH_LINKS,
+            ..Places::default()
+        }),
+        // A Loft's profile sections' own links (mitcad#3553, mitcad#3585)
+        // and the curves of other components its centre line, rails and
+        // auxiliary curve run along (mitcad#5438).
+        D::Loft(_) => Links::At(Places {
+            own: LINK,
+            features: PATH_LINKS,
             ..Places::default()
         }),
         // An Offset Curve's source and face are its component's
@@ -1119,6 +1138,10 @@ impl<'a> Picks<'a> {
     fn move_marked(&self, map: &mut Map<String, Value>, outcomes: &Outcomes) -> bool {
         let mut changed = false;
         for (by_feature, by_body) in self.places.features {
+            // No map by body (a path's links, mitcad#5438).
+            if by_body.is_empty() {
+                continue;
+            }
             let mut moved: Vec<(BodyUid, Value)> = Vec::new();
             if let Some(Value::Object(links)) = map.get_mut(*by_feature) {
                 let keys: Vec<String> = links.keys().cloned().collect();

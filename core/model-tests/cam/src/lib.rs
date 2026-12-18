@@ -203,3 +203,10 @@ mod operation_notes_b4_tests;
 mod stock_fixed_i6_tests;
 // Whether a setup chose its program units (mitcad#5152).
 mod program_units_5152_tests;
+// The MASSO G3 controller as a milling post (mitcad#5414).
+mod masso_5414_tests;
+// The checks of a setup with a failed operation (mitcad#5405).
+mod checks_partial_5405_tests;
+// A 3-axis operation's Boundary of curved faces: the area they cover seen
+// from above (mitcad#5415).
+mod boundary_faces_5415_tests;

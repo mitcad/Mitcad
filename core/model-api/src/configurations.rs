@@ -3,7 +3,7 @@
 //! mitcad#799): the `configure` command and query, `check_rules`, and the
 //! JSON of the cascade's moves and refusals that `set_parameter`,
 //! `apply_configuration` and `import_parameters_csv` add to their answers.
-//! See `commands.md`, "Configurations: options, rows and rules".
+//! See `reference/parameters.md`, "Configurations: options, rows and rules".
 
 use std::collections::{BTreeMap, BTreeSet};
 

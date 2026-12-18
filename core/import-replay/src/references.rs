@@ -152,9 +152,55 @@ pub struct Linker {
     /// For the trace (mitcad#5174): the components the rule of the
     /// positions inside kept copied in the copies made, with their copies
     /// ([`Linker::follow_kept`]), and those it let the copies share, as
-    /// every copy places the occurrences in them alike.
-    kept: std::collections::BTreeSet<ComponentUid>,
+    /// every copy places the occurrences in them alike. Each kept one with
+    /// why the copy that kept it did (mitcad#5174, second round: the trace
+    /// tells the rules apart).
+    kept: BTreeMap<ComponentUid, KeptBy>,
     alike: std::collections::BTreeSet<ComponentUid>,
+}
+
+/// Why a copy kept a component the positions inside or what the design
+/// hides inside name ([`Linker::copy_also`]), for the trace
+/// ([`Linker::trace_evaluations`], mitcad#5174).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum KeptBy {
+    /// The captured positions place occurrences in it differently along
+    /// its paths ([`crate::inside_plans::placed_apart`]).
+    PlacedApart,
+    /// The design hides occurrences in it.
+    Hidden,
+    /// A copy made for a reference's context needs it: a reference is in
+    /// one of its occurrences and an earlier reference of the same item in
+    /// another, though the positions place occurrences in it alike on every
+    /// path ([`Linker::copy_also_for_contexts`], mitcad#5339: before, such a
+    /// copy named every component the positions place alike, also those it
+    /// does not copy).
+    ForContext,
+}
+
+impl KeptBy {
+    /// Writes the rule in words into the trace (a trace text, not a
+    /// message a person sees).
+    fn trace_words(self) {
+        match self {
+            KeptBy::PlacedApart => {
+                eprint!("the positions inside place occurrences in it differently along its paths");
+            }
+            KeptBy::Hidden => eprint!("the design hides occurrences in it"),
+            KeptBy::ForContext => eprint!(
+                "a copy for a reference's context needs it: a reference is in one occurrence of it and an earlier one of the same item in another"
+            ),
+        }
+    }
+
+    /// Why each component of `why.touched` is there.
+    fn of(why: &CopyAlso, c: ComponentUid) -> KeptBy {
+        if why.hidden.contains(&c) {
+            KeptBy::Hidden
+        } else {
+            KeptBy::PlacedApart
+        }
+    }
 }
 
 /// Notes the occurrences `copy` made (those that are not their own copies:
@@ -337,32 +383,66 @@ impl Linker {
         alias: Option<(ComponentUid, ComponentUid)>,
     ) -> Option<std::collections::BTreeSet<ComponentUid>> {
         let why = self.copy_also_why(doc, report, alias)?;
-        self.kept.extend(why.touched.iter().copied());
+        for c in &why.touched {
+            self.kept.entry(*c).or_insert(KeptBy::of(&why, *c));
+        }
         self.alike.extend(why.alike.iter().copied());
         let mut also = why.touched;
         also.extend(why.named_bodies);
         Some(also)
     }
 
-    /// [`Linker::copy_also`] for a copy made for the contexts of the items'
-    /// references (`find_contexts`): every component the captured positions
-    /// place occurrences in, also those placed alike on every path, as
-    /// before mitcad#5174. Those copies are made once the positions are
-    /// planned ([`Linker::plan`]), which then does not name the occurrences
-    /// inside them: they stay where its last placements put them all
-    /// through the timeline, where a shared component would take the
-    /// positions' placements at their points (a different result).
+    /// [`Linker::copy_also`] for a copy made for the context of reference
+    /// `reference` of the item at `index` (`find_contexts`), which is in the
+    /// occurrences `hits` (shallowest first): the components the same rule
+    /// as for the other copies names (mitcad#5339: a component the
+    /// positions place occurrences in alike on every path is shared here
+    /// too), and those of `hits`, which the reference needs copied.
+    ///
+    /// Such a copy is made once the positions are planned
+    /// ([`Linker::plan`]), so the plan does not name the occurrences of what
+    /// it copies: those stay where its last placements put them all
+    /// through the timeline. A shared component keeps the original's
+    /// occurrences, which the plan places at the positions' points: every
+    /// path to it has the same plan, so the copy's path finds them where the
+    /// file has them on that path, as it did before the copy was made, and
+    /// at the end every path has them where a copy's own would be. Before
+    /// mitcad#5339 the copy named every component the positions place
+    /// occurrences in, and the trace counted them as kept for a context
+    /// although a copy only copies what is below the occurrence it makes
+    /// unique. A component of `hits` that the positions place alike is the
+    /// one case where the reference itself needs the copy: the trace says
+    /// which reference and which occurrence.
     pub(crate) fn copy_also_for_contexts<K: Kernel>(
         &mut self,
         doc: &Document<K>,
         report: &DesignReport,
+        hits: &[crate::focus::Hit],
+        reference: u64,
+        index: i64,
     ) -> Option<std::collections::BTreeSet<ComponentUid>> {
         let why = self.copy_also_why(doc, report, None)?;
-        self.kept
-            .extend(why.touched.iter().chain(&why.alike).copied());
+        for c in &why.touched {
+            self.kept.entry(*c).or_insert(KeptBy::of(&why, *c));
+        }
+        self.alike.extend(why.alike.iter().copied());
         let mut also = why.touched;
-        also.extend(why.alike);
         also.extend(why.named_bodies);
+        let a = doc.assembly();
+        for (c, path) in hits {
+            if why.alike.contains(c) && !also.contains(c) {
+                self.kept.entry(*c).or_insert(KeptBy::ForContext);
+                if crate::tracing() {
+                    eprintln!(
+                        "import: {} keeps a component of its own for reference {reference} (item {index}): the reference is in {}, an earlier one of the item in another occurrence of it, though the positions inside place it alike",
+                        a.name(*c),
+                        path.last()
+                            .map_or_else(String::new, |o| a.occurrence_name(*o))
+                    );
+                }
+            }
+            also.insert(*c);
+        }
         Some(also)
     }
 
@@ -370,17 +450,20 @@ impl Linker {
     /// rule of the positions inside kept copied (mitcad#5174).
     fn follow_kept<K: Kernel>(&mut self, doc: &Document<K>, copy: &ComponentCopy) {
         let a = doc.assembly();
-        let more: Vec<ComponentUid> = copy
+        let more: Vec<(ComponentUid, KeptBy)> = copy
             .occurrences
             .iter()
             .filter(|(of, to)| of != to)
             .filter_map(|(of, to)| {
                 let of = a.occurrence(*of)?.component;
                 let to = a.occurrence(*to)?.component;
-                (self.kept.contains(&of) && of != to).then_some(to)
+                let by = *self.kept.get(&of)?;
+                (of != to).then_some((to, by))
             })
             .collect();
-        self.kept.extend(more);
+        for (c, by) in more {
+            self.kept.entry(c).or_insert(by);
+        }
     }
 
     /// [`Linker::copy_also`] by the rule that names each component
@@ -409,7 +492,8 @@ impl Linker {
                 why.alike.insert(c);
             }
         }
-        why.touched.extend(found.hidden);
+        why.touched.extend(found.hidden.iter().copied());
+        why.hidden = found.hidden;
         let (owners, unmatched) = named_body_owners(named, &components.external_bodies, |body| {
             doc.body_component(body)
                 .or_else(|| doc.feature(body.feature).map(|f| f.component))
@@ -646,12 +730,25 @@ impl Linker {
         }
         let a = doc.assembly();
         let mut why = self.copy_also_why(doc, report, None);
+        // Why each one is kept: as the copy that kept it saw it, else as
+        // the positions place it now (mitcad#5174, second round).
+        let mut rules: BTreeMap<ComponentUid, KeptBy> = BTreeMap::new();
+        for (c, by) in &self.kept {
+            if a.exists(*c) {
+                rules.insert(*c, *by);
+            }
+        }
+        if let Some(why) = why.as_ref() {
+            for c in &why.touched {
+                rules.entry(*c).or_insert(KeptBy::of(why, *c));
+            }
+        }
         // The components the rule of the positions inside kept copied
         // when the copies were made, with their copies (mitcad#5174): now
         // that each copy has its own, they are placed on one path each.
         if let Some(why) = why.as_mut() {
             why.touched
-                .extend(self.kept.iter().copied().filter(|c| a.exists(*c)));
+                .extend(self.kept.keys().copied().filter(|c| a.exists(*c)));
         }
         match &why {
             Some(why) => {
@@ -662,6 +759,16 @@ impl Linker {
                     "import: copies keep a component of their own for the positions inside: {:?}",
                     names(&why.touched)
                 );
+                for by in [KeptBy::PlacedApart, KeptBy::Hidden, KeptBy::ForContext] {
+                    let set: std::collections::BTreeSet<ComponentUid> = rules
+                        .iter()
+                        .filter(|(_, b)| **b == by)
+                        .map(|(c, _)| *c)
+                        .collect();
+                    eprint!("import: copies keep a component of their own as ");
+                    by.trace_words();
+                    eprintln!(": {:?}", names(&set));
+                }
                 let alike: std::collections::BTreeSet<ComponentUid> = self
                     .alike
                     .iter()
@@ -726,7 +833,7 @@ impl Linker {
                     a.name(component),
                     made.len(),
                 );
-                trace_blocker(doc, doc.sharing_blocker(component, &also));
+                trace_blocker(doc, doc.sharing_blocker(component, &also), &rules);
             }
         }
     }
@@ -1572,7 +1679,11 @@ fn renote<K: Kernel>(
 
 /// Ends a line of the trace with why a copy copies a component
 /// ([`Linker::trace_evaluations`], mitcad#4979).
-fn trace_blocker<K: Kernel>(doc: &Document<K>, blocker: Option<mitcad_model::SharingBlocker>) {
+fn trace_blocker<K: Kernel>(
+    doc: &Document<K>,
+    blocker: Option<mitcad_model::SharingBlocker>,
+    rules: &BTreeMap<ComponentUid, KeptBy>,
+) {
     use mitcad_model::SharingBlocker as B;
     let a = doc.assembly();
     let feature = |uid: FeatureUid| {
@@ -1581,7 +1692,17 @@ fn trace_blocker<K: Kernel>(doc: &Document<K>, blocker: Option<mitcad_model::Sha
     };
     match blocker {
         None => eprintln!("it is the level a copy makes or places one that must differ"),
-        Some(B::Named(c)) => eprintln!("{} must differ (a rule of copy_also)", a.name(c)),
+        // Which rule of copy_also (mitcad#5174, second round): one of the
+        // positions inside or what is hidden, else the bodies named
+        // without a context.
+        Some(B::Named(c)) => {
+            eprint!("{} must differ (a rule of copy_also: ", a.name(c));
+            match rules.get(&c) {
+                Some(by) => by.trace_words(),
+                None => eprint!("it holds a body named without a context"),
+            }
+            eprintln!(")");
+        }
         Some(B::Missing(c)) => eprintln!("{c} is not in the design"),
         Some(B::Linked(c)) => eprintln!("{} is linked", a.name(c)),
         Some(B::MadeByFeature(c)) => eprintln!("{} is made by a feature", a.name(c)),
@@ -1606,6 +1727,9 @@ struct CopyAlso {
     /// positions place occurrences in differently along different paths
     /// ([`touched`], [`crate::inside_plans::placed_apart`], mitcad#5174).
     touched: std::collections::BTreeSet<ComponentUid>,
+    /// Of `touched`, those the design hides occurrences in (for the trace,
+    /// [`KeptBy`]).
+    hidden: std::collections::BTreeSet<ComponentUid>,
     /// Those its captured positions place occurrences in alike on every
     /// path: not named, a copy shares them (mitcad#5174; before, they were
     /// named as the others).

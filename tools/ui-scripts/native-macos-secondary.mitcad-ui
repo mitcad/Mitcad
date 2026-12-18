@@ -151,7 +151,7 @@ focus-main
 mark
 native-action solid.parameters
 expect-log 'Parameters dialog opened'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 native-click parameters.new.0
 expect-log 'Editing new parameter name'
 type 'nativeWidth'
@@ -159,7 +159,7 @@ key Tab
 type '30'
 key Return
 expect-log 'Created user parameter nativeWidth = 30 mm' 30
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 button '^OK$'
 focus-main
 

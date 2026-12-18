@@ -2,7 +2,7 @@
 #pragma once
 
 // One remote operation (P12 remote): a command of a project's version
-// history (core/model-api/src/commands.md, "Remote repositories": fetch,
+// history (core/model-api/src/reference/documents.md, "Remote repositories": fetch,
 // push, sync, connect, ...) or a project opened from a remote (a clone),
 // run on a thread of its own. Network work takes seconds to minutes, so it
 // is neither on the UI thread nor on the model's worker. A project is used
@@ -40,10 +40,10 @@ public:
   static RemoteTask* command(const QString& path, const QJsonObject& command, QObject* parent);
   // The project at `url` opened into `folder` (git clone); name() "clone".
   static RemoteTask* clone(const QString& url, const QString& folder, QObject* parent);
-  // A library command (mitcad#64, commands.md "Component libraries":
+  // A library command (mitcad#64, reference/linked-designs.md "Component libraries":
   // library_fetch, ...); name() is the command's name.
   static RemoteTask* library(const QJsonObject& command, QObject* parent);
-  // A projects command without a project (mitcad#89, commands.md
+  // A projects command without a project (mitcad#89, reference/documents.md
   // "Projects": check_remote, create_project, clone_project, init_bare,
   // host_keys, ...); name() is the command's name.
   static RemoteTask* projects(const QJsonObject& command, QObject* parent);

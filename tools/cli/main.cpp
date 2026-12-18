@@ -86,7 +86,7 @@ const char* const kUsage = R"(usage:
       Runs a script of JSON commands and expectations on a new document, or
       on an opened one, then prints the same report. A script is a JSON
       array of commands ({"cmd": ...}), expectations ({"expect": {...}}) and
-      comments ({"comment": "..."}); see core/model-api/src/commands.md.
+      comments ({"comment": "..."}); see core/model-api/src/reference/README.md.
       Before the report, a line for each item a place_on_plate took off
       another plate, such as Plates: Body1 moved from one to two (count 2),
       written to stderr with --json.
@@ -154,7 +154,9 @@ const char* const kUsage = R"(usage:
       OBJ unit in millimetres (default 1). A STEP assembly comes in as a
       component per distinct part with an occurrence per instance, unless
       --structure base asks for one base feature.
-  mitcad-cli import-f3d <file.f3d> [--save <out.mitcad>] [--report <report.json>] [--json]
+)"
+                          // MSVC takes at most 16 KiB in one literal (C2026).
+                          R"(  mitcad-cli import-f3d <file.f3d> [--save <out.mitcad>] [--report <report.json>] [--json]
                         [--design <name>] [--dump <dump.json>] [--no-verify] [--no-fallback]
                         [--no-compare] [--time-limit <seconds>] [--hang-limit <seconds>]
                         [--threads N] [--learn <dir>] [--references <dir>]... [--no-references]
@@ -170,6 +172,16 @@ const char* const kUsage = R"(usage:
       bodies against the file's) and the document report. --report writes
       the import report as JSON; --design picks a document of an .f3z;
       --dump replays an external dump (JSON) with the file's bodies;
+      --no-verify does not use the file's history at all: besides checking
+      the replay against it, the history chooses the profiles, edges and
+      bodies the decoded definitions leave open, and gives a failing item
+      its own state's bodies; without it every item takes its definition as
+      decoded and the replay may differ from the file (the report says the
+      history was not used; the final bodies are still compared, unless
+      --no-compare). --no-fallback leaves out (skips) the items that fail
+      instead of putting the file's bodies in their place, so the result
+      need not have the file's geometry. Without these options (and in
+      File > Open and Import) the history and the fallbacks are used.
       after --time-limit seconds the remaining items take the file's bodies;
       with --hang-limit the import runs again when the geometry kernel does
       not return for that long, the item it hung on taking the file's bodies.
@@ -275,12 +287,14 @@ const char* const kUsage = R"(usage:
                           R"(  mitcad-cli import-iam <file.iam> [--save <out.mitcad>] [--report <report.json>] [--json]
                         [--search <folder>]... [--file <saved>=<file>]... [--list-files]
                         [--locate <saved>=<file>]... [--history [--no-verify] [--no-fallback]
-                        [--no-compare] [--time-limit S]]
+                        [--no-compare] [--time-limit S] [--hang-limit S]]
       Imports an .iam assembly: its occurrences as components and
       occurrences placed as in the file, sub-assemblies as nested
       components, each part file once with the .ipt import: its stored
       bodies, or with --history its design replayed (much slower, much
-      more memory; the options after it apply to each part). Referenced
+      more memory; the options after it apply to each part; with
+      --hang-limit a part's replay runs again when the geometry kernel
+      does not return for S seconds, as import-ipt's). Referenced
       files are taken from a --file chosen for them (by the saved path or
       its file name; the file may have another name), else found where
       the assembly saved them, else relative to the assembly, else by the

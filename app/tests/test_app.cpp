@@ -23,7 +23,9 @@
 #include <QBuffer>
 #include <QColor>
 #include <QCursor>
+#include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -60,9 +62,11 @@
 #include "render/RenderWorkerFailure.hpp"
 #include "report/ReportText.hpp"
 #include "sketch/AutoConstraint.hpp"
+#include "view/MeasurementDrawing.hpp"
 #include "view/ViewMatch.hpp"
 #include "view/ViewNavigation.hpp"
 #include "NavigationTests.hpp"
+#include "UnitTestRun.hpp"
 #include "UnitTests.hpp"
 
 namespace {
@@ -1000,6 +1004,152 @@ void touch(const QString& path) {
   file.setPermissions(file.permissions() | QFile::ExeOwner | QFile::ExeUser);
 }
 
+// Creality Print (mitcad#4347), found once and by name in each platform's
+// places, by the names its installers give it: a geometry 3MF as for any
+// other program, its window by its own single_instance setting.
+void crealityPrintTests() {
+  using mitcad::Slicer;
+  using mitcad::SlicerHandOver;
+  QTemporaryDir root;
+  CHECK(root.isValid());
+  const QString dir = root.path();
+  const QString name = QStringLiteral("Creality Print");
+  const auto native = [&dir](const char* path) { return QDir::toNativeSeparators(dir + QLatin1String(path)); };
+  const auto desktopFile = [&dir](const QString& file, const QString& title, const QString& exec) {
+    QDir().mkpath(dir + QStringLiteral("/applications"));
+    QFile desktop(dir + QStringLiteral("/applications/") + file);
+    CHECK(desktop.open(QIODevice::WriteOnly));
+    desktop.write(QStringLiteral("[Desktop Entry]\nName=%1\nGenericName=3D Printing Software\nExec=%2\n")
+                      .arg(title, exec)
+                      .toUtf8());
+  };
+
+  // Windows: the newest version's folder under Program Files\Creality.
+  touch(dir + QStringLiteral("/programs/Creality/Creality Print 6.1/CrealityPrint.exe"));
+  touch(dir + QStringLiteral("/programs/Creality/Creality Print 7.3/CrealityPrint.exe"));
+  // 7.10 is newer than 7.3, although it comes first by name.
+  touch(dir + QStringLiteral("/programs/Creality/Creality Print 7.10/CrealityPrint.exe"));
+  mitcad::SlicerSearch windows;
+  windows.programDirectories = {dir + QStringLiteral("/programs")};
+  const QVector<Slicer> installed = mitcad::findSlicers(windows);
+  CHECK(installed.size() == 1);
+  CHECK(installed.value(0).name == name);
+  CHECK(installed.value(0).program == native("/programs/Creality/Creality Print 7.10/CrealityPrint.exe"));
+
+  // macOS: the application bundle, which `open -a` starts.
+  QDir().mkpath(dir + QStringLiteral("/Applications/CrealityPrint.app/Contents"));
+  mitcad::SlicerSearch macos;
+  macos.bundleDirectories = {dir + QStringLiteral("/Applications")};
+  const QVector<Slicer> bundles = mitcad::findSlicers(macos);
+  CHECK(bundles.size() == 1);
+  CHECK(bundles.value(0).name == name);
+  CHECK(bundles.value(0).location() == dir + QStringLiteral("/Applications/CrealityPrint.app"));
+  CHECK(mitcad::slicerDialect(bundles.value(0)).isEmpty());
+  CHECK(mitcad::slicerHandOver(bundles.value(0)) == SlicerHandOver::BringForward);
+
+  // Linux: the package's program on PATH with its desktop file (found
+  // once), an AppImage's desktop file, and the Flatpak, whose desktop file
+  // starts `flatpak`.
+#ifdef _WIN32
+  const QString packaged = dir + QStringLiteral("/bin/CrealityPrint.exe");
+  const QString flatpak = dir + QStringLiteral("/bin/flatpak.exe");
+#else
+  const QString packaged = dir + QStringLiteral("/bin/CrealityPrint");
+  const QString flatpak = dir + QStringLiteral("/bin/flatpak");
+#endif
+  const QString image = dir + QStringLiteral("/apps/CrealityPrint-V7.3.3.6461-x86_64-Release.AppImage");
+  const QString id = QStringLiteral("io.github.crealityofficial.CrealityPrint");
+  touch(packaged);
+  touch(flatpak);
+  touch(image);
+  QDir().mkpath(dir + QStringLiteral("/flatpak/") + id + QStringLiteral("/current"));
+  desktopFile(QStringLiteral("CrealityPrint.desktop"), QStringLiteral("CrealityPrint"),
+              QStringLiteral("\"%1\"").arg(packaged));
+  desktopFile(QStringLiteral("CrealityPrint_V7.3.3.desktop"), QStringLiteral("CrealityPrint (V7.3.3)"),
+              QStringLiteral("\"%1\" %F").arg(image));
+  desktopFile(id + QStringLiteral(".desktop"), QStringLiteral("CrealityPrint"),
+              QStringLiteral("/usr/bin/flatpak run --command=entrypoint --file-forwarding %1 @@u %U @@").arg(id));
+  mitcad::SlicerSearch onLinux;
+  onLinux.path = {dir + QStringLiteral("/bin")};
+  onLinux.applicationDirectories = {dir + QStringLiteral("/applications")};
+  onLinux.flatpakDirectories = {dir + QStringLiteral("/flatpak")};
+  const QVector<Slicer> packages = mitcad::findSlicers(onLinux);
+  CHECK(packages.size() == 3);
+  CHECK(packages.value(0).name == name);
+  CHECK(packages.value(0).program == QDir::toNativeSeparators(packaged) && packages.value(0).arguments.isEmpty());
+  CHECK(packages.value(1).name == QStringLiteral("Creality Print (Flatpak)"));
+  CHECK(packages.value(1).arguments == QStringList({QStringLiteral("run"), QStringLiteral("--file-forwarding"), id,
+                                                    QStringLiteral("@@")}));
+  CHECK(packages.value(2).name == name);
+  CHECK(packages.value(2).program == QDir::toNativeSeparators(image) && packages.value(2).arguments.isEmpty());
+
+  // After the other slicers: the first one found, the panel's default,
+  // stays what it was.
+  touch(dir + QStringLiteral("/programs/UltiMaker Cura 5.8.1/UltiMaker-Cura.exe"));
+  const QVector<Slicer> both = mitcad::findSlicers(windows);
+  CHECK(both.size() == 2);
+  CHECK(both.value(0).name == QStringLiteral("UltiMaker Cura"));
+  CHECK(both.value(1).name == name);
+
+  // No print settings dialect, and none of another slicer, found or chosen
+  // by hand; a 3MF per plate, as for any other program.
+  const Slicer byHand = mitcad::slicerForChosenProgram(image);
+  CHECK(byHand.program == QDir::toNativeSeparators(image));
+  for (const Slicer& slicer : {installed.value(0), packages.value(0), packages.value(1), packages.value(2), byHand}) {
+    CHECK(mitcad::slicerDialect(slicer).isEmpty());
+    CHECK(!mitcad::slicerTakesPlates(slicer, mitcad::slicerDialect(slicer)));
+    CHECK(mitcad::slicerHandOver(slicer) == SlicerHandOver::OwnPreference);
+  }
+  // OrcaSlicer in a folder named after it is still OrcaSlicer.
+  CHECK(mitcad::slicerDialect(Slicer{QStringLiteral("OrcaSlicer"),
+                                     QStringLiteral("/opt/Creality Print/orca-slicer"), {}, {}}) ==
+        QStringLiteral("orcaslicer"));
+
+  // Its settings file: a folder per version, the one written last counts.
+  // The configuration folder is this test's own.
+#ifdef _WIN32
+  const char* const variable = "APPDATA";
+  const QString config = dir + QStringLiteral("/config");
+#elif defined(__APPLE__)
+  const char* const variable = "HOME";
+  const QString config = dir + QStringLiteral("/config/Library/Application Support");
+#else
+  const char* const variable = "XDG_CONFIG_HOME";
+  const QString config = dir + QStringLiteral("/config");
+#endif
+  const bool hadVariable = qEnvironmentVariableIsSet(variable);
+  const QByteArray previous = qgetenv(variable);
+  qputenv(variable, QFile::encodeName(dir + QStringLiteral("/config")));
+  const auto settingsFile = [&config](const QString& version, const char* setting, int hoursAgo) {
+    const QString folder = config + QStringLiteral("/Creality/Creality Print/") + version;
+    QDir().mkpath(folder);
+    QFile file(folder + QStringLiteral("/Creality.conf"));
+    CHECK(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(QStringLiteral("{\"app\": {\"single_instance\": \"%1\"}}\n# MD5 checksum 0123\n")
+                   .arg(QLatin1String(setting))
+                   .toUtf8());
+    file.flush();
+    CHECK(file.setFileTime(QDateTime::currentDateTime().addSecs(-3600 * hoursAgo), QFileDevice::FileModificationTime));
+    return file.fileName();
+  };
+  const Slicer creality = installed.value(0);
+  CHECK(mitcad::slicerSettingsFiles(creality).isEmpty());
+  CHECK(!mitcad::slicerKeepsOneInstance(creality));
+  const QString older = settingsFile(QStringLiteral("7.0"), "true", 48);
+  CHECK(mitcad::slicerKeepsOneInstance(creality));
+  const QString newer = settingsFile(QStringLiteral("7.3"), "false", 1);
+  CHECK(mitcad::slicerSettingsFiles(creality) == QStringList({newer, older}));
+  CHECK(!mitcad::slicerKeepsOneInstance(creality));
+  settingsFile(QStringLiteral("7.0"), "true", 0);
+  CHECK(mitcad::slicerSettingsFiles(creality) == QStringList({older, newer}));
+  CHECK(mitcad::slicerKeepsOneInstance(creality));
+  if (hadVariable) {
+    qputenv(variable, previous);
+  } else {
+    qunsetenv(variable);
+  }
+}
+
 // 3D Print (mitcad#13): the slicers found in their install folders, on
 // PATH, as Flatpaks and in desktop files; file and folder names.
 void printTests() {
@@ -1325,6 +1475,17 @@ void printTests() {
   CHECK(selected);
   CHECK(mitcad::printStartBodies({sketch}, instances, &selected).size() == 3);
   CHECK(!selected);
+  // A component selected sends the bodies shown in it, not those of a
+  // hidden subcomponent (mitcad#5366, as Save as Mesh leaves them out).
+  {
+    const QJsonArray bracketed{instance("F4.b0", {QStringLiteral("O7")}, "Bracket:1", true),
+                               instance("F5.b0", {QStringLiteral("O7"), QStringLiteral("O8")},
+                                        "Bracket:1/Mount:1", false)};
+    const mitcad::SelectionItem bracket{mitcad::SelectKind::Component, QStringLiteral("C4"), QString(), QString(),
+                                        QStringLiteral("O7")};
+    CHECK(mitcad::printStartBodies({bracket}, bracketed, &selected) == mitcad::Selection({body("F4.b0", "O7")}));
+    CHECK(selected);
+  }
 
   // While Isolate is on (mitcad#2475): a component selected and the bodies
   // shown stand for the placements the view shows; a body selected in its
@@ -3563,68 +3724,155 @@ void renderCameraTests() {
   CHECK(sameEye(mitcad::render::orthographicEye(view, low, high), view.eye));
 }
 
+// This file's own tests, in their order, as one entry point of the run
+// (their failures count in `failures` directly).
+int testAppTests() {
+  atomicCopyTests();
+  projectRowDragTests();
+  renderWorkerFailureTests();
+  renderWorkerChoiceTests();
+  workerThreadStartTests();
+  shortcutBindingTests();
+  shortcutContextTests();
+  sketchConstraintShortcutTests();
+  numberTests();
+  cursorTests();
+  printTests();
+  crealityPrintTests();
+  desktopEntryTests();
+  renderLookTests();
+  renderOutputTests();
+  renderCatcherTests();
+  renderDeviceChoiceTests();
+  renderFallbackTests();
+  renderDirectFallbackTests();
+  reportMaskTests();
+  designZipLogMaskTests();
+  reportCrashTests();
+  reportLinkTests();
+  cloudAddressTests();
+  timelineSearchTests();
+  autoConstraintTests();
+  selectionEntryTests();
+  viewNavigationTests();
+  renderCameraTests();
+  viewMatchTests();
+  mitcad::tests::navigationSettingsTests(check);
+  return 0;
+}
+
+// An entry point that takes at least this long has its time printed.
+constexpr qint64 kSlowEntryMs = 500;
+
+// "<wall> ms, <cpu> ms CPU" of a stretch of the run.
+QString timeText(qint64 wallMs, double cpuBefore, double cpuAfter) {
+  const QString wall = QStringLiteral("%1 ms").arg(wallMs);
+  if (cpuBefore < 0.0 || cpuAfter < 0.0) {
+    return wall;
+  }
+  return wall + QStringLiteral(", %1 ms CPU").arg(static_cast<qint64>(cpuAfter - cpuBefore + 0.5));
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
   // The application's own class: its notify() is tested (busy_input.cpp).
   mitcad::Application app(argc, argv);
-  const bool renderDevicesOnly = app.arguments().contains(QStringLiteral("--render-devices"));
-  if (renderDevicesOnly) {
-    renderDeviceChoiceTests();
-    renderFallbackTests();
-    renderDirectFallbackTests();
-  } else {
-    atomicCopyTests();
-    projectRowDragTests();
-    renderWorkerFailureTests();
-    renderWorkerChoiceTests();
-    workerThreadStartTests();
-    shortcutBindingTests();
-    shortcutContextTests();
-    sketchConstraintShortcutTests();
-    numberTests();
-    cursorTests();
-    printTests();
-    desktopEntryTests();
-    renderLookTests();
-    renderOutputTests();
-    renderCatcherTests();
-    renderDeviceChoiceTests();
-    renderFallbackTests();
-    renderDirectFallbackTests();
-    reportMaskTests();
-    designZipLogMaskTests();
-    reportCrashTests();
-    reportLinkTests();
-    cloudAddressTests();
-    timelineSearchTests();
-    autoConstraintTests();
-    selectionEntryTests();
-    viewNavigationTests();
-    renderCameraTests();
-    viewMatchTests();
-    // The test files' own entry points (tests/UnitTests.hpp), in the order
-    // of their names: a new test file registers itself and edits no list.
-    std::vector<mitcad::tests::UnitTest> registered = mitcad::tests::registeredUnitTests();
-    std::sort(registered.begin(), registered.end(),
-              [](const mitcad::tests::UnitTest& a, const mitcad::tests::UnitTest& b) {
-                return std::strcmp(a.name, b.name) < 0;
-              });
-    for (const mitcad::tests::UnitTest& test : registered) {
-      // The entry point is named with its count, so that a failure whose
-      // own line is missing or unclear still leads to its file.
-      const int failed = test.run();
-      if (failed != 0) {
-        std::fprintf(stderr, "%s: %d check(s) failed\n", test.name, failed);
-      }
-      failures += failed;
-    }
-    mitcad::tests::navigationSettingsTests(check);
+  const QStringList arguments = app.arguments();
+  // The run's own settings (mitcad#5182): an INI file in a folder of its
+  // own, as the UI tests' MITCAD_SETTINGS_DIR gives them, so that the parts
+  // running side by side (and other checks on the machine) share no
+  // settings file or registry key. A test that wants a settings file of its
+  // own still sets its own path.
+  QTemporaryDir settingsHome;
+  if (settingsHome.isValid()) {
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsHome.path());
   }
+  if (arguments.contains(QStringLiteral("--render-devices"))) {
+    renderDeviceChoiceTests();
+    renderFallbackTests();
+    renderDirectFallbackTests();
+    if (failures != 0) {
+      std::fprintf(stderr, "%d check(s) failed\n", failures);
+      return 1;
+    }
+    std::printf("render device unit tests passed\n");
+    return 0;
+  }
+  // `--part K/N` runs the entry points of part K of N (app.unit-K, see
+  // tests/UnitTestRun.hpp); `--test <entry point>` runs that one alone.
+  QString partError;
+  const std::optional<mitcad::tests::UnitTestPart> part = mitcad::tests::unitTestPartOf(arguments, &partError);
+  if (!part.has_value()) {
+    std::fprintf(stderr, "%s\n", qPrintable(partError));
+    return 2;
+  }
+#ifdef Q_OS_WIN
+  // On Windows Qt's offscreen platform finds no font folder, so its font
+  // database is empty until the app's lettering (fonts/ beside the test)
+  // is loaded; the text tests (paper_print, parameter_form and others) were
+  // written with it there, as the one run in name order had it once
+  // measurementDrawingTests had run. Loaded before every part's entry
+  // points, so that each part (mitcad#5182) has the same fonts whichever
+  // of them it runs (0.93.0 Windows gate: app.unit-2 and app.unit-8).
+  mitcad::measurementFontFamily();
+#endif
+  const QString only = mitcad::tests::unitTestOnly(arguments);
+  // This file's tests first, then the test files' own entry points
+  // (tests/UnitTests.hpp) in the order of their names: a new test file
+  // registers itself and edits no list.
+  std::vector<mitcad::tests::UnitTest> entries{mitcad::tests::UnitTest{"testAppTests", &testAppTests}};
+  std::vector<mitcad::tests::UnitTest> registered = mitcad::tests::registeredUnitTests();
+  std::sort(registered.begin(), registered.end(),
+            [](const mitcad::tests::UnitTest& a, const mitcad::tests::UnitTest& b) {
+              return std::strcmp(a.name, b.name) < 0;
+            });
+  entries.insert(entries.end(), registered.begin(), registered.end());
+  // MITCAD_UNIT_TEST_TIMES prints every entry point's time, not only the
+  // slow ones'.
+  const bool everyTime = qEnvironmentVariableIsSet("MITCAD_UNIT_TEST_TIMES");
+  QElapsedTimer runClock;
+  runClock.start();
+  const double runCpu = mitcad::tests::processCpuMilliseconds();
+  int ran = 0;
+  for (const mitcad::tests::UnitTest& test : entries) {
+    const bool wanted = only.isEmpty() ? mitcad::tests::unitTestPartIndex(test.name, part->count) == part->index
+                                       : only == QLatin1String(test.name);
+    if (!wanted) {
+      continue;
+    }
+    ++ran;
+    const int before = failures;
+    QElapsedTimer clock;
+    clock.start();
+    const double cpuBefore = mitcad::tests::processCpuMilliseconds();
+    const int returned = test.run();
+    const qint64 wallMs = clock.elapsed();
+    const double cpuAfter = mitcad::tests::processCpuMilliseconds();
+    failures += returned;
+    // The entry point is named with its count, so that a failure whose
+    // own line is missing or unclear still leads to its file.
+    const int failed = failures - before;
+    if (failed != 0) {
+      std::fprintf(stderr, "%s: %d check(s) failed\n", test.name, failed);
+    }
+    // The time of each slow entry point: which files the run waits for.
+    if (everyTime || wallMs >= kSlowEntryMs) {
+      std::printf("time: %s %s\n", test.name, qPrintable(timeText(wallMs, cpuBefore, cpuAfter)));
+      std::fflush(stdout);
+    }
+  }
+  if (!only.isEmpty() && ran == 0) {
+    std::fprintf(stderr, "no entry point is named %s\n", qPrintable(only));
+    return 2;
+  }
+  std::printf("part %d/%d: %d entry point(s), %s\n", part->index, part->count, ran,
+              qPrintable(timeText(runClock.elapsed(), runCpu, mitcad::tests::processCpuMilliseconds())));
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;
   }
-  std::printf(renderDevicesOnly ? "render device unit tests passed\n" : "app unit tests passed\n");
+  std::printf("app unit tests passed\n");
   return 0;
 }

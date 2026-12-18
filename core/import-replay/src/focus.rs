@@ -158,17 +158,21 @@ impl<K: Kernel> Importer<'_, K> {
                 };
                 // The later one gets a copy of its own: the components at
                 // the reference's placement and those that must differ are
-                // copied, the others placed below it shared (mitcad#4905).
+                // copied, the others placed below it shared (mitcad#4905),
+                // those the positions place alike on every path too
+                // (mitcad#5339).
                 if seen.iter().any(|(c, p)| *c == component && *p != path)
                     && let Some(leaf) = path.last().copied()
-                    && let Ok((_, copy)) =
-                        match linker.copy_also_for_contexts(&*self.doc, &self.report) {
-                            Some(mut also) => {
-                                also.extend(hits.iter().map(|(c, _)| *c));
-                                self.doc.make_unique_sharing(leaf, &also)
-                            }
-                            None => self.doc.make_unique(leaf),
-                        }
+                    && let Ok((_, copy)) = match linker.copy_also_for_contexts(
+                        &*self.doc,
+                        &self.report,
+                        &hits,
+                        w.object,
+                        index,
+                    ) {
+                        Some(also) => self.doc.make_unique_sharing(leaf, &also),
+                        None => self.doc.make_unique(leaf),
+                    }
                 {
                     if crate::tracing() {
                         eprintln!(

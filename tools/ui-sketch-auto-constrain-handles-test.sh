@@ -11,7 +11,8 @@
 # layout, on a design that mitcad-cli makes
 # (tools/ui-scripts/sketch-auto-constrain-handles.json: a spline through
 # fixed points, one handle level and one with a length): the preview adds
-# the missing handle length and angle with the sketch fully constrained,
+# the missing handle length and angle with the sketch fully constrained
+# (and, since mitcad#4728, a length and an angle for each end's tangent),
 # OK keeps it as one undo step, and Undo brings the 2 degrees of freedom
 # back. The steps are tools/ui-scripts/sketch-auto-constrain-handles.mitcad-ui.
 #
@@ -47,7 +48,7 @@ handles() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$name: the Auto Constrain driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'Preview Auto Constrain added: handle_angle 1, handle_length 1 (dof 0)' \
+  ui_expect_log 'Preview Auto Constrain added: handle_angle 3, handle_length 3 (dof 0)' \
     "$name: the preview adds the missing handle length and angle"
   ui_expect_log 'Added Auto Constrain' "$name: OK kept Auto Constrain"
   ui_expect_log 'TestDriver: done' "$name: one undo step takes the handle dimensions back"

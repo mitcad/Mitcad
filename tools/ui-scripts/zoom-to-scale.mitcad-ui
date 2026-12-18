@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# View › Zoom to Scale… (mitcad#5164, GitHub mitcad/Mitcad#1691) in the
+# Floating layout from a fresh profile, on sketch-viewport-size.json
+# (Sketch1, F1, a free 100 x 50 mm rectangle on XY, the design in mm):
+#   1. In the sketch editor, orthographic: 1:1 (the default) with the
+#      system's density; the camera then shows the logged view height.
+#   2. 2:1 typed, then 1:2: the dialog opens on the last scale chosen.
+#   3. Calibrate Screen… from the dialog: the nominal 100 mm line measured
+#      as 200 mm; Zoom to Scale 1:1 then says calibrated.
+#   4. Preferences › Display › Screen size › Calibrate…: the dialog opens
+#      calibrated, Clear Calibration, Preferences OK: none kept; Zoom to
+#      Scale 1:1 takes the system's density again.
+#   5. In the 3D view in perspective (at the target depth): 1:1.
+# tools/ui-zoom-to-scale-test.sh checks the logged numbers: the view's
+# height in mm times the density times the scale is its height in device
+# pixels, and the calibration's density is the line's pixels over 200 mm.
+expect-ever 'View area'
+wait-idle
+command view.orthographic
+wait-idle
+
+# 1. In the sketch, 1:1 from the system.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+wait-log '^Zoom to scale dialog opened: 1:1, [0-9.]+ px/mm \(system\) on '
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 1:1: [0-9.]+ px/mm \(system\), view [0-9.]+ x [0-9.]+ mm, [0-9]+ x [0-9]+ px on '
+wait-idle
+capture-view-height camera1
+capture height1 '^Zoom to scale 1:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height1} ${camera1} 0 0.006
+
+# 2. 2:1, then 1:2.
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+wait-log '^Zoom to scale dialog opened: 1:1, '
+focus-widget zoomScale
+key ctrl+a
+type 2:1
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 2:1: [0-9.]+ px/mm \(system\), view '
+wait-idle
+capture-view-height camera2
+capture height2 '^Zoom to scale 2:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height2} ${camera2} 0 0.006
+expect-less ${height2} ${height1}
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+wait-log '^Zoom to scale dialog opened: 2:1, '
+focus-widget zoomScale
+key ctrl+a
+type 1:2
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 1:2: [0-9.]+ px/mm \(system\), view '
+wait-idle
+capture-view-height camera3
+capture height3 '^Zoom to scale 1:2: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height3} ${camera3} 0 0.006
+expect-less ${height1} ${height3}
+
+# 3. Calibrated from the dialog: the line measured 200 mm.
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+wait-log '^Zoom to scale dialog opened: 1:2, '
+focus-widget zoomScale
+key ctrl+a
+type 1:1
+button '.*' zoomScaleCalibrate
+focus-dialog '^Screen Calibration$'
+wait-log '^Screen calibration dialog opened .*: [0-9.]+ px/mm \(system\), line [0-9]+ px$'
+expect-widget-property screenCalibrationClear enabled false
+focus-widget screenCalibrationMeasured
+key ctrl+a
+type 200
+button '^OK$'
+wait-log '^Screen calibration .*: [0-9.]+ px/mm$'
+focus-dialog '^Zoom to Scale$'
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 1:1: [0-9.]+ px/mm \(calibrated\), view '
+wait-idle
+capture-view-height camera4
+capture height4 '^Zoom to scale 1:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height4} ${camera4} 0 0.006
+expect-less ${height1} ${height4}
+
+# 4. Cleared in Preferences › Display.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+button '.*' screenCalibration
+focus-dialog '^Screen Calibration$'
+wait-log '^Screen calibration dialog opened .*: [0-9.]+ px/mm \(calibrated\), line [0-9]+ px$'
+button '.*' screenCalibrationClear
+wait-log '^Screen calibration .*: cleared, [0-9.]+ px/mm from the system$'
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: screen calibrations none$'
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+wait-log '^Zoom to scale dialog opened: 1:1, [0-9.]+ px/mm \(system\) on '
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 1:1: [0-9.]+ px/mm \(system\), view '
+wait-idle
+capture-view-height camera5
+capture height5 '^Zoom to scale 1:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height5} ${camera5} 0 0.006
+expect-near ${height5} ${height1} 0 0.006
+
+# 5. In the 3D view, perspective: at the target depth.
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+command view.perspective
+expect-view-projection perspective
+wait-idle
+mark
+command view.zoom_to_scale
+focus-dialog '^Zoom to Scale$'
+button '^OK$'
+focus-main
+wait-log '^Zoom to scale 1:1: [0-9.]+ px/mm \(system\), view '
+wait-idle
+capture-view-height camera6
+capture height6 '^Zoom to scale 1:1: .*, view [0-9.]+ x ([0-9.]+) mm, '
+expect-near ${height6} ${camera6} 0 0.006
+expect-never 'TestDriver: FAIL|OCCT view event failed|View operation failed'

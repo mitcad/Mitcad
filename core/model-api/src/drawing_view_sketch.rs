@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Lines, arcs and hatches drawn in a drawing's view that follow the
-//! design (mitcad#3323; commands.md, "Lines and arcs that follow their
+//! design (mitcad#3323; reference/drawing-annotations.md, "Lines and arcs that follow their
 //! snaps, and Hatch"): the geometry of it, without the document.
 //!
 //! A line's or an arc's points may refer to points of the model the view
@@ -227,6 +227,7 @@ mod tests {
             to,
             pen: SketchPen::default(),
             refs: Vec::new(),
+            rectangle: None,
         }
     }
 

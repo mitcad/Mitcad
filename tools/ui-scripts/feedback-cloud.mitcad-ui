@@ -40,8 +40,8 @@ mark
 open-file ${MITCAD_FEEDBACK_DESIGN}
 wait-idle 120
 
-# 0. Without an account (mitcad-cloud#36): nothing reaches the service
-# before the first Send.
+# 0. Without an account (mitcad-cloud#36): the form reads the public
+# policy, and the first Send registers this computer.
 mark
 command help.send_feedback
 focus-dialog '^Send Feedback$'

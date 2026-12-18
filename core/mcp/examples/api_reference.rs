@@ -58,7 +58,7 @@ fn main() -> ExitCode {
             eprintln!("{problem}");
         }
         eprintln!(
-            "the API reference is not clean: {} lines; fix their sentences in core/model-api/src/commands.md",
+            "the API reference is not clean: {} lines; fix their sentences in the topic files of core/model-api/src/reference",
             problems.len()
         );
         return ExitCode::FAILURE;

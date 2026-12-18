@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Fixture of tools/translations/check-contexts.py --self-test: the classes
+// whose tr() the sources call (read as C++ by lupdate and the scanner).
+#pragma once
+
+#include <QCoreApplication>
+#include <QDialog>
+#include <QGroupBox>
+
+namespace mitcad {
+
+// Q_OBJECT: tr() is the class's, its name with its namespaces.
+class Window : public QDialog {
+  Q_OBJECT
+
+public:
+  QString caption() const { return tr("Window caption"); }
+  QString title() const;
+};
+
+// No Q_OBJECT: tr() is QDialog's at run time, lupdate files under the class.
+class PlainDialog : public QDialog {
+public:
+  QString caption() const { return tr("Plain caption"); } // expect: mismatch QDialog | mitcad::PlainDialog
+  QString title() const;
+};
+
+// No Q_OBJECT, its base's tr(): the base's context at run time.
+class DerivedWindow : public Window {
+public:
+  QString title() const;
+};
+
+// A namespaced Q_DECLARE_TR_FUNCTIONS with its namespaces: both agree.
+class Declared : public QDialog {
+  Q_DECLARE_TR_FUNCTIONS(mitcad::Declared)
+
+public:
+  QString title() const;
+};
+
+// A Q_DECLARE_TR_FUNCTIONS without its namespaces: X as written, both agree.
+class Short {
+  Q_DECLARE_TR_FUNCTIONS(Short)
+
+public:
+  QString title() const;
+};
+
+// Nested classes.
+class Outer {
+  Q_OBJECT
+
+public:
+  class Inner {
+    Q_DECLARE_TR_FUNCTIONS(Inner)
+
+  public:
+    QString title() const;
+  };
+  class Bare {
+  public:
+    QString title() const;
+  };
+  QString title() const;
+};
+
+// A constructor's initializer list calls tr() in the class's scope.
+class Group : public QGroupBox {
+public:
+  explicit Group(QWidget* parent);
+};
+
+class OwnGroup : public QGroupBox {
+  Q_OBJECT
+
+public:
+  explicit OwnGroup(QWidget* parent);
+};
+
+} // namespace mitcad

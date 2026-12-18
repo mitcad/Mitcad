@@ -128,7 +128,7 @@ ui_mark
 ui_step "Edit Parameters (search)"       ui_command "Edit Parameters"
 ui_expect_new "Parameters new name at" "the dialog opened"
 ui_expect_new "Parameters new row: unit mm" "a new parameter (the empty row, mitcad#2202) is in millimetres"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "close the parameters (Esc)"       ui_key Escape
 ui_focus_main
 ui_mark

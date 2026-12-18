@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# Interference's display and its rows (mitcad#5423), the third shared input
+# script of tools/ui-interference-check-test.sh (Linux),
+# tools/ui-windows-interference-check-test.ps1 (Windows) and
+# tools/ui-macos-interference-check-test.sh (macOS), on
+# interference-display.json saved as interference-display.mitcad in the work
+# folder: Body2 lies wholly inside the plate Body1 (400 mm3), Body3 and
+# Body4 share 2000 mm3, Body5 is apart. Started in the Floating layout (the
+# default). interference-display-restart.mitcad-ui goes on in the next
+# start. ASCII only: the Windows runner copies it as ASCII (a row's name
+# "Body1 x Body2" has a multiplication sign, matched by a dot here).
+#   1. Seen from the top the plate hides Body2. Inspect > Interference of
+#      every body draws the overlaps over the bodies, a fifth see-through:
+#      the overlap inside the plate is seen in the Interference role's red,
+#      on the light and on the dark background. The rows are largest first,
+#      the log line in the order the check found the pairs.
+#   2. The pointer over a row draws its overlap stronger, the others
+#      fainter; leaving it takes that back.
+#   3. A click on a row chooses it: its overlap stronger, its two bodies
+#      drawn as the selection is, the Bodies input as it was.
+#   4. The Volume title sorts the rows smallest first, and back.
+#   5. Isolate under the rows shows only the bodies of the listed pairs;
+#      Unisolate from the Browser brings Body5 back. Each is an undo step of
+#      its own outside the check's undo range (as an Isolate from the
+#      Browser during a command), kept when the check is cancelled.
+#   6. The Command card dragged wider by its left edge, the width
+#      remembered.
+expect-ever 'View area' 600
+wait-idle 600
+expect-model-bodies 5 28400
+capture-undo-depth start
+command view.top
+wait-idle
+command view.fit
+wait-idle
+# The plate's top where nothing lies under it, and over Body2: alike while
+# no overlap is drawn.
+capture-view-point-pixel plate 5,5,10
+capture-view-point-pixel hidden 20,20,10
+expect-colors-near '${plate}' '${hidden}' 60
+
+# --- 1. The overlap inside the plate seen through it.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+wait-log '^View interference drawn over the bodies: transparency 0[.]2, topmost 1$' 10
+wait-log '^Panel Interference result values: Body3 . Body4 = 2000 mm., Body1 . Body2 = 400 mm.$' 10
+expect-view-point-pixel 20,20,5 nearer Interference '${plate}'
+screenshot '${MITCAD_TEST_WORK}/interference-display.png'
+capture narrow '^Floating cards: .*; commandDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+# The dark background: the overlap in the role's dark colour. The view's
+# background is switched itself (the platform's colour scheme does not
+# follow a request on every test display).
+mark
+command view.environment.dark
+wait-idle
+expect-view-background dark
+capture-view-point-pixel plateDark 5,5,10
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+expect-view-point-pixel 20,20,5 nearer Interference:dark '${plateDark}'
+screenshot '${MITCAD_TEST_WORK}/interference-display-dark.png'
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+mark
+command view.environment.automatic
+wait-idle
+expect-view-background light
+
+# --- 2. The pointer over a row: its overlap stronger, the others fainter.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+wait-log '^Panel Interference result Body3 . Body4 at ' 10
+wait-log '^Panel Interference result header Volume at ' 10
+mark
+hover-logged '^Panel Interference result Body3 . Body4 at '
+wait-log '^Panel Interference result Body3 . Body4 hovered: 0 places, its emphasis$' 10
+wait-log '^Panel Interference result emphasis: Body3 . Body4$' 10
+wait-log '^View interference emphasis: on, others at transparency 0[.]75$' 10
+mark
+hover-logged '^Panel Interference result header Pair at '
+wait-log '^Panel Interference result Body3 . Body4 left$' 10
+wait-log '^Panel Interference result emphasis: none$' 10
+wait-log '^View interference emphasis: none$' 10
+
+# --- 3. A click on a row: its overlap stronger, its bodies selected.
+mark
+click-logged '^Panel Interference result Body1 . Body2 at '
+wait-log '^Panel Interference result Body1 . Body2 clicked$' 10
+wait-log '^Panel Interference result Body1 . Body2 chosen: body F2[.]b0, body F4[.]b0$' 10
+wait-log '^Panel Interference result Body1 . Body2 highlighted$' 10
+wait-log '^Panel Interference result emphasis: Body1 . Body2$' 10
+wait-idle
+expect-no-log '^Interference Bodies: '
+expect-view-point-pixel 20,20,5 nearer Interference '${plate}'
+screenshot '${MITCAD_TEST_WORK}/interference-display-chosen.png'
+
+# --- 4. Sorted smallest first by the Volume title, and back.
+mark
+click-logged '^Panel Interference result header Volume at '
+wait-log '^Panel Interference result sorted: smallest first$' 10
+wait-log '^Panel Interference result values: Body1 . Body2 = 400 mm., Body3 . Body4 = 2000 mm.$' 10
+wait-log '^Panel Interference result Body1 . Body2 highlighted$' 10
+wait-idle
+mark
+click-logged '^Panel Interference result header Volume at '
+wait-log '^Panel Interference result sorted: largest first$' 10
+wait-log '^Panel Interference result values: Body3 . Body4 = 2000 mm., Body1 . Body2 = 400 mm.$' 10
+wait-idle
+
+# --- 5. Isolate, and Unisolate from the Browser: one undo step each,
+# outside the check's range.
+capture-undo-depth before_isolate
+mark
+button '^Isolate$' commandResultAction1
+wait-log '^Panel Interference result action Isolate clicked$' 10
+wait-log '^Isolated body F[2468][.]b0, body F[2468][.]b0, body F[2468][.]b0, body F[2468][.]b0 [(]during Interference[)]$' 20
+wait-log '^Bodies shown: (?!.*F10[.]b0)' 30
+wait-idle 60
+expect-undo-depth ${before_isolate} 1
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Unisolate'
+wait-log '^Unisolated [(]during Interference[)]$' 20
+wait-log '^Bodies shown: .*F10[.]b0' 30
+wait-idle 60
+expect-undo-depth ${before_isolate} 2
+
+# --- 6. The Command card dragged wider by its left edge, remembered.
+expect-ever '^Command card edge at ' 10
+mark
+drag-from '^Command card edge at ' -150 0
+wait-log '^Command card width [0-9]+ remembered$' 10
+wait-idle
+sleep 300
+capture wide '^Floating cards: .*; commandDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
+expect-less ${narrow} ${wide}
+capture kept '^Command card width ([0-9]+) remembered$'
+expect-near ${kept} ${wide} 0 2
+expect-setting floating/commandCardWidth ${kept}
+mark
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+# The check added no step; Isolate's and Unisolate's are kept.
+expect-undo-depth ${start} 2
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

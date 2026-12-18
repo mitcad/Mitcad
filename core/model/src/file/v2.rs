@@ -309,6 +309,10 @@ struct FlatPatternIn {
     // Its bends' order (mitcad#3124), when set.
     #[serde(default)]
     bend_order: Vec<crate::sheet::BendId>,
+    // Its frame seen from its Seen From side (mitcad#4967); left out by a
+    // Flat Pattern saved before, which keeps its frame.
+    #[serde(default)]
+    seen_side: bool,
 }
 
 #[derive(Serialize)]
@@ -560,8 +564,52 @@ pub(super) fn save_with_conversation(
     preview: Option<&super::DesignPreview>,
     conversation: Option<&Value>,
 ) -> String {
+    let looks = library_looks_out(state);
+    write_file(state, statistics, preview, conversation, &looks, |file| {
+        let mut json =
+            serde_json::to_string_pretty(file).expect("the design file schema always serializes");
+        json.push('\n');
+        json
+    })
+}
+
+/// The sets fetched for library appearances that the file keeps
+/// (mitcad#5142): those of the looks the design uses
+/// ([`DocState::library_looks_in_use`], read from the file as written
+/// without any set). A set whose look nothing uses any more stays in the
+/// open design (an undo can bring the look back) but not in the file, and
+/// its images go with it unless something else refers to them.
+fn library_looks_out(state: &DocState) -> Vec<&Appearance> {
+    if state.library_looks.is_empty() {
+        return Vec::new();
+    }
+    let rest = write_file(
+        state,
+        &super::DesignStatistics::default(),
+        None,
+        None,
+        &[],
+        |file| serde_json::to_value(file),
+    );
+    match rest {
+        Ok(rest) => state.library_looks_in_use(&rest),
+        // Never: the schema always serializes. Nothing is left out then.
+        Err(_) => state.library_looks.iter().collect(),
+    }
+}
+
+/// The design file of `state` with the sets of `library_looks`, made into
+/// what `finish` makes of it.
+fn write_file<T>(
+    state: &DocState,
+    statistics: &super::DesignStatistics,
+    preview: Option<&super::DesignPreview>,
+    conversation: Option<&Value>,
+    library_looks: &[&Appearance],
+    finish: impl FnOnce(&FileOut<'_>) -> T,
+) -> T {
     let (appearances, library_textures, images) =
-        appearances_out(&state.appearances, &state.library_looks);
+        appearances_out(&state.appearances, library_looks);
     let parameters = &state.parameters;
     let context = parameters.context();
     let assembly = &state.assembly;
@@ -837,10 +885,7 @@ pub(super) fn save_with_conversation(
         preview,
         conversation,
     };
-    let mut json =
-        serde_json::to_string_pretty(&file).expect("the design file schema always serializes");
-    json.push('\n');
-    json
+    finish(&file)
 }
 
 /// The `next_comment` a file keeps (mitcad#1119): only with comments, and
@@ -908,7 +953,7 @@ struct LibraryTextureFile {
 /// and the textures refer to it by its digest (`image`).
 fn appearances_out<'a>(
     appearances: &'a [Appearance],
-    library_looks: &[Appearance],
+    library_looks: &[&Appearance],
 ) -> (
     Cow<'a, [Appearance]>,
     Vec<LibraryTextureFile>,
@@ -3193,6 +3238,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 .unwrap_or(crate::sheet::SheetReferenceSide::Front),
             shown: f.shown,
             bend_order: f.bend_order,
+            seen_side: f.seen_side,
         };
         if state.flat_patterns.insert(f.body, def).is_some() {
             return Err(invalid(format!(

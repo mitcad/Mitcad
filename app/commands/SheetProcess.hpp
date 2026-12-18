@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Sheet process profiles (mitcad#1939; commands.md "Sheet process
+// Sheet process profiles (mitcad#1939; reference/sheet-metal.md "Sheet process
 // profiles", app/COMMANDS.md "Sheet process profiles"): the commands that
 // belong to some profiles only are dimmed for the others, with the reason in
 // words as their tooltip. The model's `sheet_process` query says which.

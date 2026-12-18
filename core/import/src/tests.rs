@@ -186,3 +186,9 @@ mod sliver_faces_4822_tests;
 // A tapped hole's widening below the measures' noise relative to a large
 // body still brings the minor diameter first (mitcad#4898).
 mod tapped_hole_widened_large_body_4898_tests;
+// A rounding that failed in the file is skipped without its definitions
+// evaluated (mitcad#5288).
+mod dressup_failed_in_file_5288_tests;
+// An angle dimension of a part saved before 2006, as the .sldprt reader
+// gives it, drives its sketch (mitcad#5458).
+mod sldprt_older_angle_5458_tests;

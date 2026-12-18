@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Sketch blocks (mitcad#2110; app/COMMANDS.md, "Sketch blocks"; commands.md,
+// Sketch blocks (mitcad#2110; app/COMMANDS.md, "Sketch blocks"; reference/sketch-geometry.md,
 // "Sketch blocks"): Create Block turns the selected geometry into a named
 // block of the design and an instance of it in place, its base point
 // clicked or typed; Insert Block lists the design's blocks with a preview

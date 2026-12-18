@@ -4,6 +4,7 @@
 # check-all sources: app/resources/layout/default.json app/framework/TestDriverDocumentWindows.cpp
 # check-all sources: tools/ui-scripts/full-screen.mitcad-ui tools/ui-scripts/full-screen-custom-key.mitcad-ui
 # check-all sources: app/platform/WindowsFrame.hpp app/platform/windows/WindowsFrame.cpp
+# check-all sources: app/platform/WindowsFullScreen.hpp app/platform/windows/WindowsFullScreen.cpp app/main.cpp
 # View > Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937) on Windows, in
 # the Floating and the Docked layout, each with two starts running the shared
 # input scripts as tools/ui-full-screen-test.sh runs them on Linux:
@@ -13,7 +14,16 @@
 #      session 0 does not maximize the window, which comes back normal
 #      there; capture-window-state); the check mark follows a
 #      full screen set on the window itself; a command's panel stays usable
-#      through the change.
+#      through the change; in full screen the workspace list, Command
+#      Search, the Create drop-down, a sketch palette's drop-down and the
+#      menu button's menu open and work (mitcad#4097, GitHub
+#      mitcad/Mitcad#1394), and the window has the border in full screen
+#      that shows the pop-ups over it ("Full screen pop-ups: shown over it",
+#      never "may stay unseen"; the border set at the start, "Full screen
+#      pop-ups: a border in full screen for every window"). The VM renders
+#      with Mesa, which may show the pop-ups without the border too: their
+#      being seen on a hardware driver is a manual check (app/COMMANDS.md
+#      "Full Screen on Windows: pop-ups over the window").
 #   2. full-screen-custom-key, F11 saved as Toolbar Panel's own key: it stays
 #      the user's, nothing clashes, and View > Full Screen works without a
 #      key.
@@ -45,6 +55,14 @@ function Run-Full([string]$Layout, [string]$Script, [string]$Name) {
   }
   Ui-ExpectLog 'TestDriver: done' $Name
   Ui-LogLines | Where-Object { $_ -match '^Full screen ' } | ForEach-Object { Write-Host "     $_" }
+  # The border in full screen that keeps the pop-ups shown over the window
+  # (mitcad#4097): set at the start, and the system's window has it each
+  # time it is in full screen.
+  Ui-ExpectLog 'Full screen pop-ups: a border in full screen for every window' "$($Name): the border in full screen set"
+  Ui-ExpectLog 'Full screen pop-ups: shown over it (the window has a border)' "$($Name): the window has its border in full screen"
+  if ("$(Ui-LogText)".Contains('Full screen pop-ups: may stay unseen')) {
+    Ui-Fail "$($Name): the window was in full screen without its border: the pop-ups may stay unseen"
+  }
   Ui-StopApp
 }
 

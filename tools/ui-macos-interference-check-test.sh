@@ -9,7 +9,12 @@
 # mitcad-cli makes of tools/ui-scripts/interference-check.json. Body1 and
 # Body2 kept as Interference1, every body as Interference2, both run again
 # from the browser after the geometry changes; saved, opened again, and
-# Interference1 edited once Body2 is gone (checked in the file here).
+# Interference1 edited once Body2 is gone (checked in the file here). Then
+# interference-display.mitcad-ui and interference-display-restart.mitcad-ui
+# on the five blocks of tools/ui-scripts/interference-display.json
+# (mitcad#5423): the overlap inside a plate seen through it, the rows
+# hovered, chosen, sorted and isolated, the Command card dragged wider and
+# kept at the next start.
 # Usage: tools/ui-macos-interference-check-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -51,4 +56,23 @@ if grep -q '"F6.b0"' "$design"; then
 else
   ui_fail "Interference1 not saved with Body3"
 fi
+# Interference's display and rows (mitcad#5423), and the Command card's
+# width at the next start.
+display=$files/interference-display.mitcad
+"$cli" run "$here/ui-scripts/interference-display.json" --save "$display" > "$UI_OUT/setup-display.log" 2>&1 || {
+  cat "$UI_OUT/setup-display.log" >&2
+  exit 1
+}
+MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/interference-display.mitcad-ui \
+  ui_run_app interference-display --ui=qt --no-recovery --no-mcp --chrome=floating --open "$display"
+ui_expect_log 'View interference drawn over the bodies' 'the overlaps over the bodies'
+ui_expect_log 'Unisolated [(]during Interference[)]' 'Isolate and Unisolate during the check'
+ui_expect_log 'TestDriver: done' 'the overlaps seen, the rows chosen, sorted and isolated'
+ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
+MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/interference-display-restart.mitcad-ui \
+  ui_run_app interference-display-restart --ui=qt --no-recovery --no-mcp --chrome=floating --open "$display"
+ui_expect_log 'TestDriver: done' 'the Command card at its width again'
+ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

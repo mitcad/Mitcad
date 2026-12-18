@@ -57,6 +57,21 @@ wait-log '^Connector: F reverses Flip \(by the key.s position\)$' 10
 wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
 expect-no-log '^Command Fillet started'
 wait-idle
+# The same with the system's own Russian, then Ukrainian layout
+# (key-layout, mitcad#5001): off, then on again.
+mark
+key-layout ru f
+wait-log '^Key layout ru: the place of F \(.*\) types U\+0410 \(а\)$'
+wait-log '^Connector: F reverses Flip \(by the key.s position\)$' 10
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 30
+expect-no-log '^Command Fillet started'
+wait-idle
+mark
+key-layout ua f
+wait-log '^Connector: F reverses Flip \(by the key.s position\)$' 10
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
+expect-no-log '^Command Fillet started'
+wait-idle
 
 # 4. Tab steps Slot: Default, then 1, then 2; Connect places it there.
 mark

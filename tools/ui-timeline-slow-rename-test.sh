@@ -22,7 +22,9 @@
 #     still opens the editor; F2 on the feature selected with a first
 #     click opens it too, Enter renames, Esc keeps the name (mitcad#4695:
 #     the driver's press gives the strip and the list the keyboard focus,
-#     as a person's click does).
+#     as a person's click does); with Fillet's panel open the slow second
+#     click is refused as the menu's Rename, once in the band, and opens
+#     no editor (mitcad#5426).
 #   - The History list in both layouts (timeline-slow-rename-list.mitcad-ui,
 #     the History list chosen in the settings): the same in the rows, the
 #     editor in the row; a click on the selected row's eye renames nothing.
@@ -60,7 +62,8 @@ count() { grep -cE "$1" "$UI_LOG"; }
 # run_script NAME LAYOUT: a shared script on the design in that layout;
 # Extrude1 renamed, the feature edited once (the double-click), and the
 # slow second click renaming twice (Extrude1 and Block), never in the
-# other gestures (F2 included); Sketch1 renamed with F2 and Enter.
+# other gestures (F2 included); Sketch1 renamed with F2 and Enter; in
+# Fillet the slow second click refused, each refusal once in the band.
 run_script() {
   local name=$1 layout=$2 edits
   echo "=== $name, $layout"
@@ -81,9 +84,17 @@ run_script() {
   edits=$(count '^Editing F2 with Extrude')
   [ "$edits" = 1 ] || ui_fail "$name, $layout: the double-click edited $edits times, once expected"
   echo "ok   $name, $layout: the double-click edited the feature once"
-  [ "$(count '^Timeline slow click renames ')" = 2 ] ||
-    ui_fail "$name, $layout: $(count '^Timeline slow click renames ') slow second clicks renamed, 2 expected"
-  echo "ok   $name, $layout: two slow second clicks renamed, no other gesture"
+  # With Fillet's panel open the slow second click asks and is refused
+  # (mitcad#5426): the first click there may be one too, if the feature was
+  # already the only one selected.
+  refused=$(count '^Timeline slow click rename of Plane1 refused: Finish the command or the sketch first[.]$')
+  [ "$refused" -ge 1 ] || ui_fail "$name, $layout: the slow second click in Fillet was not refused"
+  [ "$(count '^Timeline slow click renames ')" = $((2 + refused)) ] ||
+    ui_fail "$name, $layout: $(count '^Timeline slow click renames ') slow second clicks asked, $((2 + refused)) expected"
+  echo "ok   $name, $layout: two slow second clicks renamed, $refused refused in Fillet, no other gesture"
+  [ "$(count '^Status error: Finish the command or the sketch first[.]$')" = "$refused" ] ||
+    ui_fail "$name, $layout: $(count '^Status error: Finish the command or the sketch first[.]$') refusals in the band, $refused expected"
+  echo "ok   $name, $layout: each refusal said once"
 }
 
 # window_at NAME: the screen point of NAME's cell in the Timeline's own

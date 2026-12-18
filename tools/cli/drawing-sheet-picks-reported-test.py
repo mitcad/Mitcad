@@ -54,7 +54,9 @@ import subprocess
 import sys
 import threading
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 THICKNESS = 3.0
@@ -638,18 +640,26 @@ def check_flat(design, drawing, expected, view, body):
     flat = design.query({"query": "flat_pattern", "body": body})
     check(flat.get("status") == "valid", f"the Flat Pattern: {json.dumps(flat)[:800]}")
     curves = list(curves_of(flat.get("regions", [])))
+    # A point of the blank where the pattern lays it: its frame on the
+    # surface it is seen from (a Face's front seen from below, mitcad#4967).
+    frame = flat["frame"]
+
+    def placed(p):
+        return [frame["origin"][k] + p[0] * frame["x_axis"][k] + p[1] * frame["y_axis"][k]
+                for k in range(3)]
+
     for radius, kind, what in ((FLANGE_HOLE / 2.0, "diameter", "a flange hole"),
                                (SMALL / 2.0, "diameter", "a base hole"),
                                (FLANGE_SLOTS[0][2] / 2.0, "radius", "a flange slot's end")):
         found = [c for c in curves if abs(c["radius"] - radius) <= LENGTH]
         check(found, f"the Flat Pattern has no {what} (radius {radius}): {curves}")
         curve = found[0]
-        center = [curve["center"][0], curve["center"][1], 0.0]
+        center = placed(curve["center"])
         if kind == "radius":
             # A slot end: its tip, away from the other end's centre (from
             # the geometry alone: a curve of a turned chart may keep its
             # chart's angles).
-            others = [[c["center"][0], c["center"][1], 0.0] for c in found]
+            others = [placed(c["center"]) for c in found]
             others = [c for c in others if distance(c, center) > 1.0]
             check(others, f"{what}: no other slot end beside {center}: {found}")
             other = min(others, key=lambda c: distance(c, center))

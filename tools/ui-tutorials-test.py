@@ -131,8 +131,8 @@ code 0.
 With input-hint (mitcad#3841, follow-up of mitcad#3801, a test of its own):
 a tutorial of the test's own whose page starts a step on Extrude's Operation
 and plays its demonstration over it, in the Floating and the Docked layout,
-each in a run of its own, in a low window with the panel's page at its top
-(Operation below the page's view): the field is brought into view once as
+each in a run of its own, in a low window with the panel's page scrolled to
+its end (Operation above the page's view): the field is brought into view once as
 the step starts and the demonstration plays on it; scrolled out of the
 page's view by the learner, the demonstration waits (no frame drawn, not
 ended) and the guide does not scroll it back; scrolled into view again, the
@@ -153,6 +153,13 @@ OK follows it and the callout stays clear of it. With Cut the page
 releases the hold, which alone makes nothing; the next OK makes one cut
 with Extent All and completes the step.
 
+With reopen (mitcad#5139, a test of its own): two tutorials of the test's
+own; the first started and, at once, the second over it while the first
+one's browser is made and its page loads; the second left with its page
+shown; the first started again and left at once. Each closed page's
+private request context is let go once, CEF ends at the quit with no
+browser left open or being made, exit code 0, no fatal check.
+
 Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component> [<example>]]]
        ui-tutorials-test.py resume <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py hold <app> <cli> <output folder> [<Qt's bin> [<component>]]
@@ -163,6 +170,7 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
        ui-tutorials-test.py placement <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py input-hint <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py hold-commit <app> <cli> <output folder> [<Qt's bin> [<component>]]
+       ui-tutorials-test.py reopen <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py look <app> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
        ui-tutorials-test.py prepare-start-page <output folder> [<example>]   (the same for the Start page's runs)
@@ -2615,11 +2623,12 @@ def input_hint_workflow(source):
     """The driver's steps of an input hint run (mitcad#3841): the test's
     tutorial started from its card; in its design a sketch with a rectangle
     that Extrude takes; Extrude opened in a low window (1280 x 520) with its
-    panel taller (Start Offset, Two Sides) and its page at its top, so that
-    Operation is below the page's view, as tools/ui-guide-input-view-test.sh
-    has it. The page's step on Operation brings the field into view once and
-    its demonstration plays on the field; the learner scrolls the page back
-    up: the demonstration waits (no frame drawn, not ended) and the guide
+    panel taller (Start Offset, Two Sides) and its page scrolled to its end,
+    so that Operation (right below Profiles, mitcad#5244) is above the page's
+    view, as tools/ui-guide-input-view-test.sh has it. The page's step on
+    Operation brings the field into view once and its demonstration plays on
+    the field; the learner scrolls the page back down to its end: the
+    demonstration waits (no frame drawn, not ended) and the guide
     does not scroll the page back; the learner scrolls Operation into view:
     the demonstration plays on the field again. The page ends the step, which
     ends the demonstration; Leave Tutorial."""
@@ -2653,15 +2662,17 @@ def input_hint_workflow(source):
         "wait-log '^Extrude Profiles: 1 profile' 20",
         "wait-log '^Panel Extrude input operation at ' 20",
         "wait-idle",
-        # A low window, a taller panel, its page at its top: Operation below
-        # the page's view.
+        # A low window, a taller panel, its page scrolled to its end (its
+        # last row, Profile Offset, shown): Operation above the page's view
+        # (right below Profiles since mitcad#5244, so the page's top shows
+        # it).
         "window-resize 1280 520",
         "wait-idle",
         "qt-choice input_start 'Offset'",
         "wait-idle",
         "qt-choice input_direction 'Two Sides'",
         "wait-idle",
-        "reveal-widget input_profiles",
+        "reveal-widget input_profile_offset",
         "wait-idle",
         "sleep 600",
         # 1. The page's step on Operation: the field brought into view once
@@ -2678,12 +2689,12 @@ def input_hint_workflow(source):
         "expect-widget-property guideDemonstration visible true",
     ] + input_hint_at_operation() + [
         "wait-idle",
-        # 2. The learner scrolls the page back up: Operation out of the
+        # 2. The learner scrolls the page back down: Operation out of the
         # page's view, the demonstration waits for it (its frames cleared)
         # and goes on, and the guide leaves the page where the learner put
         # it.
         "mark",
-        "reveal-widget input_profiles",
+        "reveal-widget input_profile_offset",
         "expect-log '^Guide: step op target not shown$' 10",
         "expect-log '^Guide: demonstration on step op waits for its target$' 10",
         "wait-idle",
@@ -3088,6 +3099,136 @@ def run_hold_commit(app, cli, directory, qt_bin=None, component=None):
           "next OK makes one cut through all, in the Floating and the Docked layout")
 
 
+# A tutorial replaced or left while its page is being made (mitcad#5139,
+# MitCad Cloud feedback report 1977): two tutorials of the test's own, each
+# a page that says it is ready.
+REOPEN_TUTORIALS = {"first": "First page", "second": "Second page"}
+REOPEN_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>%(title)s</title></head><body>
+<h1>%(title)s</h1>
+<script>
+console.log('mitcad:tutorial:ready %(id)s' + (window.mitcad ? '' : ' without the bridge'));
+</script>
+</body></html>
+"""
+# The engine's line as a closed tutorial page's private request context is
+# let go (CefEngine.cpp, releaseTutorialContext).
+REOPEN_RELEASED = "Component browser: a closed tutorial page's context released ("
+
+
+def reopen_workflow(source):
+    """The test driver's steps of the reopen run (mitcad#5139): the first
+    tutorial started and, at once, while its browser is being made and its
+    page loads, the second one started over it (the first one's view goes);
+    the second one's page loaded and left; the first one started again and
+    left at once. Each closed tutorial's private context is let go, at the
+    latest after its time limit, before the next step."""
+    released = "'^Component browser: a closed tutorial page.s context released \\(' 30"
+    lines = [
+        "wait-idle",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Reopen tutorials \\(\\) from ' 60",
+        "expect-log '^Tutorials: listed first \\(First page\\) from .*: not started$' 30",
+        "expect-log '^Tutorials: listed second \\(Second page\\) from .*: not started$' 30",
+        "wait-idle",
+        # 1. The first one, replaced by the second one while it loads.
+        "mark",
+        "button '^Start$' tutorialStart_first",
+        "expect-log '^Tutorials: chosen first \\(start\\)$' 20",
+        "expect-log '^Tutorial: opened First page ' 30",
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Tutorials: listed second \\(Second page\\) from .*: not started$' 30",
+        "button '^Start$' tutorialStart_second",
+        "expect-log '^Tutorials: chosen second \\(start\\)$' 20",
+        "expect-log '^Tutorial: opened Second page ' 30",
+        "focus-main",
+        "expect-log '^Tutorial page loaded: file:.*/second/index\\.html \\(bridge: yes\\)$' 90",
+        "expect-log '^Tutorial page says: ready second$' 30",
+        # The first one's browser closed (made after its view went, or
+        # closed by it) and its context let go.
+        "expect-ever " + released,
+        # 2. The second one left with its page shown.
+        "mark",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "expect-log " + released,
+        # 3. The first one again, left at once while its browser is made.
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Tutorials: listed first \\(First page\\) from .*: ' 30",
+        "button '^(Start|Continue)$' tutorialStart_first",
+        "expect-log '^Tutorial: opened First page ' 30",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "expect-log " + released,
+        "wait-idle",
+        "quit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def prepare_reopen(directory):
+    """The reopen run's tutorials repository (a bare clone, the source) and
+    the test driver's steps (reopen.mitcad-ui), after what an earlier run
+    left is removed."""
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ("course", "source.git", "cache", "installed", "profile", "components", "reopen.mitcad-ui",
+                 "reopen.log"):
+        remove(directory / name)
+    for left in directory.glob("settings-*"):
+        remove(left)
+    course = directory / "course"
+    (course / "tutorials").mkdir(parents=True)
+    (course / "mitcad-tutorials.json").write_text(json.dumps(
+        {"format": "mitcad-tutorials", "version": 1, "name": "Reopen tutorials"}), encoding="utf-8")
+    for order, (identifier, title) in enumerate(REOPEN_TUTORIALS.items(), start=1):
+        tutorial = course / "tutorials" / identifier
+        tutorial.mkdir()
+        (tutorial / "tutorial.json").write_text(json.dumps(
+            {"id": identifier, "title": title, "language": "en", "version": "1.0", "min_mitcad": "0.1.0",
+             "license": "CC0-1.0", "description": "A page that says it is ready.", "start": "index.html",
+             "order": order}), encoding="utf-8")
+        (tutorial / "index.html").write_text(REOPEN_PAGE % {"id": identifier, "title": title}, encoding="utf-8")
+    git(course, "init", "-q")
+    git(course, "add", "-A")
+    git(course, "commit", "-q", "-m", "Reopen tutorials")
+    source = directory / "source.git"
+    git(directory, "clone", "-q", "--bare", str(course), str(source))
+    (directory / "reopen.mitcad-ui").write_text(reopen_workflow(source.as_posix()), encoding="utf-8")
+    return directory
+
+
+def run_reopen(app, cli, directory, qt_bin=None, component=None, example=None):
+    """A tutorial replaced by another while its page loads, one left with
+    its page shown and one left while its browser is made (mitcad#5139):
+    the run ends with exit code 0 and no fatal check of the browser
+    component (run_app), each of the three tutorial pages' private contexts
+    is let go once, and CEF ends with no browser left open or being made."""
+    del cli, example  # the same arguments as the other UI tests; nothing to build here
+    directory = prepare_reopen(directory)
+    text = run_app(app, directory, "reopen", qt_bin, component)
+    log_path = directory / "reopen.log"
+    released = [line for line in text.splitlines() if REOPEN_RELEASED in line]
+    if len(released) != len(REOPEN_TUTORIALS) + 1:
+        raise RuntimeError("%d closed tutorial pages' contexts were let go, not 3: %s" % (len(released), log_path))
+    for left in ("did not close before CEF ended", "were still being made when CEF ended",
+                 "did not finish closing"):
+        if left in text:
+            raise RuntimeError("CEF ended with a browser or a context left (%s): %s" % (left, log_path))
+    if "Component browser: CEF ended" not in text:
+        raise RuntimeError("CEF did not end at the quit: %s" % log_path)
+    print("PASS: Tutorials replaced and left while loading: a tutorial replaced by another as its page loads, "
+          "one left with its page shown and one left at once; each private context let go once, CEF ended "
+          "with no browser left, exit code 0, no fatal check")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(*sys.argv[2:4])
@@ -3117,6 +3258,8 @@ if __name__ == "__main__":
         run_input_hint(*sys.argv[2:])
     elif sys.argv[1] == "hold-commit":
         run_hold_commit(*sys.argv[2:])
+    elif sys.argv[1] == "reopen":
+        run_reopen(*sys.argv[2:])
     elif sys.argv[1] == "reading-themes":
         # The reading run's log of a wrapper of its own (the macOS one).
         reading_themes(Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace"), sys.argv[2])

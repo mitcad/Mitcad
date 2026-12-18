@@ -2,6 +2,7 @@
 #include "EyeSwipe.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace mitcad::eye_swipe {
 
@@ -82,6 +83,36 @@ int scrollDirection(int y, int height, int band) {
     return 1;
   }
   return 0;
+}
+
+InOrder::InOrder(std::function<bool()> busy, std::function<void(Call)> later)
+    : m_busy(std::move(busy)), m_later(std::move(later)) {}
+
+void InOrder::call(Call call) {
+  m_calls.push_back(std::move(call));
+  run();
+}
+
+void InOrder::run() {
+  // A call made while another runs waits for it: the loop below takes it.
+  if (m_running) {
+    return;
+  }
+  m_running = true;
+  while (!m_calls.empty() && !m_busy()) {
+    Call next = std::move(m_calls.front());
+    m_calls.pop_front();
+    next();
+  }
+  m_running = false;
+  // The model busy: the rest once it is idle, in the same order.
+  if (!m_calls.empty() && !m_scheduled) {
+    m_scheduled = true;
+    m_later([this] {
+      m_scheduled = false;
+      run();
+    });
+  }
 }
 
 } // namespace mitcad::eye_swipe

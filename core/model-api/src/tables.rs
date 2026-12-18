@@ -2,7 +2,7 @@
 //! Tables of data that parameter expressions look values up in
 //! (mitcad#667, `mitcad_model::tables`, `docs/table-lookups.md`): the
 //! commands `set_table`, `rename_table`, `rename_table_column` and
-//! `delete_table`, and the `tables` query. See `commands.md`, "Tables".
+//! `delete_table`, and the `tables` query. See `reference/parameters.md`, "Tables".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

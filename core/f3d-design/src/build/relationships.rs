@@ -362,6 +362,20 @@ impl Builder<'_> {
             }
             v["_f3d"]["path"] = json!(path);
         }
+        // The component of this design the path ends in (mitcad#5238): the
+        // inputs' pass looks the side's faces and edges up in its history
+        // too (`inputs::side_component`).
+        let last = v
+            .pointer("/_f3d/path")
+            .and_then(Value::as_array)
+            .and_then(|p| p.last())
+            .and_then(Value::as_u64);
+        if let Some(info) = last
+            .and_then(|o| super::occurrence_info(seg, o))
+            .filter(|i| i.context.is_none())
+        {
+            v["_f3d"]["component_object"] = json!(info.component);
+        }
         Some(v)
     }
 

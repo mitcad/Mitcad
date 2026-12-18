@@ -4,6 +4,6 @@
   {"expect": {"feature": "F4", "status": "ok"}},
   {"expect": {"feature": "F22", "status": "ok", "bodies": 1}},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
-    "result": {"status": "valid", "bounds": {"min": [-63.8, -137], "max": [318.2, 322.2]}}}},
+    "result": {"status": "valid", "bounds": {"min": [-318.2, -137], "max": [63.8, 322.2]}}}},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_0427_polypropylene.dxf"}
 ]

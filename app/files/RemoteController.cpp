@@ -780,11 +780,12 @@ void RemoteController::waitForBranch(const QString& root) {
   m_host.whenIdle([this] { runWaiting(); });
 }
 
-void RemoteController::shutDown() {
+void RemoteController::shutDown(bool wait) {
   m_holding = true;
   m_checkTimer->stop();
   m_retryTimer->stop();
-  if (m_task != nullptr && (m_task->name() == QLatin1String("push") || m_task->name() == QLatin1String("sync"))) {
+  if (wait && m_task != nullptr &&
+      (m_task->name() == QLatin1String("push") || m_task->name() == QLatin1String("sync"))) {
     // Versions on their way (mitcad#1895): waited for briefly, saying so;
     // what is not sent by then goes at the next start.
     const int seconds = closeWaitSeconds();

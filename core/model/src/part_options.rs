@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Options of inserted components (mitcad#801; `docs/configurations.md`,
-//! "Inserted components"; `commands.md`, "Options of inserted
+//! "Inserted components"; `reference/parameters.md`, "Options of inserted
 //! components").
 //!
 //! A component inserted from a library or from a linked design with

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Shaft Spline (mitcad#2646; commands.md "Shaft splines", app/COMMANDS.md
+// Shaft Spline (mitcad#2646; reference/holes-machine-elements.md "Shaft splines", app/COMMANDS.md
 // "Shaft Spline"): Solid › Create › Machine Elements. A spline cut into a
 // shaft's cylindrical side or a bore's wall by its Standard (ISO 4156 and
 // DIN 5480 involute, ISO 14 straight-sided) and size, or in a bore by Mate

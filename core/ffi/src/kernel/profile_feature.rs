@@ -183,6 +183,9 @@ pub mod ffi {
         undercut_radius: f64,
         undercut_angle: f64,
         undercut_ends: Vec<u8>,
+        /// The grooves meet the undercut as before mitcad#5242
+        /// (`ThreadSpec` in thread.hpp).
+        undercut_flat_ends: bool,
         /// Rounded crests and roots (mitcad#4160; `ThreadSpec` in
         /// thread.hpp): the arcs' radius, mm; 0: flat ones.
         rounding: f64,
@@ -636,6 +639,7 @@ pub fn thread_input(spec: &ThreadSpec<'_>) -> ffi::ThreadInput {
                 .map(|&(low, high)| u8::from(low) | (u8::from(high) << 1))
                 .collect()
         }),
+        undercut_flat_ends: spec.undercut.as_ref().is_some_and(|u| u.flat_ends),
         rounding: spec.rounding,
         whole_faces: spec.whole_faces,
     }

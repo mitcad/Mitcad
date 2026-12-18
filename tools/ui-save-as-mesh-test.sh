@@ -28,6 +28,11 @@
 #      (its body), the root's row (every body: Plate, Lid, Skin and Body4)
 #      and the view's menu on Plate's top: File > Export's dialog with
 #      Selected bodies (n) and the file named as File > Export names it; cancelled.
+#   8. Lid:1 hidden by its eye (mitcad#5366): the root's Save as Mesh…
+#      leaves Lid out as hidden (the log's left-out line names it) and the
+#      text STL holds Plate alone; the root's Export… starts at Selected
+#      bodies (3); the hidden Lid:1 picked itself still saves Lid; shown
+#      again, the root saves Lid again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-save-as-mesh-test.sh
@@ -284,5 +289,53 @@ ui_expect_new "Selected: 1 face [face F1:top of F1.b0" "the top selected"
 ui_expect_new "Context menu: " "the context menu opened"
 has "Export…"
 export_entry "Selected bodies (1)" "Plate"
+
+echo "--- 8. A hidden component inside the one picked is left out (mitcad#5366)"
+ui_focus_main
+ui_step "Escape (clear the selection)"     ui_key Escape
+ui_mark
+ui_step "hide Lid:1 (its eye)"             ui_click_logged "Browser eye Root/Lid:1"
+ui_expect_new "Visibility Root/Lid:1: hidden" "Lid:1 hidden"
+# The root's row: Lid left out as hidden, named in the log; the file
+# holds Plate alone (Lid lies at x 60 to 80).
+row_menu "Browser Root"
+save_dialog
+ui_expect_new "Save As Mesh dialog opened: bodies Plate; left out Skin" "Plate alone, the surface bodies left out"
+ui_expect_new "; left out as hidden Lid; print bed face available" "Lid left out as hidden"
+ui_mark
+ui_step "STL (ASCII) (Alt+F, Up)"          ui_key alt+f Up
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Save As Mesh dialog: stl ascii, mm, one file, custom 0.03 mm 15 deg 1 mm" "text STL in millimetres"
+ui_step "the proposed name (Enter)"        accept_file "Save Mesh"
+ui_expect_new "Saved as mesh $WORK/meshes/bench.stl: stl ascii, mm, one file, custom 0.03 mm 15 deg 1 mm, 1 body(ies)" \
+  "the design written with one body" 30
+max_x=$(awk '$1 == "vertex" { if (!seen || $2 > m) m = $2; seen = 1 } END { printf "%.4f", m }' "$WORK/meshes/bench.stl")
+[ "$max_x" = "40.0000" ] || ui_fail "the file's largest x is $max_x, expected Plate's 40 mm without the hidden Lid"
+echo "ok   the file holds Plate, not the hidden Lid"
+ui_step "Escape (clear the selection)"     ui_key Escape
+# Export... on the root: Selected bodies without Lid (Plate, Skin, Body4).
+row_menu "Browser Root"
+export_entry "Selected bodies (3)" "bench"
+ui_step "Escape (clear the selection)"     ui_key Escape
+# The hidden Lid:1 picked itself: nothing in it is shown, its body is
+# saved all the same.
+row_menu "Browser Root/Lid:1"
+save_dialog
+ui_expect_new "Save As Mesh dialog opened: bodies Lid; print bed face unavailable" "the hidden component picked saves its body"
+ui_mark
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Save As Mesh dialog cancelled" "nothing written"
+ui_focus_main
+ui_step "Escape (clear the selection)"     ui_key Escape
+# Shown again: the root saves Lid again.
+ui_mark
+ui_step "show Lid:1 (its eye)"             ui_click_logged "Browser eye Root/Lid:1"
+ui_expect_new "Visibility Root/Lid:1: shown" "Lid:1 shown again"
+row_menu "Browser Root"
+save_dialog
+ui_expect_new "Save As Mesh dialog opened: bodies Plate, Lid; left out Skin" "Lid saved again once shown"
+ui_mark
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Save As Mesh dialog cancelled" "nothing written"
 
 ui_finish "UI save as mesh"

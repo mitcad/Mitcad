@@ -16,7 +16,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 wait-log '^Parameters grouping of the design: none user$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Pegs[]] width, base [[]User Parameters[]] depth, gap, free [[]Model Parameters[]] '
 wait-idle
 expect-no-log '^Parameters grouped by '
@@ -32,5 +32,5 @@ wait-log '^Parameters grouped by parameter name [(]user parameters[)]: width: '
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

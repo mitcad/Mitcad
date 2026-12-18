@@ -5,7 +5,7 @@
 // published parts in Insert from Community's window (CommunityPicker.hpp
 // in CommunityInsertDialog.hpp, mitcad#4070), a
 // part fetched into this computer's cache of Community parts by the core's
-// `publication_part` (core/model-api/src/commands.md, "MitCad Cloud: the
+// `publication_part` (core/model-api/src/reference/documents.md, "MitCad Cloud: the
 // community") and inserted into the open design as a linked component
 // whose properties keep where it came from, its license and its
 // attribution (the set "Community"). Plain Qt Core, for app.unit; the

@@ -1,29 +1,41 @@
 # SPDX-License-Identifier: MIT
 """A Flat Pattern view whose blank another fixed panel turns and moves, on
-the real kernel (mitcad#4827, follow-up of mitcad#4781).
+the real kernel (mitcad#4827, follow-up of mitcad#4781), and the blank
+seen from the side Seen From names with either panel fixed (mitcad#4967).
 
 Through `mitcad-cli mcp` the test builds the L of `sheet_flat_dxf.json`
 (t = 2, r = 3, K = 0.3, a 35 x 20 sheet Face at x = -30..5 with a 4 mm hole
 at (-15, 10), a 90 degree Flange on its edge at x = 5, tangent length 15,
-inside), sets its Flat Pattern seen from the front (the Face's panel
-fixed) and draws it on A3: a Flat Pattern view at 1:1 whose origin lies at
-(150, 150), the hole's centre found by a click on its rim. On the view:
+inside). Its material lies from the front, the Face's underside (z = 0),
+to the back (z = 2); the front wraps round the outside of the bend onto
+the Flange's outer side (x = 5), the back onto its inner side (x = 3).
+
+Seen From (mitcad#4967), on a second copy of the L: with the Face's panel
+fixed and with the Flange's, from the front and from the back, the
+pattern's frame lies on the surface named, its normal away from the
+material (the Face's front seen from below, the Flange's from +X), and the
+Face's chart lies in the blank the same way round with either panel
+fixed: the two blanks are no mirror images of each other.
+
+The drawing: the Flat Pattern seen from the front (the Face's panel fixed)
+on A3, a Flat Pattern view at 1:1 whose origin lies at (150, 150), the
+hole's centre found by a click on its rim (seen from below, at view
+(15, 10)). On the view:
 
 - a detail circle about the hole;
 - a whole circle drawn about the hole, 4 mm across;
-- a line drawn along the blank's lower edge.
+- a line drawn along the Face's lower edge.
 
 The Flange's panel made the fixed one (`set_flat_pattern`'s `stationary`)
-lays the blank in the Flange's plane, whose frame sees the other side of
-its chart: the blank is laid mirrored in the view (the hole 10 mm below
-the view's x axis instead of above it, the Face's edge on it now the
-blank's top edge) and moved. The
+lays the blank in the Flange's plane, seen from the Flange's front: the
+blank turns a half turn in the view and moves. The
 checks: the hole is somewhere else on the sheet; the detail circle and
 the drawn circle are about the hole again (a click on the rim where they
 say it is finds the hole there); the drawn line lies on the same edge of
 the blank again (a click at its middle finds a straight edge
 through both its ends). Undo takes them back with the fixed panel, redo
-brings them again.
+brings them again. A Flat Pattern view has no views projected or cut from
+it (mitcad#2280), so the view and its detail are all that follow.
 
   python3 drawing-flat-pattern-fixed-panel-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -37,7 +49,9 @@ import subprocess
 import sys
 import threading
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 BODY = "F3.b0"
 DRAWING = "D1"
@@ -283,6 +297,54 @@ def check_on_features(design, placed, why):
     return centre
 
 
+def chart_turn(flat, feature):
+    """Whether panel `feature`'s chart lies in the blank turned over: the
+    sign of its map's determinant (negative: mirrored)."""
+    for d in flat.get("domains", []):
+        domain = d.get("domain", {})
+        if domain.get("kind") == "panel" and domain.get("id", {}).get("feature") == feature:
+            x, y = d["to_flat"]["x_axis"], d["to_flat"]["y_axis"]
+            return x[0] * y[1] - x[1] * y[0]
+    fail(f"no panel of {feature} in the Flat Pattern: {json.dumps(flat.get('domains'))[:600]}")
+    return None
+
+
+def check_seen_from(design):
+    """With either panel fixed and from either side, the frame lies on the
+    surface Seen From names, its normal away from the material, and the
+    Face's chart lies the same way round in both blanks (mitcad#4967)."""
+    flat = build(design)
+    flange = flange_panel(flat)
+    # The surface each side names and the normal away from the material:
+    # the Face's front below it (z = 0), its back above (z = 2); the
+    # Flange's front its outer side (x = 5), its back its inner side (x = 3).
+    cases = [
+        ({"feature": "F3", "slot": 0}, "front", 2, 0.0, [0.0, 0.0, -1.0]),
+        ({"feature": "F3", "slot": 0}, "back", 2, 2.0, [0.0, 0.0, 1.0]),
+        (flange, "front", 0, 5.0, [1.0, 0.0, 0.0]),
+        (flange, "back", 0, 3.0, [-1.0, 0.0, 0.0]),
+    ]
+    turns = {}
+    for panel, side, axis, surface, normal in cases:
+        design.command({"cmd": "set_flat_pattern", "body": BODY, "stationary": panel,
+                        "reference_side": side})
+        now = design.query({"query": "flat_pattern", "body": BODY})
+        check(now.get("status") == "valid", f"{panel} {side}: {json.dumps(now)[:600]}")
+        frame = now["frame"]
+        name = f"{panel['feature']} fixed, seen from the {side}"
+        check(all(abs(frame["normal"][k] - normal[k]) <= NEAR for k in range(3)),
+              f"{name}: the frame's normal {frame['normal']}, not {normal} (away from the material)")
+        check(abs(frame["origin"][axis] - surface) <= NEAR,
+              f"{name}: the frame at {frame['origin']}, not on the surface at {surface}")
+        turns[(panel["feature"], side)] = chart_turn(now, "F3")
+        print(f"ok   {name}: seen from outside the sheet at that surface")
+    for side in ("front", "back"):
+        a, b = turns[("F3", side)], turns[(flange["feature"], side)]
+        check(a * b > 0, f"seen from the {side}, the Face's chart lies turned over with one panel "
+                         f"fixed and not with the other ({a}, {b}): mirror images")
+    print("ok   with either panel fixed the blanks are the same way round")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", required=True)
@@ -292,6 +354,7 @@ def main():
     os.makedirs(work, exist_ok=True)
 
     session = Session(args.cli, work)
+    check_seen_from(Design(session))
     design = Design(session)
     flat = build(design)
     design.command({"cmd": "add_drawing", "size": "A3"})
@@ -299,9 +362,9 @@ def main():
                     "subject": {"type": "flat_pattern", "body": BODY}, "at": PLACE, "scale": "1:1"})
     design.command({"cmd": "edit_drawing_view", "drawing": DRAWING, "view": VIEW, "place": PLACE})
 
-    # The hole's centre where the view draws it: (135, 160), found by a
-    # click on its rim.
-    hole, radius = circle_at(design, [135.0 + RADIUS, 160.0])
+    # The hole's centre where the view draws it, seen from below: (165, 160),
+    # found by a click on its rim.
+    hole, radius = circle_at(design, [165.0 + RADIUS, 160.0])
     check(abs(radius - RADIUS) <= NEAR, f"not the hole: radius {radius}")
     detail = design.command({"cmd": "add_drawing_view", "drawing": DRAWING, "type": "detail",
                              "parent": VIEW, "center": hole, "radius": 6, "at": [150, 60]})["view"]
@@ -309,13 +372,13 @@ def main():
     circle = design.command({"cmd": "add_drawing_annotation", "drawing": DRAWING, "view": VIEW,
                              "type": "arc", "points": [hole, rim, rim]})["annotation"]
     line = design.command({"cmd": "add_drawing_annotation", "drawing": DRAWING, "view": VIEW,
-                           "type": "line", "points": [[125.0, 150.0], [135.0, 150.0]]})["annotation"]
+                           "type": "line", "points": [[165.0, 150.0], [175.0, 150.0]]})["annotation"]
     placed = Placed(design, detail, circle, line)
     before = check_on_features(design, placed, "placed")
     print(f"ok   placed: the detail circle and a drawn circle about the hole at {before}, "
-          f"a line on the blank's lower edge")
+          f"a line on the Face's lower edge")
 
-    # The Flange's panel fixed: the blank is laid mirrored and moved in the view.
+    # The Flange's panel fixed: the blank turns and moves in the view.
     panel = flange_panel(flat)
     design.command({"cmd": "set_flat_pattern", "body": BODY, "stationary": panel})
     now = design.query({"query": "flat_pattern", "body": BODY})

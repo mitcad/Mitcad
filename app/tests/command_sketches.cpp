@@ -107,6 +107,56 @@ void cancelTests() {
   CHECK(sketches.end(hidden).empty());
 }
 
+// Extrude's Sketch drives the sketches shown for the command (mitcad#5378):
+// two sketches made of the same curves, bottom (F11) shown by its light
+// bulb and top (F12) hidden.
+void followTests() {
+  const QString bottom = QStringLiteral("F11");
+  const QString top = QStringLiteral("F12");
+  const CommandSketches::Shown shown = [&bottom](const QString& sketch) { return sketch == bottom; };
+  // The Sketch's sketch counts at the start (Manual Profile Selection on,
+  // Profiles empty), after the picks' sketches, each once.
+  CHECK(CommandSketches::usedBy({}, {}, top) == QStringList{top});
+  CHECK(CommandSketches::usedBy({}, {item(SelectKind::Profile, bottom, QStringLiteral("r{c1}"))}, top) ==
+        (QStringList{bottom, top}));
+  CHECK(CommandSketches::usedBy({}, {item(SelectKind::Profile, top, QStringLiteral("r{c1}"))}, top) ==
+        QStringList{top});
+  // An edit keeps the feature's sketches alone.
+  CHECK(CommandSketches::usedBy({bottom}, {}, top) == QStringList{bottom});
+
+  // The command started on top (hidden, shown for it); the Sketch is set
+  // to bottom: top hides again, bottom is shown by its light bulb.
+  CommandSketches sketches;
+  CHECK(sketches.begin(CommandSketches::usedBy({}, {}, top), shown, QStringLiteral("Extrude")) ==
+        QStringList{top});
+  // Before the note nothing follows (the session's own start).
+  CHECK(!sketches.follow(bottom, {}, shown).changed);
+  sketches.noteSketch(top);
+  // The same sketch again: nothing.
+  CHECK(!sketches.follow(top, {}, shown).changed);
+  CommandSketches::Followed followed = sketches.follow(bottom, {}, shown);
+  CHECK(followed.changed);
+  CHECK(followed.hidden == QStringList{top});
+  CHECK(followed.shown.isEmpty());
+  CHECK(!sketches.shows(top, false));
+  CHECK(sketches.shows(bottom, true));
+  CHECK(sketches.temporaries().isEmpty());
+  // Back to top: shown for the command again, lighter; the command's end
+  // hides it.
+  followed = sketches.follow(top, {}, shown);
+  CHECK(followed.changed && followed.hidden.isEmpty() && followed.shown == QStringList{top});
+  CHECK(sketches.shows(top, false) && sketches.temporary(top, false));
+  // The Sketch cleared while Profiles still hold a curve of top (the
+  // other inputs' picks): top stays.
+  followed = sketches.follow(QString(), {top}, shown);
+  CHECK(followed.changed && followed.hidden.isEmpty() && followed.shown.isEmpty());
+  CHECK(sketches.shows(top, false));
+  const std::vector<CommandSketches::Ended> ended = sketches.end(shown);
+  CHECK(ended.size() == 1 && ended.front().sketch == top && !ended.front().staysShown);
+  // After the end nothing follows until the next command's note.
+  CHECK(!sketches.follow(bottom, {}, shown).changed);
+}
+
 } // namespace
 
 int commandSketchesTests() {
@@ -114,6 +164,7 @@ int commandSketchesTests() {
   usedByTests();
   editTests();
   cancelTests();
+  followTests();
   return failures;
 }
 MITCAD_UNIT_TEST(commandSketchesTests);

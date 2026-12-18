@@ -179,14 +179,13 @@ fn a_section_by_its_heading_or_a_name_it_lists() {
     assert!(text(&answer).starts_with("## Values"));
     assert!(!text(&answer).contains("\n## References to geometry"));
     assert_eq!(answer["truncated"], false);
+    // A feature type's own entry (mitcad#5384), and a name a heading lists.
     let (answer, _) = lookup(&mut session, json!({"section": "split_body"}));
-    assert!(
-        answer["section"]
-            .as_str()
-            .unwrap()
-            .starts_with("Face features")
-    );
-    assert!(text(&answer).contains("split_body"));
+    assert_eq!(answer["section"], "split_body");
+    assert!(text(&answer).starts_with("### split_body"));
+    let (answer, _) = lookup(&mut session, json!({"section": "face_run"}));
+    assert_eq!(answer["section"], "press_pull and face_run");
+    assert!(text(&answer).contains("face_run"));
     let (answer, _) = lookup(
         &mut session,
         json!({"section": "sketch commands", "extended": true}),
@@ -265,9 +264,14 @@ fn a_feature_type_by_its_section_with_an_example() {
     assert!(!answer["example"].as_str().unwrap().contains("```"));
     assert!(text(&answer).contains("| plane | `offset` | `plane`, `distance` |"));
     assert_eq!(answer["permitted"], true);
-    // A type no heading lists: the section of its first example.
+    // A type with a heading of its own inside a section of several:
+    // that heading, with its path.
     let (answer, _) = lookup(&mut session, json!({"feature": "rectangular_pattern"}));
-    assert_eq!(answer["section"], "Patterns");
+    assert_eq!(answer["section"], "rectangular_pattern");
+    assert_eq!(
+        answer["path"],
+        "Feature definitions > Patterns > rectangular_pattern"
+    );
     assert!(
         answer["example"]
             .as_str()
@@ -313,14 +317,22 @@ fn a_search_gives_sections_and_excerpts() {
 fn a_long_section_is_cut_and_continues_from_its_offset() {
     let mut session = ready(NamingBackend::default());
     // The section as agents see it (mitcad#1509).
+    // One of the longest sections (since the reference is in topic files,
+    // mitcad#5291, `Feature definitions` is a short hub there): to the
+    // next heading of its level or the next topic file's title.
     let reference = reference_text(&names());
-    let start = reference.find("\n## Feature definitions\n").unwrap() + 1;
-    let end = start + reference[start..].find("\n## Commands\n").unwrap();
+    let start = reference.find("\n## Import and export\n").unwrap() + 1;
+    let end = start
+        + ["\n## ", "\n# "]
+            .iter()
+            .filter_map(|heading| reference[start..].find(heading))
+            .min()
+            .unwrap();
     let whole = &reference[start..end];
     assert!(whole.len() > 2 * reference::LIMIT);
     let (first, is_error) = lookup(
         &mut session,
-        json!({"section": "Feature definitions", "extended": true}),
+        json!({"section": "Import and export", "extended": true}),
     );
     assert!(!is_error);
     assert_eq!(first["truncated"], true);
@@ -328,13 +340,13 @@ fn a_long_section_is_cut_and_continues_from_its_offset() {
     assert!(text(&first).ends_with('\n'));
     assert!(first["note"].as_str().unwrap().contains("offset"));
     let subsections = first["subsections"].as_array().unwrap();
-    assert!(subsections.contains(&json!("extrude")));
+    assert!(subsections.contains(&json!("Mesh refinement")));
     let mut pages = text(&first).to_owned();
     let mut next = first["next_offset"].as_u64();
     while let Some(offset) = next {
         let (page, is_error) = lookup(
             &mut session,
-            json!({"section": "Feature definitions", "offset": offset, "extended": true}),
+            json!({"section": "Import and export", "offset": offset, "extended": true}),
         );
         assert!(!is_error);
         assert!(text(&page).len() <= reference::LIMIT);
@@ -464,35 +476,30 @@ fn sections_marked_internal_are_left_out() {
 }
 
 /// mitcad#1509: headings are shown without their issue numbers and found
-/// by either form.
+/// by their titles in any case.
 #[test]
 fn headings_are_shown_without_their_issue_numbers() {
     let mut session = ready(NamingBackend::default());
     let (answer, _) = lookup(&mut session, json!({}));
     let shown = answer["contents"].as_str().unwrap();
-    assert!(shown.lines().any(|line| line == "Joins that lose volume"));
+    assert!(shown.lines().any(|line| line == "Splits"));
     assert!(
         shown
             .lines()
             .any(|line| line == "  Section Analysis of many bodies")
     );
     assert!(!shown.contains("mitcad#"), "{shown}");
-    for name in [
-        "Joins that lose volume (mitcad#964)",
-        "Joins that lose volume",
-        "joins that lose volume",
-    ] {
+    for name in ["Joins that lose volume", "joins that lose volume"] {
         let (answer, is_error) = lookup(&mut session, json!({"section": name}));
         assert!(!is_error, "{name}: {answer}");
         assert_eq!(answer["section"], "Joins that lose volume", "{name}");
         assert_eq!(
             text(&answer).lines().next(),
-            Some("## Joins that lose volume")
+            Some("#### Joins that lose volume")
         );
     }
     let (answer, _) = lookup(&mut session, json!({"search": "lose volume"}));
     assert_eq!(answer["headings"], json!(["Joins that lose volume"]));
-    assert!(!reference_text(&names()).contains("\n## Joins that lose volume (mitcad#964)\n"));
     for (heading, shown) in [
         ("Frames of members (mitcad#485)", "Frames of members"),
         ("Walls (#12, mitcad#14) that meet", "Walls that meet"),
@@ -801,12 +808,10 @@ fn a_feature_type_in_brief_and_whole_on_request() {
     let revolve =
         reference::answer(&json!({"feature": "revolve"}), &Vocabulary::default()).unwrap();
     assert!(!text(&revolve).contains("(mitcad#"), "{}", text(&revolve));
-    let revolve = reference::answer(
-        &json!({"feature": "revolve", "extended": true}),
-        &Vocabulary::default(),
-    )
-    .unwrap();
-    assert!(text(&revolve).contains("(mitcad#"));
+    assert_eq!(
+        reference::without_issue_numbers("a cut (mitcad#547; mitcad#539) of (2, 3)"),
+        "a cut of (2, 3)"
+    );
 }
 
 /// mitcad#1587: a section in brief names its subsections instead of giving
@@ -1019,13 +1024,16 @@ fn other_commands_described_in_prose_get_their_sections() {
         scale_text.contains("{\"cmd\": \"sketch.scale\", \"sketch\": \"F1\", \"factor\": 2.5}")
     );
     let reorient = command_entry("reorient_design", json!({}));
-    assert_eq!(reorient["section"], "Reorient Design");
+    assert_eq!(reorient["section"], "reorient_design");
     assert!(
         text(&reorient)
             .contains("{\"cmd\": \"reorient_design\", \"axis\": \"x\", \"degrees\": 90}")
     );
     let table = command_entry("set_table", json!({}));
-    assert!(text(&table).contains("| command `set_table` |"), "{table}");
+    assert!(
+        text(&table).contains("| `set_table` | `name`, `table`"),
+        "{table}"
+    );
     assert_eq!(table["section"], "Tables");
 }
 
@@ -1252,5 +1260,66 @@ fn descriptions_and_instructions_are_labelled_lines() {
             assert!(text.lines().any(|line| line.starts_with(label)), "{label}");
         }
         assert!(text.chars().count() <= INSTRUCTIONS_CHARS);
+    }
+}
+
+/// A backend that permits what the application permits
+/// (core/ffi/src/mcp.rs); it is never called.
+struct AppBackend;
+
+impl Backend for AppBackend {
+    fn call(&mut self, name: &str, _arguments: &Value) -> Result<ToolResult, String> {
+        Err(format!("{name} is not called here"))
+    }
+
+    fn vocabulary(&self) -> Vocabulary {
+        let owned = |names: &[&str]| -> Vec<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
+        Vocabulary {
+            queries: owned(&mitcad_model_api::classes::external_queries()),
+            commands: owned(&mitcad_model_api::classes::external_commands()),
+            features: owned(<mitcad_model::FeatureDef>::TYPE_NAMES),
+        }
+    }
+}
+
+/// mitcad#5406: every query MCP permits has an entry in the reference,
+/// `cam_hole_plan` and `cam_setup_sheet` with their tables, a query shown
+/// only in an inline example (`{"query": "sketch_loop", …}`) by its
+/// section.
+#[test]
+fn every_permitted_query_has_a_reference_entry() {
+    let mut session = Session::new(AppBackend);
+    assert!(
+        session
+            .handle(initialize())
+            .unwrap()
+            .get("result")
+            .is_some()
+    );
+    assert!(session.handle(initialized()).is_none());
+    let mut missing = Vec::new();
+    for name in mitcad_model_api::classes::external_queries() {
+        let response = session
+            .handle(call("model_reference", json!({"query": name})))
+            .unwrap();
+        let result = &response["result"];
+        if result["isError"] != json!(false) {
+            missing.push(format!("{name}: {}", result["structuredContent"]));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+    for (name, wanted) in [
+        ("cam_hole_plan", "| `cam_hole_plan` | `setup`"),
+        ("cam_setup_sheet", "| `cam_setup_sheet` | `setup`"),
+        ("sketch_loop", "\"query\": \"sketch_loop\""),
+    ] {
+        let response = session
+            .handle(call("model_reference", json!({"query": name})))
+            .unwrap();
+        let answer = &response["result"]["structuredContent"];
+        assert_eq!(answer["permitted"], true, "{name}: {answer}");
+        assert!(text(answer).contains(wanted), "{name}: {answer}");
     }
 }

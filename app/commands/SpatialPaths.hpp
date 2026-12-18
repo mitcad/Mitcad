@@ -5,7 +5,7 @@
 // (mitcad#1527; app/COMMANDS.md, "Pipe and Sweep along 3D sketches") and
 // every other path input (mitcad#1550: Loft, Pattern on Path, the
 // construction features along a path): the
-// typed path the model takes (commands.md, "Pipe and Sweep along 3D sketch
+// typed path the model takes (reference/sketch-3d.md, "Pipe and Sweep along 3D sketch
 // curves"), the direction an edited path keeps, which picked curves can be
 // path pieces, the route a whole-sketch pick takes and the panel's listing
 // of a route. Plain Qt Core, read from the model's JSON answers.

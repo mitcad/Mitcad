@@ -43,12 +43,13 @@ every feature recomputing without an error but the ones named:
 - the largest diameter 240 -> 288 mm leaves it as it was: it only caps the
   wings' radius, which stays below it;
 - the nut's width 13 -> 15.6 mm makes the knob wider (the wings' radius
-  and the cap with it), but the rounding of the top's edges fails (not
-  solved, mitcad#3765): on one wing's half OCCT's walk along the tip's
-  edge flags a twist at three full-width sections where it starts over the
-  torus's crest, and the stripe is refused as a twisted surface, with and
-  without port patch 3765. The test expects that failure until it
-  rebuilds.
+  and the cap with it), the rounding of the top's edges with it
+  (mitcad#4141, port patch 4141): the guide of a side wall's chain to its
+  tip, extended past the wall's start and adjusted at the tip, was bent up
+  to 1.7 mm off its edges by the adjustment and its walk refused as
+  twisted, and the cut between the hub's rounding and a side wall's,
+  where both touch the cone, hooked back over its end and crossed the
+  hub's rounding's boundary.
 
 Skipped when the folder or the design is not there.
 
@@ -210,10 +211,9 @@ def main():
         got = change("nut-height-7.8", [("nut_height", "7.8 mm")])
         if got is not None and abs(got - base) <= base * CHANGE:
             failures.append(f"nut-height-7.8: the body does not change: {got}")
-        # Not solved (mitcad#3765): the rounding of the top's edges is
-        # refused as a twisted surface on one wing's half.
-        got = change("nut-width-15.6", [("nut_width", "15.6 mm")],
-                     {"Fillet3": ["fillet failed"]})
+        # The rounding of the top's edges on the wider knob (port patch
+        # 4141, mitcad#4141).
+        got = change("nut-width-15.6", [("nut_width", "15.6 mm")])
         if got is not None and not got > base * (1 + CHANGE):
             failures.append(f"nut-width-15.6: the knob is not larger: {got} against {base}")
         got = change("max-diameter-288", [("max_diameter", "288 mm")])

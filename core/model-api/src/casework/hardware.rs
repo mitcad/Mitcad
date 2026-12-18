@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A casework's hinges and drawer slides (mitcad#2604, step 3;
-//! `commands.md`, "Casework's hinges and drawer slides"): library parts
+//! `reference/build.md`, "Casework's hinges and drawer slides"): library parts
 //! placed by their mount frames.
 //!
 //! Each place is a joint origin of the casework's own: on a construction

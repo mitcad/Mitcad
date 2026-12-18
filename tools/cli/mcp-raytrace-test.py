@@ -21,11 +21,16 @@ import sys
 import threading
 import time
 
+import test_time_scale
+
 CLI = str(Path(sys.argv[1]).resolve())
 WORKER = str(Path(sys.argv[2]).resolve())
 WORK = Path(sys.argv[3]).resolve()
-TIMEOUT = 240
+TIMEOUT = test_time_scale.limit(240)
+# The render's own time limit, given to it (not times MITCAD_TEST_TIME_SCALE:
+# the render must keep to it), and the call's room beyond it (times it).
 TIME_LIMIT = 30
+CALL_MARGIN = 60
 BOX = {"cmd": "add_feature", "def": {
     "type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [0, 0], "length": 30, "width": 20, "height": 10,
@@ -139,8 +144,12 @@ def main():
     check(found["bytes"] == len(picture), found)
     check(len(found["bodies"]) == 1, found)
     # Within the time limit (and the worker's start).
+    # Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): the render's own time limit it was given.
     check(found["timing_ms"]["render"] <= TIME_LIMIT * 1000, found["timing_ms"])
-    check(took < TIME_LIMIT + 60, f"the call took {took:.1f} s")
+    margin = test_time_scale.limit(CALL_MARGIN)
+    check(took < TIME_LIMIT + margin,
+          f"the call took {took:.1f} s, over the render's {TIME_LIMIT} s and {margin} s more "
+          f"({CALL_MARGIN} s times the time scale {test_time_scale.factor()} of MITCAD_TEST_TIME_SCALE)")
     camera = found["camera"]
     check(set(camera) >= {"eye", "target", "up", "projection", "height"}, camera)
     # The fast mode's camera for the same arguments (mitcad#1486).

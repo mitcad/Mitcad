@@ -4,7 +4,7 @@
 // or a counter such as the hole of an 'o') picks a profile, not the
 // outline; the context menu's and a double-click's Edit Text (Edit QR Code
 // for a code) take that region for its text, by the `sketch` query's
-// regions with a `text` (core/model-api/src/commands.md). Only the sketch
+// regions with a `text` (core/model-api/src/reference/sketch-geometry.md). Only the sketch
 // model's data: the app's unit tests take this file alone.
 #include "SketchModel.hpp"
 

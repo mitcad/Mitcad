@@ -43,6 +43,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/BusyTurns.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
@@ -5711,8 +5712,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // The occurrences made since the last rebuild (mitcad#3665): a pasted
     // copy among them takes its source's states (carryFoldFrom). None on a
     // first rebuild, where every occurrence is new.
+    // The added ones also on that first rebuild (mitcad#5418): the first
+    // component inserted into a design without any.
     m_newOccurrences.clear();
-    if (!m_occurrenceIds.isEmpty()) {
+    m_addedOccurrences.clear();
+    {
       QSet<QString> known;
       for (const QPair<QString, QString>& occurrence : std::as_const(m_occurrenceIds)) {
         known.insert(occurrence.first);
@@ -5722,9 +5726,12 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       }
       for (const QPair<QString, QString>& occurrence : std::as_const(occurrences)) {
         if (!known.contains(occurrence.first)) {
-          m_newOccurrences << occurrence.first;
+          m_addedOccurrences << occurrence.first;
         }
       }
+    }
+    if (!m_occurrenceIds.isEmpty()) {
+      m_newOccurrences = m_addedOccurrences;
     }
     m_occurrenceIds = occurrences;
     // The copy a template waits for: the pasted occurrence's path, else the
@@ -6925,6 +6932,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   if (m_carryFold && !m_carriedFoldTarget.isEmpty()) {
     applyCarriedFold(m_carriedFoldTarget);
   }
+  // An inserted component's rows folded, its parents open (mitcad#5418):
+  // by the first rebuild that adds occurrences after the insert named it;
+  // the uids it did not add are forgotten.
+  if (!m_foldInserted.isEmpty() && !m_addedOccurrences.isEmpty()) {
+    applyInsertedFold(m_foldInserted);
+    m_foldInserted.clear();
+  }
   restoreRows(selected, current);
   m_building = false;
   applyGeometryLinks(snapshot); // mitcad#3288
@@ -7726,6 +7740,8 @@ void BrowserPanel::designOpened() {
   m_foldedSelection.clear();
   m_occurrenceIds.clear(); // its occurrences moved nowhere (mitcad#3632)
   m_newOccurrences.clear();
+  m_addedOccurrences.clear(); // nor inserted into this one (mitcad#5418)
+  m_foldInserted.clear();
   m_carryFold = false; // nothing of the design before is pasted with its folds (mitcad#3665)
   m_carriedFoldTarget.clear();
   m_fitPending = true;
@@ -7924,6 +7940,75 @@ bool BrowserPanel::applyCarriedFold(const QString& path) {
   return true;
 }
 
+void BrowserPanel::foldInserted(const QString& uid) {
+  if (uid.isEmpty()) {
+    return;
+  }
+  // Its rows built by a rebuild before this call: folded now.
+  QStringList uids{uid};
+  if (applyInsertedFold(uids)) {
+    emit contentHeightChanged();
+    QTimer::singleShot(0, this, &BrowserPanel::logLayout);
+    return;
+  }
+  if (!m_foldInserted.contains(uid)) {
+    m_foldInserted << uid;
+  }
+}
+
+bool BrowserPanel::applyInsertedFold(QStringList& uids) {
+  // The outermost added occurrences of those uids (the tree's order: an
+  // occurrence before those inside it), each placement of the component
+  // it went into: not an occurrence inside an inserted design that
+  // happens to have the same uid.
+  QStringList targets;
+  for (const QString& path : std::as_const(m_addedOccurrences)) {
+    if (!uids.contains(path.section(QLatin1Char('/'), -1))) {
+      continue;
+    }
+    const bool inside = std::any_of(targets.cbegin(), targets.cend(), [&path](const QString& outer) {
+      return path.startsWith(outer + QLatin1Char('/'));
+    });
+    if (!inside) {
+      targets << path;
+    }
+  }
+  QStringList folded;
+  const bool wasBuilding = m_building;
+  m_building = true; // the states are set and remembered here, not by the signals
+  const std::function<void(QTreeWidgetItem*)> fold = [this, &fold](QTreeWidgetItem* item) {
+    m_expanded.insert(keyOf(nodeOf(item)), false);
+    if (item->isExpanded()) {
+      item->setExpanded(false);
+    }
+    for (int index = 0; index < item->childCount(); ++index) {
+      fold(item->child(index));
+    }
+  };
+  for (const QString& path : std::as_const(targets)) {
+    QTreeWidgetItem* row = occurrenceRow(path);
+    if (row == nullptr) {
+      continue;
+    }
+    uids.removeAll(path.section(QLatin1Char('/'), -1));
+    fold(row);
+    // In sight under its parent: every row above it open.
+    for (QTreeWidgetItem* above = row->parent(); above != nullptr; above = above->parent()) {
+      m_expanded.insert(keyOf(nodeOf(above)), true);
+      if (!above->isExpanded()) {
+        above->setExpanded(true);
+      }
+    }
+    folded << nodeOf(row).path;
+  }
+  m_building = wasBuilding;
+  if (folded.isEmpty()) {
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("Browser inserted rows folded: %1").arg(folded.join(QStringLiteral(", ")));
+  return true;
+}
+
 int BrowserPanel::availableHeight() const {
   // The layout's largest height of the panel (the tree and its frame);
   // negative before its first layout.
@@ -7951,6 +8036,14 @@ void BrowserPanel::fitOpenedDesign() {
   // design opened at the start is read before the window shows): a resize
   // or a show of the rows' viewport queues it again.
   if (!m_fitPending || m_building || m_tree->topLevelItemCount() == 0 || !m_tree->viewport()->isVisible()) {
+    return;
+  }
+  // Not while an open is showing its design either (mitcad#5372): its
+  // event-loop turns (BusyTurns.hpp) would run this queued fit before the
+  // rows were rebuilt, on the design before's tree, and the opened design
+  // would stay unfolded. The open's end makes it.
+  if (BusyTurns::active()) {
+    BusyTurns::afterScope(this, QStringLiteral("browser fit"), [this] { fitOpenedDesign(); });
     return;
   }
   const int height = availableHeight();
@@ -8470,6 +8563,15 @@ void BrowserPanel::startRename(const BrowserNode& node) {
       return;
     }
   }
+}
+
+bool BrowserPanel::isSlowRenameTarget(const BrowserNode& node) const {
+  const QTreeWidgetItem* current = m_tree->currentItem();
+  if (current == nullptr || !current->isSelected() || !(current->flags() & Qt::ItemIsEditable) ||
+      m_tree->selectedItems().size() != 1) {
+    return false;
+  }
+  return keyOf(nodeOf(current)) == keyOf(node);
 }
 
 bool BrowserPanel::cancelEditing() { return m_tree->cancelEdit(); }

@@ -2109,6 +2109,57 @@ QString tangentPoint(const SketchModel& model, const QStringList& picks, const s
   return {};
 }
 
+// The curves that end at the point `id` (mitcad#5277): one for a free end,
+// two or more for a joined corner, none for a standalone point or any other
+// pick. The sketch's origin and body vertices end none of the sketch's own.
+QStringList curvesEndingAt(const SketchModel& model, const QString& id) {
+  QStringList ids;
+  if (model.point(id) == nullptr || model.isAxisOrOrigin(id) || BodyGeometry::isBodyId(id)) {
+    return ids;
+  }
+  for (const CurveData& c : model.curves) {
+    if (curveEnds(c).contains(id)) {
+      ids << c.id;
+    }
+  }
+  return ids;
+}
+
+// Tangent's pick of a curve's end point (mitcad#5277, GitHub
+// mitcad/Mitcad#1714): the one curve that ends at `id`; empty for another
+// constraint, for a point that ends no curve or several, and for a curve.
+QString endPointCurve(const QString& type, const SketchModel& model, const QString& id) {
+  if (type != QStringLiteral("tangent")) {
+    return {};
+  }
+  const QStringList curves = curvesEndingAt(model, id);
+  return curves.size() == 1 ? curves.first() : QString();
+}
+
+// Tangent on a curve's end point and a curve, in either order
+// (mitcad#5277): the index of the end point among the two picks, else -1
+// (two curves, Tangent as before).
+int endPointPick(const QString& type, const QStringList& picks, const SketchModel& model) {
+  if (type != QStringLiteral("tangent") || picks.size() != 2) {
+    return -1;
+  }
+  for (int i = 0; i < 2; ++i) {
+    if (!endPointCurve(type, model, picks[i]).isEmpty() && model.curve(picks[1 - i]) != nullptr) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Whether a Coincident holds the point `point` on `entity` already
+// (mitcad#5277): Tangent from an end point then adds only the tangent.
+bool heldOn(const SketchModel& model, const QString& point, const QString& entity) {
+  return std::any_of(model.constraints.begin(), model.constraints.end(), [&](const ConstraintData& k) {
+    return k.type == QStringLiteral("coincident") && k.json.value(QStringLiteral("point")).toString() == point &&
+           k.json.value(QStringLiteral("entity")).toString() == entity;
+  });
+}
+
 // The constraints that take the tangent handles of Fit Point Splines
 // (mitcad#3619): Horizontal/Vertical on one, Parallel and Perpendicular with
 // a line, a sketch axis or another handle, Equal with another handle.
@@ -2281,7 +2332,28 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
     return {};
   }
   if (type == QStringLiteral("tangent") || type == QStringLiteral("smooth")) {
-    return curve != nullptr ? QString() : QObject::tr("pick a curve");
+    // Tangent takes a curve's end point and a curve too, in either order
+    // (mitcad#5277, GitHub mitcad/Mitcad#1714): the end is held on the
+    // curve and its own curve made tangent there. Curvature as before.
+    const QString firstEndOf = index == 1 ? endPointCurve(type, model, picks.first()) : QString();
+    if (curve != nullptr) {
+      return firstEndOf == entity ? QObject::tr("the point picked is an end of this curve: pick another curve")
+                                  : QString();
+    }
+    // An end point goes with a curve, not with another point.
+    const bool takesEnd = type == QStringLiteral("tangent") && midpointOf.isEmpty() &&
+                          (index == 0 || model.curve(picks.first()) != nullptr);
+    const QStringList ends = takesEnd ? curvesEndingAt(model, entity) : QStringList();
+    // A joined corner does not say which of its curves is meant.
+    if (ends.size() > 1) {
+      return QObject::tr("pick the curve near that end");
+    }
+    if (ends.size() == 1) {
+      return index == 1 && picks.first() == ends.first()
+                 ? QObject::tr("the point is an end of the curve picked: pick an end of another curve")
+                 : QString();
+    }
+    return QObject::tr("pick a curve");
   }
   if (type == QStringLiteral("equal")) {
     if (curve == nullptr || !(curve->isLine() || curve->isCircular())) {
@@ -2443,6 +2515,12 @@ QJsonObject build(const QString& type, const QStringList& picks, const SketchMod
   if (type == QStringLiteral("symmetric")) {
     return obj(type, {{"a", picks[0]}, {"b", picks[1]}, {"axis", picks[2]}});
   }
+  if (const int end = endPointPick(type, picks, model); end >= 0) {
+    // A curve's end point and a curve (mitcad#5277): the end's own curve
+    // tangent to the other there; applyEach holds the end on it first.
+    const QString point = picks[end];
+    return obj(type, {{"a", endPointCurve(type, model, point)}, {"b", picks[1 - end]}, {"at", point}});
+  }
   if (type == QStringLiteral("tangent") || type == QStringLiteral("smooth")) {
     // At the end where it was picked (mitcad#783).
     const QString at = tangentPoint(model, picks, clicks);
@@ -2484,6 +2562,41 @@ QJsonObject inDirectionAdded(SketchController& c, QJsonObject constraint) {
   return constraint;
 }
 
+// Tangent on a curve's end point and a curve (mitcad#5277, GitHub
+// mitcad/Mitcad#1714): the end held on the curve by a Coincident in `op`,
+// before the tangent build() makes, unless a Coincident holds it there
+// already (logged). `made` tells whether one was added. False, with the
+// model's reason in `op`, when it was refused; true for any other picks,
+// which need none. The picks are the sketch's own entities by now (the
+// axes made, the body items projected).
+bool holdEndOnCurve(SketchOp& op, const QString& type, const QStringList& picks, bool& made) {
+  made = false;
+  const int end = endPointPick(type, picks, op.model());
+  if (end < 0) {
+    return true;
+  }
+  const QString point = picks[end];
+  const QString other = picks[1 - end];
+  if (heldOn(op.model(), point, other)) {
+    qDebug().noquote() << QStringLiteral("Tangent: %1 is held on %2 already").arg(point, other);
+    return true;
+  }
+  QJsonObject on = op.command(QStringLiteral("sketch.add_constraint"));
+  on.insert(QStringLiteral("constraint"), QJsonObject{{QStringLiteral("type"), QStringLiteral("coincident")},
+                                                      {QStringLiteral("point"), point},
+                                                      {QStringLiteral("entity"), other}});
+  QJsonObject result;
+  if (!op.run(on, &result)) {
+    qDebug().noquote() << QStringLiteral("Constraint coincident refused: %1").arg(op.error());
+    return false;
+  }
+  made = true;
+  const QJsonArray ids = result.value(QStringLiteral("constraints")).toArray();
+  qDebug().noquote() << QStringLiteral("Added constraint coincident %1 on %2, %3")
+                            .arg(ids.isEmpty() ? QString() : ids.first().toString(), point, other);
+  return true;
+}
+
 void replaceConstraint(SketchController& c, const QString& type, QStringList picks, const std::vector<V2>& clicks,
                        const QString& blocker, RefusedBy by);
 
@@ -2518,6 +2631,10 @@ void replaceConstraint(SketchController& c, const QString& type, QStringList pic
   remove.insert(QStringLiteral("items"), QJsonArray{blocker});
   bool ok = op.run(remove);
   ok = ok && op.axisInputs(picks) && op.bodyInputs(picks);
+  // A curve's end point and a curve (mitcad#5277): the end held on the
+  // curve again too.
+  bool onCurve = false;
+  ok = ok && holdEndOnCurve(op, type, picks, onCurve);
   QJsonObject result;
   QJsonObject constraint;
   if (ok) {
@@ -2614,6 +2731,18 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
     if (const QJsonValue nearPlace = pickedPlace(type, picks, op.model(), clicks); !nearPlace.isNull()) {
       cmd.insert(QStringLiteral("near"), nearPlace);
     }
+    // Tangent on a curve's end point and a curve (mitcad#5277, GitHub
+    // mitcad/Mitcad#1714): the end held on the curve by a Coincident first,
+    // unless one holds it there already, in the same undo step; refused,
+    // the set is refused as the tangent would be. `beforeOnCurve` is the
+    // action before it, to take it back with a refused tangent.
+    const int beforeOnCurve = endPointPick(type, picks, op.model()) >= 0 ? op.mark() : -1;
+    bool onCurve = false;
+    if (!holdEndOnCurve(op, type, picks, onCurve)) {
+      reason = op.error();
+      refused = op.conflict();
+      continue;
+    }
     QJsonObject result;
     if (!op.run(cmd, &result)) {
       reason = op.error();
@@ -2621,6 +2750,12 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
       qDebug().noquote() << QStringLiteral("Constraint %1 refused: %2")
                                 .arg(constraint.value(QStringLiteral("type")).toString(), reason);
       if (!shiftReplaces(refused, by, severalSets, shift)) {
+        if (onCurve) {
+          // Both or neither (mitcad#5277): the end goes back off the curve.
+          op.rollbackTo(beforeOnCurve);
+          qDebug().noquote() << QStringLiteral("Tangent: the coincident on %1 taken back")
+                                    .arg(picks.join(QStringLiteral(", ")));
+        }
         continue;
       }
       // Shift held at the click (mitcad#2090): the one item that blocks it
@@ -2640,6 +2775,11 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
       op.setLabel(c.undoLabel());
       replaced = blocker;
       replacedKind = kind;
+    }
+    if (onCurve) {
+      // The step is named for the tangent, not for the coincident that ran
+      // first (mitcad#5277).
+      op.setLabel(c.undoLabel());
     }
     ++added;
     if (!replaced.isEmpty()) {
@@ -3028,9 +3168,19 @@ private:
   // it changes, for the UI tests.
   void showEnd(const QString& hover, const V2& cursor) {
     QString end;
+    // A curve's end point and a curve (mitcad#5277): the end point picked
+    // or hovered, also after a first pick from the selection.
+    if (m_picks.size() == 1) {
+      if (!hover.isEmpty()) {
+        const int at = endPointPick(m_type, {m_picks[0], hover}, view());
+        end = at == 0 ? m_picks[0] : at == 1 ? hover : QString();
+      } else if (!endPointCurve(m_type, view(), m_picks[0]).isEmpty()) {
+        end = m_picks[0];
+      }
+    }
     // Not for a first pick from the selection: no click says its end.
-    if ((m_type == QStringLiteral("tangent") || m_type == QStringLiteral("smooth")) && m_picks.size() == 1 &&
-        m_clicks.size() == 1) {
+    if (end.isEmpty() && (m_type == QStringLiteral("tangent") || m_type == QStringLiteral("smooth")) &&
+        m_picks.size() == 1 && m_clicks.size() == 1) {
       if (!hover.isEmpty()) {
         end = tangentPoint(view(), {m_picks[0], hover}, {m_clicks[0], cursor});
       } else if (const CurveData* c = view().curve(m_picks[0]);
@@ -3325,7 +3475,11 @@ private:
                                            "or a spline handle and a line or another handle")
                          : m_type == QStringLiteral("parallel")
                              ? QObject::tr("two lines, or a spline handle and a line or another handle")
-                         : m_type == QStringLiteral("tangent") || m_type == QStringLiteral("smooth")
+                         // A curve's end point and a curve too (mitcad#5277).
+                         : m_type == QStringLiteral("tangent")
+                             ? QObject::tr("two curves, or a curve's end point and a curve; pick each near the end "
+                                           "where it should be tangent")
+                         : m_type == QStringLiteral("smooth")
                              ? QObject::tr("two curves; pick each near the end where it should be tangent")
                          // A straight body edge out of the plane too (mitcad#3237).
                          : m_type == QStringLiteral("collinear")

@@ -121,8 +121,10 @@ std::vector<EdgeMiddle> edge_middles(const Shape& shape);
 // a face lies outside its box, so a point farther than a distance from the
 // box is farther from the face (the .f3d import's face lookups through a
 // point, which measured the point's distance from every face of a body of
-// 23 000 faces, mitcad#119). Faces whose surfaces bound no such box (offset,
-// swept and other surfaces) get an unbounded one.
+// 23 000 faces, mitcad#119). Faces of linear extrusions (mitcad#311) and of
+// offsets (of B-spline, Bezier, analytic and extruded surfaces, mitcad#5402)
+// get boxes of their own; faces whose surfaces bound no such box (swept and
+// other surfaces) get an unbounded one.
 std::vector<std::array<double, 6>> face_boxes(const Shape& shape);
 
 // Points inside a face, spread over it: the middles of the cells of a grid

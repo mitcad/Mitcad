@@ -164,4 +164,8 @@ void saveDesignTabColor(QSettings& settings, const QString& path, const QColor& 
   }
 }
 
+QString designCueTitle(const QString& title, const QString& design) {
+  return design.isEmpty() ? title : title + QStringLiteral(" — ") + design;
+}
+
 } // namespace mitcad

@@ -117,7 +117,7 @@ void defaultTests() {
     }
   }
   CHECK(idsOf(defaults.entries(kOnSolid), true) ==
-        (QStringList{QStringLiteral("solid.new_component"), kJoint, kConstraint}));
+        (QStringList{QStringLiteral("solid.new_component"), kJoint, kConstraint, QStringLiteral("assemble.mode")}));
   // Assembly: the group wider, more of its commands buttons, every Solid
   // button among them; the Insert group after it.
   const QStringList wide = idsOf(defaults.entries(kOnAssembly), true);

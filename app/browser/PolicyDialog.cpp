@@ -274,6 +274,42 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
     connect(row.count, &QPushButton::clicked, this, [this, index] { showItems(index); });
     m_rows.append(row);
   }
+  // How the components placed directly in it move (mitcad#5279): a value
+  // of three, what each allows in words below it.
+  {
+    auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Movement").toHtmlEscaped()), this);
+    grid->addWidget(heading, line++, 0, 1, 2);
+    auto* choice = new QHBoxLayout;
+    auto* label = new QLabel(tr("Com&ponents move:"), this);
+    m_movement = new QComboBox(this);
+    m_movement->setObjectName(QStringLiteral("policyMovement"));
+    m_movement->addItem(tr("Freely"), QStringLiteral("free"));
+    m_movement->addItem(tr("Along joints only"), QStringLiteral("joints"));
+    m_movement->addItem(tr("Posed only"), QStringLiteral("play"));
+    label->setBuddy(m_movement);
+    choice->addWidget(label);
+    choice->addWidget(m_movement);
+    choice->addStretch(1);
+    grid->addLayout(choice, line, 0);
+    m_movementCount = new QPushButton(this);
+    m_movementCount->setAutoDefault(false);
+    m_movementCount->setFlat(true);
+    setWarningStyleSheet(m_movementCount, QStringLiteral("QPushButton { color: %1; }"));
+    m_movementCount->setToolTip(tr("Lists the moves of components this setting would not allow now"));
+    grid->addWidget(m_movementCount, line++, 1, Qt::AlignRight);
+    m_movementExplanation = new QLabel(this);
+    m_movementExplanation->setWordWrap(true);
+    m_movementExplanation->setEnabled(false);
+    grid->addWidget(m_movementExplanation, line++, 0, 1, 2);
+    m_movement->setCurrentIndex(
+        std::max(0, m_movement->findData(m_initial.value(QStringLiteral("movement")).toString(QStringLiteral("free")))));
+    connect(m_movement, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+      if (!m_building) {
+        refresh();
+      }
+    });
+    connect(m_movementCount, &QPushButton::clicked, this, [this] { showMovementItems(); });
+  }
   layout->addLayout(grid);
 
   auto* note = new QLabel(tr("A policy governs new work only: changing it removes, moves or detaches nothing. "
@@ -355,6 +391,9 @@ void PolicyDialog::applyOwnPreset() {
     for (Row& row : m_rows) {
       row.box->setChecked(values.value(row.key).toBool(true));
     }
+    // Its movement too (mitcad#5279; free when it has none).
+    m_movement->setCurrentIndex(
+        std::max(0, m_movement->findData(values.value(QStringLiteral("movement")).toString(QStringLiteral("free")))));
     m_building = false;
     qDebug().noquote() << QStringLiteral("Policy dialog own preset %1").arg(name);
     refresh();
@@ -371,6 +410,12 @@ void PolicyDialog::saveOwnPreset() {
     return;
   }
   QList<OwnDesignPreset> presets = ownDesignPresets();
+  // Free movement is left out (mitcad#5279): such a preset reads in older
+  // versions as before.
+  QJsonObject settings = policy();
+  if (settings.value(QStringLiteral("movement")).toString() == QLatin1String("free")) {
+    settings.remove(QStringLiteral("movement"));
+  }
   bool replaced = false;
   for (OwnDesignPreset& own : presets) {
     if (own.name.compare(name, Qt::CaseInsensitive) == 0) {
@@ -379,12 +424,12 @@ void PolicyDialog::saveOwnPreset() {
           QMessageBox::Yes) {
         return;
       }
-      own.policy = policy();
+      own.policy = settings;
       replaced = true;
     }
   }
   if (!replaced) {
-    presets.append({name, policy()});
+    presets.append({name, settings});
   }
   QString error;
   if (!storeOwnDesignPresets(presets, &error)) {
@@ -453,6 +498,11 @@ QJsonObject PolicyDialog::policy() const {
   QJsonObject settings;
   for (const Row& row : m_rows) {
     settings.insert(row.key, row.box->isChecked());
+  }
+  // A built-in preset keeps it as chosen (mitcad#5279: the presets ignore
+  // it).
+  if (m_movement != nullptr) {
+    settings.insert(QStringLiteral("movement"), m_movement->currentData().toString());
   }
   return settings;
 }
@@ -528,6 +578,33 @@ void PolicyDialog::refresh() {
     states << (allowed ? QStringLiteral("%1 allowed").arg(row.key)
                        : QStringLiteral("%1 blocked (%2)").arg(row.key).arg(count));
   }
+  // How its components move (mitcad#5279): what the value allows, and the
+  // moves it holds that the value would not allow now.
+  if (m_movement != nullptr) {
+    const QString value = m_movement->currentData().toString();
+    if (value == QLatin1String("play")) {
+      m_movementExplanation->setText(
+          tr("No move of the components placed directly in %1 is kept: they can only be posed for the session. "
+             "Its windows offer only the Mode Play.")
+              .arg(m_name));
+    } else if (value == QLatin1String("joints")) {
+      m_movementExplanation->setText(
+          tr("Components placed directly in %1 move only along their joints, assembly constraints and rigid groups: "
+             "a drag along joints and Drive Joint are kept; Move/Copy of a component placed before, Capture "
+             "Position and a placement set are refused. Its windows offer the Modes Play and Joints.")
+              .arg(m_name));
+    } else {
+      m_movementExplanation->setText(
+          tr("Components placed directly in %1 move freely: Move/Copy, Capture Position, drags and poses.")
+              .arg(m_name));
+    }
+    const QJsonObject movement = report.value(QStringLiteral("movement")).toObject();
+    m_movementItems = movement.value(QStringLiteral("items")).toArray();
+    const int count = static_cast<int>(m_movementItems.size());
+    m_movementCount->setText(countText(count));
+    m_movementCount->setVisible(count > 0);
+    states << QStringLiteral("movement %1 (%2)").arg(value).arg(count);
+  }
   const QString line = QStringLiteral("Policy dialog %1: %2; %3%4")
                            .arg(m_name, preset.isEmpty() ? QStringLiteral("custom") : preset,
                                 states.join(QStringLiteral(", ")),
@@ -536,6 +613,25 @@ void PolicyDialog::refresh() {
     m_logged = line;
     qDebug().noquote() << line;
   }
+}
+
+void PolicyDialog::showMovementItems() {
+  QStringList lines;
+  QStringList names;
+  for (const QJsonValue& value : std::as_const(m_movementItems)) {
+    const QJsonObject item = value.toObject();
+    const QString name = item.value(QStringLiteral("name")).toString();
+    names << name;
+    lines << tr("%1 (%2 in %3)")
+                 .arg(name, item.value(QStringLiteral("type")).toString(),
+                      item.value(QStringLiteral("component_name")).toString());
+  }
+  qDebug().noquote() << QStringLiteral("Policy violations of %1 movement: %2")
+                            .arg(m_name, names.join(QStringLiteral(", ")));
+  sheetInformation(this, tr("Design Policy of %1").arg(m_name),
+                   tr("%1 moves components in a way this Movement would not allow now; it stays as it is:\n\n%2")
+                       .arg(lines.size() == 1 ? tr("This feature") : tr("These features"),
+                            lines.join(QLatin1Char('\n'))));
 }
 
 void PolicyDialog::showItems(int index) {

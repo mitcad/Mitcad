@@ -974,6 +974,15 @@ fn placements(
             glyphs.line_spacing * h
         },
     );
+    // One row's top and bottom above its baseline: the capitals' top and
+    // the baseline with `cap_height`, else the ascender and the descender
+    // (a path text's one row, mitcad#5231, and the block's first and last
+    // line below).
+    let (row_top, row_bottom) = if cap {
+        (text.height, 0.0)
+    } else {
+        (ascender, descender)
+    };
     // Where each character's pen starts and how its outline maps into the
     // sketch: a point p of the glyph (em units) goes to `place(k, p)`.
     let mut placements: Vec<(usize, Placement)> = Vec::new();
@@ -1021,12 +1030,19 @@ fn placements(
         let middle = start + w * scale_fit / 2.0;
         let along = if text.flip_x { -1.0 } else { 1.0 };
         let across = if text.flip_y { -1.0 } else { 1.0 };
-        // Below the path the text hangs from its top: the capitals' top
-        // when `height` is theirs (mitcad#1177), else the ascender.
-        let lift = match (path.above, cap) {
-            (true, _) => 0.0,
-            (false, true) => -text.height,
-            (false, false) => -ascender,
+        // Which height of the one row the text lays out is on the path
+        // (mitcad#5231): its baseline (above the path), its top (hanging
+        // from the capitals' top when `height` is theirs, mitcad#1177, else
+        // from the ascender; never `ink_top`, so that imported texts stay
+        // where they were), the middle between its top and its bottom, or
+        // its bottom (the baseline with `cap_height`, else the descender).
+        // A flip across the path mirrors the row about the path, so a
+        // middle text stays centered on it.
+        let lift = match path.on_curve() {
+            TextVAlign::Baseline => 0.0,
+            TextVAlign::Top => -row_top,
+            TextVAlign::Middle => -(row_top + row_bottom) / 2.0,
+            TextVAlign::Bottom => -row_bottom,
         };
         let mut x = 0.0;
         for k in order {
@@ -1088,16 +1104,8 @@ fn placements(
                 .reduce(f64::max)
                 .map(|top| top * h)
         };
-        let block_top = text.ink_top.then(ink_top).flatten().unwrap_or(if cap {
-            text.height
-        } else {
-            ascender
-        });
-        let block_bottom = if cap {
-            last_baseline
-        } else {
-            last_baseline + descender
-        };
+        let block_top = text.ink_top.then(ink_top).flatten().unwrap_or(row_top);
+        let block_bottom = last_baseline + row_bottom;
         // The first baseline's height above the origin.
         let first = match (box_size, text.valign) {
             (None, TextVAlign::Baseline) => 0.0,

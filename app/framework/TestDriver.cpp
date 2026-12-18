@@ -95,6 +95,7 @@
 #include "../platform/MacChrome.hpp"
 #include "../platform/MacTestApplication.hpp"
 #include "../platform/NativeTestInput.hpp"
+#include "../platform/KeyboardLayoutInput.hpp"
 #include "../OcctViewer.hpp"
 #include "../DocumentFrame.hpp"
 #include "../MainWindow.hpp"
@@ -111,6 +112,7 @@
 #include "Ribbon.hpp"
 #include "ResultRows.hpp"
 #include "TestSync.hpp"
+#include "BusyTurns.hpp"
 #include "HangWatchdog.hpp"
 #include "SessionLog.hpp"
 #include "Dialogs.hpp"
@@ -176,6 +178,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"key-up", 1, 1, TestDriver::kInputOfTarget},
     {"key-chord", 2, 5, TestDriver::kInputOfTarget},
     {"key-russian", 1, -1, TestDriver::kInputOfTarget},
+    {"key-layout", 2, -1, TestDriver::kInputOfTarget},
     {"qt-type-now", 2, -1, TestDriver::kPlain},
     {"qt-choice", 2, 2, TestDriver::kInputOfTarget},
     {"type", 1, -1, TestDriver::kInputOfTarget},
@@ -971,6 +974,7 @@ TestDriver::TestDriver() {
   if (ok && settleMs >= 0) {
     m_settleMs = settleMs;
   }
+  m_stepTimes = qEnvironmentVariable("MITCAD_TEST_STEP_TIMES") == QLatin1String("1");
   m_clock.start();
   load(script);
   TestInputTime::install();
@@ -1438,6 +1442,9 @@ void TestDriver::finish() {
     }
     return;
   }
+  if (m_stepTimes) {
+    qDebug().noquote() << QStringLiteral("TestDriver: time %1 s").arg(static_cast<double>(m_clock.elapsed()) / 1000.0, 0, 'f', 3);
+  }
   qDebug().noquote() << QStringLiteral("TestDriver: done (%1 steps)").arg(m_steps.size());
   leave(0);
 }
@@ -1500,6 +1507,12 @@ void TestDriver::tick() {
   // timer again while its own slot runs (macOS: the dialog's loop then ran
   // without the driver); a restarted timer is a new one that does.
   m_timer->start();
+  // No step inside a turn of the event loop that an open's UI-thread part
+  // lets happen (mitcad#5372, BusyTurns.hpp): the user's input waits for
+  // the design shown, and so does the driver's.
+  if (BusyTurns::turning()) {
+    return;
+  }
   if (!m_error.isEmpty()) {
     fail(m_errorLine, m_error);
     return;
@@ -2293,6 +2306,9 @@ bool TestDriver::saveHeadlessScreen(const QString& path) const {
 void TestDriver::run(const Step& step) {
   m_line = step.line;
   const int line = step.line;
+  if (m_stepTimes) {
+    qDebug().noquote() << QStringLiteral("TestDriver: time %1 s").arg(static_cast<double>(m_clock.elapsed()) / 1000.0, 0, 'f', 3);
+  }
   qDebug().noquote() << QStringLiteral("TestDriver: line %1: %2").arg(line).arg(step.text);
 
   QStringList a;
@@ -2674,6 +2690,103 @@ void TestDriver::run(const Step& step) {
     }
     for (const KeyPress& press : presses) {
       queue([this, press] { sendKey(press); });
+    }
+    return;
+  }
+
+  // --- Keys typed with a keyboard layout of the system (mitcad#5001,
+  // platform/KeyboardLayoutInput.hpp): key-layout <us|ru|ua> <keys…>, each
+  // a Latin letter or digit key without modifiers, typed at its place as
+  // the system's own layout data types it there. Windows and macOS deliver
+  // the keys through their own input path (Qt's key mapper makes the
+  // events); X11 and Wayland, whose events come from the server or the
+  // compositor, get them from the driver with the codes the system's XKB
+  // data gives. Each key is logged ("Key layout ru: the place of G …").
+  if (name == QLatin1String("key-layout")) {
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("key-layout requires the Qt UI"));
+      return;
+    }
+    const QString layout = a.at(0);
+    if (!layout_input::knownLayout(layout)) {
+      fail(line, QStringLiteral("'%1' is no keyboard layout the driver knows (us, ru, ua)").arg(layout));
+      return;
+    }
+    m_lastPressed.clear();
+    std::vector<int> keys;
+    for (qsizetype index = 1; index < a.size(); ++index) {
+      KeyPress press;
+      QString error;
+      if (!parseKeySpec(a.at(index), press.key, press.modifiers, press.text, error)) {
+        fail(line, error);
+        return;
+      }
+      const bool latin =
+          (press.key >= Qt::Key_A && press.key <= Qt::Key_Z) || (press.key >= Qt::Key_0 && press.key <= Qt::Key_9);
+      if (!latin || press.modifiers != Qt::NoModifier) {
+        fail(line, QStringLiteral("'%1' is no Latin letter or digit key without modifiers").arg(a.at(index)));
+        return;
+      }
+      // Read now: a layout the system does not have fails the step at once.
+      layout_input::LayoutKey typed;
+      if (!layout_input::layoutKeyAt(layout, press.key, typed, error)) {
+        fail(line, error);
+        return;
+      }
+      keys.push_back(press.key);
+    }
+    const auto logTyped = [layout](int key, const layout_input::LayoutKey& typed) {
+      qInfo().noquote() << QStringLiteral("Key layout %1: the place of %2 (native scan code %3, native virtual key "
+                                          "%4) types U+%5 (%6)")
+                               .arg(layout, QString(QChar(static_cast<char16_t>(key))),
+                                    QString::number(typed.nativeScanCode),
+                                    QString::number(typed.nativeVirtualKey),
+                                    QString::number(typed.key, 16).toUpper().rightJustified(4, QLatin1Char('0')),
+                                    typed.text);
+    };
+    // The top-level window of the widget that takes the keys (a popup's
+    // own, the command search's), whose native window gets them.
+    const auto keyWindow = [this]() -> QWindow* {
+      QWidget* window = nullptr;
+      QWidget* receiver = keyReceiver(window);
+      if (receiver == nullptr) {
+        return nullptr;
+      }
+      return receiver->window()->windowHandle();
+    };
+    if (layout_input::postsNativeKeys()) {
+      for (const int key : keys) {
+        queue([this, layout, key, line, logTyped, keyWindow] {
+          layout_input::LayoutKey typed;
+          QString error;
+          if (!layout_input::postKey(keyWindow(), layout, key, typed, error)) {
+            fail(line, error);
+            return;
+          }
+          logTyped(key, typed);
+        });
+      }
+      // On the next tick, after the event loop has taken the posted keys
+      // (Windows translates them with the layout as it takes them).
+      queue([keyWindow] { layout_input::endKeys(keyWindow()); });
+    } else {
+      for (const int key : keys) {
+        queue([this, layout, key, line, logTyped] {
+          layout_input::LayoutKey typed;
+          QString error;
+          if (!layout_input::layoutKeyAt(layout, key, typed, error)) {
+            fail(line, error);
+            return;
+          }
+          logTyped(key, typed);
+          KeyPress press;
+          press.key = typed.key;
+          press.text = typed.text;
+          press.nativeScanCode = typed.nativeScanCode;
+          press.nativeVirtualKey = typed.nativeVirtualKey;
+          sendKey(press);
+        });
+      }
     }
     return;
   }
@@ -3464,7 +3577,35 @@ void TestDriver::run(const Step& step) {
     }
     const bool ever = name == QLatin1String("expect-ever");
     const int from = ever ? 0 : m_mark;
-    whenReady([this, re, from] { return findLine(re, from) >= 0; }, limit,
+    // On a failure, the last line that begins as the regex does (mitcad#5246):
+    // the state the app logged instead shows in the failure message.
+    QString begins = a.at(0);
+    if (begins.startsWith(QLatin1Char('^'))) {
+      begins.remove(0, 1);
+    } else {
+      begins.clear();
+    }
+    const qsizetype special = begins.indexOf(QRegularExpression(QStringLiteral("[\\\\.*+?\\[\\](){}|$^]")));
+    if (special >= 0) {
+      begins.truncate(special);
+    }
+    const qsizetype colon = begins.indexOf(QStringLiteral(": "));
+    if (colon >= 0) {
+      begins.truncate(colon + 2);
+    }
+    const QRegularExpression like(begins.size() >= 8
+                                      ? QStringLiteral("^") + QRegularExpression::escape(begins)
+                                      : QString());
+    whenReady([this, re, from, like] {
+      if (findLine(re, from) >= 0) {
+        return true;
+      }
+      QString nearest;
+      if (!like.pattern().isEmpty() && findLastLine(like, from, &nearest) >= 0) {
+        m_waitDetail = QStringLiteral("the last line like it: '%1'").arg(nearest);
+      }
+      return false;
+    }, limit,
               QStringLiteral("'%1' is not in the log%2").arg(a.at(0), ever ? QString() : QStringLiteral(" since the mark")));
   } else if (name == QLatin1String("expect-no-log") || name == QLatin1String("expect-never")) {
     QRegularExpression re;

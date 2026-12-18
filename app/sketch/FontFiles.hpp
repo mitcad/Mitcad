@@ -4,7 +4,7 @@
 // Font files for sketch text (mitcad#473): the folders of fonts Preferences
 // lists (its Fonts page), the fonts found in them, and the font chooser's
 // previews. A text in a font file keeps the file's outlines in the design
-// (the model's `font_file`, commands.md), so a design opens the same where
+// (the model's `font_file`, reference/sketch-geometry.md), so a design opens the same where
 // the file is not; the folders only offer fonts to choose.
 
 #include <QGroupBox>

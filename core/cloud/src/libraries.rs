@@ -25,7 +25,7 @@
 //! `mitcad_vcs::library::LibraryCache::keep_snapshot`), so the component
 //! is pinned in the design as every library component is.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "Library Manager
+//! The JSON commands (`core/model-api/src/reference/linked-designs.md`, "Library Manager
 //! and the Community library"): `community_groups`, `library_components`,
 //! `library_info`, `my_libraries`, `library_placement`, `library_changes`,
 //! `library_submit` and `community_library_fetch`.

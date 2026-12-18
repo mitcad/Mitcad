@@ -7,8 +7,9 @@
 //! shape; a handle held level gets only its length, one whose length is
 //! held only its angle; a fit point with both sides named counts once; a
 //! second run adds nothing; the selection limits it; relations only add
-//! none; a spline without handle relations gets none and keeps its
-//! automatic tangents.
+//! none. The tangents no relation names are held too since mitcad#4728
+//! (`auto_constrain_held_handles_4728_tests.rs`), which the counts here
+//! include.
 
 use super::*;
 use crate::auto_constrain::AutoConstrainOptions;
@@ -117,8 +118,10 @@ fn a_spline_with_held_fit_points_gets_the_handle_length_and_angle_it_lacks() {
         .auto_constrain(&AutoConstrainOptions::default())
         .unwrap();
     assert_eq!(made.dof, 0, "{made:?}");
-    assert_eq!(made.added.get("handle_length"), Some(&1), "{made:?}");
-    assert_eq!(made.added.get("handle_angle"), Some(&1), "{made:?}");
+    // The level handle's length and the sized one's angle; the two end
+    // tangents the solve took as given are held too (mitcad#4728).
+    assert_eq!(made.added.get("handle_length"), Some(&3), "{made:?}");
+    assert_eq!(made.added.get("handle_angle"), Some(&3), "{made:?}");
     let after = edit.solved().unwrap();
     assert_eq!(after.status.dof, 0);
     assert!(after.status.redundant.is_empty(), "{:?}", after.status);
@@ -128,12 +131,13 @@ fn a_spline_with_held_fit_points_gets_the_handle_length_and_angle_it_lacks() {
     let dims = handle_dimensions(&edit);
     assert!(dims.contains(&("handle_length", level)), "{dims:?}");
     assert!(dims.contains(&("handle_angle", sized)), "{dims:?}");
+    assert!(!dims.contains(&("handle_angle", level)), "{dims:?}");
     let angle = edit
         .def
         .dimensions
         .iter()
         .find_map(|d| match &d.kind {
-            DimensionKind::HandleAngle { to, .. } => Some(*to),
+            DimensionKind::HandleAngle { to, handle, .. } if *handle == sized => Some(*to),
             _ => None,
         })
         .unwrap();
@@ -168,7 +172,7 @@ fn a_spline_with_held_fit_points_gets_the_handle_length_and_angle_it_lacks() {
         .unwrap();
     assert!(again.dimensions.is_empty(), "{again:?}");
     assert!(again.constraints.is_empty(), "{again:?}");
-    assert_eq!(handle_dimensions(&edit).len(), 3);
+    assert_eq!(handle_dimensions(&edit).len(), 7);
 }
 
 #[test]
@@ -187,16 +191,19 @@ fn a_fit_point_with_both_sides_named_is_counted_once() {
     assert_eq!(start.status.dof, 1, "{:?}", start.status);
     let made = edit.auto_constrain(&dimensions_only()).unwrap();
     assert_eq!(made.dof, 0, "{made:?}");
+    // One length for the named tangent, a length and an angle for each
+    // of the three others (mitcad#4728).
     assert_eq!(
         made.dimensions.len(),
-        1,
+        7,
         "one length for one tangent: {made:?}"
     );
     // On the side its relation names.
-    assert_eq!(
-        handle_dimensions(&edit),
-        vec![("handle_length", before_side)]
-    );
+    let named: Vec<_> = handle_dimensions(&edit)
+        .into_iter()
+        .filter(|(_, h)| h.point == p[1])
+        .collect();
+    assert_eq!(named, vec![("handle_length", before_side)]);
     let after = edit.solved().unwrap();
     assert!(dist(vector(&after, after_side), vector(&start, after_side)) < 1e-6);
     same_shape(&start, &after, c, 1e-6);
@@ -215,9 +222,10 @@ fn a_free_tangent_gets_a_length_and_an_angle_and_a_level_one_its_angle_to_the_y_
     assert_eq!(start.status.dof, 3, "{:?}", start.status);
     let made = edit.auto_constrain(&dimensions_only()).unwrap();
     assert_eq!(made.dof, 0, "{made:?}");
-    // The second length follows from the first and the relation.
-    assert_eq!(made.added.get("handle_length"), Some(&1), "{made:?}");
-    assert_eq!(made.added.get("handle_angle"), Some(&2), "{made:?}");
+    // The second length follows from the first and the relation; the two
+    // end tangents get a length and an angle each (mitcad#4728).
+    assert_eq!(made.added.get("handle_length"), Some(&3), "{made:?}");
+    assert_eq!(made.added.get("handle_angle"), Some(&4), "{made:?}");
     let after = edit.solved().unwrap();
     assert!(after.status.redundant.is_empty(), "{:?}", after.status);
     assert!(dist(vector(&after, a), vector(&start, a)) < 1e-6);
@@ -246,7 +254,7 @@ fn a_free_tangent_gets_a_length_and_an_angle_and_a_level_one_its_angle_to_the_y_
         .dimensions
         .iter()
         .find_map(|d| match &d.kind {
-            DimensionKind::HandleAngle { to, .. } => Some(*to),
+            DimensionKind::HandleAngle { to, handle, .. } if *handle == sized => Some(*to),
             _ => None,
         })
         .unwrap();
@@ -277,8 +285,16 @@ fn free_fit_points_and_held_handle_directions_reach_zero_freedom() {
         .auto_constrain(&AutoConstrainOptions::default())
         .unwrap();
     assert_eq!(made.dof, 0, "{made:?}");
-    assert_eq!(made.added.get("handle_length"), Some(&2), "{made:?}");
-    assert_eq!(made.added.get("handle_angle"), None, "{made:?}");
+    // The two level handles' lengths, and a length and an angle for each
+    // end tangent (mitcad#4728); no angle on a level one.
+    assert_eq!(made.added.get("handle_length"), Some(&4), "{made:?}");
+    assert_eq!(made.added.get("handle_angle"), Some(&2), "{made:?}");
+    let dims = handle_dimensions(&edit);
+    assert!(
+        dims.iter()
+            .all(|(kind, h)| *kind != "handle_angle" || (h.point != p[1] && h.point != p[2])),
+        "{dims:?}"
+    );
     let after = edit.solved().unwrap();
     assert!(after.status.redundant.is_empty(), "{:?}", after.status);
     assert!(after.status.conflicts.is_empty(), "{:?}", after.status);
@@ -321,24 +337,14 @@ fn the_selection_relations_only_and_splines_without_handle_relations_get_no_hand
         })
         .unwrap();
     assert_eq!(made.dof, 1, "the second spline's length: {made:?}");
+    // The first spline's only: its named handle's length, and a length
+    // and an angle for each of its other tangents (mitcad#4728).
+    let dims = handle_dimensions(&edit);
+    assert_eq!(dims.len(), 7, "{dims:?}");
+    assert!(dims.iter().all(|(_, h)| h.curve == first), "{dims:?}");
+    let named: Vec<_> = dims.iter().filter(|(_, h)| h.point == p[1]).collect();
     assert_eq!(
-        handle_dimensions(&edit),
-        vec![("handle_length", handle(first, p[1], HandleSide::After))]
+        named,
+        vec![&("handle_length", handle(first, p[1], HandleSide::After))]
     );
-
-    // A spline without handle relations: no handle dimension, its
-    // tangents still automatic.
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let (c, _) = spline(&mut edit, &FIT, false);
-    let made = edit
-        .auto_constrain(&AutoConstrainOptions::default())
-        .unwrap();
-    assert_eq!(made.dof, 0, "{made:?}");
-    assert!(handle_dimensions(&edit).is_empty());
-    let (def, _) = edit.finish().unwrap();
-    let EntityKind::FittedSpline { tangents, .. } = &def.entity(c).unwrap().kind else {
-        panic!("a fit point spline");
-    };
-    assert!(tangents.is_empty(), "{tangents:?}");
 }

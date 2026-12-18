@@ -31,7 +31,7 @@ class DocumentHost;
 // buttons that add, remove and move rows and columns, and the parameters
 // that use it. Each change is one model command and one undo step (the
 // model's `set_table`, `rename_table`, `rename_table_column`,
-// `delete_table`, `import_table_csv`; commands.md); what the model refuses
+// `delete_table`, `import_table_csv`; reference/parameters.md); what the model refuses
 // stays in its cell in red with the reason, as in the Parameters tab.
 // Logged for UI tests (app/COMMANDS.md, "Tables").
 class TablesPage : public QWidget {

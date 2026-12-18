@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5380: every edge of a spur gear's two side faces rounded and bevelled, the faces given as the set (the reported gear: module 1.5, 34 teeth, 10 wide, 0.2 backlash, a plain bore of 10.5). Each side face's outline holds a few hundred edges: the tooth tips about 1 mm wide, every flank, root rounding and root, and the bore. Fillet with 0.75 on both side faces (Tangent Chain off, as the reported design has it) and Chamfer with 0.4 on a second gear: each builds as one closed body, with no warning, the tooth tips' edges rounded or bevelled on both sides, the side faces still at z 0 and 10. A reported design of this gear and rounding stalled the open in the fillet; the test's time limit is the check that it does not."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "module": 1.5, "teeth": 34,
+    "face_width": 10, "backlash": 0.2, "bore": {"type": "plain", "diameter": 10.5}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:tip(1)"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "sets": [{"faces": ["F1:start", "F1:end"],
+    "size": {"type": "constant", "radius": 0.75}, "tangent_chain": false}]}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "has_face": "F2:fillet(E{F1:start|F1:tip(1)})"}},
+  {"expect": {"body": "F1.b0", "has_face": "F2:fillet(E{F1:end|F1:tip(1)})"}},
+  {"expect": {"body": "F1.b0", "has_face": "F2:fillet(E{F1:end|F1:tip(17)})"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:start"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:end"}},
+  {"expect": {"body": "F1.b0", "min": [null, null, 0], "max": [null, null, 10], "tolerance": 1e-6}},
+
+  {"comment": "Chamfer on the same gear's side faces, a second gear 100 mm along x."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "center": [100, 0], "module": 1.5,
+    "teeth": 34, "face_width": 10, "backlash": 0.2, "bore": {"type": "plain", "diameter": 10.5},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F3.b0"}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F3.b0", "sets": [{"faces": ["F3:start", "F3:end"],
+    "size": {"type": "equal_distance", "distance": 0.4}, "tangent_chain": false}]}},
+  {"expect": {"feature": "Chamfer1", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F3.b0", "has_face": "F4:chamfer(E{F3:start|F3:tip(1)})"}},
+  {"expect": {"body": "F3.b0", "has_face": "F4:chamfer(E{F3:end|F3:tip(1)})"}},
+  {"expect": {"body": "F3.b0", "min": [null, null, 0], "max": [null, null, 10], "tolerance": 1e-6}}
+]

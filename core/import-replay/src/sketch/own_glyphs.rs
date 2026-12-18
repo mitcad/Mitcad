@@ -592,12 +592,40 @@ fn alike(a: f64, b: f64) -> bool {
 /// contours make (an outline with its counters), in that order, each piece
 /// its own by its place in the glyph and each counter by its place in the
 /// piece. None where the counts differ anywhere, or a piece's area is not
-/// near its counterpart's ([`AREA_RATIO`]).
+/// near its counterpart's ([`AREA_RATIO`]); the trace says which, with the
+/// places and areas of both sides' contours (mitcad#5104).
 pub(crate) fn in_order_counterparts(
     contours: &[PlacedContour],
     outlines: &[Outline],
     height: f64,
 ) -> Option<Vec<(usize, f64)>> {
+    match in_order(contours, outlines, height) {
+        Ok(found) => Some(found),
+        Err(why) => {
+            if crate::tracing() {
+                eprintln!("import:   the file's letters not matched in order: {why}");
+            }
+            None
+        }
+    }
+}
+
+/// A ring's place and size for the trace: the middle of its bounds, its
+/// signed area and its bounds (mm).
+fn ring_text(r: &Ring) -> String {
+    let (lo, hi) = bounds(&r.points);
+    format!(
+        "[{:.4}, {:.4}] area {:.5} within [{:.4}, {:.4}]..[{:.4}, {:.4}]",
+        r.centre[0], r.centre[1], r.area, lo[0], lo[1], hi[0], hi[1]
+    )
+}
+
+/// [`in_order_counterparts`], with why it finds none.
+fn in_order(
+    contours: &[PlacedContour],
+    outlines: &[Outline],
+    height: f64,
+) -> Result<Vec<(usize, f64)>, String> {
     let ours: Vec<Ring> = contours
         .iter()
         .map(|c| ring(contour_points(&c.parts)))
@@ -606,32 +634,59 @@ pub(crate) fn in_order_counterparts(
     let mut glyphs: std::collections::BTreeMap<u32, Vec<usize>> = std::collections::BTreeMap::new();
     for (i, c) in contours.iter().enumerate() {
         let mitcad_model::topo::CurveId::Glyph { glyph, .. } = c.id else {
-            return None;
+            return Err(format!("contour {i} is no glyph's"));
         };
         glyphs.entry(glyph).or_default().push(i);
     }
     let everything: Vec<[f64; 2]> = ours.iter().flat_map(|r| r.points.clone()).collect();
     if everything.is_empty() {
-        return None;
+        return Err("the text has no contour".to_owned());
     }
     let (lo, hi) = bounds(&everything);
     let reach = SUBSTITUTE_REACH * height + SUBSTITUTE_STRETCH * dist(lo, hi);
-    let theirs: Vec<(usize, Ring)> = outlines
+    let all: Vec<Ring> = outlines.iter().map(|o| ring(outline_points(o))).collect();
+    // Both sides' contours, for a trace of why they do not match.
+    let sides = || {
+        let mut text = format!(
+            "the text within [{:.4}, {:.4}]..[{:.4}, {:.4}], reach {reach:.4}; its contours:",
+            lo[0], lo[1], hi[0], hi[1]
+        );
+        for (i, c) in contours.iter().enumerate() {
+            let glyph = match c.id {
+                mitcad_model::topo::CurveId::Glyph { glyph, .. } => glyph.to_string(),
+                _ => "-".to_owned(),
+            };
+            text.push_str(&format!(" #{i} glyph {glyph} {};", ring_text(&ours[i])));
+        }
+        text.push_str(" the file's outlines:");
+        for (i, r) in all.iter().enumerate() {
+            text.push_str(&format!(" #{i} {};", ring_text(r)));
+        }
+        text
+    };
+    let theirs: Vec<(usize, &Ring)> = all
         .iter()
         .enumerate()
-        .map(|(i, o)| (i, ring(outline_points(o))))
         .filter(|(_, r)| {
             let (l, h) = bounds(&r.points);
             (0..2).all(|a| l[a] >= lo[a] - reach && h[a] <= hi[a] + reach)
         })
         .collect();
-    let their_rings: Vec<&Ring> = theirs.iter().map(|(_, r)| r).collect();
-    let mut their_parts = letter_parts(&their_rings)?;
+    let their_rings: Vec<&Ring> = theirs.iter().map(|(_, r)| *r).collect();
+    let Some(mut their_parts) = letter_parts(&their_rings) else {
+        return Err(format!(
+            "the file's outlines about the text cross ({})",
+            sides()
+        ));
+    };
     // Each glyph's pieces (indices into `ours`) and its middle.
     let mut our_glyphs: Vec<(LetterParts, [f64; 2])> = Vec::new();
-    for list in glyphs.values() {
+    for (glyph, list) in &glyphs {
         let rings: Vec<&Ring> = list.iter().map(|&i| &ours[i]).collect();
-        let parts: LetterParts = letter_parts(&rings)?
+        let Some(parts) = letter_parts(&rings) else {
+            return Err(format!("the contours of glyph {glyph} cross ({})", sides()));
+        };
+        let parts: LetterParts = parts
             .into_iter()
             .map(|(o, holes)| (list[o], holes.into_iter().map(|h| list[h]).collect()))
             .collect();
@@ -640,7 +695,14 @@ pub(crate) fn in_order_counterparts(
     }
     let count: usize = our_glyphs.iter().map(|(parts, _)| parts.len()).sum();
     if count != their_parts.len() {
-        return None;
+        return Err(format!(
+            "the text's glyphs make {count} letters' pieces, the file's {} outlines within \
+             reach of {} make {} ({})",
+            theirs.len(),
+            all.len(),
+            their_parts.len(),
+            sides()
+        ));
     }
     let path: Vec<[f64; 2]> = our_glyphs.iter().map(|(_, m)| *m).collect();
     their_parts.sort_by(|a, b| {
@@ -649,44 +711,70 @@ pub(crate) fn in_order_counterparts(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let mut found: Vec<Option<(usize, f64)>> = vec![None; contours.len()];
-    let mut pair = |our: usize, their: usize| -> Option<()> {
+    let mut pair = |our: usize, their: usize| -> Result<(), String> {
         let (o, t) = (&ours[our], their_rings[their]);
-        if !alike(o.area, t.area) || found[our].is_some() {
-            return None;
+        if found[our].is_some() {
+            return Err(format!("contour {our} paired twice"));
+        }
+        if !alike(o.area, t.area) {
+            return Err(format!(
+                "contour {our}'s area {:.5} and the file's outline {}'s {:.5} differ more than \
+                 {AREA_RATIO} times",
+                o.area, theirs[their].0, t.area
+            ));
         }
         found[our] = Some((theirs[their].0, apart(&o.points, &t.points)));
-        Some(())
+        Ok(())
     };
     let mut next = 0;
-    for (parts, _) in &our_glyphs {
+    for (g, (parts, _)) in our_glyphs.iter().enumerate() {
         let run = &their_parts[next..next + parts.len()];
         next += parts.len();
         let our_centres: Vec<[f64; 2]> = parts.iter().map(|(o, _)| ours[*o].centre).collect();
         let their_centres: Vec<[f64; 2]> =
             run.iter().map(|(o, _)| their_rings[*o].centre).collect();
-        let order = by_places(
+        let Some(order) = by_places(
             &our_centres,
             middle(&our_centres),
             &their_centres,
             middle(&their_centres),
-        )?;
+        ) else {
+            return Err(format!(
+                "glyph {g} (counted from 0) has {} pieces, which have no order among the \
+                 file's ({})",
+                parts.len(),
+                sides()
+            ));
+        };
         for (k, (our_outer, our_holes)) in parts.iter().enumerate() {
             let (their_outer, their_holes) = &run[order[k]];
-            pair(*our_outer, *their_outer)?;
+            pair(*our_outer, *their_outer).map_err(|e| format!("{e} ({})", sides()))?;
             let a: Vec<[f64; 2]> = our_holes.iter().map(|h| ours[*h].centre).collect();
             let b: Vec<[f64; 2]> = their_holes.iter().map(|h| their_rings[*h].centre).collect();
-            let holes = by_places(
+            let Some(holes) = by_places(
                 &a,
                 ours[*our_outer].centre,
                 &b,
                 their_rings[*their_outer].centre,
-            )?;
+            ) else {
+                return Err(format!(
+                    "contour {our_outer} has {} counters, the file's outline {} has {} ({})",
+                    a.len(),
+                    theirs[*their_outer].0,
+                    b.len(),
+                    sides()
+                ));
+            };
             for (j, h) in our_holes.iter().enumerate() {
-                pair(*h, their_holes[holes[j]])?;
+                pair(*h, their_holes[holes[j]]).map_err(|e| format!("{e} ({})", sides()))?;
             }
         }
     }
-    found.into_iter().collect()
+    found
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| f.ok_or_else(|| format!("contour {i} has no counterpart")))
+        .collect()
 }
 
 /// The signed area of an outline's control polygon (positive

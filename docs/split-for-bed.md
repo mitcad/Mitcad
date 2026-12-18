@@ -21,7 +21,7 @@ body is removed; pieces and pins become bodies of the feature.
 | `clearance` | 0.15 mm | the fit on each side; the panel offers `connector_clearance` |
 
 **How the body lies (mitcad#2942).** The body is first laid on the bed
-by its print orientation (`set_print_orientation`, commands.md "A body's
+by its print orientation (`set_print_orientation`, reference/printing.md "A body's
 print orientation"): its direction down, or its print bed face's outward
 normal in the body before the split, turned straight down about the axis
 square to both (half a turn about X for straight up), as the 3D print

@@ -250,4 +250,9 @@ bool spaceMouseVendorDriverRunning() {
   return false;
 }
 
+// The 3DxWare runtime's stand-in is Windows' (mitcad#5138).
+bool setSpaceMouseTestDriverState(const QString&) {
+  return false;
+}
+
 } // namespace mitcad

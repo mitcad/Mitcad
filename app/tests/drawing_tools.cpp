@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The drawing tools (mitcad#707): their definitions and the model commands
-// their picks and options make (core/model-api/src/commands.md, "Drawings
+// their picks and options make (core/model-api/src/reference/drawing-views.md, "Drawings
 // in the design"), and the view properties' edits.
 #include "UnitTests.hpp"
 #include "drawings/DrawingTemplates.hpp"
@@ -55,7 +55,7 @@ int drawingToolsTests() {
     CHECK(tool.place == !tool.placeHint.isEmpty());
   }
   CHECK(names == QStringList({QStringLiteral("Base View"), QStringLiteral("Flat Pattern View"),
-                              QStringLiteral("Projected View"),
+                              QStringLiteral("Projected View"), QStringLiteral("Auxiliary View"),
                               QStringLiteral("Section View"), QStringLiteral("Detail View"),
                               QStringLiteral("Break"), QStringLiteral("Dimension"), QStringLiteral("Ordinate"),
                               QStringLiteral("Baseline"), QStringLiteral("Model Items"), QStringLiteral("Center Mark"),
@@ -90,8 +90,9 @@ int drawingToolsTests() {
   // (mitcad#1406); Text with Hole Callout after Note (mitcad#2054); Symbols
   // with Weld Symbol and Propose Welds (mitcad#2350) and Edge Break Symbol
   // (mitcad#3793); Tables with Bend Table (mitcad#3124); Geometry with
-  // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685).
-  CHECK(groups.count(0) == 6 && groups.count(1) == 9 && groups.count(2) == 4 && groups.count(3) == 3 &&
+  // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685); Create with
+  // Auxiliary View (mitcad#5184).
+  CHECK(groups.count(0) == 7 && groups.count(1) == 9 && groups.count(2) == 4 && groups.count(3) == 3 &&
         groups.count(4) == 6 && groups.count(5) == 4);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
@@ -876,11 +877,11 @@ int drawingToolsTests() {
           .value(QStringLiteral("format"))
           .toObject();
     };
-    const QJsonObject diameter = sentPrefix(prefixes.at(1).second);
-    CHECK(diameter == QJsonObject({{QStringLiteral("prefix"), QStringLiteral("Ø")}}));
-    const QJsonObject none = sentPrefix(prefixes.at(2).second);
-    CHECK(none.value(QStringLiteral("prefix")).isString());
-    CHECK(none.value(QStringLiteral("prefix")).toString().isEmpty());
+    const QJsonObject diameterFormat = sentPrefix(prefixes.at(1).second);
+    CHECK(diameterFormat == QJsonObject({{QStringLiteral("prefix"), QStringLiteral("Ø")}}));
+    const QJsonObject noneFormat = sentPrefix(prefixes.at(2).second);
+    CHECK(noneFormat.value(QStringLiteral("prefix")).isString());
+    CHECK(noneFormat.value(QStringLiteral("prefix")).toString().isEmpty());
     const QJsonObject own = sentPrefix(prefixes.at(0).second);
     CHECK(own.contains(QStringLiteral("prefix")));
     CHECK(own.value(QStringLiteral("prefix")).isNull());
@@ -950,6 +951,12 @@ int drawingToolsTests() {
   CHECK(annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("columns"), QStringLiteral(" , ")).isEmpty());
   command = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("sort"), QString());
   CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("sort")).isNull());
+  // A cleared title: no title, not the table's own (mitcad#5427).
+  command = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("title"), QStringLiteral("  "));
+  CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("title")) == QJsonValue(QString()));
+  command = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("title"), QStringLiteral(" PARTS "));
+  CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("title")) ==
+        QJsonValue(QStringLiteral("PARTS")));
   command = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("descending"), QStringLiteral("true"));
   CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("descending")) == QJsonValue(true));
   command = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("tags"), QStringLiteral("numbers"));
@@ -1366,6 +1373,57 @@ int drawingToolsTests() {
     const HatchChoiceText unchosen = hatchChoiceOf(found, QStringLiteral("component"));
     CHECK(!unchosen.chosen && unchosen.angle == QStringLiteral("auto") &&
           unchosen.sectioned == QStringLiteral("auto"));
+  }
+  // Hidden and tangent edges per body (mitcad#5158): a Shows row's boxes
+  // from the view's choices (the body's own, then its occurrences' from
+  // the deepest, else the view's switches), the command a click or Use
+  // View Style sends, and when Use View Style has something to clear.
+  {
+    const QJsonArray choices{
+        QJsonObject{{QStringLiteral("body"), QStringLiteral("F2.b0")},
+                    {QStringLiteral("occurrence"), QStringLiteral("O1/O4")},
+                    {QStringLiteral("hidden"), true}},
+        QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O1")},
+                    {QStringLiteral("hidden"), false},
+                    {QStringLiteral("tangent"), true}},
+        QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O1/O4")}, {QStringLiteral("tangent"), false}}};
+    // The body's own Hidden, the deeper occurrence's Tangent.
+    BodyEdgesShown shown = bodyEdgesOf(choices, false, false, QStringLiteral("F2.b0"), QStringLiteral("O1/O4"));
+    CHECK(shown.hidden && shown.ownHidden && !shown.tangent && shown.ownTangent);
+    // Another body in O1/O4: O1's Hidden, O1/O4's Tangent.
+    shown = bodyEdgesOf(choices, true, true, QStringLiteral("F3.b0"), QStringLiteral("O1/O4"));
+    CHECK(!shown.hidden && shown.ownHidden && !shown.tangent && shown.ownTangent);
+    // A body of O1 itself: O1's both.
+    shown = bodyEdgesOf(choices, true, false, QStringLiteral("F3.b0"), QStringLiteral("O1"));
+    CHECK(!shown.hidden && shown.tangent && shown.ownHidden && shown.ownTangent);
+    // Elsewhere (O10 is not within O1): the view's.
+    shown = bodyEdgesOf(choices, true, false, QStringLiteral("F2.b0"), QStringLiteral("O10"));
+    CHECK(shown.hidden && !shown.tangent && !shown.ownHidden && !shown.ownTangent);
+    shown = bodyEdgesOf(QJsonArray(), false, true, QStringLiteral("F2.b0"), QString());
+    CHECK(!shown.hidden && shown.tangent && !shown.ownHidden && !shown.ownTangent);
+
+    QJsonObject edit = bodyEdgesEdit(QStringLiteral("D1"), 1, QStringLiteral("F2.b0"), QStringLiteral("O1/O4"),
+                                     QStringLiteral("hidden"), true);
+    CHECK(edit.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_body_edges"));
+    CHECK(edit.value(QStringLiteral("view")).toInt() == 1 &&
+          edit.value(QStringLiteral("body")).toString() == QStringLiteral("F2.b0") &&
+          edit.value(QStringLiteral("occurrence")).toString() == QStringLiteral("O1/O4"));
+    CHECK(edit.value(QStringLiteral("hidden")).toBool() && !edit.contains(QStringLiteral("tangent")));
+    edit = bodyEdgesEdit(QStringLiteral("D1"), 1, QString(), QStringLiteral("O1"), QStringLiteral("tangent"), false);
+    CHECK(!edit.contains(QStringLiteral("body")) && edit.value(QStringLiteral("tangent")).isBool() &&
+          !edit.value(QStringLiteral("tangent")).toBool());
+    edit = bodyEdgesEdit(QStringLiteral("D1"), 1, QStringLiteral("F2.b0"), QString(), QString(), false, true);
+    CHECK(edit.value(QStringLiteral("reset")).toBool() && !edit.contains(QStringLiteral("occurrence")) &&
+          !edit.contains(QStringLiteral("hidden")) && !edit.contains(QStringLiteral("tangent")));
+    CHECK(bodyEdgesEdit(QStringLiteral("D1"), 1, QString(), QString(), QStringLiteral("hidden"), true).isEmpty());
+    CHECK(bodyEdgesEdit(QStringLiteral("D1"), 1, QStringLiteral("F2.b0"), QString(), QStringLiteral("x"), true)
+              .isEmpty());
+
+    CHECK(bodyEdgesChosen(choices, QStringLiteral("F2.b0"), QStringLiteral("O1/O4")));
+    CHECK(!bodyEdgesChosen(choices, QStringLiteral("F3.b0"), QStringLiteral("O1/O4")));
+    CHECK(bodyEdgesChosen(choices, QString(), QStringLiteral("O1")));
+    CHECK(bodyEdgesChosen(choices, QString(), QStringLiteral("O1/O4")));
+    CHECK(!bodyEdgesChosen(choices, QString(), QStringLiteral("O2")));
   }
   return failures;
 }

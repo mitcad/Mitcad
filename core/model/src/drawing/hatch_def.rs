@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Section hatching chosen per body or occurrence on a drawing sheet
-//! (mitcad#3135; commands.md, "Section hatching per body"): what a sheet
+//! (mitcad#3135; reference/drawing-views.md, "Section hatching per body"): what a sheet
 //! keeps of it.
 //!
 //! By ISO 128-50 adjacent bodies are hatched in different directions or

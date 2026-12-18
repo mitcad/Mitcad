@@ -3,7 +3,7 @@
 // Plane"): a panel that moves a sketch to another origin or construction
 // plane or planar face and places it there by an offset along the normal, a
 // move in the plane, an angle about the normal and a flip
-// (`sketch.redefine_plane`, commands.md "Redefine Sketch Plane"). A sketch
+// (`sketch.redefine_plane`, reference/sketch-geometry.md "Redefine Sketch Plane"). A sketch
 // command (CommandDef::sketchCommand): the preview applies the change and
 // takes it back, so the view shows the sketch and what is built on it where
 // OK puts them; OK keeps it as one undo step. It starts outside sketches

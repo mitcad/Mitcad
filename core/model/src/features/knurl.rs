@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Knurl (mitcad#4614; commands.md "Knurls"): a modelled knurled surface on
+//! Knurl (mitcad#4614; reference/sweeps-surfaces.md "Knurls"): a modelled knurled surface on
 //! the outside of cylindrical faces, in the forms of DIN 82 and ISO 13444:
 //! straight (RAA), diagonal left or right (RBL, RBR) and crossed with raised
 //! or sunken points (RGE, RGV); the diagonal and crossed grooves at 30

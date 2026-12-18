@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# A linear dimension Parallel to Edge or Perpendicular to Edge (mitcad#5429)
+# on drawing-edge-direction.json: a block with both top edges chamfered 45
+# degrees, seen in Drawing1's front view at 1:1 (the model's (x, z) on the
+# sheet at (140 + x, 135 + z)): the left chamfer from (140, 161) up to
+# (144, 165), the top edge from there to (156, 165), the bottom's right end
+# at (160, 135).
+#   1. Dimension, Type Parallel to Edge: the bottom's right corner, the top
+#      edge's right end, then the hint asks for the edge that sets the
+#      direction. A click on no straight edge is refused with a hint; the
+#      left chamfer is taken. The click places it: the corners' (-4, 30) along
+#      the chamfer's direction, 26 / sqrt 2 = 18.38 (annotation 1).
+#   2. Its panel's Direction lists the two edge directions: Perpendicular
+#      to Edge measures 34 / sqrt 2 = 24.04, the edge kept; Horizontal 4,
+#      the edge dropped.
+# Run by tools/ui-drawing-edge-direction-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. Type Parallel to Edge: two corners, then the chamfer.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+qt-choice drawingOption_type 'Parallel to Edge'
+wait-log '^Drawing option type: parallel_to_edge$'
+wait-idle
+mark
+drawing-sheet-click 160 135
+wait-log '^Drawing picked point [(]1[)]'
+wait-idle
+drawing-sheet-click 156 165
+wait-log '^Drawing picked point [(]2[)]'
+wait-log '^Drawing hint: Click the edge that sets the direction [(]Esc: start again[)]$'
+expect-no-log '^Drawing placing view'
+wait-idle
+# A click on no straight edge (inside the front face, away from its
+# edges) sets no direction: refused with a hint, the picks kept.
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing pick: no straight edge for the direction at '
+expect-no-log '^Drawing picked [a-z ]+ [(]3[)]'
+wait-idle
+# The left chamfer, clicked at its middle: the third pick, a line.
+mark
+drawing-sheet-click 142 163
+wait-log '^Drawing picked line [(]3[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 175 175
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"along":"parallel_to_edge")(?=.*"reference":\{"body":"F1[.]b0")'
+wait-log '^Drawing annotations drawn: .*[|: ]?1 = 18[.](38|4)[0-9]*( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. Its panel's Direction: Perpendicular to Edge keeps the edge;
+#    Horizontal drops it.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-idle
+mark
+qt-choice drawingAnnotationAlong 'Perpendicular to Edge'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"along":"perpendicular_to_edge")'
+wait-log '^Drawing annotations drawn: .*[|: ]?1 = 24([.]0[0-9]*)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+qt-choice drawingAnnotationAlong 'Horizontal'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"along":"horizontal")'
+wait-log '^Drawing annotations drawn: .*[|: ]?1 = 4([.]0+)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle

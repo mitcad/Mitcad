@@ -16,11 +16,11 @@ mark
 click-logged '^Favorite parameters window at '
 wait-log '^Favorite parameters: the Parameters window from the header$' 20
 wait-log '^Parameters dialog opened$' 20
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 wait-idle
 mark
 click-logged '^Favorite parameters close at '

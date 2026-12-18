@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Sketch commands (`sketch.*`) and the `sketch` query; see `commands.md`.
+//! Sketch commands (`sketch.*`) and the `sketch` query; see `reference/sketch-geometry.md`.
 
 use std::collections::BTreeSet;
 
@@ -1189,6 +1189,10 @@ named_enum! {
             corner_angle: Option<f64>,
             #[serde(default)]
             endpoint_conditions: Vec<super::sketch_convert_curve::EndpointConditionInput>,
+            // mitcad#4153: the splines follow their pieces (needs
+            // `keep_originals`).
+            #[serde(default)]
+            linked: bool,
         },
         // Printable Circle (mitcad#3791, `printable_circle.rs` of the
         // sketch crate): a major arc around `center` (a point input) and
@@ -1225,6 +1229,25 @@ named_enum! {
             replacement: Option<FeatureUid>,
             #[serde(default)]
             occurrence: Option<OccurrencePath>,
+        },
+        // Edit Convert to Curve (mitcad#4153, `sketch_convert_curve.rs`):
+        // the linked conversion `fit` fitted again with the settings given
+        // (the others as stored), keeping its splines' ids; one undo step.
+        "sketch.edit_convert_to_curve" => EditConvertToCurve {
+            sketch: FeatureUid,
+            fit: ConstraintUid,
+            #[serde(default)]
+            tolerance: Option<Value>,
+            #[serde(default)]
+            max_control_points: Option<Value>,
+            #[serde(default)]
+            keep_corners: Option<bool>,
+            #[serde(default)]
+            corner_angle: Option<Value>,
+            #[serde(default)]
+            start: Option<String>,
+            #[serde(default)]
+            end: Option<String>,
         },
     }
 }
@@ -2731,6 +2754,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 keep_corners,
                 corner_angle,
                 endpoint_conditions,
+                linked,
             } => super::sketch_convert_curve::convert_to_curve(
                 self,
                 sketch,
@@ -2742,6 +2766,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     keep_corners,
                     corner_angle,
                     &endpoint_conditions,
+                    linked,
                 )?,
             )?,
             // Projection Link (mitcad#3836): one undo step; turned on, a
@@ -2807,6 +2832,29 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     Ok(value)
                 })?
             }
+            // Edit Convert to Curve (mitcad#4153): one undo step.
+            SketchCommand::EditConvertToCurve {
+                sketch,
+                fit,
+                tolerance,
+                max_control_points,
+                keep_corners,
+                corner_angle,
+                start,
+                end,
+            } => super::sketch_convert_curve::edit_convert_to_curve(
+                self,
+                sketch,
+                fit,
+                &super::sketch_convert_curve::SettingsChange {
+                    tolerance,
+                    max_control_points,
+                    keep_corners,
+                    corner_angle,
+                    start,
+                    end,
+                },
+            )?,
             command => self.edit_command(command)?,
         })
     }
@@ -2945,6 +2993,12 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
         // What derived offsets compute (P4): not solved (a drag or a move pulls
         // their source), their inner points not shown.
         let derived = derived_entities(&def.offsets, &EntityIndex::new(&def.entities));
+        // What linked Convert to Curve records compute (mitcad#4153): their
+        // splines and the splines' inner control points.
+        let fitted = mitcad_model::sketch::curve_fits::fitted_entities(
+            &def.curve_fits,
+            &EntityIndex::new(&def.entities),
+        );
         let entities: Vec<Value> = def
             .entities
             .iter()
@@ -2952,6 +3006,9 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                 let mut value = serde_json::to_value(e).expect("serializes");
                 if derived.contains(&e.id) {
                     value["derived"] = json!(true);
+                }
+                if fitted.contains(&e.id) {
+                    value["fitted"] = json!(true);
                 }
                 // A conic (mitcad#2236) also as the spline it is, for a
                 // reader that wants one, and the parameter of its Rho.
@@ -3369,9 +3426,29 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
         {
             warnings.push(warning.clone());
         }
+        // Linked Convert to Curve records out of date (mitcad#4153): each
+        // one's warning, also where the query solved the sketch itself,
+        // about its splines.
+        let out_of_date = status.out_of_date_warnings();
+        for (_, warning) in &out_of_date {
+            if !warnings.contains(warning) {
+                warnings.push(warning.clone());
+            }
+        }
+        let fit_splines = |id: ConstraintUid| -> Vec<String> {
+            def.curve_fits
+                .iter()
+                .filter(|f| f.id == id)
+                .flat_map(|f| f.splines())
+                .map(|c| Ref::Curve(c).to_string())
+                .collect()
+        };
         let mut warning_entities: Vec<Vec<String>> = warnings
             .iter()
             .map(|warning| {
+                if let Some((id, _)) = out_of_date.iter().find(|(_, w)| w == warning) {
+                    return fit_splines(*id);
+                }
                 if collapsed.as_deref() == Some(warning.as_str()) {
                     return status
                         .degenerate
@@ -3498,6 +3575,34 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
         // them on again.
         if !def.unlinked_projections.is_empty() {
             result["unlinked_projections"] = json!(def.unlinked_projections);
+        }
+        // Linked Convert to Curve records (mitcad#4153) as stored, with the
+        // state and reason of this evaluation: sketch mode draws their
+        // splines stale while out of date, refuses edits of them, and Edit
+        // Convert to Curve opens with their settings.
+        if !def.curve_fits.is_empty() {
+            let fits: Vec<Value> = def
+                .curve_fits
+                .iter()
+                .map(|f| {
+                    let mut value = json!(f);
+                    match status.out_of_date_fits.get(&f.id) {
+                        Some(reason) => {
+                            value["state"] = json!("out_of_date");
+                            value["reason"] = json!(reason);
+                            value["reason_message"] = json!(notice::user_message(reason));
+                        }
+                        None => {
+                            value["state"] = json!("current");
+                            if let Some(map) = value.as_object_mut() {
+                                map.remove("reason");
+                            }
+                        }
+                    }
+                    value
+                })
+                .collect();
+            result["curve_fits"] = json!(fits);
         }
         // Drawn as in conflict by the application (mitcad#1774).
         result["not_parallel"] = not_parallel_ids(&status);
@@ -4335,6 +4440,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             | C::ImportPoints { .. }
             | C::ConvertToCurve { .. }
             | C::SetProjectionLink { .. }
+            | C::EditConvertToCurve { .. }
             | C::ProjectSketchAgain { .. } => {
                 unreachable!("handled above")
             }
@@ -5850,6 +5956,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 | C::ImportPoints { .. }
                 | C::ConvertToCurve { .. }
                 | C::SetProjectionLink { .. }
+                | C::EditConvertToCurve { .. }
                 | C::ProjectSketchAgain { .. } => {
                     unreachable!("handled above")
                 }
@@ -6258,6 +6365,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         // The offsets freed with their curves (mitcad#1755).
         if !done.offsets.is_empty() {
             value["offsets"] = names(&done.offsets);
+        }
+        // The linked Convert to Curve records unlinked with their splines
+        // (mitcad#4153).
+        if !done.curve_fits.is_empty() {
+            value["curve_fits"] = names(&done.curve_fits);
         }
         value["warnings"] = json!(warnings);
         Ok(value)

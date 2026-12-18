@@ -91,6 +91,11 @@ mark
 click-logged '^Ribbon SOLID/SELECT at '
 popup 'Selection Filters/Construction Geometry'
 wait-log '^Selection filter Construction Geometry: off$'
+# The filter rows leave Selection Filters open (mitcad#5424): Esc closes
+# it, a second Esc the SELECT group's menu.
+key Escape
+wait-log '^Menu Selection Filters hidden$'
+key Escape
 wait-idle
 view-pointer move 50 50 none
 sleep 300
@@ -102,6 +107,9 @@ mark
 click-logged '^Ribbon SOLID/SELECT at '
 popup 'Selection Filters/Construction Geometry'
 wait-log '^Selection filter Construction Geometry: on$'
+key Escape
+wait-log '^Menu Selection Filters hidden$'
+key Escape
 wait-idle
 view-pointer move 50 50 none
 sleep 300

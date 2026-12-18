@@ -130,7 +130,7 @@ checks.
   features of its Body changed that element before the sketch (a face a
   pocket split, mitcad#998), the projection reads the body as the
   object's last MitCad feature left it (`"after"` in its record, see
-  [commands.md](../../model-api/src/commands.md), `sketch` definition's
+  [reference/sketch-geometry.md](../../model-api/src/reference/sketch-geometry.md), `sketch` definition's
   `projections`), not as the body is at the sketch.
 - A body's element of a result of several solids is looked for in each of
   their bodies. Geometry of another component (a Body with a component of
@@ -658,7 +658,7 @@ cells.
   OCCT's exact union got wrong on MitCad's body (its faces merged by the
   earlier booleans, where FreeCAD's history keeps them split): such a
   join loses volume and is tried again with a fuzzy value
-  (commands.md, "Joins that lose volume").
+  (reference/solid-features.md, "Joins that lose volume").
 
 ## Clones, a hole at a face, binders of features, joints (mitcad#1557)
 

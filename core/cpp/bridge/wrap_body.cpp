@@ -21,12 +21,13 @@ std::array<double, 3> three(rust::Slice<const double> values) {
 
 std::shared_ptr<geometry::Shape> wrap_body(const geometry::Shape& body, rust::Slice<const double> origin,
                                            rust::Slice<const double> along, rust::Slice<const double> away,
-                                           double radius) {
+                                           double radius, bool full_turn) {
   geometry::WrapBodySpec spec;
   spec.origin = three(origin);
   spec.along = three(along);
   spec.away = three(away);
   spec.radius = radius;
+  spec.full_turn = full_turn;
   return geometry::wrap_body(body, spec);
 }
 

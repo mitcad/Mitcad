@@ -2127,7 +2127,8 @@ pub fn ui_command(o: &Options) -> u8 {
 }
 
 /// The nodes' agents the service asks (the cluster's list read again every
-/// `NODES_EVERY`; none while its switch is off).
+/// `NODES_EVERY`, without the nodes the cluster's watch keeps out,
+/// `cluster::KEPT_OUT`, read as often; none while its switch is off).
 #[cfg(unix)]
 struct Agents {
     dir: Option<PathBuf>,
@@ -3848,5 +3849,69 @@ mod tests {
         );
         assert!(decide(std::slice::from_ref(&step), &nodes).is_empty());
         assert!(decide(&[step], &[]).is_empty());
+    }
+
+    #[test]
+    fn the_edit_test_of_mitcad_4946_waits_for_a_node_through_the_queue() {
+        // mitcad#4946: `cli.f3d_edit_reported` (predicted 178 s, 1.6 cores,
+        // no long entry) started on the machine of the runs at the compile
+        // gate in bundle-dev-967 to -978 and ran 312 to 412 s there, 170 to
+        // 181 s on a node. The service decides where a queued check's entries
+        // start by its own rules, and in bundle-dev-975 to -978 it still ran
+        // the confirmed pin's runner, from before mitcad#4906's `NODE_WALL`;
+        // under that rule the entry waits for a node, as here.
+        let nodes = vec![node("node-a", 14, 20)];
+        let edit = Entry {
+            cores: 1.6,
+            ..entry("cli.f3d_edit_reported", 2, 178.0)
+        };
+        let mut check = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![edit, entry("short", 1, 30.0)],
+        );
+        check.hosts = vec!["node-a".to_owned()];
+        check.running = (0..20)
+            .map(|i| Entry {
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("run.{i}"), 0, 60.0)
+            })
+            .collect();
+        // Calm here for a moment at the compile gate, node-a full: the short
+        // entry starts here, the edit test waits for node-a.
+        for load in [0.3, 0.95] {
+            check.rules.load = load;
+            let placed = decide(std::slice::from_ref(&check), &nodes);
+            assert_eq!(
+                names(&placed, 0),
+                vec![("short".to_owned(), LOCAL.to_owned())],
+                "load {load}: {placed:?}"
+            );
+        }
+        // Once node-a has room, it goes there before the shorter entry.
+        check.rules.load = 0.3;
+        check.running.truncate(10);
+        let placed = decide(std::slice::from_ref(&check), &nodes);
+        assert_eq!(
+            names(&placed, 0).first(),
+            Some(&("cli.f3d_edit_reported".to_owned(), "node-a".to_owned())),
+            "{placed:?}"
+        );
+        // With no node whose memory ever holds it (node-a's budget is
+        // 1 GiB), it starts here as before.
+        check.running = (0..20)
+            .map(|i| Entry {
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("run.{i}"), 0, 60.0)
+            })
+            .collect();
+        let small = vec![node("node-a", 3, 20)];
+        let placed = decide(std::slice::from_ref(&check), &small);
+        assert_eq!(
+            names(&placed, 0).first(),
+            Some(&("cli.f3d_edit_reported".to_owned(), LOCAL.to_owned())),
+            "{placed:?}"
+        );
     }
 }

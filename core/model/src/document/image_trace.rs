@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Trace Image (mitcad#2674; commands.md, "Trace Image"): an image
+//! Trace Image (mitcad#2674; reference/app-and-agents.md, "Trace Image"): an image
 //! reference that lies on a sketch's plane (or a plane parallel to it)
 //! traced into the sketch's own curves. The image's pixels are decoded and
 //! traced by `mitcad-image-trace` (the whole image or a region of it, the

@@ -27,5 +27,16 @@
   {"expect": {"feature": "F5", "status": "ok"}},
   {"expect": {"bodies": 2}},
   {"comment": "The void's floor, the inside of the body's bottom: the body is hollow."},
-  {"expect": {"body": "F2.b0", "has_face": "F5:offset(F2:start(r{c9}))"}}
+  {"expect": {"body": "F2.b0", "has_face": "F5:offset(F2:start(r{c9}))"}},
+  {"comment": "mitcad#5285: the stress item's own steps after the shell, both bodies turned twice about the origin and moved 10 m along X; the hollowed body keeps its volume."},
+  {"expect": {"body": "F2.b0", "keep": "hollow"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "move", "bodies": ["F2.b0", "F4.b0"], "transform": {"type": "rotate",
+    "axis": {"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]}, "angle": 0.29670597283903605}}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "move", "bodies": ["F2.b0", "F4.b0"], "transform": {"type": "rotate",
+    "axis": {"origin": [0.0, 0.0, 0.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.5410520681182421}}},
+  {"cmd": "add_feature", "uid": "F8", "def": {"type": "move", "bodies": ["F2.b0", "F4.b0"], "transform": {"type": "translate_xyz",
+    "x": 10000.0, "y": 0.0, "z": 0.0}}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F2.b0", "volume_kept": "hollow", "tolerance": 1e-4}}
 ]

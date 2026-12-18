@@ -12,12 +12,12 @@
 
 #include <cstddef>
 #include <exception>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <utility>
 
 #include <QByteArray>
+#include <QCloseEvent>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -31,13 +31,17 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../cloud/CloudController.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ResultCache.hpp"
 #include "../view/ViewController.hpp"
 #include "Autosave.hpp"
+#include "DiskChange.hpp"
 #include "F3dImport.hpp"
+#include "LiveController.hpp"
+#include "LockController.hpp"
 #include "Recovery.hpp"
 #include "RemoteController.hpp"
 
@@ -96,6 +100,8 @@ void MainWindow::createAutosave() {
       return QByteArray(json.data(), static_cast<qsizetype>(json.size()));
     };
   };
+  // The design's own file, watched for other programs' changes.
+  createFileWatch();
   m_autosave->resultsStored = [this](const QByteArray& json) {
     reportStored({}, QJsonDocument::fromJson(json).object());
   };
@@ -130,6 +136,13 @@ void MainWindow::createAutosave() {
     m_sourceAutosave->apply(settings);
     applyCacheSettings(); // the result store (P7d)
     m_remote->settingsChanged(); // the git program, remote checks (P12 remote)
+    // Lock designs outside projects (mitcad#5170): every window's design.
+    const QList<MainWindow*> windows = m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
+    for (MainWindow* window : windows) {
+      if (window->m_locks != nullptr) {
+        window->m_locks->fileLocksChanged();
+      }
+    }
   };
   // After the dialog's OK has run: the untitled design may start again.
   m_viewController->newDesignUnitsChanged = [this] {
@@ -146,6 +159,42 @@ int MainWindow::autosaveMarker() const {
 
 // ---------------------------------------------------------------------------
 // Recovery
+
+void MainWindow::writeRecoveryCopy(bool ending) {
+  if (m_autosave != nullptr) {
+    m_autosave->writeNow(ending);
+  }
+  // A design edited in place here has a recovery of its own.
+  if (m_sourceAutosave != nullptr && (m_inPlaceHolder || m_inPlaceKept)) {
+    m_sourceAutosave->writeNow(ending);
+  }
+}
+
+void MainWindow::closeForSessionEnd(QCloseEvent* event) {
+  // A command's preview is not the user's yet (autosave writes none): it
+  // goes first, as at every close; an open edit is written as it ends.
+  cancelCommands();
+  writeRecoveryCopy(true);
+  if (modelBusy()) {
+    // The job's design cannot be written: the last autosave stays its
+    // recovery copy; the window closes when the job is back (runJob).
+    event->ignore();
+    m_closePending = true;
+    m_documentSession->cancelJob();
+    qInfo().noquote() << QStringLiteral("Session ends while computing: cancelling");
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Session end closes %1 without asking").arg(documentName());
+  // What a normal close releases, without waiting for answers.
+  m_locks->sessionEnding();
+  m_cloud->windowClosing();
+  m_remote->shutDown(false);
+  m_live->shutDown();
+  event->accept();
+  if (m_windowManager != nullptr) {
+    m_windowManager->windowClosed(this);
+  }
+}
 
 void MainWindow::recoverAtStart() {
   if (m_import) {
@@ -319,42 +368,64 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   return true;
 }
 
-std::optional<bool> MainWindow::askOverwriteChanged() {
-  if (!m_recoveredDigest) {
-    return true;
-  }
-  QFile file(m_filePath);
-  bool compared = false;
-  if (file.open(QIODevice::ReadOnly)) {
-    const QByteArray bytes = file.readAll();
-    compared = file.error() == QFileDevice::NoError && !m_recoveredDigest->isEmpty();
-    file.close();
-    if (compared && fileDigest(bytes) == *m_recoveredDigest) {
+std::optional<bool> MainWindow::settleOwnFile(OverwriteConsent& consent, bool compares, VersionRecord* required) {
+  for (;;) {
+    // Save as New Version writes a read-only window's file all the same.
+    if (!m_writeAnyway) {
+      const bool wasReadOnly = windowReadOnly();
+      // Another MitCad may have taken a design outside projects over a
+      // moment ago; this window turns read-only then, and says why.
+      const bool ours = m_locks == nullptr || m_locks->confirmFileLock();
+      if (!ours || windowReadOnly()) {
+        if (wasReadOnly) {
+          refuseReadOnly(QStringLiteral("writing %1").arg(m_filePath));
+        }
+        if (required != nullptr) {
+          required->failure = readOnlyReason();
+        }
+        return std::nullopt;
+      }
+    }
+    if (!compares) {
       return true;
     }
-  } else {
-    // QFile's open error also covers a file that cannot be read. Only a
-    // missing directory entry can be saved without asking.
-    std::error_code error;
-    const auto entry = std::filesystem::symlink_status(
-        std::filesystem::u8path(m_filePath.toUtf8().toStdString()), error);
-    if (entry.type() == std::filesystem::file_type::not_found &&
-        (!error || error == std::errc::no_such_file_or_directory)) {
+    const bool recovered = m_recoveredDigest.has_value();
+    const DiskLook look = lookAtDisk(m_filePath, recovered ? *m_recoveredDigest : m_autosave->baseDigest());
+    if (consent.covers(look)) {
       return true;
     }
+    const std::optional<bool> overwrite = askOverwrite(recovered, look.state == DiskState::Changed);
+    if (!overwrite || !*overwrite) {
+      return overwrite;
+    }
+    consent.give(look);
   }
+}
+
+std::optional<bool> MainWindow::askOverwrite(bool recovered, bool compared) {
   const QString name = documentName();
   if (compared) {
     qInfo().noquote() << QStringLiteral("Save conflict: %1 changed since it was opened").arg(m_filePath);
   } else {
     qInfo().noquote() << QStringLiteral("Save conflict: %1 could not be compared").arg(m_filePath);
   }
-  QMessageBox box(QMessageBox::Warning, tr("MitCad"),
-                  compared ? tr("%1 has changed since the recovered design was opened from it.").arg(name)
-                           : tr("Could not compare %1 with the file the recovered design was opened from.").arg(name),
-                  QMessageBox::NoButton, this);
-  box.setInformativeText(tr("Overwrite the file with the recovered design, or save the recovered design "
-                            "as another file?"));
+  QString text;
+  QString details;
+  if (recovered) {
+    text = compared ? tr("%1 has changed since the recovered design was opened from it.").arg(name)
+                    : tr("Could not compare %1 with the file the recovered design was opened from.").arg(name);
+    details = tr("Overwrite the file with the recovered design, or save the recovered design "
+                 "as another file?");
+  } else {
+    text = compared ? tr("%1 has changed since you opened it.").arg(name)
+                    : tr("Could not compare %1 with the file you opened.").arg(name);
+    details = compared ? tr("Another program or another MitCad changed the file. Overwrite replaces those changes "
+                            "with your design; Save As keeps both.")
+                       : tr("Another program or another MitCad may have changed the file. Overwrite replaces it "
+                            "with your design; Save As keeps both.");
+  }
+  QMessageBox box(QMessageBox::Warning, tr("MitCad"), text, QMessageBox::NoButton, this);
+  box.setInformativeText(details);
   QPushButton* overwrite = box.addButton(tr("&Overwrite"), QMessageBox::DestructiveRole);
   QPushButton* another = box.addButton(tr("Save &As…"), QMessageBox::AcceptRole);
   box.addButton(QMessageBox::Cancel);

@@ -7,7 +7,10 @@
 //! does not fit is refused in words; saved and read again as it was.
 //! Threads and holes without one reach the kernel as before. The threads
 //! query (the cosmetic thread's display, the drawings' thread
-//! representation) ends a thread at its groove (mitcad#3309).
+//! representation) ends a thread at its groove (mitcad#3309). A modelled
+//! thread made or edited by a command has its grooves run into the
+//! undercut (`grooves: run_in`); one of a design saved before keeps them
+//! as they were cut (`flat`) until it is edited (mitcad#5242).
 
 use serde_json::{Value, json};
 
@@ -493,4 +496,94 @@ fn the_threads_query_ends_a_tapped_holes_thread_at_its_recess() {
         .unwrap();
     assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
     assert_span(&b.doc, (0.0, 10.0), "a partial thread's recess");
+}
+
+/// A saved design's text without its undercuts' `grooves`, as a file
+/// written before mitcad#5242 has it.
+fn without_grooves(text: &str) -> String {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::Object(undercut)) = map.get_mut("undercut") {
+                    undercut.remove("grooves");
+                }
+                map.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut value: Value = serde_json::from_str(text).unwrap();
+    strip(&mut value);
+    serde_json::to_string_pretty(&value).unwrap()
+}
+
+#[test]
+fn a_modelled_threads_grooves_run_into_its_undercut_and_saved_ones_keep_theirs() {
+    // (mitcad#5242) A thread made by a command: its grooves run into the
+    // undercut (`grooves: run_in`, stored), the kernel not asked for the
+    // flat ends.
+    let mut doc = rod();
+    let uid = doc
+        .add_feature(&shaft_thread(json!({"undercut": {}})), None)
+        .unwrap()
+        .uid;
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let spec = last_spec(&doc);
+    assert!(spec.contains(" undercut "), "{spec}");
+    assert!(!spec.contains("grooves flat"), "{spec}");
+    let text = doc.to_json();
+    assert!(text.contains("\"grooves\": \"run_in\""), "{text}");
+
+    // A design saved before: its undercut's grooves stay as they were cut
+    // (`flat`), kept through saving, until the thread is edited.
+    let old = without_grooves(&text);
+    assert!(!old.contains("\"grooves\""), "{old}");
+    let mut loaded = Document::from_json(&old, MockKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(status(&loaded, uid), FeatureStatus::Ok);
+    let spec = last_spec(&loaded);
+    assert!(spec.contains(" grooves flat"), "{spec}");
+    assert!(loaded.to_json().contains("\"grooves\": \"flat\""));
+    loaded
+        .edit_feature(uid, &shaft_thread(json!({"undercut": {}})))
+        .unwrap();
+    assert_eq!(status(&loaded, uid), FeatureStatus::Ok);
+    assert!(!last_spec(&loaded).contains("grooves flat"));
+    assert!(loaded.to_json().contains("\"grooves\": \"run_in\""));
+
+    // A cosmetic thread has no grooves: nothing stored, nothing asked.
+    doc.edit_feature(
+        uid,
+        &shaft_thread(json!({"undercut": {}, "modeled": false})),
+    )
+    .unwrap();
+    assert!(!last_spec(&doc).contains("grooves flat"));
+    assert!(!doc.to_json().contains("\"grooves\""));
+
+    // A tapped hole's modelled thread with its recess: the same.
+    let mut b = block();
+    let hole = b
+        .doc
+        .add_feature(
+            &m10_hole(19.0, json!({"length": 10, "modeled": true, "undercut": {}})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert_eq!(status(&b.doc, hole), FeatureStatus::Ok);
+    assert!(!last_spec(&b.doc).contains("grooves flat"));
+    let text = b.doc.to_json();
+    assert!(text.contains("\"grooves\": \"run_in\""), "{text}");
+    let mut loaded = Document::from_json(&without_grooves(&text), MockKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(status(&loaded, hole), FeatureStatus::Ok);
+    assert!(last_spec(&loaded).contains(" grooves flat"));
+    loaded
+        .edit_feature(
+            hole,
+            &m10_hole(19.0, json!({"length": 10, "modeled": true, "undercut": {}})),
+        )
+        .unwrap();
+    assert!(!last_spec(&loaded).contains("grooves flat"));
 }

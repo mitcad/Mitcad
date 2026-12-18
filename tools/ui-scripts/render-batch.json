@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Render All Shots of standard views (mitcad#5432, tools/ui-render-batch-test.sh): a 40 mm box in red and a cylinder beside it, no shots. Final images of 960 x 640 pixels with many samples, so that each runs to its time limit of five seconds (a 96 x 64 image converged in under a tenth of a second), so that the batch is still running while the test moves the view and leaves the Render workspace."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":40,"width":40,"height":40,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"cylinder","plane":"xy","center":[20,70],"diameter":30,"height":50,"operation":"new_body"}},
+  {"cmd":"set_body_appearance","uid":"F1.b0","appearance":"paint_red"},
+  {"cmd":"set_render_settings","ground":{"shadows":false},"output":{"width":960,"height":640,"aspect":"fixed","samples":65536,"time_limit":5,"denoise":false}}
+]

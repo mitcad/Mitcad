@@ -35,6 +35,10 @@ for layout in floating docked; do
   ui_expect_log '^Drawing table 1 column quantity moved to 2$' "Move Down ($layout)"
   ui_expect_log ' right 25[.]0 [|] name "NAME" ' "the column's header, width and alignment drawn ($layout)"
   ui_expect_log '^Drawing table 1 column material dragged to [0-9.]+ mm$' "the border dragged on the sheet ($layout)"
+  ui_expect_log '^Drawing table 1 title none, its grid from [0-9.]+ mm$' "the title cleared, none drawn ($layout)"
+  ui_expect_log '^Drawing table 1 title its own$' "the table's own title typed again ($layout)"
+  ui_expect_log '^Drawing table 1 header row bottom$' "Header Row Bottom ($layout)"
+  ui_expect_log '^Drawing table 1 header drawn: row bottom, bold[+]italic[+]underline; grid from ' "the header at the bottom, bold, italic and underlined ($layout)"
   ui_expect_log '^TestDriver: done' "the script ran to its end ($layout)"
   ui_expect_no_log 'TestDriver: FAIL' "no failed table columns assertion ($layout)"
 done

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Groups of user parameters (mitcad#2180, `mitcad_model::parameter_groups`;
-//! see `commands.md`, "Parameter groups"): the commands
+//! see `reference/parameters.md`, "Parameter groups"): the commands
 //! `add_parameter_group`, `rename_parameter_group`, `delete_parameter_group`
 //! and `set_parameter_group`, and the `parameter_groups` query; the form
 //! properties of groups (mitcad#2691): `set_parameter_group_properties`

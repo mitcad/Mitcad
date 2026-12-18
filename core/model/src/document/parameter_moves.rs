@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Move to User Parameters of any model parameter (mitcad#4788, GitHub
-//! mitcad/Mitcad#1640; `commands.md` "Move to User Parameters: a model
-//! parameter of a feature or a sketch").
+//! mitcad/Mitcad#1640; `reference/parameters.md` "Move to User Parameters").
 //!
 //! A model parameter is a feature's: the feature owns it, and its slot (or
 //! a sketch's dimension) refers to it by id. Moving it to the user

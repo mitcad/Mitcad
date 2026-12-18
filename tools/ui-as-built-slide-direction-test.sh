@@ -76,7 +76,7 @@ COS=0.8660254037844387
 SIN=0.5
 
 # check FILE "description" expectations...: the saved design opened by
-# mitcad-cli, with the script's commands and expectations (commands.md,
+# mitcad-cli, with the script's commands and expectations (reference/core.md,
 # "Scripts").
 check() {
   local file=$1 description=$2

@@ -1,0 +1,102 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the analytic rounding of a concave edge whose contact on one face
+N passes over the foot of a post standing on N (the edge between N and the
+post's wall concave) runs on over it, on N's surface, and the post's wall
+cuts it, as 0055 does over a hole of N under a rounding of a convex edge
+(mitcad#5126).
+
+A lid open downwards: the inside corner between its top's underside N and
+its long side is rounded with 1, and two posts of radius 1 hang from N with
+their axes 1.5 from the side, so that they come 0.5 from it, into the
+rounding's band on N. The bodies stored in a `.f3d` design: the rounding
+runs on straight past the posts, one cylinder face cut by the posts' walls,
+the walls cut back by it. OCCT's KPart pieces stopped where the contact on
+N reached a post's foot, and the gap was walked rolling on the foot's
+circle: two spline patches at each post, N kept 0.134 mm below the file's
+rounding where a post comes nearest to the side (1 - cos 30 deg of the
+radius), 0.1414 mm3 less material, six faces more.
+
+- ChFi3d_RisesFromFace (0055, mitcad#1900): a face beyond that rises from
+  N (a boss or a lug, their edge concave) is left to OCCT's handling only
+  for a rounding of a convex edge, where the rounding takes material away
+  under N and the face beyond would have to grow down to it (OCCT's
+  blend/simple S1 T1 T4 T7 U4). The rounding of a concave edge (the piece's
+  spine edge between its two faces, ChFi3d::DefineConnectType) fills the
+  corner on the side where the face beyond stands, so that face is cut
+  back by it as a hole's wall is by a rounding of a convex edge: the gap is
+  filled as 0055, 0071 and 0073 fill a hole's (ChFi3d_FillKPartGaps,
+  ChFi3d_FillKPartGapsAcrossEdges). Chamfers are cut by such a face as
+  before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/fillet-rounding-past-posts-in-its-band-5126.md.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -11626,16 +11626,39 @@
+ //            (the edge between them concave: a boss or a lug standing on
+ //            N, not a hole or a cut-out of N). A rounding's contact that
+ //            runs into such a face is left to OCCT's handling; a chamfer
+-//            is still cut by it (teeth standing on a flange's top).
++//            is still cut by it (teeth standing on a flange's top). So is
++//            a rounding of a concave edge (the piece A's, between its two
++//            faces): it fills the corner on the side where B stands, and
++//            B's wall is cut back by it as a hole's wall is by a rounding
++//            of a convex edge (posts hanging from a lid's top 0.5 from its
++//            side, the inside corner of top and side rounded with 1:
++//            mitcad#5126).
+ //=======================================================================
+
+-static bool ChFi3d_RisesFromFace(const occ::handle<ChFiDS_Spine>& Spine,
+-                                 const TopoDS_Edge&               E,
+-                                 const TopoDS_Face&               N,
+-                                 const TopoDS_Face&               B)
++static bool ChFi3d_RisesFromFace(const TopOpeBRepDS_DataStructure&   DStr,
++                                 const occ::handle<ChFiDS_Spine>&    Spine,
++                                 const occ::handle<ChFiDS_SurfData>& A,
++                                 const TopoDS_Edge&                  E,
++                                 const TopoDS_Face&                  N,
++                                 const TopoDS_Face&                  B)
+ {
+-  return occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull()
+-         && ChFi3d::DefineConnectType(E, N, B, Precision::Angular(), false) == ChFiDS_Concave;
++  if (!occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull()
++      || ChFi3d::DefineConnectType(E, N, B, Precision::Angular(), false) != ChFiDS_Concave)
++  {
++    return false;
++  }
++  if (A->IndexOfS1() > 0 && A->IndexOfS2() > 0)
++  {
++    const int   iE = Spine->Index(0.5 * (A->FirstSpineParam() + A->LastSpineParam()));
++    const auto& Es = Spine->Edges(iE);
++    const TopoDS_Face F1 = TopoDS::Face(DStr.Shape(A->IndexOfS1()));
++    const TopoDS_Face F2 = TopoDS::Face(DStr.Shape(A->IndexOfS2()));
++    if (ChFi3d::DefineConnectType(Es, F1, F2, 1.e-5, true) == ChFiDS_Concave)
++    {
++      return false;
++    }
++  }
++  return true;
+ }
+
+ //=======================================================================
+@@ -13198,7 +13221,7 @@
+           ok = false;
+           break;
+         }
+-        if (ChFi3d_RisesFromFace(Spine, E, N, Fk))
++        if (ChFi3d_RisesFromFace(DStr, Spine, A, E, N, Fk))
+         {
+           ok = false;
+           break;
+@@ -13463,7 +13486,7 @@
+       {
+         continue;
+       }
+-      if (ChFi3d_RisesFromFace(Spine, TopoDS::Edge(CPa.Arc()), N, B))
++      if (ChFi3d_RisesFromFace(DStr, Spine, A, TopoDS::Edge(CPa.Arc()), N, B))
+       {
+         continue;
+       }

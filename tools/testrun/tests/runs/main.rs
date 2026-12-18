@@ -13,6 +13,7 @@ mod built_beside;
 mod cluster_nodes;
 mod cluster_off;
 mod crates_early;
+mod extra_slow;
 mod kept_log;
 mod queue;
 mod step_node;

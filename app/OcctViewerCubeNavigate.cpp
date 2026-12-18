@@ -183,7 +183,7 @@ void OcctViewer::placeCubeNavigate() {
   const auto place = [this, &middle](QWidget* control, int down) {
     const QPoint at = middle + QPoint(cubeScaled(kControlLeft), cubeScaled(down));
     control->move(at - QPoint(control->width() / 2, control->height() / 2));
-    control->setVisible(!m_nativeControls);
+    control->setVisible(!m_nativeControls && m_cubeShown); // hidden with the cube (mitcad#5428)
     control->raise();
   };
   place(m_cubePan, kPanDown);

@@ -99,11 +99,13 @@ fn auto_constrain_adds_the_handle_length_and_angle_a_spline_lacks_in_one_undo_st
         json!({"cmd": "sketch.auto_constrain", "sketch": "F1"}),
     );
     assert_eq!(result["dof"], 0, "{result}");
-    assert_eq!(result["added"]["handle_length"], 1, "{result}");
-    assert_eq!(result["added"]["handle_angle"], 1, "{result}");
+    // The level handle's length and the sized one's angle, and a length
+    // and an angle for each end's tangent (mitcad#4728).
+    assert_eq!(result["added"]["handle_length"], 3, "{result}");
+    assert_eq!(result["added"]["handle_angle"], 3, "{result}");
     assert_eq!(
         result["summary"],
-        "0 constraints, 2 dimensions; the sketch is fully constrained"
+        "0 constraints, 6 dimensions; the sketch is fully constrained"
     );
     let after = sketch(&d);
     assert_eq!(after["dof"], 0);
@@ -134,8 +136,8 @@ fn auto_constrain_adds_the_handle_length_and_angle_a_spline_lacks_in_one_undo_st
         json!({"cmd": "sketch.auto_constrain", "sketch": "F1"}),
     );
     assert_eq!(again["dimensions"], json!([]), "{again}");
-    assert_eq!(of_type(&sketch(&d), "handle_length").len(), 2);
-    assert_eq!(of_type(&sketch(&d), "handle_angle").len(), 1);
+    assert_eq!(of_type(&sketch(&d), "handle_length").len(), 4);
+    assert_eq!(of_type(&sketch(&d), "handle_angle").len(), 3);
 }
 
 #[test]

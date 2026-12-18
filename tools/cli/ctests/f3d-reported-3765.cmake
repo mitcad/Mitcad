@@ -4,8 +4,8 @@
 # circle, a thin extrusion of a sketch curve up to a face with an offset,
 # the rounding of the top's edges through the wings' pinched tips), the cap's
 # profile following the wings' sketch, and each named parameter raised by
-# 20 % rebuilding without a failed feature but the nut's width, whose
-# rounding of the top's edges still fails (skipped without the design).
+# 20 % rebuilding without a failed feature, the nut's width with the rounding
+# of the wider knob's top edges (mitcad#4141; skipped without the design).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.f3d_reported_3765

@@ -12,6 +12,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QRect>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QLineEdit>
@@ -43,6 +44,7 @@
 #include "framework/AtomicCopy.hpp"
 #include "framework/DialogFolders.hpp"
 #include "framework/Icons.hpp"
+#include "framework/NumberedFileName.hpp"
 #include "framework/PlaceWatcher.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
@@ -53,6 +55,7 @@
 #include "render/RenderScene.hpp"
 #include "render/RenderWorkerChoice.hpp"
 #include "render/ShownScene.hpp"
+#include "view/DefaultView.hpp"
 #include "view/MeasurementDrawing.hpp"
 
 #include "../framework/Dialogs.hpp"
@@ -370,6 +373,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   m_cancel = new QPushButton(tr("Cancel"));
   m_cancel->setToolTip(tr("Stops the render"));
   m_save = new QPushButton(tr("Save…"));
+  m_save->setObjectName(QStringLiteral("renderImageSave"));
   m_save->setToolTip(tr("Saves the rendered image"));
   // Render and Cancel (which stops the render) in the platform's order
   // (mitcad#3027); the box's rejected() closes nothing: Cancel only stops.
@@ -415,15 +419,16 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
             image.samples = samples;
             image.seconds = seconds;
             image.finished = QDateTime::currentDateTime();
+            image.currentView = m_renderCurrentView && !m_batchActive;
             if (m_last) {
               m_last->set(std::move(image));
             }
-            if (!m_batchShot.isEmpty()) {
+            if (m_batchActive) {
               // Render All Shots: saved into the folder, then the next one.
               const QString name = m_documentName.isEmpty() ? tr("Render") : m_documentName;
-              const QString target = QDir(outputFolder()).filePath(
+              const QString target = QDir(m_batchFolder).filePath(
                   QStringLiteral("%1-%2.%3")
-                      .arg(fileNamePart(name), fileNamePart(shotName(m_batchShot)),
+                      .arg(fileNamePart(name), fileNamePart(m_batchItem.name),
                            render::outputExtension(m_imageFormat)));
               QString error;
               const render::FinishedImage* shot = offered();
@@ -431,10 +436,10 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
                 error = QStringLiteral("there is no finished render");
               }
               if (shot != nullptr && writeImage(*shot, target, error)) {
-                qInfo().noquote() << QStringLiteral("Render all shots: %1 saved as %2").arg(m_batchShot, target);
+                m_batchWritten << target; // finishShot logs "<id> saved as <path>"
                 finishShot(tr("saved as %1").arg(QDir::toNativeSeparators(target)));
               } else {
-                qWarning().noquote() << QStringLiteral("Render all shots: %1 not saved: %2").arg(m_batchShot, error);
+                qWarning().noquote() << QStringLiteral("Render all shots: %1 not saved: %2").arg(m_batchItem.id, error);
                 finishShot(tr("not saved: the folder cannot be written"));
               }
             }
@@ -464,7 +469,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
     m_status->clear();
     m_message->setText(tr("The render failed: %1.").arg(reason));
     qWarning().noquote() << QStringLiteral("Render image failed: %1").arg(reason);
-    if (!m_batchShot.isEmpty()) {
+    if (m_batchActive) {
       finishShot(tr("failed"));
     }
   });
@@ -476,7 +481,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   });
   // The image in the view goes once the camera moves on after the render.
   connect(&m_viewer, &OcctViewer::viewChanged, this, [this] {
-    if (m_viewImage && m_viewImage->isVisible() && !isRendering() && m_queue.isEmpty()) {
+    if (m_viewImage && m_viewImage->isVisible() && !isRendering() && !m_batchRunning) {
       clearViewImage();
     }
   });
@@ -560,6 +565,29 @@ void RenderImagePanel::setShot(const QString& id) {
         m_camera->setCurrentIndex(i); // logs the camera
       }
       return;
+    }
+  }
+}
+
+QList<QPair<QString, QString>> RenderImagePanel::standardViews() {
+  return {{QStringLiteral("front"), tr("Front")}, {QStringLiteral("back"), tr("Back")},
+          {QStringLiteral("left"), tr("Left")},   {QStringLiteral("right"), tr("Right")},
+          {QStringLiteral("top"), tr("Top")},     {QStringLiteral("bottom"), tr("Bottom")},
+          {QStringLiteral("home"), tr("Home")}};
+}
+
+void RenderImagePanel::setWorkspaceShown(bool shown) {
+  if (shown == m_workspaceShown) {
+    return;
+  }
+  m_workspaceShown = shown;
+  if (!shown) {
+    // The view is the user's again: a running Render All Shots goes on
+    // without drawing over it.
+    clearViewImage();
+    if (m_batchRunning) {
+      qInfo().noquote() << "Render all shots goes on in the background";
+      showBatchStatus();
     }
   }
 }
@@ -731,8 +759,9 @@ void RenderImagePanel::updateFrame() {
 }
 
 void RenderImagePanel::setRendering(bool rendering) {
-  m_render->setEnabled(!rendering);
-  m_cancel->setEnabled(rendering);
+  // Render All Shots between two rows: still running, still cancellable.
+  m_render->setEnabled(!rendering && !m_batchRunning);
+  m_cancel->setEnabled(rendering || m_batchRunning);
   m_save->setEnabled(!rendering && offered() != nullptr);
   updateEnabled();
   emit renderingChanged(rendering);
@@ -783,7 +812,7 @@ void RenderImagePanel::showFinished() {
 }
 
 void RenderImagePanel::startRender() {
-  if (isRendering()) {
+  if (isRendering() || m_batchRunning) {
     return;
   }
   m_message->clear();
@@ -836,9 +865,6 @@ void RenderImagePanel::renderScene() {
   if (!found) {
     setRendering(false);
     m_message->setText(shot ? tr("That shot is gone.") : tr("There is no named view %1.").arg(named));
-    if (!m_batchShot.isEmpty()) {
-      finishShot(tr("failed"));
-    }
     return;
   }
   // A folder of its own for each render (a finished image stays until the
@@ -847,9 +873,6 @@ void RenderImagePanel::renderScene() {
   if (!m_dir->isValid()) {
     setRendering(false);
     m_message->setText(tr("No temporary folder for the render: %1.").arg(m_dir->errorString()));
-    if (!m_batchShot.isEmpty()) {
-      finishShot(tr("failed"));
-    }
     return;
   }
   // The shown bodies and decals (render/ShownScene.cpp, shared with Export
@@ -860,14 +883,19 @@ void RenderImagePanel::renderScene() {
   if (!render::writeShownScene(m_viewer, m_dir->path(), scenePath, written, error)) {
     setRendering(false);
     m_message->setText(tr("The scene cannot be written: %1.").arg(QString::fromStdString(error)));
-    if (!m_batchShot.isEmpty()) {
-      finishShot(tr("failed"));
-    }
     return;
   }
-  QColor top;
-  QColor bottom;
-  const QJsonObject background = m_settings.value(QStringLiteral("background")).toObject();
+  m_renderCurrentView = named.isEmpty();
+  startJob(camera, size, m_settings, scenePath, cameraName, written.bodies);
+  if (!written.missingTextures.isEmpty()) {
+    const QString text = written.missingTextures.join(QStringLiteral("; "));
+    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
+    m_message->setText(tr("A texture image is not drawn (%1).").arg(text));
+  }
+}
+
+void RenderImagePanel::backgroundOf(const QJsonObject& settings, QColor& top, QColor& bottom) const {
+  const QJsonObject background = settings.value(QStringLiteral("background")).toObject();
   if (background.value(QStringLiteral("mode")).toString() == QLatin1String("color")) {
     const QJsonArray rgb = background.value(QStringLiteral("color")).toArray();
     top = bottom = QColor::fromRgbF(static_cast<float>(rgb.at(0).toDouble()), static_cast<float>(rgb.at(1).toDouble()),
@@ -875,11 +903,19 @@ void RenderImagePanel::renderScene() {
   } else {
     m_viewer.backgroundColors(top, bottom);
   }
+}
+
+void RenderImagePanel::startJob(const render::Camera& camera, const QSize& size, const QJsonObject& settings,
+                                const QString& scenePath, const QString& cameraName, std::size_t bodies) {
+  const QJsonObject output = settings.value(QStringLiteral("output")).toObject();
+  QColor top;
+  QColor bottom;
+  backgroundOf(settings, top, bottom);
   m_imageFormat = output.value(QStringLiteral("format")).toString();
   const QString imagePath =
       m_dir->filePath(QStringLiteral("render.%1").arg(render::outputExtension(m_imageFormat)));
   m_finalView = render::finalView(camera, size); // the measurements' projection (mitcad#649)
-  QJsonObject job = render::finalJob(m_settings, m_documentFolder, scenePath, m_finalView, imagePath, top, bottom,
+  QJsonObject job = render::finalJob(settings, m_documentFolder, scenePath, m_finalView, imagePath, top, bottom,
                                      m_dir->filePath(QStringLiteral("preview.png")));
   // The render device of Preferences (mitcad#50).
   job.insert(QStringLiteral("device"), render::renderDeviceChoice());
@@ -910,25 +946,23 @@ void RenderImagePanel::renderScene() {
                              .arg(size.height())
                              .arg(output.value(QStringLiteral("samples")).toInt())
                              .arg(m_imageFormat, cameraName)
-                             .arg(written.bodies)
+                             .arg(static_cast<qulonglong>(bodies))
                              .arg(m_job->processId());
-  }
-  if (!written.missingTextures.isEmpty()) {
-    const QString text = written.missingTextures.join(QStringLiteral("; "));
-    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
-    m_message->setText(tr("A texture image is not drawn (%1).").arg(text));
   }
   setRendering(true);
 }
 
 void RenderImagePanel::cancelRender() {
   // Render All Shots stops as a whole: the shots still waiting are left.
-  const QStringList waiting = m_queue;
+  const QList<BatchItem> waiting = m_queue;
   m_queue.clear();
-  if (!m_batchShot.isEmpty()) {
-    for (const QString& id : waiting) {
-      m_results->addItem(tr("%1: not rendered").arg(shotName(id)));
+  if (m_batchRunning) {
+    for (const BatchItem& item : waiting) {
+      m_results->addItem(tr("%1: not rendered").arg(item.name));
     }
+    m_results->show();
+    // The 2×2 image needs all four.
+    m_batchSheet = false;
   }
   if (m_waiting) {
     m_waiting = false;
@@ -936,8 +970,11 @@ void RenderImagePanel::cancelRender() {
     m_preview->setText(tr("Canceled."));
     m_status->setText(tr("Canceled."));
     qInfo().noquote() << "Render image cancelled";
-    if (!m_batchShot.isEmpty()) {
+    if (m_batchActive) {
       finishShot(tr("canceled"));
+    } else if (m_batchRunning) {
+      // Cancelled while the batch's scene waited for the design.
+      TestSync::singleShot(0, this, [this] { renderNextShot(); });
     }
     return;
   }
@@ -945,7 +982,7 @@ void RenderImagePanel::cancelRender() {
     qDebug().noquote() << "Render image cancelling";
     m_status->setText(tr("Canceling…"));
     m_job->cancel();
-    if (!m_batchShot.isEmpty()) {
+    if (m_batchActive) {
       finishShot(tr("canceled"));
     }
   }
@@ -968,6 +1005,9 @@ void RenderImagePanel::showPreview(const QString& path) {
   const QImage image(path);
   if (image.isNull()) {
     return;
+  }
+  if (m_inView && !m_workspaceShown) {
+    return; // the Render workspace is left: nothing over the view
   }
   if (m_inView && m_viewImage) {
     const bool shown = m_viewImage->isVisible();
@@ -1053,10 +1093,18 @@ void RenderImagePanel::save() {
   const QString filter = rendered.format == QLatin1String("jpeg") ? tr("JPEG images (*.jpg *.jpeg)")
                          : rendered.format == QLatin1String("exr") ? tr("OpenEXR images (*.exr)")
                                                                     : tr("PNG images (*.png)");
-  const QString name = (m_documentName.isEmpty() ? tr("Render") : m_documentName) + QLatin1Char('.') + extension;
+  const QString base = m_documentName.isEmpty() ? tr("Render") : m_documentName;
   const QString folder = dialogStartFolder(DialogGroup::Export, m_documentFolder);
+  // A render of the view as it is in the Render workspace (mitcad#5432):
+  // the next free "<design>-001", "<design>-002", … so that no name has to
+  // be typed and none is replaced; a shot's or a named view's render, and
+  // Render Image's, propose "<design>" as before.
+  const QString name = m_inView && rendered.currentView
+                           ? QFileInfo(nextNumberedFile(folder, fileNamePart(base), QStringLiteral("-"), extension))
+                                 .fileName()
+                           : base + QLatin1Char('.') + extension;
   const QString start = folder.isEmpty() ? name : QDir(folder).filePath(name);
-  qDebug().noquote() << "Render image save dialog";
+  qDebug().noquote() << QStringLiteral("Render image save dialog: %1").arg(name);
   QString path = dialogSaveFileName(this, tr("Save Rendered Image"), start, filter);
   if (path.isEmpty()) {
     return;
@@ -1076,7 +1124,25 @@ void RenderImagePanel::save() {
 }
 
 void RenderImagePanel::renderAllShots() {
-  if (isRendering()) {
+  if (isRendering() || m_batchRunning) {
+    return;
+  }
+  refresh();
+  QList<BatchRow> rows;
+  for (const QJsonValue& value : m_settings.value(QStringLiteral("shots")).toArray()) {
+    rows.append({false, value.toObject().value(QStringLiteral("id")).toString()});
+  }
+  if (rows.isEmpty()) {
+    m_results->clear();
+    m_results->hide();
+    m_message->setText(tr("There are no shots yet: save one in the Frame stage."));
+    return;
+  }
+  renderRows(rows, false);
+}
+
+void RenderImagePanel::renderRows(const QList<BatchRow>& rows, bool sheet) {
+  if (isRendering() || m_batchRunning) {
     return;
   }
   if (beforeRenderAll && !beforeRenderAll()) {
@@ -1085,58 +1151,280 @@ void RenderImagePanel::renderAllShots() {
   }
   refresh();
   m_queue.clear();
-  for (const QJsonValue& value : m_settings.value(QStringLiteral("shots")).toArray()) {
-    m_queue << value.toObject().value(QStringLiteral("id")).toString();
-  }
   m_results->clear();
   m_results->hide();
-  if (m_queue.isEmpty()) {
-    m_message->setText(tr("There are no shots yet: save one in the Frame stage."));
+  if (rows.isEmpty()) {
+    m_message->setText(tr("Nothing is checked to render: check shots or views in the list."));
     return;
   }
   const QString folder = outputFolder();
   const QFileInfo info(folder);
   if (folder.isEmpty() || !info.isDir() || !info.isWritable()) {
-    m_queue.clear();
     m_message->setText(folder.isEmpty() ? tr("Choose a folder for the images first, or save the design.")
                                         : tr("The images cannot be saved in that folder: it is not there or not writable."));
     qInfo().noquote() << "Render all shots: no folder to save into";
     return;
   }
+  // Each row's camera now, for the image's size now: moving the view, or
+  // changing the shots and the settings, while it runs changes none of its
+  // images.
+  const QJsonObject output = m_settings.value(QStringLiteral("output")).toObject();
+  const QSize size = render::outputSize(output, viewAspect());
+  const double aspect = static_cast<double>(size.width()) / size.height();
+  const Bnd_Box box = m_viewer.bodiesBox(); // the shown bodies, as placed
+  QJsonArray named;
+  try {
+    named = m_host.model().queryArray(QStringLiteral("named_views"));
+  } catch (const std::exception&) {
+    // No named views: Home is the default view.
+  }
+  const QList<QPair<QString, QString>> standard = standardViews();
+  for (const BatchRow& row : rows) {
+    BatchItem item;
+    item.id = row.id;
+    bool found = false;
+    if (!row.standard) {
+      for (const QJsonValue& value : m_settings.value(QStringLiteral("shots")).toArray()) {
+        if (value.toObject().value(QStringLiteral("id")).toString() == row.id) {
+          item.name = value.toObject().value(QStringLiteral("name")).toString();
+          item.camera = render::namedViewCamera(value.toObject(), aspect);
+          found = true;
+        }
+      }
+    } else {
+      for (const auto& [key, shown] : standard) {
+        if (key == row.id) {
+          item.name = shown;
+        }
+      }
+      gp_Dir direction;
+      gp_Dir up;
+      if (row.id == QLatin1String("home")) {
+        // The design's Home view as it is kept, else the default view (a
+        // few degrees off the isometric one) fitted, as Home turns to it.
+        for (const QJsonValue& view : named) {
+          if (view.toObject().value(QStringLiteral("name")).toString() == QLatin1String("Home")) {
+            item.camera = render::namedViewCamera(view.toObject(), aspect);
+            found = true;
+          }
+        }
+        if (!found) {
+          item.camera = render::fittedCamera(defaultViewDirection(), defaultViewUp(), box, aspect);
+          found = true;
+        }
+      } else if (render::standardViewAxes(row.id, direction, up)) {
+        item.camera = render::fittedCamera(direction, up, box, aspect);
+        found = true;
+      }
+    }
+    if (!found || item.name.isEmpty()) {
+      qWarning().noquote() << QStringLiteral("Render all shots: %1 left out, no such shot or view").arg(row.id);
+      continue;
+    }
+    m_queue.append(item);
+  }
+  if (m_queue.isEmpty()) {
+    m_message->setText(tr("That shot is gone."));
+    return;
+  }
+  m_message->clear();
+  m_batchSettings = m_settings;
+  m_batchSize = size;
+  m_batchFolder = folder;
+  m_batchSheet = sheet && m_queue.size() == 4;
+  m_batchWritten.clear();
   m_batchTotal = static_cast<int>(m_queue.size());
   m_batchDone = 0;
-  qInfo().noquote() << QStringLiteral("Render all shots: %1 shot(s) into %2").arg(m_batchTotal).arg(folder);
+  m_batchActive = false;
+  m_batchRunning = true;
+  emit batchChanged(true);
+  qInfo().noquote() << QStringLiteral("Render all shots: %1 shot(s) into %2%3")
+                           .arg(m_batchTotal)
+                           .arg(folder, m_batchSheet ? QStringLiteral(", with a 2 x 2 image") : QString());
+  // The scene once, when no job computes the bodies' triangulations.
+  m_shown = 0;
+  m_waiting = true;
+  setRendering(true);
+  m_status->setText(tr("Waiting for the design…"));
+  m_host.whenIdle(this, [this] { startBatch(); });
+}
+
+void RenderImagePanel::startBatch() {
+  if (!m_waiting) {
+    return; // cancelled meanwhile
+  }
+  m_waiting = false;
+  const auto failAll = [this](const QString& text, const QString& logged) {
+    setRendering(false);
+    m_message->setText(text);
+    qWarning().noquote() << QStringLiteral("Render all shots: %1").arg(logged);
+    for (const BatchItem& item : std::as_const(m_queue)) {
+      m_results->addItem(tr("%1: not rendered").arg(item.name));
+    }
+    m_results->show();
+    m_queue.clear();
+    renderNextShot(); // the end
+  };
+  m_batchScene = std::make_shared<QTemporaryDir>();
+  if (!m_batchScene->isValid()) {
+    failAll(tr("No temporary folder for the render: %1.").arg(m_batchScene->errorString()),
+            QStringLiteral("no temporary folder: %1").arg(m_batchScene->errorString()));
+    return;
+  }
+  // The shown bodies and decals once for every row (render/ShownScene.cpp):
+  // edits of the design while it runs do not reach its images.
+  render::ShownScene written;
+  std::string error;
+  if (!render::writeShownScene(m_viewer, m_batchScene->path(), m_batchScene->filePath(QStringLiteral("scene.glb")),
+                               written, error)) {
+    failAll(tr("The scene cannot be written: %1.").arg(QString::fromStdString(error)),
+            QStringLiteral("the scene cannot be written: %1").arg(QString::fromStdString(error)));
+    return;
+  }
+  m_batchBodies = written.bodies;
+  if (!written.missingTextures.isEmpty()) {
+    const QString text = written.missingTextures.join(QStringLiteral("; "));
+    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
+    m_message->setText(tr("A texture image is not drawn (%1).").arg(text));
+  }
+  qInfo().noquote() << QStringLiteral("Render all shots: scene written once, %1 bodies")
+                           .arg(static_cast<qulonglong>(written.bodies));
   renderNextShot();
 }
 
 void RenderImagePanel::renderNextShot() {
-  if (m_queue.isEmpty()) {
-    m_batchShot.clear();
-    showBatch();
-    qInfo().noquote() << QStringLiteral("Render all shots done: %1 of %2").arg(m_batchDone).arg(m_batchTotal);
+  if (!m_batchRunning) {
     return;
   }
-  m_batchShot = m_queue.takeFirst();
-  setShot(m_batchShot);
+  if (m_queue.isEmpty()) {
+    finishBatch();
+    return;
+  }
+  m_batchItem = m_queue.takeFirst();
+  m_batchActive = true;
   showBatch();
-  startRender();
+  m_message->clear();
+  m_shown = 0; // the row's render is shown, not the last one
+  // Its own folder for the image (kept while it is the newest render); the
+  // batch's scene for all.
+  m_dir = std::make_shared<QTemporaryDir>();
+  if (!m_dir->isValid()) {
+    m_message->setText(tr("No temporary folder for the render: %1.").arg(m_dir->errorString()));
+    setRendering(false);
+    finishShot(tr("failed"));
+    return;
+  }
+  m_renderCurrentView = false;
+  startJob(m_batchItem.camera, m_batchSize, m_batchSettings, m_batchScene->filePath(QStringLiteral("scene.glb")),
+           m_batchItem.name, m_batchBodies);
+}
+
+void RenderImagePanel::finishBatch() {
+  m_batchActive = false;
+  if (m_batchSheet) {
+    writeSheet();
+  }
+  m_batchRunning = false;
+  m_batchScene.reset();
+  setRendering(isRendering()); // Render and Cancel as nothing runs
+  showBatch();
+  qInfo().noquote() << QStringLiteral("Render all shots done: %1 of %2").arg(m_batchDone).arg(m_batchTotal);
+  showBatchStatus();
+  updateSave();
+  emit batchChanged(false);
+}
+
+void RenderImagePanel::writeSheet() {
+  // The four images two by two in the rows' order (left to right, top to
+  // bottom), each at the image's size; no labels.
+  const QString name = m_documentName.isEmpty() ? tr("Render") : m_documentName;
+  const QString extension = render::outputExtension(m_imageFormat);
+  const QString target =
+      QDir(m_batchFolder).filePath(QStringLiteral("%1-%2.%3").arg(fileNamePart(name), tr("4 views"), extension));
+  QString problem;
+  QList<QImage> parts;
+  if (m_imageFormat == QLatin1String("exr")) {
+    problem = QStringLiteral("OpenEXR images are not combined");
+  } else if (m_batchWritten.size() != 4) {
+    problem = QStringLiteral("%1 of the 4 images were saved").arg(m_batchWritten.size());
+  } else {
+    for (const QString& path : std::as_const(m_batchWritten)) {
+      const QImage part(path);
+      if (part.isNull()) {
+        problem = QStringLiteral("%1 cannot be read").arg(path);
+        break;
+      }
+      parts << part;
+    }
+  }
+  if (!problem.isEmpty()) {
+    m_results->addItem(tr("2 × 2 image: not saved"));
+    m_results->show();
+    qWarning().noquote() << QStringLiteral("Render all shots: 2 x 2 image not saved: %1").arg(problem);
+    return;
+  }
+  const QSize cell = parts.first().size();
+  const bool deep = m_imageFormat == QLatin1String("png16");
+  const bool alpha = std::any_of(parts.begin(), parts.end(), [](const QImage& part) { return part.hasAlphaChannel(); });
+  const QImage::Format format = deep ? (alpha ? QImage::Format_RGBA64 : QImage::Format_RGBX64)
+                                     : (alpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+  QImage sheet(cell.width() * 2, cell.height() * 2, format);
+  sheet.fill(Qt::transparent);
+  {
+    QPainter painter(&sheet);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (int i = 0; i < 4; ++i) {
+      const QRect place(QPoint((i % 2) * cell.width(), (i / 2) * cell.height()), cell);
+      painter.drawImage(place, parts.at(i));
+    }
+  }
+  const int quality =
+      m_imageFormat == QLatin1String("jpeg")
+          ? m_batchSettings.value(QStringLiteral("output")).toObject().value(QStringLiteral("quality")).toInt(90)
+          : -1;
+  if (!sheet.save(target, nullptr, quality)) {
+    m_results->addItem(tr("2 × 2 image: not saved: the folder cannot be written"));
+    m_results->show();
+    qWarning().noquote() << QStringLiteral("Render all shots: 2 x 2 image not saved as %1").arg(target);
+    return;
+  }
+  m_results->addItem(tr("2 × 2 image: saved as %1").arg(QDir::toNativeSeparators(target)));
+  m_results->show();
+  qInfo().noquote() << QStringLiteral("Render all shots: 2 x 2 image saved as %1: %2 x %3, each %4 x %5")
+                           .arg(target)
+                           .arg(sheet.width())
+                           .arg(sheet.height())
+                           .arg(cell.width())
+                           .arg(cell.height());
+}
+
+void RenderImagePanel::showBatchStatus() {
+  if (m_workspaceShown || m_batchTotal == 0) {
+    return;
+  }
+  const QString text = tr("Render All Shots: %1 of %2 done").arg(m_batchDone).arg(m_batchTotal);
+  m_host.showStatus(text, NoticeLevel::Information);
+  qInfo().noquote() << QStringLiteral("Render all shots status: %1 of %2 done").arg(m_batchDone).arg(m_batchTotal);
 }
 
 void RenderImagePanel::finishShot(const QString& outcome) {
-  if (m_batchShot.isEmpty()) {
+  if (!m_batchActive) {
     return;
   }
+  m_batchActive = false;
   ++m_batchDone;
-  m_results->addItem(tr("%1: %2").arg(shotName(m_batchShot), outcome));
+  m_results->addItem(tr("%1: %2").arg(m_batchItem.name, outcome));
   m_results->show();
-  qInfo().noquote() << QStringLiteral("Render all shots: %1 %2").arg(m_batchShot, outcome);
-  m_batchShot.clear();
+  qInfo().noquote() << QStringLiteral("Render all shots: %1 %2").arg(m_batchItem.id, outcome);
+  if (!m_queue.isEmpty()) {
+    showBatchStatus(); // the last one's with the end
+  }
   // The next one once this render's signals are through.
   TestSync::singleShot(0, this, [this] { renderNextShot(); });
 }
 
 void RenderImagePanel::showBatch() {
-  const int running = m_batchShot.isEmpty() ? 0 : 1;
+  const int running = m_batchActive ? 1 : 0;
   const int waiting = static_cast<int>(m_queue.size());
   const QString text = running + waiting == 0
                            ? tr("%1 of %2 shots rendered").arg(m_batchDone).arg(m_batchTotal)

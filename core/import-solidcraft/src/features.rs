@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The file's features as Mitcad features (the table in
-//! `commands.md`, *.solidcraft import*). Each feature's inputs are its
+//! `reference/import-export.md`, *.solidcraft import*). Each feature's inputs are its
 //! slots' parameters; references by point are found on the bodies
 //! ([`super::refs`]); bodies by the file's names.
 

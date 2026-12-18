@@ -160,9 +160,9 @@ void test_cap_rounded_through_the_corner() {
     CHECK(port::valid(result));
     CHECK(port::count_of(result, TopAbs_SOLID) == 1);
     // The cap's top gone, a piece along the line and one over the corner.
-    // (The edge between the wall and the strip's end face keeps the cap's
-    // old top vertex where that face grows up to the rounding, one edge and
-    // one vertex more than the file's bodies have: the rounding's end there
+    // (The edge between the wall and the strip's end face, where that face
+    // grows up to the rounding, is one edge from the floor up to the
+    // rounding, as in the file's bodies: port patch 5082, the end of a ride
     // as at a ledge without the corner.)
     CHECK(port::count_of(result, TopAbs_FACE) == faces + 1);
     CHECK(!top_left(result));

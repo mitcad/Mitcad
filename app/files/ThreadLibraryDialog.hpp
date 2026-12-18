@@ -20,7 +20,7 @@ class DocumentHost;
 // "Thread Library"): the thread lists of My library and This project with
 // their sizes, the lists that did not load, and the design's uses with a
 // newer library size. Every change is a model command
-// (`thread_library.*`, core/model-api/src/commands.md "Thread libraries of
+// (`thread_library.*`, core/model-api/src/reference/holes-machine-elements.md "Thread libraries of
 // one's own"), one undo step that writes the list files back; the window
 // reads the folders again after each one and on Refresh.
 class ThreadLibraryDialog : public QDialog {

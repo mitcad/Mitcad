@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Process profiles of sheet parts (mitcad#1939; commands.md, "Sheet
+//! Process profiles of sheet parts (mitcad#1939; reference/sheet-metal.md, "Sheet
 //! process profiles"): what a sheet part is made of and how decides its
 //! allowances, joints, commands and output, held in its sheet rules.
 //!

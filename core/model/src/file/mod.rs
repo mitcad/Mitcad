@@ -409,7 +409,11 @@
 //! library's of the version that reads the file; an id that version's
 //! library does not have is left out on reading. Older versions open the
 //! design with a warning that names the field (an unknown one,
-//! mitcad#1132) and show the library's own look.
+//! mitcad#1132) and show the library's own look. Only the sets of looks
+//! the design uses are written (mitcad#5142,
+//! `DocState::library_looks_in_use`): a set whose look nothing names any
+//! more stays in the open design and is left out of the file, its images
+//! with it unless an appearance refers to them.
 //!
 //! Render settings (mitcad#47), when they are not the defaults: `render`
 //! with the sections `environment`, `background`, `ground`, `film` and
@@ -451,11 +455,13 @@
 //! that what refers to them keeps working; commands give a new or edited
 //! thread `run_out` ([`crate::features::ThreadDef::settle_ends`]). So
 //! does a hole's modelled thread (`thread.ends`, mitcad#1307,
-//! [`crate::features::HoleDef::settle_thread_ends`]).
+//! [`crate::features::HoleDef::settle_thread_ends`]). The same goes for
+//! a modelled thread's undercut's `grooves` (mitcad#5242): read as `flat`
+//! without it, `run_in` from a command.
 //!
 //! A sketch stores its entities with their last solved positions (the
 //! start of the next solve), constraints, dimensions, linked projections
-//! and texts (`core/model-api/src/commands.md`). Sketches of earlier files
+//! and texts (`core/model-api/src/reference/README.md`). Sketches of earlier files
 //! (`shapes`: rectangles and circles, in version 1 and early version 2) are
 //! converted to entities, constraints and dimensions with the same curve
 //! ids and parameters, so region keys and face names keep resolving.

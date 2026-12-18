@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Rendered view on the reported scene (mitcad#2686, tools/ui-scripts/render-automatic-fillet.mitcad-ui): Sketch1 (F1) on the xy plane with a 60 x 40 rectangle from the origin, Extrude1 (F2, F2.b0) 20 mm up, Fillet1 (F3) rounding its vertical edge at the origin with 5 mm. Volume 60 * 40 * 20 - (25 - 25 pi / 4) * 20 = 47892.699 mm3."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c1[c4,c2])|F2:side(c4[c3,c1])}"], "radius": 5}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F3", "status": "ok"}}
+]

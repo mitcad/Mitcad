@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5380 (Wanted 3): a Fillet or Chamfer of a spur gear's two side faces whose kernel call does not return is given up at the kernel's time limit (mitcad#1917, core/model-base/src/abandon.rs) and ends with its error in words, the body left as it was before it, rather than computing on. Run with MITCAD_TEST_KERNEL_HANG=60 (each such call waits as one that does not return) and MITCAD_KERNEL_TIME_LIMIT=1 (ctests/fillet-time-limit.cmake); the limit is 300 s without the variable."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "module": 1.5, "teeth": 34,
+    "face_width": 10, "backlash": 0.2, "bore": {"type": "plain", "diameter": 10.5}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0"}},
+  {"expect": {"body": "F1.b0", "keep": "gear"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "sets": [{"faces": ["F1:start", "F1:end"],
+    "size": {"type": "constant", "radius": 0.75}, "tangent_chain": false}]}},
+  {"expect": {"feature": "Fillet1", "status": "error",
+    "error_contains": "the geometry kernel did not finish within 1 s; the operation was given up"}},
+  {"expect": {"body": "F1.b0", "volume_kept": "gear"}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"faces": ["F1:start", "F1:end"],
+    "size": {"type": "equal_distance", "distance": 0.4}, "tangent_chain": false}]}},
+  {"expect": {"feature": "Chamfer1", "status": "error",
+    "error_contains": "the geometry kernel did not finish within 1 s; the operation was given up"}},
+  {"expect": {"body": "F1.b0", "volume_kept": "gear"}}
+]

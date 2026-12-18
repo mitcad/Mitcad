@@ -57,6 +57,8 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/TitleBar.hpp"
 #include "Autosave.hpp"
+#include "DesignFileWatch.hpp"
+#include "DiskChange.hpp"
 #include "LinkedFiles.hpp"
 #include "LockController.hpp"
 #include "RemoteController.hpp"
@@ -74,13 +76,7 @@ bool documentModified(const Document& document) {
 }
 
 // The file's content (fileDigest); empty when it cannot be read.
-QString digestOfFile(const QString& path) {
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
-    return QString();
-  }
-  return fileDigest(file.readAll());
-}
+QString contentDigest(const QString& path) { return digestOfFile(path).value_or(QString()); }
 
 // Every widget under `parent` disabled but those `kept` and the ones that
 // hold them, whose children are gone through the same way; each one
@@ -682,7 +678,7 @@ bool MainWindow::saveInPlaceDesign(bool withDescription) {
 
 std::optional<MainWindow::SourceSaveBase> MainWindow::sourceSaveBase(const QString& file) {
   const QFileInfo info(file);
-  SourceSaveBase base{info.canonicalFilePath(), digestOfFile(file), {}};
+  SourceSaveBase base{info.canonicalFilePath(), contentDigest(file), {}};
   if (base.canonicalPath.isEmpty() || base.digest.isEmpty()) {
     showError(tr("Could not verify the identity of %1.").arg(fileNameOf(file)));
     return std::nullopt;
@@ -703,7 +699,7 @@ std::optional<MainWindow::SourceSaveBase> MainWindow::sourceSaveBase(const QStri
 bool MainWindow::restoreSourceFile(const QString& path, const QByteArray& previous,
                                    const QString& writtenDigest) {
   QSaveFile rollback(path);
-  return digestOfFile(path) == writtenDigest && rollback.open(QIODevice::WriteOnly) &&
+  return contentDigest(path) == writtenDigest && rollback.open(QIODevice::WriteOnly) &&
          rollback.write(previous) == previous.size() && rollback.commit();
 }
 
@@ -827,6 +823,9 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
   static const std::uint8_t none = 0;
   QString error;
   QString writtenDigest;
+  if (tab) {
+    tab->m_fileWatch->stopReading(); // a file being read is not renamed over everywhere
+  }
   try {
     const rust::String content =
         document.save_design_stamped(rustStr(file.toUtf8()), "auto", rust::Slice<const std::uint8_t>(&none, 0));
@@ -835,6 +834,9 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
     error = errorText(e);
   }
   if (writtenDigest.isEmpty()) {
+    if (tab) {
+      tab->scheduleFileWatch();
+    }
     release();
     showError(tr("Could not save %1:\n%2").arg(QDir::toNativeSeparators(file), error));
     return false;

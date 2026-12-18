@@ -3,7 +3,7 @@
   {"expect": {"feature": "F6", "status": "ok", "body": "F3.b0", "volume": 12146.902302738527}},
   {"expect": {"body": "F3.b0", "min": [0, 0, 0], "max": [105, 40, 35], "tolerance": 1e-4}},
   {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "area": 6073.451151369263,
-    "bounds": {"min": [0, 0], "max": [151.8362787842316, 40]},
+    "bounds": {"min": [-151.8362787842316, 0], "max": [0, 40]},
     "bends": [{"bend": {"feature": "F6", "slot": 0}, "radius": 3, "allowance": 6.283185307179586}]}, "tolerance": 1e-6}},
   {"expect": {"feature": "F7", "status": "ok", "bodies": 2, "body": "F7.b0", "volume": 3644.24747816416}}
 ]

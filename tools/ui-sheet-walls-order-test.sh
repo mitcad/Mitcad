@@ -2,16 +2,19 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/TestDriverWidgets.cpp tools/ui-scripts/sheet-walls-order.mitcad-ui
+# check-all sources: app/framework/TestDriverWindowFit.cpp
 # check-all sources: tools/ui-scripts/sheet-walls.json tools/cli
 # Sheet Walls right below Operation in Extrude and Revolve (mitcad#3729,
-# GitHub #1279) through the real UI in the Floating and the Docked layout:
-# the shared input script tools/ui-scripts/sheet-walls-order.mitcad-ui on
-# the design of tools/ui-scripts/sheet-walls.json, which mitcad-cli makes
-# (sheet metal, and a bracket whose Extrude cut of its own component was
-# saved before Sheet Walls). A new Extrude cut and a new Revolve cut show
-# Operation, Sheet Walls and the Affected components in that order;
-# Extrude1, edited, shows Operation, Sheet Walls and Local Bodies, and
-# Escape leaves it as it was.
+# GitHub #1279), and Operation right below Profiles (mitcad#5244), through
+# the real UI in the Floating and the Docked layout: the shared input
+# script tools/ui-scripts/sheet-walls-order.mitcad-ui on the design of
+# tools/ui-scripts/sheet-walls.json, which mitcad-cli makes (sheet metal,
+# and a bracket whose Extrude cut of its own component was saved before
+# Sheet Walls). A new Extrude and a new Revolve show Operation whole in
+# sight as the panel opens; their cuts show Profiles, Operation, Sheet
+# Walls, Start (Revolve: Axis) and the Affected components in that order;
+# Extrude1, edited, shows Profiles, Operation, Sheet Walls, Start and Local
+# Bodies, and Escape leaves it as it was.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-walls-order-test.sh
@@ -44,7 +47,7 @@ order() {
   UI_RUNNER=""
   ui_expect_log 'Extrude: Operation = Cut' "$name: a new Extrude set to Cut"
   ui_expect_log 'Revolve: Operation = Cut' "$name: a new Revolve set to Cut"
-  ui_expect_log 'TestDriver: done' "$name: Sheet Walls right below Operation, Extrude1 as it was"
+  ui_expect_log 'TestDriver: done' "$name: Operation right below Profiles, Sheet Walls right below Operation, Extrude1 as it was"
 }
 
 order "Floating" --chrome=floating

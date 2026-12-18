@@ -56,12 +56,6 @@
         <translation>    mhux imqabbel: %1</translation>
     </message>
     <message>
-        <source>    outer loop
-</source>
-        <translation>    linja magħluqa ta’ barra
-</translation>
-    </message>
-    <message>
         <source>    principal moments (kg mm2): %1, %2, %3</source>
         <translation>    Momenti prinċipali (kg mm2): %1, %2, %3</translation>
     </message>
@@ -1618,14 +1612,6 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 (%2) ma jagħmel l-ebda kurva</translation>
     </message>
     <message>
-        <source>%1 (%2) makes no curve to project; pick an intersection curve or a helix curve</source>
-        <translation>%1 (%2) ma tagħmel l-ebda kurva biex tippjana; pick kurva intersezzjoni jew kurva helix</translation>
-    </message>
-    <message>
-        <source>%1 (%2) makes no curve: a path names an intersection curve or a helix curve</source>
-        <translation>%1 (%2) ma tagħmel l-ebda kurva: mogħdija ismijiet kurva intersezzjoni jew kurva helix</translation>
-    </message>
-    <message>
         <source>%1 (%2) makes no curve: the curves are a sketch&apos;s or an intersection curve&apos;s</source>
         <translation>%1 (%2) ma jagħmel l-ebda kurva: il-kurvi huma skeċċ jew kurva intersezzjoni</translation>
     </message>
@@ -2234,10 +2220,6 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 cannot all hold from where the occurrences are, as limits or sizes keep them apart: change a limit or a size, free a motion of one of them, or remove one of them</source>
         <translation>%1 ma jistgħux kollha jżommu minn fejn l-okkorrenzi huma, kif limiti jew daqsijiet iżommuhom separati: bidla limitu jew daqs, ħielsa mozzjoni ta&apos; wieħed minnhom, jew tneħħi wieħed minnhom</translation>
-    </message>
-    <message>
-        <source>%1 cannot be built again with a row&apos;s values: its copies keep its own sizes</source>
-        <translation>%1 ma tistax tinbena mill-ġdid bil-valuri tar-ringiela: il-kopji tagħha jżommu d-daqsijiet tagħha stess</translation>
     </message>
     <message>
         <source>%1 cannot be copied: %2</source>
@@ -10076,10 +10058,6 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: Mudell Flat huwa muri minn vista bażi</translation>
     </message>
     <message>
-        <source>%1: a Flat Pattern view has no projected or section views</source>
-        <translation>%1: fehma Flat Pattern m&apos;għandha l-ebda fehmiet ipproġettati jew sezzjoni</translation>
-    </message>
-    <message>
         <source>%1: a and b are on the same occurrence (%2)</source>
         <translation>%1: a u b huma fuq l-istess istanza (%2)</translation>
     </message>
@@ -10310,10 +10288,6 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1: a live tool turns at a constant speed.</source>
         <translation>%1: għodda ħajjin idur b&apos;veloċità kostanti.</translation>
-    </message>
-    <message>
-        <source>%1: a local section is cut in a base or projected view</source>
-        <translation>%1: taqsima lokali hija maqtugħa f&apos;bażi jew veduta pproġettata</translation>
     </message>
     <message>
         <source>%1: a local section&apos;s depth is picked on another view, one that looks across it</source>
@@ -12368,6 +12342,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
 </translation>
     </message>
     <message>
+        <source>  ASM history: %1 states, not used: the replay was not checked against them, and they did not choose the profiles, edges and bodies the decoded definitions leave open</source>
+        <translation>  Storja ASM: %1 stati, ma nstabitx użata: ir-riproduzzjoni ma ġietx ivverifikata magħhom, u huma ma għażlux il-profili, it-truf u l-korpi li d-definizzjonijiet deċifrati jħallu miftuħa</translation>
+    </message>
+    <message>
         <source>  boxes: %1 of %2 parts within their stored boxes
 </source>
         <translation>  kaxxi: %1 minn %2 partijiet fil-kaxxi maħżuna tagħhom
@@ -12400,6 +12378,18 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation> (jew sa daqs żejjed)</translation>
     </message>
     <message>
+        <source> Diameter Slot</source>
+        <translation> Slott tad-dijametru</translation>
+    </message>
+    <message>
+        <source> Dowel Slot</source>
+        <translation> Slott tal-fidi</translation>
+    </message>
+    <message>
+        <source> Tapped Slot</source>
+        <translation> Slott bil-kamin</translation>
+    </message>
+    <message>
         <source> The setup has no Stock Material: the made tools get no speeds. Set it in Edit Setup, or right-click Stock Material › Make Default for your usual one.</source>
         <translation> Is-setup m&apos;għandu ebda Materjal tal-istokk: l-għodod magħmula ma jieħdu ebda veloċitajiet. Issettjah f&apos;Editja Setup, jew ikklikkja bil-lemin fuq Materjal tal-istokk › Agħmel default għal dak li tuża ta&apos; spiss.</translation>
     </message>
@@ -12412,8 +12402,16 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation> Dan id-disinn għadu ma jaqbilx mal-politika, għalhekk jintlaqgħu biss bidliet lejha.</translation>
     </message>
     <message>
+        <source> This design does not match the policy yet, so only steps toward it or back to how it was are taken.</source>
+        <translation> Dan id-disinn għadu ma jaqbilx mal-politika, għalhekk jittieħdu biss passi lejha jew lura għal kif kien.</translation>
+    </message>
+    <message>
         <source> of opening %1</source>
         <translation> tal-ftuħ %1</translation>
+    </message>
+    <message>
+        <source> the file&apos;s outlines:</source>
+        <translation> il-konturi tal-fajl:</translation>
     </message>
     <message>
         <source>&quot;allowed&quot; of the design policy must be a list</source>
@@ -12452,8 +12450,40 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 %2: ma jsemmi l-ebda korp</translation>
     </message>
     <message>
+        <source>%1 (%2) makes no curve to project; pick a curve feature (an intersection, helix, equation, offset or composite curve and the other curve tools), a cosmetic weld or a Move of curves</source>
+        <translation>%1 (%2) ma toħloqx kurva biex tiġi pproġettata; agħżel karatteristika tal-kurva (kurva ta&apos; intersezzjoni, helix, ekwazzjoni, offset jew komposta u l-għodod l-oħra tal-kurvi), iwweldjar kosmetiku jew Ċaqlaq ta&apos; kurvi</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: a path names a feature that makes one, a curve feature (an intersection, helix, equation, offset or composite curve and the other curve tools), a cosmetic weld or a Move of curves</source>
+        <translation>%1 (%2) ma toħloqx kurva: mogħdija tagħti isem lil karatteristika li toħloq waħda, karatteristika tal-kurva (kurva ta&apos; intersezzjoni, helix, ekwazzjoni, offset jew komposta u l-għodod l-oħra tal-kurvi), iwweldjar kosmetiku jew Ċaqlaq ta&apos; kurvi</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: the curves are a sketch&apos;s curves or a curve feature&apos;s curve</source>
+        <translation>%1 (%2) ma tagħmel l-ebda kurva: il-kurvi huma l-kurvi ta&apos; skeċċ jew il-kurva ta&apos; karatteristika tal-kurva</translation>
+    </message>
+    <message>
         <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
         <translation>%1 (dijametru ewlieni %2 mm, pass %3 mm)</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states after item %3</source>
+        <translation>%1 (l-istorja tal-komponent ta&apos; din in-naħa) %2 stati wara l-oġġett %3</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states after item %3: %4 faces fit the names, kept for the row&apos;s frame</source>
+        <translation>%1 (l-istorja tal-komponent ta&apos; din in-naħa) %2 stati wara l-oġġett %3: %4 faċċati jaqblu mal-ismijiet, miżmuma għall-qafas tar-ringiela</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) %2 states before item %3</source>
+        <translation>%1 (l-istorja tal-komponent ta&apos; din in-naħa) %2 stati qabel l-oġġett %3</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) at item %2</source>
+        <translation>%1 (l-istorja tal-komponent ta&apos; din in-naħa) fl-oġġett %2</translation>
+    </message>
+    <message>
+        <source>%1 (the side&apos;s component&apos;s history) at item %2: %3 faces fit the names, kept for the row&apos;s frame</source>
+        <translation>%1 (l-istorja tal-komponent ta&apos; din in-naħa) fl-oġġett %2: %3 faċċati jaqblu mal-ismijiet, miżmuma għall-qafas tar-ringiela</translation>
     </message>
     <message>
         <source>%1 (the sketch was edited after the item was made, so no region of the sketch is its profile); %2</source>
@@ -12478,6 +12508,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 at an end ties %2 to geometry outside it</source>
         <translation>%1 fi tarf torbot %2 ma’ ġeometrija barra minnu</translation>
+    </message>
+    <message>
+        <source>%1 cannot be built again with %2: its copies keep its own sizes</source>
+        <translation>%1 ma jistax jerġa&apos; jinbena b&apos;%2: il-kopji tiegħu jżommu d-daqsijiet tiegħu stess</translation>
     </message>
     <message>
         <source>%1 cannot be filled with %2, which places it</source>
@@ -12532,6 +12566,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 distanzi jew tulijiet bejn punti barra l-pjan tal-iskeċċ miżmuma bħala d-distanzi tal-fajl fl-ispazju</translation>
     </message>
     <message>
+        <source>%1 does not allow the parameter&apos;s value</source>
+        <translation>%1 ma jippermettix il-valur tal-parametru</translation>
+    </message>
+    <message>
         <source>%1 does not change the work offset within a program.</source>
         <translation>%1 ma tbiddilx l-offset tax-xogħol fi ħdan programm.</translation>
     </message>
@@ -12548,6 +12586,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 ma tistax output manwali G-code hawn. Neħħi l-blokki manwali jew jiġġeneraw kodiċi għal kontrollur ieħor.</translation>
     </message>
     <message>
+        <source>%1 faces the file&apos;s names fit give its %2 where the file&apos;s frame is</source>
+        <translation>%1 faċċati li jaqblu mal-ismijiet tal-fajl jagħtu %2 tiegħu fejn hu l-qafas tal-fajl</translation>
+    </message>
+    <message>
         <source>%1 follows %2, which is not in the pattern %3: its copies would cut into uncut stock. Add %4 to the pattern, or take %5 out of it.</source>
         <translation>%1 isegwi %2, li huwa barra mill-mudell toolpath %3. kopji tiegħu jaqtgħu f&apos;materjal mhux maħdum bil-magni. Żid %4 għall-mudell jew tneħħi %5.</translation>
     </message>
@@ -12560,8 +12602,20 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 isegwi offset; agħżel il-kurvi kollha tal-offset biex tħassarhom flimkien, jew uża Ikkonverti biex Unlinked Sketch Ġeometrija</translation>
     </message>
     <message>
+        <source>%1 follows its original pieces (curve fit %2)</source>
+        <translation>%1 isegwi l-biċċiet oriġinali tiegħu (adattament tal-kurva %2)</translation>
+    </message>
+    <message>
         <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
         <translation>%1 isegwi l-offset %2; agħżel il-kurvi kollha tal-offset biex tħassarhom flimkien, jew uża Ikkonverti biex Unlinked Sketch Ġeometrija</translation>
+    </message>
+    <message>
+        <source>%1 has %2 mm of flute, the spot needs %3 mm from the stock top, %4 mm over the holes&apos; top.</source>
+        <translation>%1 għandu %2 mm ta&apos; xifer li jaqta&apos;, it-tikkjar jeħtieġ %3 mm mill-quċċata tal-blank, %4 mm &apos;l fuq mill-quċċata tat-toqob.</translation>
+    </message>
+    <message>
+        <source>%1 has %2 mm of flute, the spot needs %3 mm.</source>
+        <translation>%1 għandu %2 mm ta&apos; xifer li jaqta&apos;, it-tikkjar jeħtieġ %3 mm.</translation>
     </message>
     <message>
         <source>%1 has %2 values of %3 for %4 triangles</source>
@@ -12648,6 +12702,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 m’għandu ebda daqs fuq l-iskrin: il-pjani u l-assijiet awżiljarji biss iżommu wieħed</translation>
     </message>
     <message>
+        <source>%1 has no solved geometry</source>
+        <translation>%1 m’għandux ġeometrija solvuta</translation>
+    </message>
+    <message>
         <source>%1 has no such thread list</source>
         <translation>%1 m’għandu ebda lista tal-kamini bħal din</translation>
     </message>
@@ -12666,6 +12724,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 has too much detail for a table.</source>
         <translation>%1 għandu wisq dettalji għal mejda.</translation>
+    </message>
+    <message>
+        <source>%1 has two choices of hidden and tangent edges</source>
+        <translation>%1 għandu żewġ għażliet ta&apos; truf moħbija u tanġenzjali</translation>
     </message>
     <message>
         <source>%1 holds %2, which a 3D sketch does not take: hold a point there with Midpoint before the conversion</source>
@@ -12708,8 +12770,16 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 hija kopja ta&apos; sett ta&apos; twaħħil: agħmel mudell mill-ewwel twaħħil tas-sett</translation>
     </message>
     <message>
+        <source>%1 is a cut sheet: its parts are drawn as cut lines</source>
+        <translation>%1 hija folja tal-qtugħ: il-partijiet tagħha jinġibdu bħala linji tal-qtugħ</translation>
+    </message>
+    <message>
         <source>%1 is a face, not a curve: put a point on it</source>
         <translation>%1 huwa faċċata, mhux kurva: poġġi punt fuqha</translation>
+    </message>
+    <message>
+        <source>%1 is a link or a special file</source>
+        <translation>%1 huwa link jew fajl speċjali</translation>
     </message>
     <message>
         <source>%1 is a mirror: a mirror takes &quot;plane&quot;, not &quot;directions&quot; or &quot;axes&quot;</source>
@@ -12718,6 +12788,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 is a mirror; it stays a mirror</source>
         <translation>%1 huwa rifless; jibqa’ rifless</translation>
+    </message>
+    <message>
+        <source>%1 is a number or Auto</source>
+        <translation>%1 huwa numru jew Auto</translation>
     </message>
     <message>
         <source>%1 is a point, not a curve: attach a point to it</source>
@@ -12730,6 +12804,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 is a rectangular pattern; it stays a rectangular pattern</source>
         <translation>%1 huwa mudell rettangolari; jibqa’ mudell rettangolari</translation>
+    </message>
+    <message>
+        <source>%1 is a result of a linked Convert to Curve</source>
+        <translation>%1 huwa r-riżultat ta’ konverżjoni marbuta għal kurva</translation>
+    </message>
+    <message>
+        <source>%1 is a text and cannot be stepped</source>
+        <translation>%1 huwa test u ma jistax jinbidel pass pass</translation>
     </message>
     <message>
         <source>%1 is a user parameter already</source>
@@ -12758,6 +12840,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 is measured between one pick and one second pick</source>
         <translation>%1 jitkejjel bejn għażla waħda u t-tieni għażla</translation>
+    </message>
+    <message>
+        <source>%1 is measured by its sketch and cannot be stepped</source>
+        <translation>%1 jitkejjel mill-iskeċċ tiegħu u ma jistax jinbidel pass pass</translation>
     </message>
     <message>
         <source>%1 is measured on one pick; several are added together as a total length or a total area</source>
@@ -12826,6 +12912,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 mhuwiex tarf tal-mudell: tarf ta&apos; taħlita huwa kurva tal-iskeċċ (&quot;c3&quot;) jew tarf, {&quot;body&quot;, &quot;edge&quot;} jew {&quot;body&quot;, &quot;free_edges&quot;}</translation>
+    </message>
+    <message>
+        <source>%1 is not a path inside the project</source>
+        <translation>%1 mhuwiex path ġewwa l-proġett</translation>
     </message>
     <message>
         <source>%1 is not a point: an attachment&apos;s new source is a point (Replace Reference keeps the kind)</source>
@@ -12908,12 +12998,20 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>trapan taċ-ċentrar ta&apos; %1 mm (magħmul, iċċekkja)</translation>
     </message>
     <message>
+        <source>%1 must be a finite number</source>
+        <translation>%1 irid ikun numru finit</translation>
+    </message>
+    <message>
         <source>%1 must be written in one of G54 to G59.</source>
         <translation>%1 għandu jkun miktub f&apos;waħda minn G54 sa G59.</translation>
     </message>
     <message>
         <source>%1 must be zero or more.</source>
         <translation>%1 għandu jkun żero jew aktar.</translation>
+    </message>
+    <message>
+        <source>%1 names %2, which a linked Convert to Curve computes</source>
+        <translation>%1 jisma %2, li konverżjoni marbuta għal kurva tikkalkula</translation>
     </message>
     <message>
         <source>%1 names a curve: its id is a curve</source>
@@ -12942,6 +13040,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1 of %2 parts&apos; bodies do not lie within the boxes the assembly stores for them</source>
         <translation>il-korpi ta&apos; %1 minn %2 partijiet mhumiex fil-kaxxi li l-assemblaġġ jaħżen għalihom</translation>
+    </message>
+    <message>
+        <source>%1 of its %2 rows left out</source>
+        <translation>%1 mill-%2 ringiet tiegħu tħallew barra</translation>
     </message>
     <message>
         <source>%1 of its curves were left out: their points do not agree</source>
@@ -13016,6 +13118,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 daqsijiet tal-fajl għandhom l-id ta’ daqs ta’ %2 b’valuri oħra (%3): agħżel Żomm l-Eżistenti, Sostitwixxi jew Żomm it-Tnejn</translation>
     </message>
     <message>
+        <source>%1 takes tools 1 to 100 in its spindle; give %2 a number from 1 to 100.</source>
+        <translation>%1 jaċċetta l-għodod minn 1 sa 100 fil-magħżel tiegħu; agħti lil %2 numru minn 1 sa 100.</translation>
+    </message>
+    <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
         <translation>%1 snien jagħlqu madwar il-faċċata, %2 mm bogħod minn xulxin qsim l-iskanalaturi</translation>
     </message>
@@ -13064,12 +13170,20 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>L-operazzjonijiet ta ’%1 għandhom ikunu konsekuttivi fit-twaqqif. %2 huwa bejniethom.</translation>
     </message>
     <message>
+        <source>%1, and its regions keep no box</source>
+        <translation>%1, u r-reġjuni tiegħu ma jżommu l-ebda kaxxa ta&apos; konfini</translation>
+    </message>
+    <message>
         <source>%1: %2 bodies read</source>
         <translation>%1: %2 korpi moqrija</translation>
     </message>
     <message>
         <source>%1: %2 comes within %3 mm of %4.</source>
         <translation>%1: %2 jersaq fi %3 mm minn %4.</translation>
+    </message>
+    <message>
+        <source>%1: %2 has two choices of hidden and tangent edges</source>
+        <translation>%1: %2 għandu żewġ għażliet ta&apos; truf moħbija u tanġenzjali</translation>
     </message>
     <message>
         <source>%1: %2 is no anchor: anchors are points, circles and arcs (their centers) and lines (their midpoints)</source>
@@ -13148,6 +13262,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: inbnew %2 korpi maħżuna</translation>
     </message>
     <message>
+        <source>%1: %2, a number or &quot;auto&quot;</source>
+        <translation>%1: %2, numru jew “auto”</translation>
+    </message>
+    <message>
         <source>%1: %2; the other definitions: %3</source>
         <translation>%1: %2; id-definizzjonijiet l-oħra: %3</translation>
     </message>
@@ -13156,8 +13274,24 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: `image` huwa għal fajls tad-disinn biss: ibgħat `data`, jew `&quot;embedded&quot;: true` ma&apos; `image_sha256`</translation>
     </message>
     <message>
+        <source>%1: a Flat Pattern view has no projected, auxiliary or section views</source>
+        <translation>%1: veduta Mudell ċatt m&apos;għandhiex vedute pproġettati, awżiljarji jew tas-sezzjoni</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not a spline by control points</source>
+        <translation>%1: kurva mhix spline b’punti ta’ kontroll</translation>
+    </message>
+    <message>
+        <source>%1: a curve lists a piece that is not on the path</source>
+        <translation>%1: kurva telenka biċċa li mhijiex fuq il-mogħdija</translation>
+    </message>
+    <message>
         <source>%1: a detail has one letter</source>
         <translation>%1: veduta ta&apos; dettall għandha ittra waħda</translation>
+    </message>
+    <message>
+        <source>%1: a direction applies to sketch curves, not a curve feature&apos;s curve</source>
+        <translation>%1: direzzjoni tapplika għal kurvi tal-iskeċċ, mhux għall-kurva ta’ karatteristika tal-kurva</translation>
     </message>
     <message>
         <source>%1: a library appearance&apos;s texture is embedded in the design: send the image&apos;s `data`</source>
@@ -13168,8 +13302,36 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: il-punt tan-nofs ta’ linja m’għandu l-ebda distanza mil-linja</translation>
     </message>
     <message>
+        <source>%1: a local section is cut in a base, projected or auxiliary view</source>
+        <translation>%1: sezzjoni lokali tinqata&apos; f&apos;veduta bażi, pproġettata jew awżiljarja</translation>
+    </message>
+    <message>
         <source>%1: a part references no files</source>
         <translation>%1: parti ma tirreferi l-ebda fajl</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view has one letter</source>
+        <translation>%1: veduta awżiljarja għandha ittra waħda</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view has one viewing arrow</source>
+        <translation>%1: veduta awżiljarja għandha vleġġa waħda tal-veduta</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view looks along a direction square to its parent&apos;s</source>
+        <translation>%1: veduta awżiljarja tħares tul direzzjoni perpendikulari għal dik tal-ġenitur tagħha</translation>
+    </message>
+    <message>
+        <source>%1: an auxiliary view looks along a unit direction from a point</source>
+        <translation>%1: veduta awżiljarja tħares tul direzzjoni unitarja minn punt</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not a spline by control points</source>
+        <translation>%1: c%2 mhix spline b’punti ta’ kontroll</translation>
+    </message>
+    <message>
+        <source>%1: c%2 lists a piece that is not on the path</source>
+        <translation>%1: c%2 telenka biċċa li mhijiex fuq il-mogħdija</translation>
     </message>
     <message>
         <source>%1: compression failed</source>
@@ -13180,12 +13342,20 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: għandu żewġ proprjetajiet bl-isem %2</translation>
     </message>
     <message>
+        <source>%1: it needs two pieces or more and a spline</source>
+        <translation>%1: jeħtieġ żewġ biċċiet jew aktar u spline</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: il-lista tal-komponenti tiegħu ma ssemmi l-ebda assemblaġġ</translation>
     </message>
     <message>
         <source>%1: its copies stay where they are, no longer bound to their originals</source>
         <translation>%1: il-kopji tiegħu jibqgħu fejn huma, mhux marbutin aktar mal-oriġinali tagħhom</translation>
+    </message>
+    <message>
+        <source>%1: its path along %2, %3</source>
+        <translation>%1: il-passaġġ tagħha jmur tul %2, %3</translation>
     </message>
     <message>
         <source>%1: its revision table (%2 mm wide) does not fit in its frame (%3 mm wide) on a %4 x %5 mm sheet</source>
@@ -13208,12 +13378,28 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: l-istanza %2 ma teżistix</translation>
     </message>
     <message>
+        <source>%1: only a plane can be offset, not a curve feature&apos;s curve</source>
+        <translation>%1: pjan biss jista’ jkollu offset, mhux il-kurva ta’ karatteristika tal-kurva</translation>
+    </message>
+    <message>
         <source>%1: p%2 and p%3 are not consecutive control points of %4</source>
         <translation>%1: p%2 u p%3 mhumiex punti ta’ kontroll konsekuttivi ta’ %4</translation>
     </message>
     <message>
+        <source>%1: piece a curve is not a curve</source>
+        <translation>%1: il-biċċa “kurva” mhix kurva</translation>
+    </message>
+    <message>
+        <source>%1: piece c%2 is not a curve</source>
+        <translation>%1: il-biċċa c%2 mhix kurva</translation>
+    </message>
+    <message>
         <source>%1: points are not consecutive control points of %2</source>
         <translation>%1: il-punti mhumiex punti ta’ kontroll konsekuttivi ta’ %2</translation>
+    </message>
+    <message>
+        <source>%1: position or tangent</source>
+        <translation>%1: pożizzjoni jew tanġent</translation>
     </message>
     <message>
         <source>%1: reading configuration %2</source>
@@ -13968,24 +14154,8 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1[%2]: l-id %3 tintuża darbtejn</translation>
     </message>
     <message>
-        <source>%1a hollow loft that is closed, along a center line or through rails</source>
-        <translation>%1a loft vojta li hija magħluqa, tul linja taċ-ċentru jew permezz tal-linji</translation>
-    </message>
-    <message>
-        <source>%1a hollow loft through more than two sections</source>
-        <translation>%1a loft vojta minn ġewwa permezz ta&apos; aktar minn żewġ sezzjonijiet</translation>
-    </message>
-    <message>
-        <source>%1a surface loft through sections with holes</source>
-        <translation>%1a loft wiċċ permezz sezzjonijiet bit-toqob</translation>
-    </message>
-    <message>
         <source>%1bounding box %2 to %3, size %4 x %5 x %6 mm</source>
         <translation>%1kaxxa tal-qsim %2 sa %3, daqs %4 x %5 x %6 mm</translation>
-    </message>
-    <message>
-        <source>%1end conditions of a hollow loft</source>
-        <translation>%1kondizzjonijiet tat-tmiem ta&apos; loft vojta</translation>
     </message>
     <message>
         <source>%1rows that leave out copies of sheet metal features</source>
@@ -14896,6 +15066,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Kurva mhijiex linja: Sketch Fillet jarrotonda l-kantunieri tal-linji</translation>
     </message>
     <message>
+        <source>A curve is not a spline by control points</source>
+        <translation>Kurva mhix spline b’punti ta’ kontroll</translation>
+    </message>
+    <message>
         <source>A curve is not a spline: points are inserted into splines only</source>
         <translation>Kurva mhijiex spline: punti jiddaħħlu biss f&apos;splines</translation>
     </message>
@@ -15078,6 +15252,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>A face of %1 has no normal</source>
         <translation>A faċċata tal-%1 m&apos;għandha l-ebda normali</translation>
+    </message>
+    <message>
+        <source>A face of the operation cannot be meshed.</source>
+        <translation>Wiċċ tal-operazzjoni ma jistax isir f&apos;malja.</translation>
     </message>
     <message>
         <source>A face of the operation cannot be read.</source>
@@ -17180,8 +17358,24 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>C:/Program Files/KiCad</translation>
     </message>
     <message>
+        <source>CAM machine</source>
+        <translation>magna CAM</translation>
+    </message>
+    <message>
+        <source>CAM post</source>
+        <translation>post-proċessur CAM</translation>
+    </message>
+    <message>
         <source>CAM setups</source>
         <translation>CAM setups</translation>
+    </message>
+    <message>
+        <source>CBORE SLOT for </source>
+        <translation>Slott bil-counterbore għal </translation>
+    </message>
+    <message>
+        <source>CBORE for </source>
+        <translation>Counterbore għal </translation>
     </message>
     <message>
         <source>CC BY 4.0</source>
@@ -17222,6 +17416,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>CRC-32 mismatch in %1</source>
         <translation>Nuqqas ta’ qbil CRC-32 f’%1</translation>
+    </message>
+    <message>
+        <source>CSK SLOT for </source>
+        <translation>Slott bil-countersink għal </translation>
+    </message>
+    <message>
+        <source>CSK for </source>
+        <translation>Countersink għal </translation>
     </message>
     <message>
         <source>CW Edge-</source>
@@ -17434,6 +17636,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Choose a value by its one-based index</source>
         <translation>Agħżel valur mill-indiċi tiegħu bbażat fuq wieħed</translation>
+    </message>
+    <message>
+        <source>Choose at least one unused item to remove.</source>
+        <translation>Agħżel mill-anqas oġġett wieħed mhux użat li trid tneħħi.</translation>
     </message>
     <message>
         <source>Choose between two values</source>
@@ -18502,6 +18708,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Editja l-Konfigurazzjonijiet</translation>
     </message>
     <message>
+        <source>Edit Convert to Curve in %1</source>
+        <translation>Editja l-Konverżjoni għal Kurva f’%1</translation>
+    </message>
+    <message>
         <source>Edit Dimension</source>
         <translation>Dimensjoni Editja</translation>
     </message>
@@ -18582,6 +18792,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Editja l-ħsad fuq %1 ta&apos; %2</translation>
     </message>
     <message>
+        <source>Edit hidden and tangent edges in view %1 of %2</source>
+        <translation>Editja t-truf moħbija u tanġenzjali fil-veduta %1 ta&apos; %2</translation>
+    </message>
+    <message>
         <source>Edit in Place</source>
         <translation>Editja fil-Post</translation>
     </message>
@@ -18620,6 +18834,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Edit part %1 of %2</source>
         <translation>Editja parti %1 ta&apos; %2</translation>
+    </message>
+    <message>
+        <source>Edit rectangle %1 of %2</source>
+        <translation>Immodifika r-rettangolu %1 ta&apos; %2</translation>
     </message>
     <message>
         <source>Edit revision %1 of %2</source>
@@ -19562,6 +19780,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
         <translation>Ġeometrija biss: il slicer iżomm printer tagħha stess, proċess u filamenti.</translation>
+    </message>
+    <message>
+        <source>Getting the files</source>
+        <translation>Qed jinkisbu l-fajls</translation>
     </message>
     <message>
         <source>Give a tool and a machine, or an operation&apos;s setup.</source>
@@ -20586,6 +20808,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Komponent marbut, għalhekk huwa jitħalla barra; iċċekkjah biex timmaniġġja din l-okkorrenza f&apos;dan l-assemblaġġ biss. Id-disinn tiegħu jibqa&apos; kif inhu.</translation>
     </message>
     <message>
+        <source>Linked needs Keep Originals: a linked spline follows the original pieces, which must stay</source>
+        <translation>Marbut jeħtieġ Żomm l-oriġinali: spline marbut isegwi l-biċċiet oriġinali, li jridu jibqgħu</translation>
+    </message>
+    <message>
         <source>List the bodies: name the piece if it is wanted, or join or remove it if the split was not intended.</source>
         <translation>Elenka l-korpi: isem il-biċċa jekk ikun meħtieġ, jew jingħaqdu jew tneħħi jekk il-qsim ma kienx intenzjonat.</translation>
     </message>
@@ -20858,6 +21084,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Devjazzjoni massima: %1 mm (MitCad sa STEP %2 mm, STEP sa MitCad %3 mm)</translation>
     </message>
     <message>
+        <source>Maximum Control Points</source>
+        <translation>Massimu ta&apos; punti ta&apos; kontroll</translation>
+    </message>
+    <message>
         <source>Maximum service temperature</source>
         <translation>Temperatura massima tas-servizz</translation>
     </message>
@@ -20964,6 +21194,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>MitCad Cloud answered with a link elsewhere</source>
         <translation>MitCad Cloud wieġbu b&apos;rabta x&apos;imkien ieħor</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud answered with an address that is not its own</source>
+        <translation>MitCad Cloud wieġeb b’indirizz li mhuwiex tiegħu</translation>
     </message>
     <message>
         <source>MitCad Cloud answered with an error</source>
@@ -21298,6 +21532,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Ċaqlaq il-muntaġġ ta&apos; %1</translation>
     </message>
     <message>
+        <source>Move to origin and Find Repeated Parts cannot both be part of one import</source>
+        <translation>Mexxi għall-oriġini u Sib Partijiet ripetuti ma jistgħux it-tnejn ikunu parti minn importazzjoni waħda</translation>
+    </message>
+    <message>
         <source>Move view %1 of %2</source>
         <translation>Jidher %1 tal-%2</translation>
     </message>
@@ -21588,6 +21826,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>No spot drill or chamfer mill for a Ø%1 spot in the places searched: the spotting is made without a tool.</source>
         <translation>Ebda trapan taċ-ċentrar jew frża taċ-ċamfrina għal ċentrar Ø%1 fil-postijiet li nstabu fit-tfittxija: iċ-ċentrar isir mingħajr għodda.</translation>
+    </message>
+    <message>
+        <source>No spot drill or chamfer mill with flutes long enough for a Ø%1 spot: %2</source>
+        <translation>L-ebda trapan taċ-ċentru jew frieża tal-chamfer bi xifer twil biżżejjed għal tikkjar Ø%1: %2</translation>
     </message>
     <message>
         <source>No support under bridges</source>
@@ -21902,6 +22144,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Biss fi MitCad %1 mm3, biss fi STEP %2 mm3, differenza relattiva %3</translation>
     </message>
     <message>
+        <source>Only open is served here.</source>
+        <translation>Hawnhekk jiġi servut biss il-ftuħ.</translation>
+    </message>
+    <message>
         <source>Only projects and designs have tags.</source>
         <translation>Proġetti u disinji biss għandhom tags.</translation>
     </message>
@@ -21928,6 +22174,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Opened last: %1</source>
         <translation>Miftuħa aħħar: %1</translation>
+    </message>
+    <message>
+        <source>Optimize Design</source>
+        <translation>Ottimizza d-disinn</translation>
     </message>
     <message>
         <source>Order Parameter Group %1</source>
@@ -22220,6 +22470,18 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Physical Properties Precision</source>
         <translation>Proprjetajiet fiżiċi Preċiżjoni</translation>
+    </message>
+    <message>
+        <source>Piano destro</source>
+        <translation>Pjan tal-lemin</translation>
+    </message>
+    <message>
+        <source>Piano frontale</source>
+        <translation>Pjan ta&apos; quddiem</translation>
+    </message>
+    <message>
+        <source>Piano superiore</source>
+        <translation>Pjan ta&apos; fuq</translation>
     </message>
     <message>
         <source>Pick an origin plane, associative construction plane or stable face so placement follows the model.</source>
@@ -23386,6 +23648,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Sostitwixxi b&apos;%1</translation>
     </message>
     <message>
+        <source>Replaces the bodies of earlier features: changes before it do not show</source>
+        <translation>Jissostitwixxi l-korpi ta&apos; karatteristiċi preċedenti: il-bidliet qabilha ma jidhrux</translation>
+    </message>
+    <message>
         <source>Replayed %1 after the newer ones on %2</source>
         <translation>Replayed %1 wara l-aktar ġodda dawk fuq %2</translation>
     </message>
@@ -24546,6 +24812,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Il-korp inqasam f’biċċa magħluqa waħda (%1 mm³)</translation>
     </message>
     <message>
+        <source>Spots left out: %1 of %2. T%3 has %4 mm of flute, the deepest spot needs %5 mm from the stock top. Choose a spot tool with longer flutes.</source>
+        <translation>Tikkjar mhux inkluż: %1 minn %2. T%3 għandu %4 mm ta&apos; xifer li jaqta&apos;, l-iktar tikkjar fond jeħtieġ %5 mm mill-quċċata tal-blank. Agħżel għodda tat-tikkjar bi xifer itwal.</translation>
+    </message>
+    <message>
         <source>Square root, retaining compatible units</source>
         <translation>Għerq kwadru, iżommu unitajiet kompatibbli</translation>
     </message>
@@ -24926,6 +25196,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Dik l-operazzjoni mhijiex fil-programm tas-setup: hija soppressa jew f&apos;setup ieħor.</translation>
     </message>
     <message>
+        <source>The %1 %2 is in use: nothing was removed.</source>
+        <translation>Qed jintuża: %1 %2; ma tneħħa xejn.</translation>
+    </message>
+    <message>
         <source>The %1 elements of %2 not built as features: %3 meshes (of the geometry the file keeps, the reference&apos;s bodies or saved meshes) and %4 boxes (a family type&apos;s box at its instance&apos;s transform, or the element&apos;s box; %5 hidden); the import report&apos;s element lines say why</source>
         <translation>Il-%1 element ta&apos; %2 mhux mibnija bħala karatteristiċi: %3 malji (tal-ġeometrija li l-fajl iżomm, il-korpi tar-referenza jew malji salvati) u %4 kaxxa (kaxxa tat-tip tal-familja fit-trasformazzjoni tal-istanza tagħha, jew il-kaxxa tal-element; %5 moħbija); il-linji tal-element tar-rapport tal-importazzjoni jgħidu għalfejn</translation>
     </message>
@@ -25038,6 +25312,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Id-Dijametru Minimu tar-Rampa għandu jkun aktar minn 0.</translation>
     </message>
     <message>
+        <source>The Mode is Joints: components move only along their joints, assembly constraints and rigid groups. Choose Full under Mode to move this component freely.</source>
+        <translation>Il-Modalità hija Ġonot: il-komponenti jiċċaqalqu biss tul il-ġonot, ir-restrizzjonijiet tal-assemblaġġ u l-gruppi riġidi tagħhom. Agħżel Sħiħ taħt Modalità biex iċċaqlaq dan il-komponent liberament.</translation>
+    </message>
+    <message>
+        <source>The Mode is Play, which keeps no change of the design: choose Joints or Full under Mode to keep moves of components.</source>
+        <translation>Il-Modalità hija Prova, li ma żżomm l-ebda bidla fid-disinn: agħżel Ġonot jew Sħiħ taħt Modalità biex iżżomm iċ-ċaqliq tal-komponenti.</translation>
+    </message>
+    <message>
         <source>The No-Engagement Feedrate must be more than 0.</source>
         <translation>Il-veloċità tal-avvanz mingħajr kuntatt trid tkun akbar minn 0.</translation>
     </message>
@@ -25062,6 +25344,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Il-Router Edge l-operazzjoni runs ma tkunx mibnija jew fallew: jiffissaw dan jew jimxu l-markatur timeline għadda minnha.</translation>
     </message>
     <message>
+        <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
+        <translation>It-tikkjar mhux inkluż: T%1 għandu %2 mm ta&apos; xifer li jaqta&apos;, it-tikkjar jeħtieġ %3 mm mill-quċċata tal-blank. Agħżel għodda tat-tikkjar bi xifer itwal.</translation>
+    </message>
+    <message>
         <source>The Stock Offset must be zero or more.</source>
         <translation>L-Istokk Offset għandu jkun żero jew aktar.</translation>
     </message>
@@ -25084,6 +25370,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>The X limit must not be negative.</source>
         <translation>Il-limitu X ma għandux ikun negattiv.</translation>
+    </message>
+    <message>
+        <source>The added material fills a relief beside a bend: the relief is cut again, so the body stays sheet metal.</source>
+        <translation>Il-materjal miżjud jimla rilaxx ħdejn liwja: ir-rilaxx jinqata&apos; mill-ġdid, biex il-korp jibqa&apos; folja tal-metall.</translation>
+    </message>
+    <message>
+        <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
+        <translation>Il-materjal miżjud jaħbat ma&apos; ħajt ieħor tal-folja mingħajr liwja bejniethom: jinqatta&apos; minn dak il-ħajt bid-distakk tal-kantuniera tal-folja, il-ħxuna tal-folja, biex il-korp jibqa&apos; folja tal-metall.</translation>
     </message>
     <message>
         <source>The angle must be a number.</source>
@@ -25466,6 +25760,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Id-disinn</translation>
     </message>
     <message>
+        <source>The design cannot be read to find what it uses.</source>
+        <translation>Id-disinn ma jistax jinqara biex jinstab dak li juża.</translation>
+    </message>
+    <message>
+        <source>The design has no %1 %2.</source>
+        <translation>Id-disinn m’għandu l-ebda %1 %2.</translation>
+    </message>
+    <message>
         <source>The design has no feature</source>
         <translation>Id-disinn m&apos;għandu l-ebda karatteristika</translation>
     </message>
@@ -25514,6 +25816,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Id-disinn kien immudellat b&apos;%1 up u l-importazzjoni twaqqfet qabel ma ġiet mibdula biex toqgħod fuq Z sa, hekk li tinsab kif kienet immudellata; Reorient Disinn idawwar dan</translation>
     </message>
     <message>
+        <source>The design&apos;s policy keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
+        <translation>Il-politika tad-disinn ma żżomm l-ebda ċaqliq tal-komponenti tiegħu: jistgħu jitqiegħdu biss f’poża għas-sessjoni. L-issettjar tagħha Moviment f’Politika tad-Disinn … jippermetti aktar.</translation>
+    </message>
+    <message>
+        <source>The design&apos;s policy lets its components move only along their joints, assembly constraints and rigid groups. Its Movement setting in Design Policy… allows more.</source>
+        <translation>Il-politika tad-disinn tħalli l-komponenti tiegħu jiċċaqalqu biss tul il-ġonot, ir-restrizzjonijiet tal-assemblaġġ u l-gruppi riġidi tagħhom. L-issettjar tagħha Moviment f’Politika tad-Disinn … jippermetti aktar.</translation>
+    </message>
+    <message>
         <source>The designs in this library are licensed under %1.
 The license&apos;s text: https://spdx.org/licenses/%2.html
 </source>
@@ -25524,6 +25834,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>The dovetail bit&apos;s sides meet below its cutting length: make it shorter or its angle smaller.</source>
         <translation>Il-ġnub tal-bit tad-dawra jiltaqgħu taħt it-tul tat-tqattigħ tiegħu: agħmluha iqsar jew l-angolu tagħha iżgħar.</translation>
+    </message>
+    <message>
+        <source>The drag would move a component that no joint holds. %1</source>
+        <translation>It-tiġbid jiċċaqlaq komponent li l-ebda ġonta ma żżommu. %1</translation>
     </message>
     <message>
         <source>The drawing does not show the sheet&apos;s edge: the frame is placed in the middle of a sheet of size %1.</source>
@@ -25670,8 +25984,16 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Il-faċċata ma tistax tinfirex ċatta: ma għandhiex kontur.</translation>
     </message>
     <message>
+        <source>The face has no direction to be seen along.</source>
+        <translation>Il-faċċata m’għandha l-ebda direzzjoni biex tidher tulha.</translation>
+    </message>
+    <message>
         <source>The face is curved two ways, as a sphere or a torus is, so it cannot be laid flat without stretching: Export Face as DXF takes a flat, cylindrical or conical face.</source>
         <translation>Il-faċċata hija mgħawwġa fiż-żewġ direzzjonijiet, bħal sfera jew toru, għalhekk ma tistax tinfirex ċatta mingħajr ma titġebbed: Esportazzjoni Face bħala DXF taċċetta faċċata ċatta, ċilindrika jew konika.</translation>
+    </message>
+    <message>
+        <source>The face is no longer on its body.</source>
+        <translation>Il-faċċata m’għadhiex fuq il-korp tagħha.</translation>
     </message>
     <message>
         <source>The face or plane the flange&apos;s angle is measured from does not run along the flange&apos;s edge; pick one parallel to the edge.</source>
@@ -25694,12 +26016,24 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Il-korp tal-faċċata m&apos;għadux hemm.</translation>
     </message>
     <message>
+        <source>The face&apos;s body is no longer in the design.</source>
+        <translation>Il-korp tal-faċċata m’għadux fid-disinn.</translation>
+    </message>
+    <message>
+        <source>The face&apos;s edges cannot be read: %1.</source>
+        <translation>It-truf tal-faċċata ma jistgħux jinqraw: %1.</translation>
+    </message>
+    <message>
         <source>The faces are too close together for a Full Radius double bend: they must lie more than the sheet&apos;s thickness apart.</source>
         <translation>Il-faċċati huma wisq qrib flimkien għal liwi doppju Full Radius: dawn għandhom jinstabu aktar minn ħxuna tal-folja separati.</translation>
     </message>
     <message>
         <source>The faces around lie on the same surfaces as the deleted faces and close over them, so the body&apos;s shape is unchanged: only the edges around the deleted faces are gone.</source>
         <translation>Il-faċċati madwar jinsabu fuq l-istess faċċati bħall-wiċċ imħassar u jingħalqu fuqhom, sabiex il-forma tal-korp ma tinbidilx: biss it-truf madwar l-uċuh imħassra huma nieqsa.</translation>
+    </message>
+    <message>
+        <source>The faces picked as the Boundary cover no area seen from above (walls seen edge-on): pick faces that face up or down, or a sketch profile.</source>
+        <translation>L-uċuħ magħżula bħala l-fruntiera ma jkopru l-ebda erja meta tħares minn fuq (ħitan li jidhru mit-tarf): agħżel uċuħ li jħarsu &apos;l fuq jew &apos;l isfel, jew profil tal-iskeċċ.</translation>
     </message>
     <message>
         <source>The faces&apos; edges lie where no double bend of at most 90 degrees reaches from one to the other; move a face, or choose another shape.</source>
@@ -25752,6 +26086,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>The file is not a machine file.</source>
         <translation>Il-fajl mhuwiex fajl tal-magna.</translation>
+    </message>
+    <message>
+        <source>The file&apos;s history was not used: it did not choose the profiles, edges and bodies the decoded definitions leave open, so the replay may differ from the file.</source>
+        <translation>L-istorja tal-fajl ma ntużatx: ma għażlitx il-profili, it-truf u l-korpi li d-definizzjonijiet deċifrati jħallu miftuħa, għalhekk ir-riproduzzjoni tista&apos; tkun differenti mill-fajl.</translation>
     </message>
     <message>
         <source>The finish feedrate must be more than zero.</source>
@@ -26466,6 +26804,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Id-daqs tal-paġna mhux validu.</translation>
     </message>
     <message>
+        <source>The parameter it refers to is %1; shown as written</source>
+        <translation>Il-parametru li jirreferi għalih huwa %1; muri kif inkiteb</translation>
+    </message>
+    <message>
+        <source>The parameters refer to each other: nothing was removed.</source>
+        <translation>Il-parametri jirreferu għal xulxin: ma tneħħa xejn.</translation>
+    </message>
+    <message>
         <source>The part cannot be cut at the contour&apos;s depths to check its leads and its tangential extension.</source>
         <translation>Il-parti ma tistax titqatta&apos; fil-fond tal-kontur biex tiċċekkja l-linji tagħha u l-estensjoni tanġenzjali tagħha.</translation>
     </message>
@@ -26662,6 +27008,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Il-profil tal-punti %1 għandu aktar minn punti %2.</translation>
     </message>
     <message>
+        <source>The policy of the component that holds it keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
+        <translation>Il-politika tal-komponent li jżommu ma żżomm l-ebda ċaqliq tal-komponenti tiegħu: jistgħu jitqiegħdu biss f’poża għas-sessjoni. L-issettjar tagħha Moviment f’Politika tad-Disinn … jippermetti aktar.</translation>
+    </message>
+    <message>
+        <source>The policy of the component that holds it lets its components move only along their joints, assembly constraints and rigid groups. Its Movement setting in Design Policy… allows more.</source>
+        <translation>Il-politika tal-komponent li jżommu tħalli l-komponenti tiegħu jiċċaqalqu biss tul il-ġonot, ir-restrizzjonijiet tal-assemblaġġ u l-gruppi riġidi tagħhom. L-issettjar tagħha Moviment f’Politika tad-Disinn … jippermetti aktar.</translation>
+    </message>
+    <message>
         <source>The post file cannot be written: %1</source>
         <translation>Il-fajl post ma jistgħux jinkitbu: %1</translation>
     </message>
@@ -26778,8 +27132,16 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Il-politika tad-disinn tal-proġett tippermetti biss disinji tal-%1 %2: disinn ġdid ma jistax jibda bħala %3.</translation>
     </message>
     <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: redoing this step would allow %3, which the %4 preset does not.</source>
+        <translation>Il-politika tad-disinn tal-proġett tippermetti biss disinji tal-%1 %2: li terġa&apos; tagħmel dan il-pass tippermetti %3, li l-preset %4 ma tippermettix.</translation>
+    </message>
+    <message>
         <source>The project&apos;s design policy allows only designs of the %1 %2: this change would allow %3, which the %4 preset does not.</source>
         <translation>Il-politika tad-disinn tal-proġett tippermetti biss disinji tal-%1 %2: din il-bidla tippermetti %3, li l-preset %4 ma tippermettix.</translation>
+    </message>
+    <message>
+        <source>The project&apos;s design policy allows only designs of the %1 %2: undoing this step would allow %3, which the %4 preset does not.</source>
+        <translation>Il-politika tad-disinn tal-proġett tippermetti biss disinji tal-%1 %2: li tneħħi dan il-pass tippermetti %3, li l-preset %4 ma tippermettix.</translation>
     </message>
     <message>
         <source>The project&apos;s own author was removed</source>
@@ -27526,6 +27888,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>M&apos;hemm ebda kopja %1: il-mudell għandu %2 kopji.</translation>
     </message>
     <message>
+        <source>There is no kind of unused item called %1: the kinds are %2.</source>
+        <translation>M’hemm l-ebda tip ta’ oġġett mhux użat bl-isem %1: it-tipi huma %2.</translation>
+    </message>
+    <message>
         <source>There is no operation %1.</source>
         <translation>M&apos;hemm ebda operazzjoni %1.</translation>
     </message>
@@ -27662,12 +28028,28 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Dan il-kors mhux disponibbli.</translation>
     </message>
     <message>
+        <source>This design&apos;s project is not public, so it is not opened without a copy.</source>
+        <translation>Il-proġett ta’ dan id-disinn mhuwiex pubbliku, għalhekk ma jinfetaħx mingħajr kopja.</translation>
+    </message>
+    <message>
+        <source>This download link has expired. Open the design again.</source>
+        <translation>Dan il-link tat-tniżżil skada. Iftaħ id-disinn mill-ġdid.</translation>
+    </message>
+    <message>
         <source>This drawing has no lines: it holds no frame or title block to make a template of.</source>
         <translation>Dan it-tpinġija m&apos;għandu l-ebda linji: ma jżomm l-ebda qafas jew blokk titolu biex tagħmel mudell ta.</translation>
     </message>
     <message>
         <source>This drawing&apos;s sheet is too small or too large for a MitCad sheet (10 mm to 10 m a side).</source>
         <translation>Il-folja ta&apos; dan it-tpinġija hija żgħira wisq jew kbira wisq għal folja MitCad (10 mm sa 10 m kull naħa).</translation>
+    </message>
+    <message>
+        <source>This face cannot be written alone: %1.</source>
+        <translation>Din il-faċċata ma tistax tinkiteb waħedha: %1.</translation>
+    </message>
+    <message>
+        <source>This face is not flat: This face only writes a flat face&apos;s own outline.</source>
+        <translation>Din il-faċċata mhijiex ċatta: Din il-faċċata biss tikteb il-kontorn stess ta’ faċċata ċatta.</translation>
     </message>
     <message>
         <source>This file is a damaged archive: MitCad cannot read what it holds.</source>
@@ -27866,6 +28248,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>Too Many Requests</source>
         <translation>Ħafna Talbiet</translation>
+    </message>
+    <message>
+        <source>Too many designs opened today without an account.</source>
+        <translation>Wisq disinji nfetħu llum mingħajr kont.</translation>
     </message>
     <message>
         <source>Took theirs: %1</source>
@@ -28592,6 +28978,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Uża l-programm git installat huwa fuq (Għodod &gt; Libreriji...), iżda l-ebda programm git ma nstab. Installa git (fuq Windows, Git għall-Windows mill-https://git-scm.com), jew itfi s-setting: libreriji fuq https:// jinġabru mingħajrha.</translation>
     </message>
     <message>
+        <source>Use view style in view %1 of %2</source>
+        <translation>Uża l-istil tal-veduta fil-veduta %1 ta&apos; %2</translation>
+    </message>
+    <message>
         <source>User Defined</source>
         <translation>Definit mill-Utent</translation>
     </message>
@@ -29016,12 +29406,20 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>`dependents` ingħata ma’ `suppressed: false`. Il-karatteristiċi li jużawh jiġu attivati waħda waħda</translation>
     </message>
     <message>
+        <source>`movement` must be free, joints or play</source>
+        <translation>`movement` irid ikun free, joints jew play</translation>
+    </message>
+    <message>
         <source>`of` goes with `at`</source>
         <translation>`of` jintuża ma’ `at`</translation>
     </message>
     <message>
         <source>`parts` chooses parts of a linked design file; one part of a library design of several parts is `library.part`</source>
         <translation>`parts` jagħżel partijiet ta&apos; fajl tad-disinn marbut; parti waħda minn disinn tal-librerija ta&apos; diversi partijiet hija `library.part`</translation>
+    </message>
+    <message>
+        <source>`refs` gives one reference, or null, for each of its four corners</source>
+        <translation>`refs` jagħti referenza waħda, jew null, għal kull wieħed mill-erba&apos; rkejjen tiegħu</translation>
     </message>
     <message>
         <source>`refs` gives one reference, or null, for each of its points</source>
@@ -29730,6 +30128,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
         <translation>a T jieħu Near Side, Far Side jew Pjazza: tmiem %1 ta %2 jiltaqa&apos; mal-ġenb tal %3</translation>
+    </message>
+    <message>
+        <source>a Taper Angle is not taken with the Parallel orientation, which keeps the profile&apos;s direction along the path: set Orientation to Perpendicular or the Taper Angle to 0</source>
+        <translation>angolu taper ma jintużax mal-orjentazzjoni Parallel, li żżomm id-direzzjoni tal-profil tul il-mogħdija: issettja l-Orjentazzjoni għal Perpendikulari jew l-Angolu taper għal 0</translation>
     </message>
     <message>
         <source>a URDF package is written from the whole design (export_urdf)</source>
@@ -31040,6 +31442,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>kaxxa tal-iċċekkjar hija għal Boolean, u dan huwa %1</translation>
     </message>
     <message>
+        <source>a choice of hidden and tangent edges chooses hidden or tangent edges</source>
+        <translation>għażla ta&apos; truf moħbija u tanġenzjali tagħżel truf moħbija jew tanġenzjali</translation>
+    </message>
+    <message>
+        <source>a choice of hidden and tangent edges names a body or an occurrence</source>
+        <translation>għażla ta&apos; truf moħbija u tanġenzjali tindika korp jew istanza</translation>
+    </message>
+    <message>
         <source>a chosen body is not in the design at the end of its timeline: untick it</source>
         <translation>korp magħżul mhuwiex fid-disinn fi tmiem il-linja taż-żmien tiegħu: neħħi l-marka</translation>
     </message>
@@ -31154,6 +31564,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a circular pattern has one count, got %1</source>
         <translation>mudell ċirkolari għandu għadd wieħed, ltqajna %1</translation>
+    </message>
+    <message>
+        <source>a circular pattern&apos;s copy placed by hand takes angles, not offsets</source>
+        <translation>kopja mqiegħda bl-idejn ta&apos; mudell ċirkolari tieħu angoli, mhux offsets</translation>
     </message>
     <message>
         <source>a clearance applies only when the operation is Cut</source>
@@ -31704,6 +32118,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>intervall contour ta&apos; %1 mm jagħmel livelli %2, aktar mill-%3 magħmula f&apos;daqqa: jagħżlu intervall ikbar</translation>
     </message>
     <message>
+        <source>a contour it lists does not close</source>
+        <translation>kontorn li jelenka ma jingħalaqx</translation>
+    </message>
+    <message>
         <source>a contour line (%1 mm) is not longer than the setbacks of its bends (%2 mm)</source>
         <translation>linja tal-kontorn (%1 mm) ma tkunx itwal mis-setbacks tal-liwi tagħha (%2 mm)</translation>
     </message>
@@ -31716,8 +32134,24 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>linja tal-kontorn hija qasira wisq għal ħajt iċċentrat fuqha: il-wiċċi tal-kantunieri tagħha jaqsmu</translation>
     </message>
     <message>
+        <source>a contour names a curve the sketch no longer has</source>
+        <translation>kontorn jsemmi kurva li l-iskeċċ m&apos;għandux iktar</translation>
+    </message>
+    <message>
         <source>a contour of a glyph the text does not have</source>
         <translation>kontur ta’ glif li t-test ma jkollux</translation>
+    </message>
+    <message>
+        <source>a contour roll about an axis needs its rolled angle</source>
+        <translation>roll tal-kontur madwar assi jeħtieġ l-angolu tar-roll tiegħu</translation>
+    </message>
+    <message>
+        <source>a contour roll along a path has no rolled angle: the path&apos;s arcs give its turns</source>
+        <translation>roll tal-kontur tul mogħdija m’għandux angolu tar-roll: l-arkati tal-mogħdija jagħtu l-bidliet fid-direzzjoni tiegħu</translation>
+    </message>
+    <message>
+        <source>a contour roll along a path makes a sheet of its own: it does not join another sheet&apos;s edge</source>
+        <translation>roll tal-kontur tul mogħdija jagħmel folja tiegħu stess: ma jingħaqadx max-xifer ta’ folja oħra</translation>
     </message>
     <message>
         <source>a contour roll is not rebuilt by the sheet construction</source>
@@ -31734,6 +32168,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a contour roll needs a profile of at least one sketch line or arc</source>
         <translation>romblu tal-kontur jeħtieġ profil ta’ mill-inqas linja jew ark ta’ skeċċ wieħed</translation>
+    </message>
+    <message>
+        <source>a contour roll needs an axis line to turn about, or a path to run along</source>
+        <translation>roll tal-kontur jeħtieġ linja ta’ assi biex iduru madwarha, jew mogħdija biex jimxi tulha</translation>
+    </message>
+    <message>
+        <source>a contour roll turns about an axis or runs along a path, not both</source>
+        <translation>roll tal-kontur idur madwar assi jew jimxi tul mogħdija, mhux it-tnejn</translation>
     </message>
     <message>
         <source>a contour roll&apos;s material lies on one side of its profile, right or left</source>
@@ -31812,6 +32254,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>kopja f&apos;%1</translation>
     </message>
     <message>
+        <source>a copy is placed by hand twice</source>
+        <translation>kopja titqiegħed bl-idejn darbtejn</translation>
+    </message>
+    <message>
         <source>a copy its multistory stair places on level %1 (stair %2): it moved %3 mm up</source>
         <translation>kopja tal-postijiet tat-taraġ multistory tagħha fuq il-livell %1 (turġien %2): hija mċaqalqa %3 mm sa</translation>
     </message>
@@ -31846,6 +32292,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a copy out of range</source>
         <translation>kopja barra mill-medda</translation>
+    </message>
+    <message>
+        <source>a copy placed by hand has more offsets than the pattern has directions</source>
+        <translation>kopja mqiegħda bl-idejn għandha aktar offsets milli l-mudell għandu direzzjonijiet</translation>
+    </message>
+    <message>
+        <source>a copy placed by hand has steps along %1 directions, the pattern has %2</source>
+        <translation>kopja mqiegħda bl-idejn għandha passi tul %1 direzzjonijiet, il-mudell għandu %2</translation>
     </message>
     <message>
         <source>a copy reaches before the start</source>
@@ -32076,6 +32530,18 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>kurva ma tingħaqadx mal-oħrajn: il-kurvi tal-mogħdija ta&apos; skeċċ 3D jingħaqdu biss f&apos;punt komuni jew f&apos;punti magħmula koinċidentali</translation>
     </message>
     <message>
+        <source>a curve feature&apos;s curve is extruded along a direction of its own</source>
+        <translation>il-kurva ta&apos; karatteristika tal-kurva tiġi estrudata tul direzzjoni tagħha stess</translation>
+    </message>
+    <message>
+        <source>a curve feature&apos;s curve lies in no sketch plane to project the axis into: turn it about the axis as it is</source>
+        <translation>il-kurva ta&apos; karatteristika tal-kurva ma tinsab fl-ebda pjan tal-iskeċċ li fih tiġi proġettata l-assi: dawwarha madwar l-assi kif inhi</translation>
+    </message>
+    <message>
+        <source>a curve feature&apos;s curve lies in no sketch plane: give the direction to extrude it along</source>
+        <translation>il-kurva ta&apos; karatteristika tal-kurva ma tinsab fl-ebda pjan tal-iskeċċ: agħti d-direzzjoni li tul tagħha tiġi estrudata</translation>
+    </message>
+    <message>
         <source>a curve has no solved geometry</source>
         <translation>kurva m&apos;għandha l-ebda ġeometrija solvuta</translation>
     </message>
@@ -32178,6 +32644,22 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a curve of the cross-section is not a straight line: sketch curve %1</source>
         <translation>kurva tas-sezzjoni trasversali mhijiex linja dritta: skeċċ tal-kurva %1</translation>
+    </message>
+    <message>
+        <source>a curve of the path has no length</source>
+        <translation>kurva tal-mogħdija m’għandhiex tul</translation>
+    </message>
+    <message>
+        <source>a curve of the path is no longer in its sketch</source>
+        <translation>kurva tal-mogħdija m’għadhiex fl-iskeċċ tagħha</translation>
+    </message>
+    <message>
+        <source>a curve of the path is not a line or an arc: a contour roll&apos;s path is made of lines and arcs joined end to end</source>
+        <translation>kurva tal-mogħdija mhijiex linja jew ark: il-mogħdija ta’ roll tal-kontur hija magħmula minn linji u arkati magħquda mit-tarf sat-tarf</translation>
+    </message>
+    <message>
+        <source>a curve of the path is picked more than once</source>
+        <translation>kurva tal-mogħdija ntgħażlet aktar minn darba</translation>
     </message>
     <message>
         <source>a curve of the path is tighter than the router bit&apos;s radius</source>
@@ -32760,6 +33242,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>dimensjoni m&apos;għandha l-ebda valur</translation>
     </message>
     <message>
+        <source>a dimension holds the handle&apos;s length here: drag its tip around the point</source>
+        <translation>dimensjoni żżomm it-tul tal-manku hawnhekk: iġbed il-ponta tiegħu madwar il-punt</translation>
+    </message>
+    <message>
         <source>a dimension holds the path: delete it first, then convert</source>
         <translation>dimensjoni żżomm il-mogħdija: tħassarha l-ewwel, imbagħad jikkonvertu</translation>
     </message>
@@ -32774,6 +33260,18 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a dimension of the selection takes its value from a parameter: keep the dimensions&apos; values, or change the parameter instead</source>
         <translation>dimensjoni tal-għażla tieħu l-valur tagħha minn parametru: żomm il-valuri tad-dimensjonijiet, jew ibdel il-parametru minflok</translation>
+    </message>
+    <message>
+        <source>a dimension or relation holds the handle&apos;s direction here: drag its tip along the handle, away from the point</source>
+        <translation>dimensjoni jew relazzjoni żżomm id-direzzjoni tal-manku hawnhekk: iġbed il-ponta tiegħu tul il-manku, ’il bogħod mill-punt</translation>
+    </message>
+    <message>
+        <source>a dimension parallel or perpendicular to an edge needs that edge: pick a straight edge of its view</source>
+        <translation>dimensjoni parallela jew perpendikulari għal xifer teħtieġ dak ix-xifer: agħżel xifer dritt tal-veduta tagħha</translation>
+    </message>
+    <message>
+        <source>a dimension re-attached is a linear, an angle, a radius or a diameter dimension, or %1 for the one its picks choose, not %2</source>
+        <translation>kwota mwaħħla mill-ġdid hija kwota lineari, ta&apos; angolu, ta&apos; raġġ jew ta&apos; dijametru, jew %1 għal dik li jagħżlu l-għażliet tagħha, mhux %2</translation>
     </message>
     <message>
         <source>a dimension shows at most %1 decimals</source>
@@ -32906,6 +33404,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a distance or an angle needs a second pick</source>
         <translation>distanza jew angolu jeħtieġu t-tieni għażla</translation>
+    </message>
+    <message>
+        <source>a distance step needs Distance Type Spacing</source>
+        <translation>pass tad-distanza jeħtieġ Tip ta&apos; Distanza: Spazjar</translation>
     </message>
     <message>
         <source>a distance to a circle or arc is not supported</source>
@@ -33434,6 +33936,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of %1 cannot be laid flat: %2</source>
         <translation>faċċata ta’ %1 ma tistax tinfirex ċatta: %2</translation>
+    </message>
+    <message>
+        <source>a face of %1 cannot be written alone: %2</source>
+        <translation>faċċata ta’ %1 ma tistax tinkiteb waħedha: %2</translation>
     </message>
     <message>
         <source>a face of %1 is not there at the timeline marker: %2</source>
@@ -34114,6 +34620,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a fixed line has no length</source>
         <translation>linja fissa m’għandhiex tul</translation>
+    </message>
+    <message>
+        <source>a fixed path cannot hold one of its curves</source>
+        <translation>mogħdija fissa ma tistax iżżomm waħda mill-kurvi tagħha</translation>
     </message>
     <message>
         <source>a fixed path needs a curve</source>
@@ -35064,6 +35574,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>diska hypocycloid tieħu rim biss għall-ċirku pin par tagħha jagħmel</translation>
     </message>
     <message>
+        <source>a join of curve fit %1 is %2 mm apart</source>
+        <translation>ġonta tal-adattament tal-kurva %1 hija %2 mm &apos;l bogħod</translation>
+    </message>
+    <message>
         <source>a join or cut extrude needs the &quot;body&quot; it modifies</source>
         <translation>a jingħaqdu jew maqtugħa extrude jeħtieġu l-&quot;korp&quot; li jimmodifika</translation>
     </message>
@@ -35706,10 +36220,6 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a live command or message is a JSON object</source>
         <translation>kmand ħaj jew messaġġ huwa oġġett JSON</translation>
-    </message>
-    <message>
-        <source>a local section is cut in a base or projected view</source>
-        <translation>sezzjoni lokali hija maqtugħa f’vista bażika jew ipprojetta</translation>
     </message>
     <message>
         <source>a local section&apos;s boundary crosses itself</source>
@@ -36540,6 +37050,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>faċċata tal-folja ġdida huwa planar</translation>
     </message>
     <message>
+        <source>a new type or another view is given with the picks it is re-attached to</source>
+        <translation>tip ġdid jew veduta oħra jingħataw flimkien mal-għażliet li magħhom tiġi mwaħħla mill-ġdid</translation>
+    </message>
+    <message>
         <source>a new_body extrude has no &quot;body&quot;</source>
         <translation>a new_body extrude m&apos;għandux &quot;korp&quot;</translation>
     </message>
@@ -36780,6 +37294,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>loft parallel jiċċaqlaq sezzjonijiet tagħha tul linja ċentru: jeħtieġ wieħed</translation>
     </message>
     <message>
+        <source>a parameter a step names is no longer in the design</source>
+        <translation>parametru li jsemmi pass m&apos;għadux fid-disinn</translation>
+    </message>
+    <message>
         <source>a parameter group %1 already exists</source>
         <translation>grupp parametru %1 diġà jeżisti</translation>
     </message>
@@ -36790,6 +37308,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a parameter of the pattern does not exist</source>
         <translation>parametru tal-mudell ma jeżistix</translation>
+    </message>
+    <message>
+        <source>a parameter step must name a parameter of the design or of the patterned features</source>
+        <translation>pass tal-parametru jrid isemmi parametru tad-disinn jew tal-karatteristiċi fil-mudell</translation>
     </message>
     <message>
         <source>a parameter target names the parameter</source>
@@ -37092,6 +37614,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>mudell ta&apos; komponent imwaħħal ma jieħu l-ebda kamp ieħor</translation>
     </message>
     <message>
+        <source>a pattern of components has no increments, boundary or copies placed by hand</source>
+        <translation>mudell ta&apos; komponenti m&apos;għandux inkrementi, fruntiera jew kopji mqiegħda bl-idejn</translation>
+    </message>
+    <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
         <translation>mudell tal-komponenti huwa spazjat minn Spazjar jew Estensjoni</translation>
     </message>
@@ -37322,6 +37848,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a piece of the path</source>
         <translation>biċċa tat-triq</translation>
+    </message>
+    <message>
+        <source>a piece of the path is a spline that follows its original pieces: unlink it first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>biċċa mill-mogħdija hija spline li jsegwi l-biċċiet oriġinali tiegħu: neħħi l-link tiegħu l-ewwel (Ikkonverti biex Unlinked Sketch Ġeometrija)</translation>
     </message>
     <message>
         <source>a piece of the path is an equation curve, which its formulas place</source>
@@ -38608,12 +39138,24 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>rettangolu jieħu biss iż-żewġ kantunieri opposti tiegħu, `points`, u l-pinna tiegħu</translation>
     </message>
     <message>
+        <source>a rectangle&apos;s corners are given with their references only</source>
+        <translation>ir-rkejjen ta&apos; rettangolu jingħataw bir-referenzi tagħhom biss</translation>
+    </message>
+    <message>
+        <source>a rectangle&apos;s corners are points</source>
+        <translation>ir-rkejjen ta&apos; rettangolu huma punti</translation>
+    </message>
+    <message>
         <source>a rectangular pattern has no angle or center</source>
         <translation>mudell rettangolari m&apos;għandu l-ebda angolu jew ċentru</translation>
     </message>
     <message>
         <source>a rectangular pattern has no radial rows</source>
         <translation>mudell rettangolari m&apos;għandux ringieli radjali</translation>
+    </message>
+    <message>
+        <source>a rectangular pattern&apos;s copy placed by hand takes offsets, not angles</source>
+        <translation>kopja mqiegħda bl-idejn ta&apos; mudell rettangolari tieħu offsets, mhux angoli</translation>
     </message>
     <message>
         <source>a rectangular pattern: %1</source>
@@ -38726,6 +39268,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a region key like &quot;r%1&quot;</source>
         <translation>key tar-reġjun bħal &quot;r%1&quot;</translation>
+    </message>
+    <message>
+        <source>a region lists no edge</source>
+        <translation>reġjun ma jelenka l-ebda xifer</translation>
+    </message>
+    <message>
+        <source>a region names a curve the sketch no longer has</source>
+        <translation>reġjun jsemmi kurva li l-iskeċċ m&apos;għandux iktar</translation>
     </message>
     <message>
         <source>a region needs a lasso, a brush stroke or triangles</source>
@@ -38854,6 +39404,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a reset takes no angle, spacing or sectioned: the drawing&apos;s own hatching comes back</source>
         <translation>reset ma jieħu l-ebda angolu, spazjar jew maqsum: il-hatching tat-tpinġija stess jerġa&apos; lura</translation>
+    </message>
+    <message>
+        <source>a reset takes no hidden or tangent: the view&apos;s own come back</source>
+        <translation>reset ma jieħu l-ebda moħbi jew tanġenzjali: jerġgħu jiġu dawk tal-veduta stess</translation>
     </message>
     <message>
         <source>a reset takes no width or pattern: the view&apos;s own lines come back</source>
@@ -39308,6 +39862,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>script huwa JSON array tal-passi</translation>
     </message>
     <message>
+        <source>a seam gap is for a full turn about an axis: a roll along a path has no seam</source>
+        <translation>interstizju tal-ħjata huwa għal dawra sħiħa madwar assi: roll tul mogħdija m’għandux ħjata</translation>
+    </message>
+    <message>
         <source>a seam gap is for a full turn: a roll of a smaller angle has no seam</source>
         <translation>a gap ħjata hija għal dawra sħiħa: roll ta&apos; angolu iżgħar m&apos;għandha l-ebda ħjata</translation>
     </message>
@@ -39342,6 +39900,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a second imported body is not translated yet</source>
         <translation>it-tieni korp importat mhuwiex tradott s&apos;issa</translation>
+    </message>
+    <message>
+        <source>a section K-factor is for the Section K-Factor unroll method</source>
+        <translation>fattur K tas-sezzjoni huwa għall-metodu tal-iżrolljar Fattur K tas-sezzjoni</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -39880,6 +40442,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>skeċċ ta&apos; komponent ieħor</translation>
     </message>
     <message>
+        <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
+        <translation>skeċċ tar-roll jinsab fuq faċċata mgħawġa: il-profil u l-mogħdija ta’ roll tal-kontur jinsabu fi pjani tal-iskeċċ</translation>
+    </message>
+    <message>
         <source>a sketch on a curved face gives its profiles to features of its own component only</source>
         <translation>Sketch fuq faċċata mgħawweġ jagħti l-profili tiegħu lill-karatteristiċi tal-komponent stess biss</translation>
     </message>
@@ -40140,6 +40706,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>tul spline jieħu spline</translation>
     </message>
     <message>
+        <source>a spline made by Convert to Curve no longer follows its original pieces: %1</source>
+        <translation>spline magħmul bil-konverżjoni għal kurva ma jibqax isegwi l-biċċiet oriġinali tiegħu: %1</translation>
+    </message>
+    <message>
         <source>a spline needs degree 1 or more and degree + 1 control points</source>
         <translation>spline teħtieġ grad 1 jew aktar u grad + 1 punti ta’ kontroll</translation>
     </message>
@@ -40158,6 +40728,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline of degree %1, %2 poles and %3 knots</source>
         <translation>spline ta’ grad %1, %2 arblu u %3 għoqda</translation>
+    </message>
+    <message>
+        <source>a spline of the conversion is gone</source>
+        <translation>spline tal-konverżjoni spiċċa</translation>
     </message>
     <message>
         <source>a spline of the sketch cannot be built by the geometry kernel, so it is not shown and bounds no profile: %1</source>
@@ -40310,6 +40884,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a step of the drive made nothing</source>
         <translation>pass tal-sewqan ma għamlet xejn</translation>
+    </message>
+    <message>
+        <source>a stepped value does not fit: %1</source>
+        <translation>valur imtarraġ ma joqgħodx: %1</translation>
+    </message>
+    <message>
+        <source>a stepped value reaches zero or less there</source>
+        <translation>valur imtarraġ jasal għal żero jew inqas hemmhekk</translation>
     </message>
     <message>
         <source>a stored body: no body record names it</source>
@@ -40748,6 +41330,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Tabella hija mqiegħda mal-ringieli tagħha (tables::lay_out_table)</translation>
     </message>
     <message>
+        <source>a table lists what its own view shows: it stays on its view</source>
+        <translation>tabella telenka dak li turi l-veduta tagħha stess: tibqa&apos; fuq il-veduta tagħha</translation>
+    </message>
+    <message>
         <source>a table&apos;s place is a point</source>
         <translation>post ta&apos; tabella huwa punt</translation>
     </message>
@@ -40960,6 +41546,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>test (il-konturi tal-ittri tiegħu huma fissi fejn jinsabu: test jew font ġdid ma jbiddelhomx)</translation>
     </message>
     <message>
+        <source>a text along a path whose path is not decoded</source>
+        <translation>test tul perkors li l-perkors tiegħu mhuwiex deċifrat</translation>
+    </message>
+    <message>
         <source>a text cannot go into a block</source>
         <translation>test ma tistax tmur fil-blokk</translation>
     </message>
@@ -41042,6 +41632,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a text was made while the block was open</source>
         <translation>test sar waqt li l-blokk kien miftuħ</translation>
+    </message>
+    <message>
+        <source>a text without a position</source>
+        <translation>test mingħajr pożizzjoni</translation>
     </message>
     <message>
         <source>a text&apos;s elevation is not finite</source>
@@ -42088,6 +42682,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>an %1 spline jieħu l-ebda %2</translation>
     </message>
     <message>
+        <source>an %1: not translated yet</source>
+        <translation>%1: għadu mhux tradott</translation>
+    </message>
+    <message>
         <source>an IFC model: %1 products, %2 bodies</source>
         <translation>mudell IFC: %1 prodotti, %2 bodies</translation>
     </message>
@@ -42346,6 +42944,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>an annotation %1 exists</source>
         <translation>anotazzjoni %1 teżisti</translation>
+    </message>
+    <message>
+        <source>an annotation is re-attached to a view of its own sheet: the sheet has no such view</source>
+        <translation>annotazzjoni titwaħħal mill-ġdid ma&apos; veduta tal-folja tagħha stess: il-folja m&apos;għandhiex veduta bħal din</translation>
     </message>
     <message>
         <source>an annotation or a line drawn in a view needs its view: copy them together to paste it into another drawing</source>
@@ -43864,6 +44466,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>istanza jiċċaqlaq biss minn rotazzjoni u traduzzjoni</translation>
     </message>
     <message>
+        <source>an occurrence of a component of another document made flexible for it</source>
+        <translation>istanza ta’ komponent ta’ dokument ieħor magħmula flessibbli għalih</translation>
+    </message>
+    <message>
         <source>an occurrence placed where the file saved it: its moves typed as expressions are not kept</source>
         <translation>istanza mqiegħda fejn il-fajl salvat dan: mozzjonijiet tiegħu miktuba bħala espressjonijiet ma jinżammux</translation>
     </message>
@@ -44156,6 +44762,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>oriġini: MitCad&apos;s stess oriġini stands għal dan</translation>
     </message>
     <message>
+        <source>an original piece of the spline is gone</source>
+        <translation>biċċa oriġinali tal-isplajn spiċċat</translation>
+    </message>
+    <message>
         <source>an original that was not read</source>
         <translation>oriġinali li ma kienx jinqara</translation>
     </message>
@@ -44398,6 +45008,18 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>ieħor tal-istess tip għandu l-istess daqs: it-truf tagħhom ma jintgħarfux minn xulxin</translation>
+    </message>
+    <message>
+        <source>%1: %2a hollow loft that is closed, along a center line or through rails</source>
+        <translation>%1: %2loft vojt li huwa magħluq, tul linja ċentrali jew minn ġol-binarji</translation>
+    </message>
+    <message>
+        <source>%1: %2a hollow loft through more than two sections</source>
+        <translation>%1: %2loft vojt minn aktar minn żewġ sezzjonijiet</translation>
+    </message>
+    <message>
+        <source>%1: %2end conditions of a hollow loft</source>
+        <translation>%1: %2kundizzjonijiet tat-tmiem ta&apos; loft vojt</translation>
     </message>
     <message>
         <source>A point: the corner&apos;s chamfer (%1) does not fit on its lines.</source>
@@ -44712,6 +45334,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>ċiklu tat-tqib f’interpolazzjoni tal-koordinati polari</translation>
     </message>
     <message>
+        <source>a local section is cut in a base, projected or auxiliary view</source>
+        <translation>sezzjoni lokali tinqata&apos; f&apos;veduta bażi, pproġettata jew awżiljarja</translation>
+    </message>
+    <message>
         <source>a mount frame&apos;s body is not in the component</source>
         <translation>il-korp ta’ frejm tal-muntatura mhuwiex fil-komponent</translation>
     </message>
@@ -44722,6 +45348,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a rapid (G0) in polar coordinate interpolation, which the control does not take</source>
         <translation>moviment rapidu (G0) f’interpolazzjoni tal-koordinati polari, li l-kontroll ma jaċċettahx</translation>
+    </message>
+    <message>
+        <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
+        <translation>solidu %1 jieħu profili, mhux il-kurva ta&apos; %2 (%3): wiċċ %4 biss jagħmel sweep tal-kurva ta&apos; karatteristika tal-kurva</translation>
+    </message>
+    <message>
+        <source>a solid %1 takes sketch profiles: a curve feature&apos;s curve is turned into a surface only; make it a surface, or draw the profile in a sketch</source>
+        <translation>solidu %1 jieħu profili tal-iskeċċ: il-kurva ta&apos; karatteristika tal-kurva titbiddel f&apos;wiċċ biss; agħmilha wiċċ, jew ipinġi l-profil fi skeċċ</translation>
     </message>
     <message>
         <source>a tool change in cylindrical interpolation</source>
@@ -44738,6 +45372,22 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>l-għoqod kollha tagħha huma l-istess, allura m’għandhiex tul</translation>
+    </message>
+    <message>
+        <source>an auxiliary view has one viewing arrow, the first</source>
+        <translation>veduta awżiljarja għandha vleġġa waħda tal-veduta, l-ewwel waħda</translation>
+    </message>
+    <message>
+        <source>an auxiliary view is taken square to a straight edge of its parent: what was picked is no straight line there</source>
+        <translation>veduta awżiljarja tittieħed perpendikulari għal xifer dritt tal-ġenitur tagħha: dak magħżul mhuwiex linja dritta hemm</translation>
+    </message>
+    <message>
+        <source>an auxiliary view looks along a direction square to its parent&apos;s</source>
+        <translation>veduta awżiljarja tħares tul direzzjoni perpendikulari għal dik tal-ġenitur tagħha</translation>
+    </message>
+    <message>
+        <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
+        <translation>veduta awżiljarja teħtieġ ix-xifer dritt tal-ġenitur tagħha li magħha tittieħed perpendikulari</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -48086,6 +48736,10 @@ ament_package()
         <translation>kurva c%1 mhuwiex solvuti</translation>
     </message>
     <message>
+        <source>curve feature</source>
+        <translation>karatteristika tal-kurva</translation>
+    </message>
+    <message>
         <source>curve on face: %1</source>
         <translation>kurva fuq il-faċċata: %1</translation>
     </message>
@@ -48196,6 +48850,10 @@ ament_package()
     <message>
         <source>cuts within a tolerance</source>
         <translation>qatgħat fi ħdan tolleranza</translation>
+    </message>
+    <message>
+        <source>cuts&apos; material on the bodies</source>
+        <translation>il-materjal tal-qatgħat fuq il-korpi</translation>
     </message>
     <message>
         <source>cutting length</source>
@@ -50682,6 +51340,10 @@ ament_package()
         <translation>l-ewwel offset</translation>
     </message>
     <message>
+        <source>first use</source>
+        <translation>l-ewwel użu</translation>
+    </message>
+    <message>
         <source>fit classes other than h are tabulated up to 500 mm: use h for so large a spline</source>
         <translation>il-klassijiet ta’ twaħħil għajr h huma tabulati sa 500 mm: uża h għal spline daqshekk kbir</translation>
     </message>
@@ -51672,14 +52334,6 @@ ament_package()
     <message>
         <source>has no vertex </source>
         <translation>m&apos;għandux vertiċi </translation>
-    </message>
-    <message>
-        <source>has the driven dimension reference %1, which %2 uses; a 3D sketch&apos;s driven dimensions have no reference parameters</source>
-        <translation>għandu r-referenza tad-dimensjoni mmexxija %1, li tintuża minn %2; id-dimensjonijiet mmexxija ta&apos; skeċċ 3D m&apos;għandhomx parametri ta&apos; referenza</translation>
-    </message>
-    <message>
-        <source>has the driven dimension reference %1, which the parameters %2 use; a 3D sketch&apos;s driven dimensions have no reference parameters</source>
-        <translation>għandu r-referenza tad-dimensjoni mmexxija %1, li l-parametri %2 jużaw; id-dimensjonijiet mmexxija ta&apos; skeċċ 3D m&apos;għandhomx parametri ta&apos; referenza</translation>
     </message>
     <message>
         <source>hatch %1: a hatch is drawn in a view</source>
@@ -53156,6 +53810,10 @@ ament_package()
     <message>
         <source>it lists more than %1 requests or answers</source>
         <translation>hija telenka aktar minn %1 talbiet jew tweġibiet</translation>
+    </message>
+    <message>
+        <source>it lists no contour</source>
+        <translation>ma jelenka l-ebda kontorn</translation>
     </message>
     <message>
         <source>it made a new body</source>
@@ -56682,6 +57340,10 @@ ament_package()
         <translation>linji %1 jisparixxu f&apos;din id-distanza</translation>
     </message>
     <message>
+        <source>lines crossed</source>
+        <translation>linji li jaqsmu lil xulxin</translation>
+    </message>
+    <message>
         <source>lines vanish at this distance</source>
         <translation>linji jisparixxu f&apos;din id-distanza</translation>
     </message>
@@ -58786,6 +59448,10 @@ ament_package()
         <translation>l-ebda mogħdija</translation>
     </message>
     <message>
+        <source>no item</source>
+        <translation>l-ebda element</translation>
+    </message>
+    <message>
         <source>no item %1</source>
         <translation>l-ebda partita %1</translation>
     </message>
@@ -60298,10 +60964,6 @@ ament_package()
         <translation>kamin immudellat biss għandu qċaċet u għeruq arrotondati</translation>
     </message>
     <message>
-        <source>only a section view or a detail view has a letter to move</source>
-        <translation>veduta ta&apos; sezzjoni jew veduta ta&apos; dettall biss għandha ittra biex tiċċaqlaq</translation>
-    </message>
-    <message>
         <source>only a sketch can be followed: pick an earlier sketch</source>
         <translation>skeċċ biss jista&apos; jiġi segwit: agħżel skeċċ preċedenti</translation>
     </message>
@@ -61218,6 +61880,14 @@ ament_package()
         <translation>dijametru tal-ponta</translation>
     </message>
     <message>
+        <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
+        <translation>biex jiġi mgeżwer fuq uċuħ, il-pjan tal-iskeċċ irid ikun parallel mal-assi tal-koni jew tanġenzjali għall-koni</translation>
+    </message>
+    <message>
+        <source>to wrap onto face %1, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
+        <translation>biex jiġi mgeżwer fuq l-uċuħ %1, il-pjan tal-iskeċċ irid ikun parallel mal-assi tal-koni jew tanġenzjali għall-koni</translation>
+    </message>
+    <message>
         <source>too many nodes</source>
         <translation>wisq nodi</translation>
     </message>
@@ -61430,6 +62100,10 @@ ament_package()
         <translation>%1 mhuwiex twaħħil jew punt fuq faċċata</translation>
     </message>
     <message>
+        <source>%1 must be computed again before it can be patterned or mirrored</source>
+        <translation>%1 irid jerġa&apos; jiġi kkalkulat qabel ma jkun jista&apos; jiġi mmudellat jew rifless</translation>
+    </message>
+    <message>
         <source>%1 of its %2 wall-end offsets were found in its edges&apos; wrappers</source>
         <translation>%1 minn %2 offsets tat-tarf tal-ħajt tiegħu nstabu fil-wrappers tat-truf tiegħu</translation>
     </message>
@@ -61444,6 +62118,10 @@ ament_package()
     <message>
         <source>%1: %2 is a copy of the same pattern</source>
         <translation>%1: %2 huwa kopja tal-istess mudell</translation>
+    </message>
+    <message>
+        <source>%1: %2 is left out (%3); the design must open on its own</source>
+        <translation>%1: %2 huwa mħolli barra (%3); id-disinn irid jinfetaħ waħdu</translation>
     </message>
     <message>
         <source>%1: %2 is not a spline by control points</source>
@@ -62134,6 +62812,10 @@ ament_package()
         <translation>offset tat-tarf tal-ħajt tiegħu ma kienx decoded</translation>
     </message>
     <message>
+        <source>another quantity</source>
+        <translation>kwantità oħra</translation>
+    </message>
+    <message>
         <source>another size of the list has this designation: a designation is unique within its list</source>
         <translation>daqs ieħor tal-lista għandu din id-deżinjazzjoni: deżinjazzjoni hija unika fil-lista tagħha</translation>
     </message>
@@ -62198,6 +62880,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1 mhijiex linja: Sketch Fillet jarrotonda l-kantunieri tal-linji</translation>
     </message>
     <message>
+        <source>c%1 is not a spline by control points</source>
+        <translation>c%1 mhix spline b’punti ta’ kontroll</translation>
+    </message>
+    <message>
         <source>c%1 is not a spline: points are inserted into splines only</source>
         <translation>c%1 mhijiex spline: punti jiddaħħlu biss f&apos;splines</translation>
     </message>
@@ -62206,12 +62892,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1 mhijiex spline: punti jitneħħew biss minn splines</translation>
     </message>
     <message>
+        <source>cannot make a folder of the publication</source>
+        <translation>ma jistax jagħmel folder tal-pubblikazzjoni</translation>
+    </message>
+    <message>
+        <source>cannot make the publication&apos;s folder</source>
+        <translation>ma jistax jagħmel il-folder tal-pubblikazzjoni</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the publication</source>
+        <translation>ma jistax jikteb fajl tal-pubblikazzjoni</translation>
+    </message>
+    <message>
         <source>click the hole the shaft goes into</source>
         <translation>ikklikkja t-toqba li fiha jidħol ix-xaft</translation>
     </message>
     <message>
         <source>click the round face of %1 that goes into the hole: it has no shaft frame</source>
         <translation>ikklikkja l-faċċata tonda ta&apos; %1 li tidħol fit-toqba: m&apos;għandhiex qafas tax-xaft</translation>
+    </message>
+    <message>
+        <source>components in the root moved along their joints</source>
+        <translation>komponenti fl-għerq ġew miċċaqalqa tul il-ġonot tagħhom</translation>
+    </message>
+    <message>
+        <source>components in the root moved freely</source>
+        <translation>komponenti fl-għerq ġew miċċaqalqa liberament</translation>
+    </message>
+    <message>
+        <source>components in the root only posed</source>
+        <translation>komponenti fl-għerq tpoġġew biss f’poża</translation>
     </message>
     <message>
         <source>conic_rhos: a curve is not a conic</source>
@@ -62226,6 +62936,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>restrizzjonijiet jew dimensjonijiet jibqgħu fuq il-ġeometrija l-qadima: iċċekkjahom</translation>
     </message>
     <message>
+        <source>contour %1 has %2 counters, the file&apos;s outline %3 has %4 (%5)</source>
+        <translation>il-kontorn %1 għandu %2 kontorni ta&apos; ġewwa, il-kontorn %3 tal-fajl għandu %4 (%5)</translation>
+    </message>
+    <message>
+        <source>contour %1 has no counterpart</source>
+        <translation>il-kontorn %1 m&apos;għandux korrispondent</translation>
+    </message>
+    <message>
+        <source>contour %1 is no glyph&apos;s</source>
+        <translation>il-kontorn %1 mhuwiex ta&apos; ebda glif</translation>
+    </message>
+    <message>
+        <source>contour %1 paired twice</source>
+        <translation>il-kontorn %1 ġie mqabbel darbtejn</translation>
+    </message>
+    <message>
+        <source>contour %1&apos;s area %2 and the file&apos;s outline %3&apos;s %4 differ more than %5 times</source>
+        <translation>iż-żona %2 tal-kontorn %1 u ż-żona %4 tal-kontorn %3 tal-fajl jiddifferixxu b&apos;aktar minn %5 darbiet</translation>
+    </message>
+    <message>
+        <source>copy %1 is left out: %2</source>
+        <translation>il-kopja %1 titħalla barra: %2</translation>
+    </message>
+    <message>
         <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
         <translation>il-kopja %1 ta&apos; %2 ma tistax titwaħħal fejn il-mudell iqiegħedha: differenza ta&apos; %3 mm jew dawra</translation>
     </message>
@@ -62238,8 +62972,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-kopja %1 ta&apos; %2 ma tinsabx fuq naħa ta&apos; profil: il-mudell ta&apos; komponent imwaħħal iqiegħed kull kopja fuq naħa ta&apos; profil (imdawra madwar assi ta&apos; profil, rriflessa minn fuq pjan tal-qafas jew ripetuta tul profil)</translation>
     </message>
     <message>
+        <source>copy %1: %2, so it is without it</source>
+        <translation>kopja %1: %2, għalhekk tinbena mingħajru</translation>
+    </message>
+    <message>
         <source>copy the size to the other place</source>
         <translation>ikkopja d-daqs fil-post l-ieħor</translation>
+    </message>
+    <message>
+        <source>corner gap</source>
+        <translation>gap tar-rokna</translation>
     </message>
     <message>
         <source>cross-clause triplet</source>
@@ -62248,6 +62990,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>curve %1 of %2 of a way of the network is an inner curve: it has no continuity and no face to meet</source>
         <translation>kurva %1 ta&apos; %2 ta&apos; direzzjoni tan-netwerk hija kurva interna: m&apos;għandhiex kontinwità u l-ebda faċċata biex tiltaqa&apos; magħha</translation>
+    </message>
+    <message>
+        <source>curve fit %1</source>
+        <translation>adattament tal-kurva %1</translation>
+    </message>
+    <message>
+        <source>curve fit %1 does not exist</source>
+        <translation>l-adattament tal-kurva %1 ma jeżistix</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is a closed loop</source>
+        <translation>l-adattament tal-kurva %1 huwa linja magħluqa</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is no longer linked to its original pieces</source>
+        <translation>l-adattament tal-kurva %1 ma jibqax marbut mal-biċċiet oriġinali tiegħu</translation>
+    </message>
+    <message>
+        <source>curve fit %1 is used more than once or is k0</source>
+        <translation>l-adattament tal-kurva %1 jintuża aktar minn darba jew huwa k0</translation>
+    </message>
+    <message>
+        <source>curve fit %1 of %2 does not exist</source>
+        <translation>l-adattament tal-kurva %1 ta’ %2 ma jeżistix</translation>
+    </message>
+    <message>
+        <source>curve fit %1: </source>
+        <translation>adattament tal-kurva %1: </translation>
+    </message>
+    <message>
+        <source>curve fit %1: the pieces group as %2, the splines were fitted to %3</source>
+        <translation>adattament tal-kurva %1: il-biċċiet jiġbru bħala %2, l-isplajns ġew adattati għal %3</translation>
     </message>
     <message>
         <source>curves kept as construction references, as constraints, dimensions or curves still use them: %1</source>
@@ -62290,6 +63064,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dimensjoni %1 mhijiex raġġ jew dijametru</translation>
     </message>
     <message>
+        <source>dimensions hold this handle&apos;s length and direction; change their values to change the tangent</source>
+        <translation>id-dimensjonijiet iżommu t-tul u d-direzzjoni ta’ dan il-manku; ibdel il-valuri tagħhom biex tibdel it-tanġenti</translation>
+    </message>
+    <message>
+        <source>direction %1 has a distance step, which needs Distance Type Spacing</source>
+        <translation>id-direzzjoni %1 għandha pass tad-distanza, li jeħtieġ Tip ta&apos; Distanza: Spazjar</translation>
+    </message>
+    <message>
         <source>each direction of a rectangular pattern needs its distance</source>
         <translation>kull direzzjoni ta&apos; mudell rettangolari teħtieġ id-distanza tagħha</translation>
     </message>
@@ -62314,8 +63096,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kull kopja tal-uċuħ taqa’ fejn huma l-uċuħ, għalhekk il-korp ma jinbidilx</translation>
     </message>
     <message>
+        <source>every piece of curve fit %1 has zero length</source>
+        <translation>kull biċċa tal-adattament tal-kurva %1 għandha tul żero</translation>
+    </message>
+    <message>
         <source>face %1 is not cylindrical</source>
         <translation>il-faċċata %1 mhijiex ċilindrika</translation>
+    </message>
+    <message>
+        <source>face %1 of %2 cannot be written alone: %3</source>
+        <translation>il-faċċata %1 ta’ %2 ma tistax tinkiteb waħedha: %3</translation>
     </message>
     <message>
         <source>faces to emboss</source>
@@ -62334,6 +63124,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>liwja ffurmata %1: qasma fejn il-ħitan jiltaqgħu mingħajr liwja takkorċiha, u toqba jew qatgħa li taqsamha taqsamha</translation>
     </message>
     <message>
+        <source>give hidden or tangent, or reset the choice</source>
+        <translation>agħti moħbi jew tanġenzjali, jew irrisettja l-għażla</translation>
+    </message>
+    <message>
         <source>give the holes&apos; depth: a distance above 0</source>
         <translation>agħti l-fond tat-toqob: distanza akbar minn 0</translation>
     </message>
@@ -62342,16 +63136,104 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>agħti l-offset tul il-profil, jew punt fuqu</translation>
     </message>
     <message>
+        <source>glyph %1 (counted from 0) has %2 pieces, which have no order among the file&apos;s (%3)</source>
+        <translation>il-glif %1 (magħdud minn 0) għandu %2 biċċiet, li m&apos;għandhomx ordni fost dawk tal-fajl (%3)</translation>
+    </message>
+    <message>
+        <source>handed over</source>
+        <translation>ittrasferit</translation>
+    </message>
+    <message>
+        <source>handle dimensions or relations hold the tangent of a curve at a point</source>
+        <translation>id-dimensjonijiet jew ir-relazzjonijiet tal-manku jżommu t-tanġenti ta’ kurva f’punt</translation>
+    </message>
+    <message>
+        <source>handle dimensions or relations hold the tangent of c%1 at p%2</source>
+        <translation>id-dimensjonijiet jew ir-relazzjonijiet tal-manku jżommu t-tanġenti ta’ c%1 f’p%2</translation>
+    </message>
+    <message>
+        <source>history states counted</source>
+        <translation>stati tal-istorja magħduda</translation>
+    </message>
+    <message>
+        <source>inputs inferred: %1</source>
+        <translation>dħul dedott: %1</translation>
+    </message>
+    <message>
+        <source>it bends sharp edges of the body: only the insert bends of a curved wall are translated yet</source>
+        <translation>huwa jaqleb truf ħorox tal-ġisem: sa issa jiġu tradotti biss it-tiwjiet imdaħħlin ta&apos; ħajt kurvat</translation>
+    </message>
+    <message>
         <source>it cannot be a curve of the sketch itself, which its solve moves: pick a plane, an edge, an axis or another sketch&apos;s line, or none for the sketch&apos;s own</source>
         <translation>ma tistax tkun kurva tal-iskeċċ innifsu, li s-soluzzjoni tiegħu tċaqlaq: agħżel pjan, xifer, assi jew linja ta&apos; skeċċ ieħor, jew xejn għal dak tal-iskeċċ innifsu</translation>
+    </message>
+    <message>
+        <source>it holds only with a part moved inside a component of another document</source>
+        <translation>japplika biss b’parti mċaqalqa ġewwa komponent ta’ dokument ieħor</translation>
+    </message>
+    <message>
+        <source>it is inside a component of another document whose occurrences are not here</source>
+        <translation>jinsab ġewwa komponent ta’ dokument ieħor li l-istanzi tiegħu mhumiex hawn</translation>
+    </message>
+    <message>
+        <source>it is on a component of another document that is not here (fixed geometry with the file&apos;s frame)</source>
+        <translation>jinsab fuq komponent ta’ dokument ieħor li mhuwiex hawn (ġeometrija fissa bil-qafas tal-fajl)</translation>
+    </message>
+    <message>
+        <source>it uses a sketch an earlier feature uses too: the regions it takes are not read (%1), it is given the whole sketch</source>
+        <translation>tuża skeċċ li tużah ukoll karatteristika preċedenti: ir-reġjuni li tieħu ma jinqrawx (%1), jingħatalha l-iskeċċ kollu</translation>
     </message>
     <message>
         <source>its %1 is not a point of the model: %2</source>
         <translation>il-%1 tiegħu mhuwiex punt tal-mudell: %2</translation>
     </message>
     <message>
+        <source>its body has faces that are neither flat, cylindrical nor conical: only a curved wall&apos;s insert bends are read</source>
+        <translation>il-ġisem tiegħu għandu uċuħ li la huma ċatti, la ċilindriċi u lanqas koniċi: jinqraw biss it-tiwjiet imdaħħlin ta&apos; ħajt kurvat</translation>
+    </message>
+    <message>
+        <source>its body has no cylindrical or conical face: only a curved wall&apos;s insert bends are read</source>
+        <translation>il-ġisem tiegħu m&apos;għandu l-ebda wiċċ ċilindriku jew koniku: jinqraw biss it-tiwjiet imdaħħlin ta&apos; ħajt kurvat</translation>
+    </message>
+    <message>
+        <source>its body is not the one stored body: the wall it bends is not read</source>
+        <translation>il-ġisem tiegħu mhuwiex l-uniku ġisem maħżun: il-ħajt li jqaleb ma jinqarax</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces do not share one axis</source>
+        <translation>l-uċuħ kurvati tal-ġisem tiegħu ma jaqsmux assi wieħed</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces show %1 walls: only one wall is read</source>
+        <translation>l-uċuħ kurvati tal-ġisem tiegħu juru %1 ħitan: jinqara ħajt wieħed biss</translation>
+    </message>
+    <message>
+        <source>its body&apos;s curved faces show no wall of a sheet&apos;s thickness</source>
+        <translation>l-uċuħ kurvati tal-ġisem tiegħu ma juru l-ebda ħajt bis-saħħa ta&apos; folja</translation>
+    </message>
+    <message>
         <source>its center mark is no longer on a round face seen from the side</source>
         <translation>il-marka taċ-ċentru tagħha m&apos;għadhiex fuq wiċċ tond li jidher mill-ġenb</translation>
+    </message>
+    <message>
+        <source>its contours cross</source>
+        <translation>il-kontorni tiegħu jaqsmu</translation>
+    </message>
+    <message>
+        <source>its curves have no result to freeze</source>
+        <translation>il-kurvi tiegħu m&apos;għandhomx riżultat biex jiġi ffriżat</translation>
+    </message>
+    <message>
+        <source>its curves make no loop that only they close</source>
+        <translation>il-kurvi tiegħu ma jagħmlux linja magħluqa li jagħluquha huma biss</translation>
+    </message>
+    <message>
+        <source>its definitions are not evaluated: a rounding or bevel always changes the body it is made on, and in the file its operation left every body as it was</source>
+        <translation>id-definizzjonijiet tiegħu ma jiġux evalwati: arrotondament jew ċamfrina dejjem jibdlu l-korp li fuqu jsir, u fil-fajl l-operazzjoni tiegħu ħalliet kull korp kif kien</translation>
+    </message>
+    <message>
+        <source>its depth is the sheet&apos;s thickness, which it is linked to</source>
+        <translation>il-fond tiegħu huwa l-ħxuna tal-folja, li miegħu huwa marbut</translation>
     </message>
     <message>
         <source>its designation is also the designation of %1 in the same list</source>
@@ -62366,6 +63248,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>it-tul tat-truf tiegħu ma nstabx</translation>
     </message>
     <message>
+        <source>its edges are pieces of the sketch&apos;s curves</source>
+        <translation>it-truf tiegħu huma biċċiet mill-kurvi tal-iskeċċ</translation>
+    </message>
+    <message>
+        <source>its edges do not close into loops</source>
+        <translation>it-truf tagħha ma jingħalqux f’linji magħluqa</translation>
+    </message>
+    <message>
+        <source>its edges lie on loops that bound no one region</source>
+        <translation>it-truf tiegħu jinsabu fuq linji magħluqa li ma jdawrux reġjun wieħed</translation>
+    </message>
+    <message>
         <source>its flip byte is not known</source>
         <translation>il-byte tal-qlib tiegħu mhuwiex magħruf</translation>
     </message>
@@ -62378,12 +63272,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-id tiegħu jintuża wkoll mil-lista “%1” (%2): l-ebda lista ma hija mgħobbija</translation>
     </message>
     <message>
+        <source>its loops cross</source>
+        <translation>il-linji magħluqa tiegħu jaqsmu lil xulxin</translation>
+    </message>
+    <message>
         <source>its margin is kept from the keep-outs&apos; snapped edge cells too, not only from the whole ones</source>
         <translation>il-marġni tiegħu jinżamm ukoll miċ-ċelloli tax-xifer maqbudin taż-żoni projbiti, mhux biss miċ-ċelloli sħaħ</translation>
     </message>
     <message>
+        <source>its offset holds in either sense where the file places the occurrences</source>
+        <translation>l-offset tiegħu jgħodd fiż-żewġ sensi fejn il-fajl iqiegħed l-istanzi</translation>
+    </message>
+    <message>
+        <source>its outer surface lies %1 mm beyond the edge and its bend&apos;s axis %2 mm: neither flush with the edge nor bent from it</source>
+        <translation>il-wiċċ ta&apos; barra tiegħu jinsab %1 mm lil hinn mix-xifer u l-assi tal-liwja tiegħu f&apos;%2 mm: la ndaqs max-xifer u lanqas mgħawweġ minnu</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>il-parametri tiegħu mhumiex dawk ta&apos; ebda forma ta&apos; tiwi</translation>
+    </message>
+    <message>
+        <source>its path along the assembly&apos;s curve</source>
+        <translation>il-passaġġ tiegħu jmur tul il-kurva tal-assemblaġġ</translation>
+    </message>
+    <message>
+        <source>its reference edge is not found: %1</source>
+        <translation>ix-xifer ta&apos; referenza tagħha ma nstabx: %1</translation>
+    </message>
+    <message>
+        <source>its region lies round the outside of the sketch</source>
+        <translation>ir-reġjun tiegħu jinsab madwar in-naħa ta&apos; barra tal-iskeċċ</translation>
     </message>
     <message>
         <source>its result comes close to the file&apos;s by volume only (%1 % off), and %2</source>
@@ -62394,8 +63312,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-wiċċ tond tagħha m&apos;għadux jidher mill-ġenb: ebda linja taċ-ċentru ma tgħaddi miegħu</translation>
     </message>
     <message>
+        <source>its sides along the edge were not seen on the stored bodies</source>
+        <translation>in-naħat tiegħu tul ix-xifer ma nstabux fil-korpi maħżuna</translation>
+    </message>
+    <message>
         <source>its sizes must be a list</source>
         <translation>id-daqsijiet tagħha għandhom ikunu lista</translation>
+    </message>
+    <message>
+        <source>its start condition is not read: it starts on its sketch&apos;s plane</source>
+        <translation>il-kundizzjoni tal-bidu tagħha ma tinqarax: tibda fuq il-pjan tal-iskeċċ tagħha</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -62406,16 +63332,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-forma maħżuna tiegħu mhijiex magħrufa</translation>
     </message>
     <message>
+        <source>its wall and thickness from the stored body</source>
+        <translation>il-ħajt u l-ħxuna tiegħu mill-ġisem maħżun</translation>
+    </message>
+    <message>
         <source>its wall runs to an object with an offset: MitCad&apos;s flange runs to the object itself</source>
         <translation>il-ħajt tiegħu jaqbad oġġett b&apos;offset: il-flanġ ta&apos; MitCad jaqbad l-oġġett innifsu</translation>
+    </message>
+    <message>
+        <source>its wall square to the sheet&apos;s width was not seen on the stored bodies</source>
+        <translation>il-ħajt tiegħu perpendikulari għall-wisa&apos; tal-folja ma nstabx fil-korpi maħżuna</translation>
     </message>
     <message>
         <source>its wall&apos;s ends are offset from picked faces, points or planes: MitCad&apos;s flange runs between picked objects only without an offset</source>
         <translation>it-truf tal-ħajt tiegħu huma offset minn uċuħ, punti jew pjanijiet magħżula: il-flanġ ta&apos; MitCad jaqbad biss bejn oġġetti magħżula mingħajr offset</translation>
     </message>
     <message>
+        <source>its wall&apos;s thickness is no sheet thickness the file keeps</source>
+        <translation>il-ħxuna tal-ħajt tiegħu mhix ħxuna ta&apos; folja li l-fajl iżomm</translation>
+    </message>
+    <message>
         <source>keep-out edge cells `%1`</source>
         <translation>ċelloli tax-xifer taż-żoni projbiti `%1`</translation>
+    </message>
+    <message>
+        <source>later use</source>
+        <translation>użu aktar tard</translation>
     </message>
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
@@ -62424,6 +63366,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>line or segment</source>
         <translation>linja jew segment</translation>
+    </message>
+    <message>
+        <source>linked without keep_originals</source>
+        <translation>marbut mingħajr keep_originals</translation>
     </message>
     <message>
         <source>material only in the replay %1; only in the file %2</source>
@@ -62448,6 +63394,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no parameter given to move to User Parameters</source>
         <translation>ma ngħata l-ebda parametru biex jiċċaqlaq lejn Parametri tal-utent</translation>
+    </message>
+    <message>
+        <source>no point inside its outer face was read</source>
+        <translation>ma nqara l-ebda punt ġewwa l-wiċċ ta&apos; barra tiegħu</translation>
     </message>
     <message>
         <source>no profile in the file rebuilds its stored result: %1 (the sketch was edited after the item was made), and no region of the sketch the import tried, alone or with others, gives that result</source>
@@ -62482,6 +63432,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-ebda stat tal-oġġett (%1) jew tar-riproduzzjoni (%2)</translation>
     </message>
     <message>
+        <source>no straight edge there to set the direction: click a straight edge of the same view</source>
+        <translation>m&apos;hemm l-ebda xifer dritt hemmhekk biex jistabbilixxi d-direzzjoni: ikklikkja fuq xifer dritt tal-istess veduta</translation>
+    </message>
+    <message>
         <source>no thread of the design has a newer library size</source>
         <translation>l-ebda kamin tad-disinn m’għandu daqs aktar ġdid tal-librerija</translation>
     </message>
@@ -62492,6 +63446,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no thread size of the libraries has that designation</source>
         <translation>l-ebda daqs tal-kamin tal-libreriji m’għandu din id-deżinjazzjoni</translation>
+    </message>
+    <message>
+        <source>none of the %1 faces the file&apos;s names fit is on the side&apos;s bodies here</source>
+        <translation>l-ebda waħda mill-faċċati (%1) li jaqblu mal-ismijiet tal-fajl ma tinsab hawnhekk fuq il-korpi tan-naħa</translation>
     </message>
     <message>
         <source>not a JSON file: %1</source>
@@ -62900,6 +63858,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>nothing of the outline is left</source>
         <translation>xejn tal-kontur huwa jitħalla</translation>
+    </message>
+    <message>
+        <source>nothing of the side&apos;s bodies gives its %1 where the file&apos;s frame is (fixed geometry with the frame)</source>
+        <translation>ebda wieħed mill-korpi tan-naħa ma jagħti %1 tiegħu fejn hu l-qafas tal-fajl (ġeometrija fissa bil-qafas)</translation>
     </message>
     <message>
         <source>nothing replayed: the file&apos;s bodies come in as they are (%1)</source>
@@ -63478,6 +64440,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>waħda mill-kurvi tagħha mhijiex fid-disinn fil-markatur tal-ħin: editja l-analiżi biex terġa’ tagħżel il-kurvi tiegħu</translation>
     </message>
     <message>
+        <source>one of its edges is a curve the export cannot write</source>
+        <translation>wieħed mit-truf tagħha huwa kurva li l-esportazzjoni ma tistax tikteb</translation>
+    </message>
+    <message>
+        <source>one of its edges is a helix, which does not lie in a plane</source>
+        <translation>wieħed mit-truf tagħha huwa elika, li ma tinsabx f’pjan</translation>
+    </message>
+    <message>
+        <source>one of its edges is an ellipse the export cannot write</source>
+        <translation>wieħed mit-truf tagħha huwa ellissi li l-esportazzjoni ma tistax tikteb</translation>
+    </message>
+    <message>
         <source>one of its edges is gone</source>
         <translation>wieħed mit-truf tiegħu m’għadux hemm</translation>
     </message>
@@ -63618,6 +64592,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Disinn biss (fajl .mitcad) huwa ppubblikat</translation>
     </message>
     <message>
+        <source>only a dimension parallel or perpendicular to an edge keeps a reference edge</source>
+        <translation>dimensjoni parallela jew perpendikulari għal xifer biss iżżomm xifer ta&apos; referenza</translation>
+    </message>
+    <message>
         <source>only a dimension, a hole callout, a center mark or a centerline has a color of its own</source>
         <translation>dimensjoni waħda biss, callout tat-toqba, marka taċ-ċentru jew linja ċentrali għandha kulur tagħha stess</translation>
     </message>
@@ -63676,6 +64654,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a line or an arc drawn in a view takes references, and only a hatch an angle and a spacing</source>
         <translation>biss linja jew ark imfassla fil-vista tieħu referenzi, u biss hatch angolu u spazjar</translation>
+    </message>
+    <message>
+        <source>only a linear, an angle, a radius or a diameter dimension takes another type when it is re-attached, not a %1</source>
+        <translation>tip ieħor meta titwaħħal mill-ġdid jieħdu biss kwota lineari, ta&apos; angolu, ta&apos; raġġ jew ta&apos; dijametru, mhux %1</translation>
     </message>
     <message>
         <source>only a linked insert takes one part of a library design of several parts; a copy takes the whole design</source>
@@ -63778,6 +64760,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>biss projezzjoni tal-ġeometrija ta&apos; komponent ieħor tista&apos; tidher f&apos;pożizzjoni salvata</translation>
     </message>
     <message>
+        <source>only a rectangle drawn with the Rectangle tool takes its corners</source>
+        <translation>rettangolu mfassal bl-għodda Rettangolu biss jieħu r-rkejjen tiegħu</translation>
+    </message>
+    <message>
         <source>only a reference of faces or edges is detached</source>
         <translation>referenza biss ta’ faċċati jew truf hija maqtugħa</translation>
     </message>
@@ -63788,6 +64774,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a section view has arrows on a cutting line</source>
         <translation>biss vista ta&apos; sezzjoni għandha vleġeġ fuq linja tat-tqattigħ</translation>
+    </message>
+    <message>
+        <source>only a section, a detail or an auxiliary view has a letter to move</source>
+        <translation>biss sezzjoni, dettall jew veduta awżiljarja għandha ittra biex tiġi mċaqalqa</translation>
     </message>
     <message>
         <source>only a sheet cut to a plane names a plane and faces to trim</source>
@@ -63866,8 +64856,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dimensjoni angolari biss tkejjel kantuniera oħra tal-linji tagħha</translation>
     </message>
     <message>
+        <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
+        <translation>annotazzjoni biss fuq veduta mfassla mill-għażliet tagħha titwaħħal mill-ġdid ma&apos; tip jew veduta oħra</translation>
+    </message>
+    <message>
         <source>only an annotation on a view is hidden or shown again</source>
         <translation>Anotazzjoni biss fuq vista hija moħbija jew murija mill-ġdid</translation>
+    </message>
+    <message>
+        <source>only an auxiliary view is taken square to an edge</source>
+        <translation>biss veduta awżiljarja tittieħed perpendikulari għal xifer</translation>
     </message>
     <message>
         <source>only an edge break symbol has a type of edge and limits</source>
@@ -63900,6 +64898,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only copies of features take a row&apos;s values: bodies are copied as they are</source>
         <translation>kopji biss tal-karatteristiċi jieħdu valuri ringiela: korpi huma kkupjati kif inhuma</translation>
+    </message>
+    <message>
+        <source>only copies of features take parameter steps: bodies and faces are copied as they are</source>
+        <translation>kopji ta&apos; karatteristiċi biss jieħdu passi tal-parametri: il-korpi u l-faċċati jiġu kkupjati kif inhuma</translation>
     </message>
     <message>
         <source>only crush ribs have `ribs` and `rib_height`</source>
@@ -64060,6 +65062,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>opening %1: its sill at %2 mm is below the top of the bottom plate (%3 mm)</source>
         <translation>ftuħ %1: is-saqaf tiegħu f’%2 mm huwa taħt il-quċċata tal-pjanċa tal-qiegħ (%3 mm)</translation>
+    </message>
+    <message>
+        <source>opening the publication needs a MitCad Cloud account</source>
+        <translation>il-ftuħ tal-pubblikazzjoni jeħtieġ kont ta’ MitCad Cloud</translation>
     </message>
     <message>
         <source>openings %1 and %2 overlap with their studs</source>
@@ -64658,6 +65664,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>parteċipant %1 ta %2 kien ikkunsmat minn %3 innifsu</translation>
     </message>
     <message>
+        <source>participant options</source>
+        <translation>għażliet tal-parteċipant</translation>
+    </message>
+    <message>
         <source>parting tool</source>
         <translation>għodda tal-qsim</translation>
     </message>
@@ -65026,6 +66036,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>biċċiet isem il-korpi tal-karatteristika mill uid tiegħu: jagħtu uid wisq</translation>
     </message>
     <message>
+        <source>pieces of copied faces</source>
+        <translation>biċċiet ta&apos; faċċati kkupjati</translation>
+    </message>
+    <message>
         <source>pieces to keep</source>
         <translation>biċċiet biex iżommu</translation>
     </message>
@@ -65262,6 +66276,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>punti jinżammu fuq pjan ieħor mill-pjan sketch</translation>
     </message>
     <message>
+        <source>points classified</source>
+        <translation>punti kklassifikati</translation>
+    </message>
+    <message>
         <source>points do not reach their faces (each solve on the plane touching a face left them more than %1 mm off it)</source>
         <translation>punti ma jilħqux faċċati tagħhom (kull soluzzjoni fuq il-pjan li jmiss faċċata ħalla minnhom aktar minn %1 mm off dan)</translation>
     </message>
@@ -65296,6 +66314,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>policy: `%1` must be true or false</source>
         <translation>politika: `%1` għandu jkun veru jew falz</translation>
+    </message>
+    <message>
+        <source>policy: `movement` must be free, joints or play</source>
+        <translation>politika: `movement` irid ikun free, joints jew play</translation>
     </message>
     <message>
         <source>policy: a preset name or an object of settings</source>
@@ -65506,6 +66528,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Il-proġett li kont qed tfittex ma setax jinstab</translation>
     </message>
     <message>
+        <source>project_axis with a curve feature&apos;s curve and no sketch profiles</source>
+        <translation>project_axis b&apos;kurva ta&apos; karatteristika tal-kurva u mingħajr profili tal-iskeċċ</translation>
+    </message>
+    <message>
         <source>projected along the direction, the curves do not meet the faces or bodies: pick another direction, or faces the curves lie over</source>
         <translation>pproġettati tul id-direzzjoni, il-kurvi ma jiltaqgħux mal-faċċati jew mal-korpi: agħżel direzzjoni oħra, jew il-faċċati li l-kurvi jinsabu fuqhom</translation>
     </message>
@@ -65608,6 +66634,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>property set: %1</source>
         <translation>sett tal-proprjetà: %1</translation>
+    </message>
+    <message>
+        <source>property type</source>
+        <translation>tip ta’ proprjetà</translation>
     </message>
     <message>
         <source>property_sets needs a body, an occurrence or a component</source>
@@ -65836,6 +66866,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>korp ta’ referenza</translation>
     </message>
     <message>
+        <source>reference compared</source>
+        <translation>referenza mqabbla</translation>
+    </message>
+    <message>
         <source>reference curves not locked: their ends do not meet exactly</source>
         <translation>kurvi ta’ referenza mhux imsakkra: it-truf tagħhom ma jiltaqgħux eżattament</translation>
     </message>
@@ -65950,6 +66984,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>region %1: each pick is one of a height band, an angle growth, a lasso or a brush stroke</source>
         <translation>reġjun %1: kull pick huwa wieħed minn faxxa għoli, tkabbir angolu, lasso jew pinzell stroke</translation>
+    </message>
+    <message>
+        <source>region sets</source>
+        <translation>settijiet ta&apos; reġjuni</translation>
+    </message>
+    <message>
+        <source>regions by the stored bodies</source>
+        <translation>reġjuni skont il-korpi maħżuna</translation>
     </message>
     <message>
         <source>relations of the sketch contradict each other</source>
@@ -66388,6 +67430,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-istess folja tal-korp liwi teħtieġ ħjata virtwali qawwija</translation>
     </message>
     <message>
+        <source>samples must be from 1 to 4000 points along a view</source>
+        <translation>il-kampjuni jridu jkunu minn 1 sa 4000 punt tul veduta</translation>
+    </message>
+    <message>
         <source>save the design first: the assembly&apos;s file is found from its folder</source>
         <translation>salva d-disinn l-ewwel: il-fajl tal-assemblaġġ jinstab mill-folder tiegħu</translation>
     </message>
@@ -66508,18 +67554,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>sezzjoni %1: %2 vertexes jinstabu mill-ġdid wara bidla fil %3</translation>
     </message>
     <message>
-        <source>section %1: %2a loft section with more than one hole</source>
-        <translation>sezzjoni %1: %2a sezzjoni loft b&apos;aktar minn toqba waħda</translation>
-    </message>
-    <message>
-        <source>section %1: %2the section has no hole, and a hollow loft needs one in every section</source>
-        <translation>sezzjoni %1: %2it-taqsima m&apos;għandha l-ebda toqba, u loft vojta bżonn wieħed f&apos;kull taqsima</translation>
-    </message>
-    <message>
-        <source>section %1: %2the section is not a sketch profile, and a hollow loft needs a profile with one hole in every section</source>
-        <translation>sezzjoni %1: %2is-sezzjoni mhijiex profil tal-iskeċċ, u loft vojta jeħtieġ profil b&apos;toqba waħda f&apos;kull sezzjoni</translation>
-    </message>
-    <message>
         <source>section %1: a face found again after a change in %2</source>
         <translation>sezzjoni %1: faċċata misjuba mill-ġdid wara bidla fil %2</translation>
     </message>
@@ -66550,6 +67584,38 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section %1: an edge found as %2 edges after a change in %3</source>
         <translation>sezzjoni %1: xifer misjuba bħala %2 truf wara bidla fil-%3</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs a hole in every section</source>
+        <translation>sezzjoni %1: it-toqba mhijiex fil-loft: loft vojt jeħtieġ toqba f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs a sketch profile with a hole in every section</source>
+        <translation>sezzjoni %1: it-toqba mhijiex fil-loft: loft vojt jeħtieġ profil tal-iskeċċ b&apos;toqba f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a hollow loft needs one hole in every section</source>
+        <translation>sezzjoni %1: it-toqba mhijiex fil-loft: loft vojt jeħtieġ toqba waħda f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the hole is not lofted: a surface loft goes through the outer outlines</source>
+        <translation>sezzjoni %1: it-toqba mhijiex fil-loft: loft tal-wiċċ jgħaddi mill-konturi ta&apos; barra</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs a hole in every section</source>
+        <translation>sezzjoni %1: it-toqob mhumiex fil-loft: loft vojt jeħtieġ toqba f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs a sketch profile with a hole in every section</source>
+        <translation>sezzjoni %1: it-toqob mhumiex fil-loft: loft vojt jeħtieġ profil tal-iskeċċ b&apos;toqba f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a hollow loft needs one hole in every section</source>
+        <translation>sezzjoni %1: it-toqob mhumiex fil-loft: loft vojt jeħtieġ toqba waħda f&apos;kull sezzjoni</translation>
+    </message>
+    <message>
+        <source>section %1: the holes are not lofted: a surface loft goes through the outer outlines</source>
+        <translation>sezzjoni %1: it-toqob mhumiex fil-loft: loft tal-wiċċ jgħaddi mill-konturi ta&apos; barra</translation>
     </message>
     <message>
         <source>section axis</source>
@@ -67236,6 +68302,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>paġna %1 dwar l-oriġini ta&apos; komponent ta&apos; dokument ieħor</translation>
     </message>
     <message>
+        <source>side %1&apos;s %2 found by its frame: %3</source>
+        <translation>naħa %1, %2: tfittxija bil-qafas: %3</translation>
+    </message>
+    <message>
         <source>side %1&apos;s distance is %2: without &quot;signed&quot;: true each side of a two-sided extrusion goes its own way from the start and takes no negative distance; with it a negative distance ends on the other side&apos;s side</source>
         <translation>id-distanza tal-ġenb %1 hija %2: mingħajr &quot;iffirmat&quot;: veru kull naħa ta&apos; estrużjoni b&apos;żewġ naħat tmur fit-triq tagħha mill-bidu u ma tieħu l-ebda distanza negattiva; magħha distanza negattiva tispiċċa fuq in-naħa tan-naħa l-oħra</translation>
     </message>
@@ -67314,6 +68384,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sketch angles are shown with 0 to %1 decimal places, not %2</source>
         <translation>angoli skeċċ huma murija b&apos;0 sa %1 postijiet deċimali, mhux %2</translation>
+    </message>
+    <message>
+        <source>sketch block</source>
+        <translation>blokk tal-iskeċċ</translation>
     </message>
     <message>
         <source>sketch command</source>
@@ -67608,6 +68682,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>xi kurvi tal-iskeċċ ipproġettat ma jaqblu ma&apos; l-ebda kurva tal-iskeċċ il-ġdid żgur: jitneħħew; ipproġettahom waħedhom fejn huma meħtieġa</translation>
     </message>
     <message>
+        <source>some faces in colours of their own need more filaments than the slicer paints with, so they print in the body&apos;s own filament: use fewer colours or fewer materials</source>
+        <translation>xi uċuh bil-kuluri tagħhom jeħtieġu aktar filamenti minn dawk li l-slicer iżebgħa, għalhekk jiġu stampati bil-filament proprju tal-ġisem: uża inqas kuluri jew inqas materjali</translation>
+    </message>
+    <message>
         <source>some faces or sketch profiles of support regions are no longer on their bodies, so the slicer does not get their marks</source>
         <translation>xi faċċati jew profili tal-iskeċċ ta’ reġjuni ta’ appoġġ m’għadhomx fuq il-korpi tagħhom, għalhekk is-slicer ma jirċevix il-marki tagħhom</translation>
     </message>
@@ -67724,6 +68802,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>maqsuma fejn il-biċċiet tagħhom ma jiltaqgħux: %1, issa %2 splines</translation>
     </message>
     <message>
+        <source>splitting faces along curves on them</source>
+        <translation>qsim tal-faċċati tul kurvi fuqhom</translation>
+    </message>
+    <message>
         <source>splitting tool %1: %2</source>
         <translation>għodda tal-qsim %1: %2</translation>
     </message>
@@ -67830,6 +68912,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>step_body is a body name or index, got %1</source>
         <translation>step_body huwa isem korp jew indiċi, ltqajna %1</translation>
+    </message>
+    <message>
+        <source>stepped values</source>
+        <translation>valuri mtarrġa</translation>
     </message>
     <message>
         <source>steps must be 1 to %1, got %2</source>
@@ -68400,12 +69486,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>punt tat-test</translation>
     </message>
     <message>
+        <source>text height not decoded</source>
+        <translation>l-għoli tat-test mhuwiex deċifrat</translation>
+    </message>
+    <message>
         <source>text in quotes can only be the unit of &apos;value&apos;, as in &apos;value(x; &quot;mm&quot;)&apos;</source>
         <translation>it-test fil-kwotazzjonijiet jista&apos; jkun biss l-unità ta&apos; &apos;valur&apos;, bħal f&apos;&apos;valure(x; &quot;mm&quot;)&apos;</translation>
     </message>
     <message>
         <source>text length</source>
         <translation>tul tat-test</translation>
+    </message>
+    <message>
+        <source>text not decoded</source>
+        <translation>it-test mhuwiex deċifrat</translation>
     </message>
     <message>
         <source>text t%1 does not exist</source>
@@ -68502,6 +69596,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>texture coordinates that cannot be read are left out: their texture is projected as MitCad projects textures</source>
         <translation>il-koordinati tat-tessut li ma jistgħux jinqraw jitħallew barra: it-tessut tagħhom huwa pproġettat bħala MitCad textures tal-proġetti</translation>
+    </message>
+    <message>
+        <source>texture of the library appearance</source>
+        <translation>nisġa tad-dehra tal-librerija</translation>
     </message>
     <message>
         <source>texture: source: %1 is no source id: use letters, digits, &apos;_&apos; and &apos;-&apos;</source>
@@ -68614,6 +69712,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the %1 condition perpendicular needs the face that the 3D sketch&apos;s curves lie on: give it as the condition&apos;s face</source>
         <translation>il-perpendikulari tal-kundizzjoni %1 teħtieġ il-wiċċ li fuqu jinsabu l-kurvi tal-isketch 3D: agħtiha bħala il-faċċata tal-kundizzjonijiet</translation>
+    </message>
+    <message>
+        <source>the %1 condition perpendicular needs the face that the curve feature&apos;s curve lies on: give it as the condition&apos;s face</source>
+        <translation>il-kondizzjoni perpendikulari %1 teħtieġ il-faċċata li fuqha tinsab il-kurva ta&apos; karatteristika tal-kurva: agħtiha bħala l-faċċata tal-kondizzjoni</translation>
     </message>
     <message>
         <source>the %1 condition tangent takes a face only at a chain of a body&apos;s edges</source>
@@ -68926,6 +70028,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the %1 tenons overlap: %2 mm along the face each, their middles %3 mm apart</source>
         <translation>il-%1 tenons jaqbżu fuq xulxin: %2 mm tul il-wiċċ kull wieħed, in-nofsijiet tagħhom %3 mm minn xulxin</translation>
+    </message>
+    <message>
+        <source>the %1 the file names does not give its %2 where the file&apos;s frame is</source>
+        <translation>%1 imsemmi mill-fajl ma jagħtix %2 tiegħu fejn hu l-qafas tal-fajl</translation>
     </message>
     <message>
         <source>the %1 view shows nothing</source>
@@ -69460,6 +70566,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-istat MitCad Cloud kien miktub minn MitCad aktar ġodda</translation>
     </message>
     <message>
+        <source>the Neutral Radius unroll method is for a roll about one axis: each arc of a path has its own radius</source>
+        <translation>il-metodu tal-iżrolljar Raġġ newtrali huwa għal roll madwar assi wieħed: kull ark ta’ mogħdija għandu r-raġġ tiegħu stess</translation>
+    </message>
+    <message>
         <source>the Neutral Radius unroll method needs the neutral radius</source>
         <translation>il-metodu tal-irrolljar tar-Raġġ Neutral jeħtieġ ir-raġġ newtrali</translation>
     </message>
@@ -69600,6 +70710,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il Tangent parzjalment tirrepeti l-oħrajn; xorta tneħħi grad wieħed ta&apos; libertà</translation>
     </message>
     <message>
+        <source>the Taper Angle cannot be carried round a corner where the path turns back on itself</source>
+        <translation>l-Angolu taper ma jistax jinġarr madwar kantuniera fejn il-mogħdija ddur lura fuqha nnifisha</translation>
+    </message>
+    <message>
+        <source>the Taper Angle closes the profile, or a part of it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>l-Angolu taper jagħlaq il-profil, jew parti minnu, qabel it-tmiem tas-sweep; agħmel l-Angolu taper eqreb lejn żero jew il-mogħdija aqsar</translation>
+    </message>
+    <message>
+        <source>the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined</source>
+        <translation>l-Angolu taper ma setax jinġarr madwar il-kantunieri tal-mogħdija: il-partijiet tas-sweep bejniethom ma setgħux jingħaqdu</translation>
+    </message>
+    <message>
         <source>the Unfold has no face of this sheet laid flat to fold back</source>
         <translation>il Unfold m&apos;għandha l-ebda faċċata ta&apos; din il-folja stabbiliti ċatt biex jintewa lura</translation>
     </message>
@@ -69712,6 +70834,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-materjal miżjud ma jmiss l-ebda faċċata ċatt tal-folja fil-pjan tiegħu</translation>
     </message>
     <message>
+        <source>the added material would have to give up material to stay sheet metal</source>
+        <translation>il-materjal miżjud ikollu jċedi materjal biex il-korp jibqa&apos; folja tal-metall</translation>
+    </message>
+    <message>
         <source>the added material&apos;s copies reach nothing</source>
         <translation>il-kopji tal-materjal miżjud ma jilħqu xejn</translation>
     </message>
@@ -69818,6 +70944,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the angle partly repeats the others; it still removes one degree of freedom</source>
         <translation>l-angolu parzjalment jirrepeti l-oħrajn; xorta tneħħi grad wieħed ta&apos; libertà</translation>
+    </message>
+    <message>
+        <source>the angle to bend through must be above 0 degrees and at most 360 degrees</source>
+        <translation>l-angolu tal-liwi għandu jkun aktar minn 0 gradi u mhux aktar minn 360 grad</translation>
     </message>
     <message>
         <source>the angle tolerance must be greater than zero and less than 45 degrees</source>
@@ -70046,6 +71176,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the axis lies on the neutral face: pick an axis off the face, as far from it as the radius to bend round</source>
         <translation>l-assi jinsab fuq il-faċċata newtrali: agħżel assi barra mill-faċċata, bogħod minnha daqs ir-raġġ li madwaru jinwa</translation>
+    </message>
+    <message>
+        <source>the axis lies on the neutral face: pick an axis off the face, on the side the bodies are to bend towards</source>
+        <translation>l-assi jinsab fuq il-faċċata newtrali: agħżel assi barra mill-faċċata, fuq in-naħa li lejha għandhom jitgħawġu l-korpi</translation>
     </message>
     <message>
         <source>the axis line has no id</source>
@@ -70288,6 +71422,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ir-raġġ tal-liwi</translation>
     </message>
     <message>
+        <source>the bend radius (the wall has no sharp edge to bend: the thickness)</source>
+        <translation>ir-raġġ tat-tiwi (il-ħajt m&apos;għandu l-ebda tarf ħorox biex jitwa: il-ħxuna)</translation>
+    </message>
+    <message>
         <source>the bend radius must be positive, got %1</source>
         <translation>ir-raġġ liwi għandu jkun pożittiv, ltqajna %1</translation>
     </message>
@@ -70516,6 +71654,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-ponta tal-bit ma għandhiex tkun negattiva</translation>
     </message>
     <message>
+        <source>the blank is %1 mm long and %2 mm wide</source>
+        <translation>il-blank huwa twil %1 mm u wiesa’ %2 mm</translation>
+    </message>
+    <message>
+        <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
+        <translation>il-blank huwa twil %1 mm u wiesa’ %2 mm: l-arkati tal-mogħdija rrumblati b’raġġi newtrali ta’ %3</translation>
+    </message>
+    <message>
         <source>the blend curve</source>
         <translation>il-kurva tat-taħlita</translation>
     </message>
@@ -70688,6 +71834,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-korpi għandhom jiġu minn %1, il-komponent ta&apos; din il-karatteristika: trasferiment tal-korp jimxi korpi ta&apos; komponent ieħor fil tagħha stess</translation>
     </message>
     <message>
+        <source>the bodies before crossed</source>
+        <translation>il-korpi qabel il-qsim</translation>
+    </message>
+    <message>
         <source>the bodies brought were not found in the replay</source>
         <translation>il-korpi miġjuba ma nstabux fil-replay</translation>
     </message>
@@ -70700,16 +71850,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-korpi għandhom %1 faċċati, aktar minn %2 li taqta’ t-traċċa</translation>
     </message>
     <message>
+        <source>the bodies have %1 triangles, more than a binary STL file can hold: choose a coarser refinement, fewer bodies or a text STL file</source>
+        <translation>il-korpi għandhom %1 trijangoli, aktar minn kemm jista&apos; jżomm fajl STL binarju: agħżel raffinar aktar goff, inqas korpi jew fajl STL tat-test</translation>
+    </message>
+    <message>
         <source>the bodies have no triangles to wrap</source>
         <translation>il-korpi m&apos;għandhomx triangoli li jdawru</translation>
     </message>
     <message>
-        <source>the bodies have too many vertices for one STL file</source>
-        <translation>il-korpi jkollhom vertiċi wisq ħafna għal fajl wieħed STL</translation>
+        <source>the bodies have no width across the axis: there is nothing to bend through the angle</source>
+        <translation>il-korpi m’għandhom l-ebda wisa’ min-naħa għall-oħra tal-assi: m’hemm xejn x’jitgħawweġ bl-angolu</translation>
     </message>
     <message>
         <source>the bodies left are not the state&apos;s others</source>
         <translation>il-korpi xellug mhumiex l-oħrajn tal-istat</translation>
+    </message>
+    <message>
+        <source>the bodies measured</source>
+        <translation>il-korpi mkejla</translation>
     </message>
     <message>
         <source>the bodies moved as the align moved them (a fixed transform: the geometry it aligns is not decoded)</source>
@@ -70730,6 +71888,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bodies turned into the box&apos;s frame: %1</source>
         <translation>il-korpi mibdula fis-sistema ta&apos; koordinati tal-kaxxa: %1</translation>
+    </message>
+    <message>
+        <source>the bodies wrap through %1 degrees about the axis at a radius of %2 mm</source>
+        <translation>il-korpi jitkebbu b’%1 gradi madwar l-assi b’raġġ ta’ %2 mm</translation>
     </message>
     <message>
         <source>the bodies wrap through %1 degrees about the axis: %2 copies close a full turn</source>
@@ -71100,6 +72262,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-korp magħżul bħala l-oġġett m&apos;għandux faċċata ċatt parallel mal-uċuħ li jiċċaqilqu quddiemhom; pick wieħed mill-faċċata tiegħu, vertex jew pjan minflok</translation>
     </message>
     <message>
+        <source>the body reaches the axis at the radius this angle gives: bend through a smaller angle, or pick the neutral face on the axis&apos; side of the body</source>
+        <translation>il-korp jilħaq l-assi fir-raġġ li jagħti dan l-angolu: għawweġ b’angolu iżgħar, jew agħżel il-faċċata newtrali min-naħa tal-assi tal-korp</translation>
+    </message>
+    <message>
         <source>the body reaches the axis: move the axis farther from the neutral face, or pick the neutral face on the axis&apos; side of the body</source>
         <translation>il-korp jilħaq l-assi: mexxi l-assi aktar ’il bogħod mill-faċċata newtrali, jew agħżel il-faċċata newtrali min-naħa tal-assi tal-korp</translation>
     </message>
@@ -71278,6 +72444,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the boundary does not meet the point cloud</source>
         <translation>il-fruntiera ma tilħaqx is-sħaba tal-punti</translation>
+    </message>
+    <message>
+        <source>the boundary face has no edges</source>
+        <translation>il-faċċata tal-fruntiera m&apos;għandhiex truf</translation>
+    </message>
+    <message>
+        <source>the boundary face is no longer in the design</source>
+        <translation>il-faċċata tal-fruntiera m&apos;għadhiex fid-disinn</translation>
+    </message>
+    <message>
+        <source>the boundary face&apos;s edges: %1</source>
+        <translation>it-truf tal-faċċata tal-fruntiera: %1</translation>
+    </message>
+    <message>
+        <source>the boundary face: %1</source>
+        <translation>il-faċċata tal-fruntiera: %1</translation>
+    </message>
+    <message>
+        <source>the boundary must be a planar face or a sketch profile</source>
+        <translation>il-fruntiera trid tkun faċċata planari jew profil tal-iskeċċ</translation>
+    </message>
+    <message>
+        <source>the boundary profile is no longer in its sketch</source>
+        <translation>il-profil tal-fruntiera m&apos;għadux fl-iskeċċ tiegħu</translation>
     </message>
     <message>
         <source>the boundary&apos;s points must be numbers</source>
@@ -72532,6 +73722,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-linji tal-kontorn mhumiex magħquda minn tarf sa tarf f&apos;%1</translation>
     </message>
     <message>
+        <source>the contours of glyph %1 cross (%2)</source>
+        <translation>il-konturi tal-glif %1 jaqsmu (%2)</translation>
+    </message>
+    <message>
         <source>the contours&apos; base elevation must be a number</source>
         <translation>l-elevazzjoni tal-bażi tal-konturi għandha tkun numru</translation>
     </message>
@@ -72668,6 +73862,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-kopja mibdula korp ieħor</translation>
     </message>
     <message>
+        <source>the copy has no axis to turn about</source>
+        <translation>il-kopja m&apos;għandha l-ebda assi biex iddur madwaru</translation>
+    </message>
+    <message>
         <source>the copy keeps its MitCad Cloud state: %1</source>
         <translation>il-kopja żżomm tagħha MitCad Cloud stat: %1</translation>
     </message>
@@ -72722,6 +73920,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corner</source>
         <translation>il-kantuniera</translation>
+    </message>
+    <message>
+        <source>the corner angle</source>
+        <translation>l-angolu tal-kantuniera</translation>
     </message>
     <message>
         <source>the corner angle must be from 1 to 179 degrees</source>
@@ -72790,6 +73992,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the corners of c%1 with %2 are at the same end of it</source>
         <translation>il-kantunieri tal c%1 ma %2 huma fl-istess tarf tagħha</translation>
+    </message>
+    <message>
+        <source>the corners of the original pieces changed: they would make other splines</source>
+        <translation>il-kantunieri tal-biċċiet oriġinali nbidlu: jagħmlu splajns oħra</translation>
     </message>
     <message>
         <source>the corridor follows the middle of a thin stroke</source>
@@ -73188,6 +74394,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-kurva ta&apos; %1 (%2)</translation>
     </message>
     <message>
+        <source>the curve of %1 (%2) has no pieces</source>
+        <translation>il-kurva ta&apos; %1 (%2) m&apos;għandha l-ebda biċċiet</translation>
+    </message>
+    <message>
         <source>the curve of %1 (%2) in the loop has no continuity: the surface runs through it</source>
         <translation>il-kurva ta’ %1 (%2) fil-loop m’għandha l-ebda kontinwità: il-wiċċ jgħaddi minnha</translation>
     </message>
@@ -73472,10 +74682,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-qtugħ twaqqaf: %1</translation>
     </message>
     <message>
-        <source>the cut was stopped: the import was stopped or memory got tight</source>
-        <translation>il-qtugħ twaqqaf: l-importazzjoni twaqqfet jew il-memorja saret limitata</translation>
-    </message>
-    <message>
         <source>the cut&apos;s depth must be greater than zero</source>
         <translation>il-fond tal-qatgħa għandu jkun akbar minn żero</translation>
     </message>
@@ -73594,6 +74800,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the decimals of masses, areas and volumes are damaged: they are 0 to %1</source>
         <translation>id-deċimali tal-mases, l-erjas u l-volumi huma mħassra: huma minn 0 sa %1</translation>
+    </message>
+    <message>
+        <source>the decoded loops&apos; regions</source>
+        <translation>ir-reġjuni taċ-ċirkwiti deċifrati</translation>
     </message>
     <message>
         <source>the dedendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm for these teeth, got %3</source>
@@ -73960,6 +75170,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>iċ-ċirku tad-dettall ma jaqtax ix-xifer fuq in-naħa tal-bidu tiegħu</translation>
     </message>
     <message>
+        <source>the developed length is too short for the path: its arcs would be laid flat at no radius</source>
+        <translation>it-tul żviluppat huwa qasir wisq għall-mogħdija: l-arkati tagħha jitqiegħdu ċatti mingħajr raġġ</translation>
+    </message>
+    <message>
         <source>the developed material forms %1 separate regions</source>
         <translation>il-materjal żviluppati forom %1 reġjuni separati</translation>
     </message>
@@ -74038,6 +75252,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the dimension does not exist</source>
         <translation>id-dimensjoni ma teżistix</translation>
+    </message>
+    <message>
+        <source>the dimension has no reference edge to measure parallel or perpendicular to</source>
+        <translation>id-dimensjoni m&apos;għandhiex xifer ta&apos; referenza biex tkejjel parallel jew perpendikulari miegħu</translation>
     </message>
     <message>
         <source>the dimension is not a radius or a diameter</source>
@@ -75360,6 +76578,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-faċċata ikun iqsar mill-waqgħa tal-liwi mit-tarf tal-folja</translation>
     </message>
     <message>
+        <source>the face it converts from was not decoded</source>
+        <translation>il-wiċċ li minnu huwa kkonvertit ma ġiex dekodifikat</translation>
+    </message>
+    <message>
+        <source>the face it converts from was not found in the replay</source>
+        <translation>il-wiċċ li minnu huwa kkonvertit ma nstabx fir-riproduzzjoni</translation>
+    </message>
+    <message>
         <source>the face it ends at was not found</source>
         <translation>il-faċċata li jispiċċa fil ma nstabx</translation>
     </message>
@@ -75652,6 +76878,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-faċċati mill-faċċata %1 ma setgħux jitqiegħdu ċatti bit-trijangolu: %2</translation>
     </message>
     <message>
+        <source>the faces in colours of their own are sent as colours of the geometry only and print in one filament: choose a material for the body to send a print project that prints each colour with a filament of its own</source>
+        <translation>l-uċuh bil-kuluri tagħhom jintbagħtu biss bħala kuluri tal-ġeometrija u jiġu stampati b’filament wieħed: agħżel materjal għall-ġisem biex tibgħat proġett tal-istampar li jistampa kull kulur bil-filament tiegħu</translation>
+    </message>
+    <message>
         <source>the faces it removes are found with the history</source>
         <translation>il-faċċati li tneħħi jinstabu mal-istorja</translation>
     </message>
@@ -75828,6 +77058,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-karatteristika mhijiex kamin personalizzat</translation>
     </message>
     <message>
+        <source>the feature links a sketch or curve of another component that none of its paths runs along</source>
+        <translation>il-karatteristika torbot skeċċ jew kurva ta&apos; komponent ieħor li ebda wieħed mill-passaġġi tagħha ma jmur tulha</translation>
+    </message>
+    <message>
         <source>the feature name is empty</source>
         <translation>l-isem tal-karatteristika huwa vojt</translation>
     </message>
@@ -75840,12 +77074,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-karatteristika parametrika</translation>
     </message>
     <message>
+        <source>the feature that folds its bends back was not found after it</source>
+        <translation>il-karatteristika li ttwi lura t-tiwjiet tiegħu ma nstabitx warajh</translation>
+    </message>
+    <message>
         <source>the feature that made the face is not in the timeline</source>
         <translation>il-karatteristika li għamlet il-faċċata mhuwiex fil-timeline</translation>
     </message>
     <message>
         <source>the feature the components follow is not a Rectangular, Circular or Path Pattern or a Pattern at Points</source>
         <translation>il-karatteristika li jsegwu l-komponenti mhijiex mudell rettangolari, ċirkolari jew ta’ mogħdija jew mudell f’punti</translation>
+    </message>
+    <message>
+        <source>the feature tree of parts of this version is not read yet</source>
+        <translation>is-siġra tal-features tal-partijiet ta&apos; din il-verżjoni għadha ma tinqarax</translation>
     </message>
     <message>
         <source>the feature was edited, but its BUILD joints could not be refreshed: %1</source>
@@ -76304,12 +77546,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-fajl</translation>
     </message>
     <message>
+        <source>the file&apos;s %1 is in another component&apos;s history than the side&apos;s</source>
+        <translation>%1 tal-fajl jinsab fi storja ta’ komponent differenti minn dik tan-naħa</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is not found in the history the file keeps</source>
+        <translation>%1 tal-fajl ma nstabx fl-istorja li jżomm il-fajl</translation>
+    </message>
+    <message>
         <source>the file&apos;s %1 is not in the replay</source>
         <translation>l-%1 tal-fajl mhuwiex fir-replay</translation>
     </message>
     <message>
+        <source>the file&apos;s %1 is not on the side&apos;s bodies here</source>
+        <translation>%1 tal-fajl mhuwiex fuq il-korpi tan-naħa hawn</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is on a component of another document and is not found in that document&apos;s history</source>
+        <translation>%1 tal-fajl qiegħed fuq komponent ta&apos; dokument ieħor u ma nstabx fl-istorja ta&apos; dak id-dokument</translation>
+    </message>
+    <message>
+        <source>the file&apos;s %1 is on a component of another document: the file keeps its names but not that document&apos;s history, which is in the document&apos;s own file</source>
+        <translation>%1 tal-fajl jinsab fuq komponent ta’ dokument ieħor: il-fajl iżomm l-ismijiet tiegħu iżda mhux l-istorja ta’ dak id-dokument, li tinsab fil-fajl proprju tad-dokument</translation>
+    </message>
+    <message>
         <source>the file&apos;s `format` is not a string</source>
         <translation>Il-`format` tal-fajl mhuwiex sekwenza ta’ karattri</translation>
+    </message>
+    <message>
+        <source>the file&apos;s angle holds both ways round where it places the occurrences</source>
+        <translation>l-angolu tal-fajl jgħodd fiż-żewġ direzzjonijiet fejn iqiegħed l-istanzi</translation>
     </message>
     <message>
         <source>the file&apos;s base feature: its bodies as the file stores them (it has no history in the file)</source>
@@ -76352,6 +77618,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-korpi tal-malji tal-fajl kif jaħżnuhom, bħala karatteristika bażika (malja m&apos;għandha l-ebda storja)</translation>
     </message>
     <message>
+        <source>the file&apos;s outlines about the text cross (%1)</source>
+        <translation>il-konturi tal-fajl madwar it-test jaqsmu (%1)</translation>
+    </message>
+    <message>
         <source>the file&apos;s own sketch does not follow the projected geometry they tie it to</source>
         <translation>l-iskeċċ tal-fajl stess ma jsegwix il-ġeometrija proġettata li jorbtuha</translation>
     </message>
@@ -76362,6 +77632,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file&apos;s placements kept, not the recorded one</source>
         <translation>it-tqegħid tal-fajl miżmum, mhux il-wieħed irreġistrat</translation>
+    </message>
+    <message>
+        <source>the file&apos;s reference to it is no face or edge</source>
+        <translation>ir-referenza tal-fajl għalih mhijiex faċċata jew xifer</translation>
+    </message>
+    <message>
+        <source>the file&apos;s reference to it is not decoded</source>
+        <translation>ir-referenza tal-fajl għalih ma ġietx deċifrata</translation>
     </message>
     <message>
         <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
@@ -77114,6 +78392,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>id-distakk m&apos;għandux ikun negattiv, ltqajna %1</translation>
+    </message>
+    <message>
+        <source>the gap of its rip (%1 mm) is no value the file keeps</source>
+        <translation>il-gap tal-qatgħa tiegħu (%1 mm) mhuwiex valur li l-fajl iżomm</translation>
     </message>
     <message>
         <source>the gap round the doors must not be negative</source>
@@ -77924,6 +79206,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-importazzjoni kienet baxxa fuq il-memorja %1 (%2): id-definizzjonijiet kienu maqtugħin jew ma ġewx ipprovati u %3 oġġetti tal-immudellar ħadu l-korpi tal-fajl</translation>
     </message>
     <message>
+        <source>the import ran low on memory (%1 when last measured)</source>
+        <translation>l-importazzjoni spiċċatilha l-memorja (%1 fl-aħħar kejl)</translation>
+    </message>
+    <message>
         <source>the import ran low on memory on it in an earlier try</source>
         <translation>l-importazzjoni mexa baxx fuq il-memorja fuqha f&apos;tentattiv aktar kmieni</translation>
     </message>
@@ -77978,6 +79264,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the import; the stored bodies come in without the timeline</source>
         <translation>l-importazzjoni; il-korpi maħżuna jidħlu mingħajr il-linja tal-ħin</translation>
+    </message>
+    <message>
+        <source>the imported file could not be moved to the origin: %1</source>
+        <translation>il-fajl importat ma setax jitmexxa għall-oriġini: %1</translation>
+    </message>
+    <message>
+        <source>the imported file has nothing with an extent to move to the origin</source>
+        <translation>il-fajl importat m&apos;għandu xejn b&apos;daqs biex jitmexxa għall-oriġini</translation>
     </message>
     <message>
         <source>the infill must be a fraction from 0 to 1, got %1</source>
@@ -79172,6 +80466,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>it-tidwir tal-membri huwa ffissat fil-valur tiegħu issa (ma jsegwi l-ebda parametru)</translation>
     </message>
     <message>
+        <source>the memory in use reached %1 % of the import&apos;s limit, where the work done ahead stops too (%2 when last measured)</source>
+        <translation>il-memorja użata laħqet %1 % tal-limitu tal-importazzjoni, fejn jieqaf ukoll ix-xogħol li jsir minn qabel (%2 fl-aħħar kejl)</translation>
+    </message>
+    <message>
         <source>the mesh body ends before its placement</source>
         <translation>il-korp tal-malja jintemm qabel it-tqegħid tiegħu</translation>
     </message>
@@ -79786,6 +81084,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the name&apos;s formula is empty</source>
         <translation>il-formula tal-isem hija vojta</translation>
+    </message>
+    <message>
+        <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>l-Angolu taper li jidjaq jagħlaq il-profil, jew parti minnu, %1 mm tul il-mogħdija minnu, qabel it-tmiem tas-sweep; agħmel l-Angolu taper eqreb lejn żero jew il-mogħdija aqsar</translation>
     </message>
     <message>
         <source>the nearest edge of the replay, %1 of %2, is %3 mm from it and %4 mm long</source>
@@ -80500,6 +81802,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-oriġini %1</translation>
     </message>
     <message>
+        <source>the original cannot be placed by hand</source>
+        <translation>l-oriġinal ma jistax jitqiegħed bl-idejn</translation>
+    </message>
+    <message>
+        <source>the original pieces have no length</source>
+        <translation>il-biċċiet oriġinali m’għandhomx tul</translation>
+    </message>
+    <message>
+        <source>the original pieces no longer join into the path the spline was fitted to</source>
+        <translation>il-biċċiet oriġinali ma għadhomx jiffurmaw il-mogħdija li għaliha ġie adattat l-isplajn</translation>
+    </message>
+    <message>
         <source>the other document has no history</source>
         <translation>id-dokument l-ieħor ma għandux storja</translation>
     </message>
@@ -80574,6 +81888,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the outline of face %1 is not one region (%2 found)</source>
         <translation>il-kontur tal-faċċata %1 mhuwiex reġjun wieħed (%2 misjuba)</translation>
+    </message>
+    <message>
+        <source>the outline of the Flat Pattern could not be measured</source>
+        <translation>il-kontorn tal-Mudell ċatt ma setax jitkejjel</translation>
+    </message>
+    <message>
+        <source>the outline of the Flat Pattern of %1: %2</source>
+        <translation>il-kontorn tal-Mudell ċatt ta’ %1: %2</translation>
     </message>
     <message>
         <source>the outline of the face the sketch projects did not come in</source>
@@ -80790,6 +82112,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the parameter group %1 has no subgroup %2</source>
         <translation>il-grupp ta’ parametri %1 m’għandu l-ebda subgrupp %2</translation>
+    </message>
+    <message>
+        <source>the parameter is %1</source>
+        <translation>il-parametru huwa %1</translation>
     </message>
     <message>
         <source>the parameter of column %1 does not exist</source>
@@ -81024,6 +82350,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>it-triq taqsam jew tmiss lilha nnifisha, sabiex il-sweep tul dan ikun jaqsam lilu nnifsu hemm; bidla l-formuli kurva jew firxa sabiex ma</translation>
     </message>
     <message>
+        <source>the path does not leave the profile&apos;s plane square to it: its first curve runs at right angles to the profile&apos;s sketch</source>
+        <translation>il-mogħdija ma tħallix il-pjan tal-profil perpendikulari miegħu: l-ewwel kurva tagħha timxi f’angoli retti mal-iskeċċ tal-profil</translation>
+    </message>
+    <message>
+        <source>the path does not start on the profile&apos;s plane: one end of the path lies in the plane of the profile&apos;s sketch</source>
+        <translation>il-mogħdija ma tibdiex fuq il-pjan tal-profil: tarf wieħed tal-mogħdija jinsab fil-pjan tal-iskeċċ tal-profil</translation>
+    </message>
+    <message>
+        <source>the path has no arc: a developed length is laid along the path&apos;s arcs, and its lines keep their lengths</source>
+        <translation>il-mogħdija m’għandhiex ark: tul żviluppat jitqiegħed tul l-arkati tal-mogħdija, u l-linji tagħha jżommu t-tulijiet tagħhom</translation>
+    </message>
+    <message>
         <source>the path has no curves</source>
         <translation>it-triq m&apos;għandha l-ebda kurvi</translation>
     </message>
@@ -81044,6 +82382,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-mogħdija m&apos;għandhiex tul</translation>
     </message>
     <message>
+        <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
+        <translation>il-mogħdija tinsab fl-iskeċċ tal-profil: il-mogħdija tinsab fi skeċċ perpendikulari għal dak tal-profil</translation>
+    </message>
+    <message>
         <source>the path mixes construction and ordinary curves: make them all one kind first</source>
         <translation>it-triq taħlit kostruzzjoni u kurvi ordinarji: jagħmluhom kollha tip wieħed ewwel</translation>
     </message>
@@ -81056,6 +82398,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-passaġġ għandu jkun fi pjan parallel mal-faċċata li r-router joqgħod fuq</translation>
     </message>
     <message>
+        <source>the path needs at least one sketch line or arc</source>
+        <translation>il-mogħdija teħtieġ mill-inqas linja jew ark wieħed tal-iskeċċ</translation>
+    </message>
+    <message>
+        <source>the path runs along no sketch&apos;s curves</source>
+        <translation>il-mogħdija ma ssegwix il-kurvi ta&apos; ebda abbozz</translation>
+    </message>
+    <message>
         <source>the path runs square to the plane it turns in at the point, so no plane lies along it there</source>
         <translation>il-passaġġ jimxi kwadru għall-pjan li jdur fil-punt, sabiex l-ebda pjan jinstab tulha hemmhekk</translation>
     </message>
@@ -81064,12 +82414,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>is-siġra tat-triq hija korrotta</translation>
     </message>
     <message>
+        <source>the path turns a sharp corner where its curves %1 and %2 meet: a contour roll&apos;s path runs on tangent from each curve to the next; round the corner with an arc</source>
+        <translation>il-mogħdija ddur kantuniera qawwija fejn jiltaqgħu l-kurvi %1 u %2 tagħha: il-mogħdija ta’ roll tal-kontur timxi bit-tanġent minn kull kurva għall-oħra; irrotonda l-kantuniera b’ark</translation>
+    </message>
+    <message>
+        <source>the path turns a sharp corner where its curves meet: a contour roll&apos;s path runs on tangent from each curve to the next; round the corner with an arc</source>
+        <translation>il-mogħdija ddur kantuniera qawwija fejn jiltaqgħu l-kurvi tagħha: il-mogħdija ta’ roll tal-kontur timxi bit-tanġent minn kull kurva għall-oħra; irrotonda l-kantuniera b’ark</translation>
+    </message>
+    <message>
+        <source>the path&apos;s arcs were miscounted</source>
+        <translation>l-arkati tal-mogħdija ngħaddu ħażin</translation>
+    </message>
+    <message>
         <source>the path&apos;s curves are not connected: %1 does not join the others</source>
         <translation>il-kurvi tal-mogħdija mhumiex konnessi: %1 ma jingħaqadx mal-oħrajn</translation>
     </message>
     <message>
         <source>the path&apos;s curves are not connected: a curve does not join the others</source>
         <translation>il-kurvi tat-triq mhumiex konnessi: kurva ma tingħaqadx mal-oħrajn</translation>
+    </message>
+    <message>
+        <source>the path&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>il-kurvi tal-mogħdija mhumiex magħquda mit-tarf sat-tarf fl-ordni li fiha ntgħażlu</translation>
     </message>
     <message>
         <source>the path&apos;s curves must join end to end</source>
@@ -81232,6 +82598,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-kurva gwida tal-mudell ma għadhiex teżisti: il-kopji tagħha huma kopji sempliċi mill-ġdid</translation>
     </message>
     <message>
+        <source>the pattern&apos;s originals have no place to measure from</source>
+        <translation>l-oriġinali tal-mudell m&apos;għandhomx post biex jitkejlu minnu</translation>
+    </message>
+    <message>
         <source>the pattern: %1</source>
         <translation>il-mudell: %1</translation>
     </message>
@@ -81364,6 +82734,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-għażla mhijiex fuq l-ebda korp tad-disinn</translation>
     </message>
     <message>
+        <source>the picked curve feature has no curve: it was suppressed, removed or failed</source>
+        <translation>il-karatteristika tal-kurva magħżula m&apos;għandha l-ebda kurva: ġiet imrażżna, imneħħija jew falliet</translation>
+    </message>
+    <message>
         <source>the picked edge is not in its chain</source>
         <translation>ix-xifer magħżul mhuwiex fil-katina tiegħu</translation>
     </message>
@@ -81378,6 +82752,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the picked faces are not of one body</source>
         <translation>il-faċċati magħżula mhumiex ta&apos; korp wieħed</translation>
+    </message>
+    <message>
+        <source>the picked feature makes no curve: pick sketch curves or a curve feature&apos;s curve</source>
+        <translation>il-karatteristika magħżula ma tagħmel l-ebda kurva: agħżel kurvi tal-iskeċċ jew il-kurva ta&apos; karatteristika tal-kurva</translation>
     </message>
     <message>
         <source>the picked geometry has no lasting name in the assembly, so it cannot be linked; project it with Link to Assembly off</source>
@@ -82516,6 +83894,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-punt profil huwa mqiegħed fuq il-profil kif MitCad kampjuni kurvi tagħha</translation>
     </message>
     <message>
+        <source>the profile read from its result in the file&apos;s history (its sketch no longer has the curves it was made of)</source>
+        <translation>il-profil jinqara mir-riżultat tiegħu fl-istorja tal-fajl (l-iskeċċ tiegħu m&apos;għadux fih il-kurvi li minnhom sar)</translation>
+    </message>
+    <message>
         <source>the profile read from its result in the file&apos;s history (the file no longer has its sketch)</source>
         <translation>il-profil jinqara mir-riżultat tiegħu fl-istorja tal-fajl (il-fajl m&apos;għadux għandu l-iskeċċ tiegħu)</translation>
     </message>
@@ -83152,6 +84534,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-isem tal-proprjetà %1 fih parentesi graffa</translation>
     </message>
     <message>
+        <source>the publication has no MitCad design to open</source>
+        <translation>il-pubblikazzjoni m’għandha l-ebda disinn ta’ MitCad x’tiftaħ</translation>
+    </message>
+    <message>
+        <source>the publication is larger than MitCad takes</source>
+        <translation>il-pubblikazzjoni hija akbar minn dak li jaċċetta MitCad</translation>
+    </message>
+    <message>
+        <source>the publication&apos;s files cannot be read: %1</source>
+        <translation>il-fajls tal-pubblikazzjoni ma jistgħux jinqraw: %1</translation>
+    </message>
+    <message>
         <source>the pull direction</source>
         <translation>id-direzzjoni tal-ġbid</translation>
     </message>
@@ -83416,6 +84810,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-kollokamenti rreġistrati jridu jkunu rotazzjonijiet u traduzzjonijiet</translation>
     </message>
     <message>
+        <source>the rectangle has lost a side: its lines are edited one by one</source>
+        <translation>ir-rettangolu tilef ġenb: il-linji tiegħu jiġu editjati waħda waħda</translation>
+    </message>
+    <message>
         <source>the rectangle has no area</source>
         <translation>ir-rettangolu m&apos;għandux erja</translation>
     </message>
@@ -83430,6 +84828,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the reference diameter must be greater than zero, got %1</source>
         <translation>id-dijametru ta&apos; referenza għandu jkun akbar minn żero, ltqajna %1</translation>
+    </message>
+    <message>
+        <source>the reference edge is a straight edge of the model, picked whole</source>
+        <translation>ix-xifer ta&apos; referenza huwa xifer dritt tal-mudell, magħżul kollu</translation>
+    </message>
+    <message>
+        <source>the reference edge is not found on the view: %1</source>
+        <translation>ix-xifer ta&apos; referenza ma nstabx fuq il-veduta: %1</translation>
+    </message>
+    <message>
+        <source>the reference edge is not straight in this view: only a straight edge sets the direction</source>
+        <translation>ix-xifer ta&apos; referenza mhuwiex dritt f&apos;din il-veduta: xifer dritt biss jistabbilixxi d-direzzjoni</translation>
+    </message>
+    <message>
+        <source>the reference edge is not straight: only a straight edge sets the direction</source>
+        <translation>ix-xifer ta&apos; referenza mhuwiex dritt: xifer dritt biss jistabbilixxi d-direzzjoni</translation>
+    </message>
+    <message>
+        <source>the reference edge is seen end on: it sets no direction in this view</source>
+        <translation>ix-xifer ta&apos; referenza jidher mit-tarf tiegħu: ma jistabbilixxi l-ebda direzzjoni f&apos;din il-veduta</translation>
     </message>
     <message>
         <source>the reference edges of the placement are parallel</source>
@@ -84476,6 +85894,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>is-sezzjoni %1 talbiet %2 bytes minn fajl ta&apos; %3</translation>
     </message>
     <message>
+        <source>the section K-factor must be from 0 (the roll&apos;s inside) to 1 (its outside), got %1: for a neutral radius outside the section give the neutral radius or the developed length</source>
+        <translation>il-fattur K tas-sezzjoni jrid ikun minn 0 (il-ġewwa tar-roll) sa 1 (il-barra tiegħu), inkiseb %1: għal raġġ newtrali barra mis-sezzjoni agħti r-raġġ newtrali jew it-tul żviluppat</translation>
+    </message>
+    <message>
         <source>the section `%1`, which this import cannot read</source>
         <translation>is-sezzjoni `%1`, li din l-importazzjoni ma tistax taqra</translation>
     </message>
@@ -84502,6 +85924,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the section plane&apos;s normal is zero</source>
         <translation>in-normal tal-pjan tas-sezzjoni huwa żero</translation>
+    </message>
+    <message>
+        <source>the section reaches the center of an arc of the path: the arc&apos;s radius must be more than the section&apos;s width on the arc&apos;s inside</source>
+        <translation>is-sezzjoni tilħaq iċ-ċentru ta’ ark tal-mogħdija: ir-raġġ tal-ark irid ikun akbar mil-wisa’ tas-sezzjoni fuq il-ġewwa tal-ark</translation>
     </message>
     <message>
         <source>the section size must be greater than zero, got %1</source>
@@ -85030,6 +86456,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>id-daqs ta pixel għandu jkun akbar minn żero, ltqajna %1</translation>
     </message>
     <message>
+        <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
+        <translation>id-daqs għal kull pass irid ikun aktar minn 0 %, għalhekk il-mudell ma jagħmel l-ebda kopja</translation>
+    </message>
+    <message>
         <source>the sketch %1 is gone</source>
         <translation>l-iskeċċ %1 huwa għadda</translation>
     </message>
@@ -85554,6 +86984,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>l-ispline (%1 mm) huwa eħxen mill-faċċata tat-tarf (%2 mm)</translation>
     </message>
     <message>
+        <source>the spline follows its original pieces: edit them, or unlink it</source>
+        <translation>l-isplajn isegwi l-biċċiet oriġinali tiegħu: editjahom jew neħħi l-link</translation>
+    </message>
+    <message>
         <source>the spline has no standard</source>
         <translation>l-spline m&apos;għandux standard</translation>
     </message>
@@ -85564,6 +86998,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the spline has too few teeth for its module</source>
         <translation>l-spline għandu snien ftit wisq għall-modulu tiegħu</translation>
+    </message>
+    <message>
+        <source>the spline is no longer linked to its original pieces</source>
+        <translation>l-isplajn ma għadux marbut mal-biċċiet oriġinali tiegħu</translation>
+    </message>
+    <message>
+        <source>the spline no longer follows its original pieces</source>
+        <translation>l-isplajn ma jibqax isegwi l-biċċiet oriġinali tiegħu</translation>
     </message>
     <message>
         <source>the spline passes through a control point there already</source>
@@ -85778,6 +87220,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-korpi maħżuna magħżula</translation>
     </message>
     <message>
+        <source>the stored bodies crossed</source>
+        <translation>il-korpi maħżuna wara l-qsim</translation>
+    </message>
+    <message>
         <source>the stored body could not be read: %1</source>
         <translation>il-korp maħżun ma setax jinqara: %1</translation>
     </message>
@@ -85904,6 +87350,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the surface analysis: %1</source>
         <translation>l-analiżi tal-wiċċ: %1</translation>
+    </message>
+    <message>
+        <source>the surface extrusion of the curve of %1 has no direction: a curve feature&apos;s curve is extruded along a direction of its own</source>
+        <translation>l-estrużjoni tal-wiċċ tal-kurva ta&apos; %1 m&apos;għandhiex direzzjoni: il-kurva ta&apos; karatteristika tal-kurva tiġi estrudata tul direzzjoni tagħha stess</translation>
     </message>
     <message>
         <source>the surface has no profiles or curves to sweep</source>
@@ -86290,6 +87740,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>it-test għandu %1 bytes; test għandu mhux aktar minn %2</translation>
     </message>
     <message>
+        <source>the text has no contour</source>
+        <translation>it-test m&apos;għandux kontorn</translation>
+    </message>
+    <message>
         <source>the text has no outlines stored for its font file %1 as it is now, and a font file named by the design is not read</source>
         <translation>it-test m&apos;għandux konturi maħżuna għall-fajl font tiegħu %1 kif inhu issa, u fajl font imsejjaħ mid-disinn ma jinqarax</translation>
     </message>
@@ -86322,8 +87776,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>it-test magħżul f&apos;%1 m&apos;għandu l-ebda ittri</translation>
     </message>
     <message>
+        <source>the text within [%1, %2]..[%3, %4], reach %5; its contours:</source>
+        <translation>it-test ġewwa [%1, %2]..[%3, %4], firxa %5; il-konturi tiegħu:</translation>
+    </message>
+    <message>
         <source>the text&apos;s %1 is %2</source>
         <translation>il-%1 tat-test huwa %2</translation>
+    </message>
+    <message>
+        <source>the text&apos;s glyphs make %1 letters&apos; pieces, the file&apos;s %2 outlines within reach of %3 make %4 (%5)</source>
+        <translation>il-glifi tat-test jagħmlu %1 biċċiet ta&apos; ittri, il-konturi %2 tal-fajl fil-firxa ta&apos; %3 jagħmlu %4 (%5)</translation>
     </message>
     <message>
         <source>the text&apos;s height is %1 mm</source>
@@ -87206,6 +88668,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-fehma turi l-ebda wieħed mit-truf konġunti tal %1</translation>
     </message>
     <message>
+        <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
+        <translation>il-veduta tieħu l-istil tal-ġenitur tagħha: agħżel it-truf moħbija u tanġenzjali tagħha fil-veduta ġenitur</translation>
+    </message>
+    <message>
         <source>the view the depth is picked on cannot be drawn, so nothing on it can be picked</source>
         <translation>il-vista li fuqha jintgħażel il-fond ma tistax tinġibed, għalhekk xejn fuqha ma jista’ jintgħażil</translation>
     </message>
@@ -87282,6 +88748,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>il-ħajt huwa irqiq wisq għal dado tar-rebit %1: huwa %2 mm ħxuna, u d-dado tar-rebit jaqbad ħitan ta’ %3 sa %4 mm ħxuna; agħżel daqs ieħor jew toqba ittrapanata jew bil-kamin</translation>
     </message>
     <message>
+        <source>the wall its bend runs along was not found among the contour&apos;s lines</source>
+        <translation>il-ħajt li tul tiegħu tmur il-liwja tiegħu ma nstabx fost il-linji tal-kontorn</translation>
+    </message>
+    <message>
         <source>the wall lies under none of them</source>
         <translation>il-ħajt tinsab taħt l-ebda minnhom</translation>
     </message>
@@ -87316,6 +88786,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the warning stays with the names found</source>
         <translation>it-twissija tibqa&apos; mal-ismijiet li nstabu</translation>
+    </message>
+    <message>
+        <source>the watchdog gave the import up</source>
+        <translation>il-watchdog ċeda l-importazzjoni</translation>
     </message>
     <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
@@ -87384,6 +88858,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the whole body, or faces and edges of it</source>
         <translation>il-korp kollu, jew il-faċċati u t-truf tiegħu</translation>
+    </message>
+    <message>
+        <source>the widening Taper Angle closes a hole or a notch of the profile %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
+        <translation>l-Angolu taper li jitwessa’ jagħlaq toqba jew intaljatura tal-profil %1 mm tul il-mogħdija minnha, qabel it-tmiem tas-sweep; agħmel l-Angolu taper eqreb lejn żero jew il-mogħdija aqsar</translation>
     </message>
     <message>
         <source>the width must be greater than zero</source>
@@ -87624,6 +89102,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>there is no body to %1</source>
         <translation>m&apos;hemm l-ebda korp li %1</translation>
+    </message>
+    <message>
+        <source>there is no body to bend</source>
+        <translation>m&apos;hemm l-ebda ġisem biex jitwa</translation>
     </message>
     <message>
         <source>there is no body to cut the cells from</source>
@@ -88370,20 +89852,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>biex jiġu pproġettati fuq il-faċċati: %1</translation>
     </message>
     <message>
-        <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis</source>
-        <translation>biex jitqiegħed fuq faċċata, il-pjan tal-iskeċċ għandu jkun parallel mal-assi tal-koni</translation>
-    </message>
-    <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cylinder&apos;s axis</source>
         <translation>biex jitkebbeb fuq faċċata, il-pjan tal-iskeċċ għandu jkun parallel mal-assi taċ-ċilindru</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch&apos;s origin must lie beside the cone, not beyond its apex</source>
         <translation>biex tgħaqqad fuq faċċata, l-oriġini tal-isketch għandha tkun ħdejn il-koni, mhux lil hinn mill-quċċata tiegħu</translation>
-    </message>
-    <message>
-        <source>to wrap onto face %1, the sketch plane must be parallel to the cone&apos;s axis</source>
-        <translation>biex jitkebbeb fuq faċċata %1, il-pjan sketch għandu jkun parallel mal-assi tal-koni</translation>
     </message>
     <message>
         <source>to wrap onto face %1, the sketch plane must be parallel to the cylinder&apos;s axis</source>
@@ -88524,6 +89998,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>tool diameter</source>
         <translation>dijametru tal-għodda</translation>
+    </message>
+    <message>
+        <source>tool holder</source>
+        <translation>detentur tal-għodda</translation>
     </message>
     <message>
         <source>tool length offset</source>
@@ -88942,6 +90420,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>unitajiet tal-verżjoni MitCad ma taqra</translation>
     </message>
     <message>
+        <source>units, properties and material</source>
+        <translation>unitajiet, proprjetajiet u materjal</translation>
+    </message>
+    <message>
         <source>units: %1 is no quantity: density, stress, temperature or expansion</source>
         <translation>unitajiet: %1 m&apos;hemmx kwantità: densità, stress, temperatura jew espansjoni</translation>
     </message>
@@ -89128,6 +90610,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown modifier %1 at %2</source>
         <translation>modifikatur mhux magħruf %1 f&apos;%2</translation>
+    </message>
+    <message>
+        <source>unknown movement level `%1` (play, joints or full)</source>
+        <translation>livell ta’ moviment mhux magħruf `%1` (play, joints jew full)</translation>
     </message>
     <message>
         <source>unknown origin %1 “%2”</source>
@@ -89350,8 +90836,8 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>użati minn mudelli, offsets jew testi</translation>
     </message>
     <message>
-        <source>uses %1, a driven dimension&apos;s reference, which a 3D sketch&apos;s driven dimensions do not have</source>
-        <translation>juża %1, referenza ta&apos; dimensjoni misjuqa, li d-dimensjonijiet misjuqa ta&apos; skeċċ 3D ma għandhomx</translation>
+        <source>user parameter</source>
+        <translation>parametru tal-utent</translation>
     </message>
     <message>
         <source>uses it: %1</source>
@@ -89720,6 +91206,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>what it is pinned to cannot be read</source>
         <translation>dak li huwa pined ma tistax tinqara</translation>
+    </message>
+    <message>
+        <source>what the added material gives up to stay sheet metal splits the body</source>
+        <translation>dak li l-materjal miżjud iċedi biex il-korp jibqa&apos; folja tal-metall jifred il-korp</translation>
     </message>
     <message>
         <source>what the drive made: %1</source>

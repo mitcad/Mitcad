@@ -22,7 +22,7 @@ expect-ever '^Language: de [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Volumenkörper Flächen Plattenteile Baugruppe Bauen 3D-Druck Laser CNC Verwalten
+expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen 3D-Druck Laser CNC Verwalten
 
 # 2. The English name in the command search; Preferences opens in German.
 command tools.search
@@ -104,7 +104,9 @@ expect-log '^Ribbon group CUT SHEET/CLOSE DRAWING labels: Schließen$'
 # the long names have short labels.
 expect-log '^Ribbon group ASSEMBLY/ASSEMBLE labels: Komponente, Gelenk, As-built, Ursprung, Starr, Abhängigkeit, Antreiben, Animieren'
 expect-log '^Ribbon group ASSEMBLY/INSERT labels: Bibliothek, Einfügen$'
-expect-log '^Ribbon group SOLID/ASSEMBLE labels: Komponente, Gelenk, Abhängigkeit$'
+expect-log '^Ribbon group SOLID/ASSEMBLE labels: Komponente, Gelenk, Abhängigkeit, (Modus|Mode)$'
+# The Mesh tab's Modify group (mitcad#5250): Combine Meshes' short label.
+expect-log '^Ribbon group MESH/MODIFY labels: Kombinieren, Netz versetzen, Netz ausrichten, Ebenenschnitt, Segmentieren$'
 expect-no-log '^Ribbon group .* labels: .*…'
 
 # Let the next language run use its usual toolbar-label default.

@@ -1091,6 +1091,21 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "project_policy",
         "Gives the design policy of the project the design is in, soft or enforced with its allowed presets, and whether the design's Root matches it. Nothing changes.",
     ),
+    // A sheet's shaded views' paint order checked (mitcad#5141).
+    (
+        "drawing_shading_check",
+        "Checks that the shaded views of a drawing sheet show the nearest face at each point: for each shaded view, its triangles, the polygons it paints and the sample points where a face behind another one shows.",
+    ),
+    // Optimize Design (mitcad#5143).
+    (
+        "unused_resources",
+        "Lists what the design keeps that nothing in it uses (texture sets of library appearances, appearances, materials, print profiles, sketch blocks, property types, CAM machines, posts and holders, tables and user parameters) by kind, with the bytes each adds to the design file. Nothing changes.",
+    ),
+    // Movement levels of components (mitcad#5279).
+    (
+        "movement_level",
+        "Gives the window's movement level (play, joints or full), the root's design-policy movement and the highest level that policy allows. Nothing changes.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

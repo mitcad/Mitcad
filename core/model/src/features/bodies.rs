@@ -402,4 +402,17 @@ impl<K: Kernel> EvalContext<'_, K> {
             _ => Err(format!("{name} has no result")),
         }
     }
+
+    /// What an earlier pattern with a Boundary or increments made of its
+    /// elements (mitcad#5454); None for another feature, or one without a
+    /// result. Read after [`Self::feature_elements`], whose read covers it.
+    pub(crate) fn feature_copy_steps(
+        &self,
+        uid: FeatureUid,
+    ) -> Option<super::pattern_steps::CopySteps> {
+        self.env
+            .result_of(uid)
+            .and_then(|r| r.output.as_ref())
+            .and_then(|o| o.copy_steps.clone())
+    }
 }

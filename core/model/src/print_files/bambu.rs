@@ -598,10 +598,11 @@ fn manual_changes_only(
     })
 }
 
-/// Whether parts (indices) print with one filament slot at most.
+/// Whether parts (indices) print with one filament slot at most, their
+/// painted faces' included (mitcad#4348).
 fn one_filament(shared: &Shared<'_>, parts: impl Iterator<Item = usize>) -> bool {
     parts
-        .map(|i| shared.slots[i])
+        .flat_map(|i| shared.part_slots(i))
         .collect::<BTreeSet<usize>>()
         .len()
         <= 1

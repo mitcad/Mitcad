@@ -122,12 +122,21 @@ impl ExtendMode {
 /// What a trim cuts a surface body with: a face operation's tool (a
 /// plane, a face extended along its surface, a body, sketch regions swept
 /// along a direction) or chains of sketch curves (open or closed) swept
-/// both ways along `direction`.
+/// both ways along `direction`, or chains of curves lying on the surface
+/// (a curve feature's curve, mitcad#5358).
 pub enum TrimTool<'a, S> {
     Tool(crate::kernel::ToolInput<'a, S>),
     Curves {
         chains: &'a [Vec<crate::sweeps::PathCurve>],
         direction: Vec3,
+    },
+    /// Chains of curves lying on the surface (within 0.01 mm, else the
+    /// trim is refused in words), which cut it where they lie, with no
+    /// sweep; with the spec's `extend` an open chain is lengthened at each
+    /// free end along the surface to the boundary of the face it ends on
+    /// (in the face's parameters, along the chain's tangent there).
+    OnSurface {
+        chains: &'a [Vec<crate::sweeps::PathCurve>],
     },
 }
 

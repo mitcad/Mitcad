@@ -78,7 +78,11 @@ impl<K: Kernel> Document<K> {
             self.pose_target(*uid)?;
             self.check_posable(*uid)?;
         }
+        // The preview keeps nothing: no kept move the movement level or a
+        // policy would refuse (mitcad#5279).
+        self.movement_exempt = true;
         let report = self.preview_add_to(def, None, component);
+        self.movement_exempt = false;
         // Nothing of the preview stays: the Move is not added.
         self.preview = None;
         let report = report?;

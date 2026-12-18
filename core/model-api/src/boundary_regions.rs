@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `boundary_regions` query (mitcad#2149, see `commands.md`, "Boundary
+//! The `boundary_regions` query (mitcad#2149, see `reference/sweeps-surfaces.md`, "Boundary
 //! Fill"): the closed regions that tool bodies (solids and surface bodies)
 //! and planes bound together, each with a point inside it, for Boundary
 //! Fill's panel; with `points`, the region each point lies in.

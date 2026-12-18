@@ -10,6 +10,8 @@
 // chamfer face of each side and the rim's faces named as the rim's bevel
 // alone names them, the volume taken away exactly the rim's bevel alone
 // less, past the notch's back, the region above each side's bevel plane.
+// The rim's bevel, walked by the kernel in two pieces at the seam, comes
+// out as two faces on one cone (mitcad#4927).
 
 #include <cmath>
 #include <cstdio>
@@ -32,6 +34,8 @@
 #include <TopoDS.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
@@ -199,6 +203,42 @@ void test_rim_and_sides_without_their_chain() {
     CHECK(here == alone);
   }
   CHECK(rim_faces == 2);
+  // The rim's bevel between the top and the rounding is a cone about the
+  // cylinder's axis; the kernel walked it in two pieces at the seam
+  // (B-splines). Both pieces come out on one cone, still two faces with
+  // the names above (mitcad#4927): their apexes within 1e-6 mm and their
+  // semi-angles within 1e-9 rad of each other (one surface to the join of
+  // faces on one surface, which leaves them apart).
+  std::vector<gp_Cone> cones;
+  for (int f = 0; f < result->face_count(); ++f) {
+    bool piece = false;
+    for (const std::string& name : result->face_names(f)) {
+      for (const std::string& edge : arcs) {
+        const std::string prefix = "F4:chamfer(" + edge + ")";
+        piece = piece || name.compare(0, prefix.size(), prefix) == 0;
+      }
+    }
+    if (!piece) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(result->face(f));
+    std::fprintf(stderr, "rim bevel piece %d: surface type %d\n", f, static_cast<int>(surface.GetType()));
+    CHECK(surface.GetType() == GeomAbs_Cone);
+    if (surface.GetType() != GeomAbs_Cone) {
+      continue;
+    }
+    const gp_Cone cone = surface.Cone();
+    std::fprintf(stderr, "rim bevel piece %d: apex %.9f %.9f %.9f, semi-angle %.12f\n", f, cone.Apex().X(),
+                 cone.Apex().Y(), cone.Apex().Z(), cone.SemiAngle());
+    CHECK(cone.Axis().Direction().IsParallel(gp::DZ(), 1e-6));
+    CHECK(gp_Lin(cone.Axis()).Distance(gp::Origin()) < 1e-6);
+    cones.push_back(cone);
+  }
+  CHECK(cones.size() == 2);
+  if (cones.size() == 2) {
+    CHECK(cones[0].Apex().Distance(cones[1].Apex()) < 1e-6);
+    CHECK(std::abs(std::abs(cones[0].SemiAngle()) - std::abs(cones[1].SemiAngle())) < 1e-9);
+  }
   for (const std::string& edge : sides) {
     std::fprintf(stderr, "side %s: %d faces named after it\n", edge.c_str(),
                  faces_named(*result, "F4:chamfer(" + edge + ")"));

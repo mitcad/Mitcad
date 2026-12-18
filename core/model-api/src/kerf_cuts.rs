@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `kerf_cuts` query (mitcad/Mitcad#964; `commands.md`, "Kerf Cuts";
+//! The `kerf_cuts` query (mitcad/Mitcad#964; `reference/manufacturing.md`, "Kerf Cuts";
 //! the feature is `mitcad_model::features::kerf_cuts`): the layout a Kerf
 //! Cuts feature's last evaluation found, or the previewed one's, for its panel's
 //! result line.

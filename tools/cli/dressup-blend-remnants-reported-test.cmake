@@ -67,6 +67,9 @@ execute_process(COMMAND "${CLI}" info --timings "${WORK}/project/${inside}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "mitcad-cli info failed (${status}):\n${out}${err}")
 endif()
+# Each rounding's 10 s times a slower machine's time scale (mitcad#2683).
+include("${CMAKE_CURRENT_LIST_DIR}/test-time-scale.cmake")
+test_time_scale_limit(limit_ms 10000 limit_text UNIT " ms")
 foreach(uid F91 F93)
   # The timeline's line comes first: "  F91 <name> (fillet): <status>".
   if(NOT out MATCHES "\n  ${uid} [^\n]*\\(fillet\\): ([^\n]*)")
@@ -78,10 +81,10 @@ foreach(uid F91 F93)
   endif()
   # Its time where the recompute lists it among the slowest.
   if(out MATCHES "\n  ${uid} [^\n]*\\(fillet\\): ([0-9]+)(\\.[0-9]+)? ms")
-    if(CMAKE_MATCH_1 GREATER 10000)
-      message(FATAL_ERROR "the rounding ${uid} took ${CMAKE_MATCH_1} ms")
+    if(CMAKE_MATCH_1 GREATER limit_ms)
+      message(FATAL_ERROR "the rounding ${uid} took ${CMAKE_MATCH_1} ms, over its limit of ${limit_text}")
     endif()
     message(STATUS "${uid}: ${CMAKE_MATCH_1} ms")
   endif()
 endforeach()
-message(STATUS "ok   both roundings rebuild with no piece left and no warning, each under 10 s")
+message(STATUS "ok   both roundings rebuild with no piece left and no warning, each under ${limit_ms} ms")

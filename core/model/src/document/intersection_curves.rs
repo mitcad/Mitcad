@@ -37,11 +37,12 @@ impl<K: Kernel> Document<K> {
         let target = self.projection_target(sketch, occurrence, context, &fail)?;
         let at = self.state.require(source)?;
         let entry = &self.state.features[at];
-        // A Helix Curve's too (mitcad#1777).
+        // Every feature that makes a curve (mitcad#1777, mitcad#5389).
         if !entry.def.makes_curve() {
             return Err(fail(format!(
-                "{} ({source}) makes no curve to project; pick an intersection curve or a \
-                 helix curve",
+                "{} ({source}) makes no curve to project; pick a curve feature (an \
+                 intersection, helix, equation, offset or composite curve and the other curve \
+                 tools), a cosmetic weld or a Move of curves",
                 entry.name
             )));
         }

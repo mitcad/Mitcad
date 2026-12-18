@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# Offset Curve and Curve on Face as curve features (mitcad#5358, GitHub
+# mitcad/Mitcad#1727; app/COMMANDS.md "Curve features and both Curves menus
+# (mitcad#5358)"), on curve-feature-tools.json (Cylinder1, F1, F1.b0, its
+# side F1:side0; IsoparametricCurve1, F2, the circle round it at z 10;
+# OffsetCurve1, F3, the circle at z 15; Extrude1, F5, F5.b0, a surface wall
+# in the plane y = 40, x 40 to 80, z 0 to 20; CurveOnFace1, F6, a straight
+# line on the wall from (50, 40, 0.5) to (70, 40, 19.5)):
+#   1. The design opened: OffsetCurve1 and CurveOnFace1 in the Browser's
+#      Construction folder (the reporter's point 5), drawn in the view.
+#   2. OffsetCurve1's light bulb hides it and shows it again.
+#   3. With no command open (Construction Geometry on) and the bodies
+#      hidden, each curve hovers as its feature under the pointer and is
+#      selected by a click (point 4).
+#   4. OffsetCurve1 picked on its Browser row: selected, its circle
+#      highlighted as a selected line (point 3).
+#   5. Sweep's Path and Boundary Surface's Boundary Curves take them
+#      clicked in the view.
+#   6. The bodies shown: Trim of the wall with CurveOnFace1 (picked on its
+#      Browser row) as the Trimming Tool, the piece left of the curve
+#      clicked: the curve lengthened along the wall to its edges (Extend
+#      Trimming Tool), the piece kept up to x 70.53. Reopened: its tool
+#      loaded.
+#   7. Split Face of the cylinder's side with OffsetCurve1 (its Browser
+#      row) as the Splitting Tool: the side in two. Reopened: its tool
+#      loaded.
+# Run by tools/ui-curve-feature-tools-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+sleep 500
+
+# 1. Under Construction, drawn.
+expect-ever '^Browser Root/Construction/OffsetCurve1 at ' 30
+expect-ever '^Browser Root/Construction/CurveOnFace1 at ' 30
+expect-ever '^Construction shown: .*OffsetCurve1' 30
+expect-ever '^Construction shown: .*CurveOnFace1' 30
+expect-ever '^Curve F3 at ' 30
+expect-ever '^Curve F6 at ' 30
+
+# 2. The light bulb.
+mark
+click-logged '^Browser eye Root/Construction/OffsetCurve1 at '
+wait-log '^Visibility Root/Construction/OffsetCurve1: hidden' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Construction/OffsetCurve1 at '
+wait-log '^Visibility Root/Construction/OffsetCurve1: shown' 20
+wait-log '^Construction shown: .*OffsetCurve1' 20
+wait-idle
+
+# 3. Hovered and selected in the view with no command open, the bodies
+#    hidden so that the pointer meets the curves alone.
+mark
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F5.b0","visible":false}'
+wait-idle
+sleep 500
+view-pointer move 50 50 none
+mark
+hover-logged '^Curve F3 at '
+wait-log '^Idle hover: feature F3$' 20
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+mark
+click-logged '^Curve F3 at '
+wait-log '^Selected: .*[[]feature F3[]]$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+view-pointer move 50 50 none
+mark
+hover-logged '^Curve F6 at '
+wait-log '^Idle hover: feature F6$' 20
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+mark
+click-logged '^Curve F6 at '
+wait-log '^Selected: .*[[]feature F6[]]$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 4. Picked on its Browser row: selected, highlighted as a selected line.
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at '
+wait-log '^Selected: 1 feature [[]feature F3[]]$' 20
+wait-log '^View highlight places: feature F3 at ' 20
+wait-log '^View highlight line: feature ' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 5. Sweep's Path (a closed profile far out of sight, as Sweep needs one
+#    to be offered) and Boundary Surface's Boundary Curves.
+mark
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.add_circle","sketch":"F7","center":[-300,-300],"diameter":4}'
+wait-idle
+mark
+command solid.sweep
+wait-log '^Command Sweep started' 30
+click-logged '^Panel Sweep input path at '
+wait-idle
+mark
+click-logged '^Curve F3 at '
+wait-log '^Sweep Path: 1 feature [[]feature F3[]]$' 20
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curves at '
+wait-idle 30
+mark
+click-logged '^Curve F6 at '
+wait-log '^Boundary Surface Boundary Curves: 1 feature' 20
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Boundary Surface Boundary Curves: 2 features' 20
+mark
+key Escape
+wait-log '^Command Boundary Surface cancelled' 20
+wait-idle
+
+# 6. Trim of the wall along CurveOnFace1, the piece left of it kept.
+mark
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
+model-command '{"cmd":"set_body_visible","uid":"F5.b0","visible":true}'
+wait-idle
+sleep 500
+mark
+command surface.trim
+wait-log '^Command Trim started' 30
+wait-idle 30
+mark
+click-view-point 45,40,5
+wait-log '^Trim Surface: 1 body' 20
+wait-idle 30
+click-logged '^Panel Trim input tool at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
+wait-log '^Trim Trimming Tool: 1 feature [[]feature F6[]]$' 20
+wait-idle 30
+click-logged '^Panel Trim input keep at '
+wait-idle 30
+mark
+click-view-point 45,40,5
+wait-log '^Trim Keep: 1 face' 20
+wait-log '^Preview Trim: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added trim keeping 1 pieces' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F8"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.tool.feature' '^F6$'
+capture-model-number keptMax '{"query": "properties", "bodies": ["F5.b0"]}' total.bbox.max.0
+expect-near ${keptMax} 70.526 0.05 0.05
+capture-model-number keptMin '{"query": "properties", "bodies": ["F5.b0"]}' total.bbox.min.0
+expect-near ${keptMin} 40 0.01 0.01
+# Reopened: the curve feature as its tool.
+mark
+dblclick-logged '^Timeline Trim1 at '
+wait-log '^Editing F8 with Trim' 30
+wait-log '^Trim Trimming Tool: 1 feature [[]feature F6[]]$' 30
+wait-log '^Preview Trim: ok' 60
+wait-idle 30
+mark
+key Escape
+wait-idle 30
+
+# 7. Split Face of the cylinder's side along OffsetCurve1.
+mark
+command solid.split_face
+wait-log '^Command Split Face started' 30
+wait-idle 30
+mark
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Split Face Faces to Split: 1 face' 20
+wait-idle 30
+click-logged '^Panel Split Face input tool at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at '
+wait-log '^Split Face Splitting Tool: 1 feature [[]feature F3[]]$' 20
+wait-log '^Preview Split Face: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added split face of 1 face[(]s[)]' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F9"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.tool.feature' '^F3$'
+# Reopened: the curve feature as its tool.
+mark
+dblclick-logged '^Timeline SplitFace1 at '
+wait-log '^Editing F9 with Split Face' 30
+wait-log '^Split Face Splitting Tool: 1 feature [[]feature F3[]]$' 30
+wait-log '^Preview Split Face: ok' 60
+wait-idle 30
+mark
+key Escape
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

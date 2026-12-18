@@ -43,11 +43,13 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "bcbb844c"  # the reporter's archive
 PART = "6abf7303"  # the part in it
 FOLDER = "github-824"
 SKIP = "sheet convert formed reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 
 THICKNESS = 1.6
 RADIUS = 1.6

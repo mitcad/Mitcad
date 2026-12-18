@@ -26,7 +26,9 @@ import shutil
 import subprocess
 import sys
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 AUTHOR = "Mitcad Test <test@example.invalid>"
 # `sketch.add_circle` makes the circle's centre point too: the 100 mm circle
 # is c1, its centre p2, the 90 mm circle c3 (as in fillet_whole_rims.json).

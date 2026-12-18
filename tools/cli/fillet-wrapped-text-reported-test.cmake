@@ -54,6 +54,20 @@ cmake_minimum_required(VERSION 3.24)
 # script steps of 1 s or more; at the end the ten runs' total and the
 # slowest run. Every run, the bundle checks' included, so names the run
 # and the feature that take the time, with no run of its own to measure it.
+# Each run's line and the end also say how long its fillets took in the
+# kernel's roundings (their ways), in putting the walked faces on their
+# surfaces and in the results' joins, removal of pieces and check. In
+# bundle-dev-971 (on the build machine beside a build, with a branch that
+# converted the walked faces again after each face it refused) the
+# fillets' whole tries took 449 s of the ten runs: 195 s the kernel's
+# roundings, 72 s the results, and the 182 s between them went into
+# putting the walked faces on their surfaces (the try "faces put on their
+# surfaces" times that step on its own now); the text's Extrude2 took
+# 27 s. The check of a converted solid's volume (and the trace's volumes)
+# integrate the whole body once and the faces the conversion changed
+# (canonical.cpp, volume_change: the faces made and the faces gone, turned
+# inside out, as one closed set about one point), no longer the whole body
+# before and after.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P fillet-wrapped-text-reported-test.cmake
 
@@ -129,6 +143,25 @@ function(seconds_of out ms)
   set(${out} "${whole}.${tenth}" PARENT_SCOPE)
 endfunction()
 
+# The milliseconds of the fillets' tries right inside each whole fillet
+# (MITCAD_DRESSUP_TRIES's lines two spaces in) whose words hold `what`,
+# taken together, from the standard error `err`.
+function(tries_ms out err what)
+  # (One list item a match: the semicolons of a try's marks taken out.)
+  string(REPLACE ";" "," text "${err}")
+  string(REGEX MATCHALL "dressup-tries:   [^ \n][^\n]* in [0-9]+\\.[0-9]+ s" lines "${text}")
+  set(total 0)
+  foreach(line IN LISTS lines)
+    string(FIND "${line}" "${what}" at)
+    if(at GREATER -1 AND line MATCHES " in ([0-9]+)\\.([0-9][0-9][0-9]) s$")
+      set(whole "${CMAKE_MATCH_1}")
+      string(REGEX REPLACE "^0+([0-9])" "\\1" part "${CMAKE_MATCH_2}")
+      math(EXPR total "${total} + ${whole} * 1000 + ${part}")
+    endif()
+  endforeach()
+  set(${out} "${total}" PARENT_SCOPE)
+endfunction()
+
 # Runs `mitcad-cli run <ARGN>` with the timing traces of slow-steps.cmake and
 # --timings (none of them changes a result), its standard error and output
 # in WORK/steps-<name>.log. Sets run_status, run_output, run_tail (the end of
@@ -179,9 +212,24 @@ function(timed_run name)
     seconds_of(slowest_s "${slowest_ms}")
     string(APPEND said ", the slowest ${slowest} in ${slowest_s} s")
   endif()
-  message(STATUS "time ${said})")
+  string(APPEND said ")")
+  # Where the fillets' time went: the kernel's roundings (each fillet's
+  # ways), putting the walked faces on their surfaces and the result's
+  # joins, removal of pieces and check (mitcad#4916).
+  tries_ms(ways_ms "${err}" " fillet's way: ")
+  tries_ms(surfaces_ms "${err}" " fillet's faces put on their surfaces: ")
+  tries_ms(results_ms "${err}" " fillet's result: ")
+  seconds_of(ways_s "${ways_ms}")
+  seconds_of(surfaces_s "${surfaces_ms}")
+  seconds_of(results_s "${results_ms}")
+  string(APPEND said "; its fillets: the kernel's ways ${ways_s} s, faces put on their surfaces ${surfaces_s} s, "
+                     "results ${results_s} s")
+  message(STATUS "time ${said}")
   mitcad_slow_steps("fillet wrapped text reported: ${name}" "${log}")
   set_property(GLOBAL APPEND PROPERTY fillet_wrapped_runs "${name}=${ms}")
+  set_property(GLOBAL APPEND PROPERTY fillet_wrapped_ways "${ways_ms}")
+  set_property(GLOBAL APPEND PROPERTY fillet_wrapped_surfaces "${surfaces_ms}")
+  set_property(GLOBAL APPEND PROPERTY fillet_wrapped_results "${results_ms}")
 endfunction()
 
 # Rounds each letter of a design with its script and opens the saved
@@ -265,4 +313,15 @@ if(count GREATER 0)
   seconds_of(total_s "${total}")
   seconds_of(slowest_s "${slowest_ms}")
   message(STATUS "time the ${count} runs: ${total_s} s of the wall clock, the slowest ${slowest} in ${slowest_s} s")
+  # Their fillets' time by step, taken together.
+  foreach(step ways surfaces results)
+    get_property(values GLOBAL PROPERTY fillet_wrapped_${step})
+    set(sum 0)
+    foreach(value IN LISTS values)
+      math(EXPR sum "${sum} + ${value}")
+    endforeach()
+    seconds_of(${step}_s "${sum}")
+  endforeach()
+  message(STATUS "time the ${count} runs' fillets: the kernel's ways ${ways_s} s, faces put on their surfaces "
+                 "${surfaces_s} s, results ${results_s} s")
 endif()

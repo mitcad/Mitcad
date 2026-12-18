@@ -233,6 +233,9 @@ private:
     // the pointer (mitcad#2064).
     QToolButton* picksToggle = nullptr;
     PickHoverWatch* pickHover = nullptr;
+    // The ✕ beside the list that removes its chosen pick (mitcad#5437:
+    // enabled only while one is chosen, updateRemovePick).
+    QToolButton* removePick = nullptr;
     // The pointer over the selection button (mitcad#4636): the field's
     // picks drawn in its colour meanwhile.
     FieldHoverWatch* fieldHover = nullptr;
@@ -356,6 +359,11 @@ private:
   // <command> picks <key> shown: 1. <words>; 2. …" (again when its rows
   // change) and "… hidden". `changed`: its rows were filled again.
   void updatePicksShown(Row& row, bool changed);
+  // The list's ✕ (Row::removePick, mitcad#5437) enabled while a pick's row
+  // is chosen in it, disabled otherwise (none chosen, or a target row's
+  // automatic scope); each change logged "Panel <command> pick <key>
+  // remove enabled" or "… disabled".
+  void updateRemovePick(Row& row);
   // The rows in the order the panel shows them.
   std::vector<const Row*> orderedRows() const;
   // The widget whose place is a row's (logLayout, inputPlace), and that

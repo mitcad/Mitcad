@@ -16,7 +16,8 @@
 #     same: MADE BY ACME.
 #   - Edit Parameters: Length 150 mm: the text shows L=150 mm BY ACME.
 #   - The text's Edit Text… (the Note dialog): Insert Parameter in its menu
-#     (the Menu key), Insert Property (O) puts in {Mass} (mitcad#5049), and
+#     (the Menu key), Insert Property (O) lists the component's values and
+#     the title block's names (mitcad#5145) and puts in {Mass} (mitcad#5049), and
 #     a reference to a parameter the design lacks named under the text;
 #     cancelled.
 #   - Edit Title Block: a field MAKER whose Text gets {param:Maker} from a
@@ -203,7 +204,7 @@ echo "--- Edit Parameters: the text follows"
 ui_mark
 ui_step "Edit Parameters (search)"         ui_command "Edit Parameters"
 ui_expect_new "Parameters Length expression at" "the parameters' table"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_double_click_logged "Parameters Length expression"
 ui_sync
 ui_key ctrl+a
@@ -232,7 +233,9 @@ ui_mark
 ui_step "the text's menu again (Menu key)" ui_key Menu
 ui_expect_new "Insert Parameter menu: noteText" "its menu with Insert Property"
 ui_step "Insert Property (O)"              ui_key o
-ui_expect_new "Insert Property dialog opened: 8 names" "the values a note shows listed"
+# The component's 8 values, then the title block's 19 names (mitcad#5145;
+# the ISO template declares no own properties).
+ui_expect_new "Insert Property dialog opened: 27 names" "the values a note shows listed"
 ui_focus_dialog '^Insert Property$'
 ui_step "Mass, the first (Enter)"          ui_key Return
 ui_expect_new "Insert Property dialog: Mass" "Mass chosen"

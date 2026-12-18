@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <memory>
@@ -2144,6 +2145,181 @@ Bound bounded_face(const TopoDS_Face& face, const TopoDS_Face& extended, const E
   return Bound::Reached;
 }
 
+// --- Offset Surface's checks of OCCT's result (mitcad#5408)
+
+// The narrowest width across a planar face: the smallest extent of the
+// convex hull of points along its edges, measured in its plane; -1 for a
+// face of another surface or one whose edges give no outline.
+double planar_width(const TopoDS_Face& face) {
+  const BRepAdaptor_Surface surface(face, false);
+  if (surface.GetType() != GeomAbs_Plane) {
+    return -1.0;
+  }
+  const gp_Pln plane = surface.Plane();
+  constexpr int kSamples = 16;
+  std::vector<gp_Pnt2d> points;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double t0 = curve.FirstParameter();
+    const double t1 = curve.LastParameter();
+    if (Precision::IsInfinite(t0) || Precision::IsInfinite(t1)) {
+      return -1.0;
+    }
+    for (int k = 0; k <= kSamples; ++k) {
+      double u = 0.0;
+      double v = 0.0;
+      ElSLib::Parameters(plane, curve.Value(t0 + (t1 - t0) * k / kSamples), u, v);
+      points.emplace_back(u, v);
+    }
+  }
+  // The convex hull (monotone chain), counterclockwise.
+  std::sort(points.begin(), points.end(), [](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    return a.X() < b.X() || (a.X() == b.X() && a.Y() < b.Y());
+  });
+  const auto turn = [](const gp_Pnt2d& o, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    return (a.X() - o.X()) * (b.Y() - o.Y()) - (a.Y() - o.Y()) * (b.X() - o.X());
+  };
+  std::vector<gp_Pnt2d> hull;
+  for (int pass = 0; pass < 2; ++pass) {
+    const std::size_t start = hull.size();
+    for (const gp_Pnt2d& p : points) {
+      while (hull.size() >= start + 2 && turn(hull[hull.size() - 2], hull.back(), p) <= 0.0) {
+        hull.pop_back();
+      }
+      hull.push_back(p);
+    }
+    if (!hull.empty()) {
+      hull.pop_back();
+    }
+    std::reverse(points.begin(), points.end());
+  }
+  if (hull.size() < 3) {
+    return -1.0;
+  }
+  // Across each side of the hull its farthest point; the least of those.
+  double width = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < hull.size(); ++i) {
+    const gp_Pnt2d& a = hull[i];
+    const gp_Pnt2d& b = hull[(i + 1) % hull.size()];
+    const double length = a.Distance(b);
+    if (length < Precision::Confusion()) {
+      continue;
+    }
+    double farthest = 0.0;
+    for (const gp_Pnt2d& p : hull) {
+      farthest = std::max(farthest, std::abs(turn(a, b, p)) / length);
+    }
+    width = std::min(width, farthest);
+  }
+  return std::isfinite(width) ? width : -1.0;
+}
+
+// A length for a message: "2 mm", "0.45 mm".
+std::string millimetres(double length) {
+  char text[64];
+  std::snprintf(text, sizeof text, "%.3g mm", length);
+  return text;
+}
+
+// Refuses an offset that leaves nothing of the picked face `index` of
+// `body`: OCCT drops a face the distance closes (a strip between two walls
+// the offset brings together) and leaves its neighbours' offsets
+// untrimmed. The width is said where it can be measured (a planar face).
+[[noreturn]] void refuse_closed_face(const Shape& body, int index, double distance) {
+  const std::string face = detail::primary_name(body, index);
+  const double width = planar_width(body.face(index));
+  const std::string wide = width > 0.0 ? millimetres(width) + " wide" : std::string();
+  const std::string said = std::string("offset surface: the distance closes a face") +
+                           (width > 0.0 ? " " + wide : std::string()) + ": nothing of it is left in the offset";
+  const std::string why =
+      (width > 0.0 ? ": it is " + wide + ", and its neighbours' offsets meet across it" : std::string()) +
+      " (it has no image in the offset)";
+  std::vector<ErrorPlace> places;
+  if (!face.empty()) {
+    places.push_back(face_place(face));
+  }
+  throw std::runtime_error(placed_error(said,
+                                        "offset surface: the distance " + millimetres(std::abs(distance)) +
+                                            " closes " + (face.empty() ? std::string("a face") : "face " + face) +
+                                            why,
+                                        places));
+}
+
+// The box of a shape's exact geometry (not its tolerances).
+Bnd_Box box_of(const TopoDS_Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  return box;
+}
+
+// Whether `inner` lies inside `outer`.
+bool inside_box(const Bnd_Box& inner, const Bnd_Box& outer) {
+  if (inner.IsVoid()) {
+    return true;
+  }
+  if (outer.IsVoid()) {
+    return false;
+  }
+  double a[6] = {};
+  double b[6] = {};
+  inner.Get(a[0], a[1], a[2], a[3], a[4], a[5]);
+  outer.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+  return a[0] >= b[0] && a[1] >= b[1] && a[2] >= b[2] && a[3] <= b[3] && a[4] <= b[4] && a[5] <= b[5];
+}
+
+// How far past the picked faces' box an offset's faces may reach, per
+// unit of the distance. A face's offset lies the distance from it; where
+// the intersection join meets two neighbours at a sharp edge their
+// meeting line runs d / sin(half the angle) out: 23 d at an edge of 5°.
+// A face reaching further is one OCCT left at the size it extends faces to
+// while it trims them (about 10^7 mm): untrimmed.
+constexpr double kOffsetReach = 23.0;
+
+// Refuses OCCT's offset `result` of the picked faces of `body` (their
+// images `kept`, picked face and image) when an image reaches past the
+// faces' box grown by kOffsetReach |distance| (a face left untrimmed), or
+// when the result is not a sound shape.
+void require_bounded(const Shape& body, const std::vector<int>& picked,
+                     const std::vector<std::pair<int, TopoDS_Shape>>& kept, const TopoDS_Shape& result,
+                     double distance, double tolerance) {
+  Bnd_Box reach;
+  for (const int i : picked) {
+    reach.Add(box_of(body.face(i)));
+  }
+  reach.Enlarge(kOffsetReach * std::abs(distance) + tolerance);
+  for (const auto& [i, image] : kept) {
+    if (inside_box(box_of(image), reach)) {
+      continue;
+    }
+    const std::string face = detail::primary_name(body, i);
+    std::vector<ErrorPlace> places;
+    if (!face.empty()) {
+      places.push_back(face_place(face));
+    }
+    const std::string said = "offset surface: the offset of a face is left untrimmed, far larger than the "
+                             "face: the offsets of its neighbours do not meet it at this distance";
+    throw std::runtime_error(placed_error(
+        said, "offset surface: the offset of face " + (face.empty() ? std::string("of the body") : face) +
+                  " by " + millimetres(std::abs(distance)) +
+                  " is left untrimmed, far past the picked faces' box",
+        places));
+  }
+  if (!inside_box(box_of(result), reach)) {
+    const std::string said = "offset surface: the offset is left untrimmed, far larger than the faces: their "
+                             "offsets do not meet at this distance";
+    throw std::runtime_error(placed_error(said, said));
+  }
+  if (!BRepCheck_Analyzer(result).IsValid()) {
+    const std::string said = "offset surface: the offset faces do not make a sound surface at this distance "
+                             "(they cross or overlap)";
+    throw std::runtime_error(placed_error(said, said + " (the checker finds the result not valid)"));
+  }
+}
+
 } // namespace
 
 ShapePtr offset_surface(const std::string& feature, const Shape& body, const std::vector<std::string>& faces,
@@ -2198,16 +2374,23 @@ ShapePtr offset_surface(const std::string& feature, const Shape& body, const std
       detail::FaceNamer namer(maker.Shape());
       bool checked = false;
       bool right_side = true;
+      // The first picked face with no image in the result (mitcad#5408),
+      // and each face's images.
+      int closed = -1;
+      std::vector<std::pair<int, TopoDS_Shape>> kept;
       for (const int i : picked) {
         const std::string face = detail::primary_name(body, i);
         std::vector<TopoDS_Shape> images = faces_from(history.Generated(copy->face(i)));
         for (const TopoDS_Shape& image : faces_from(history.Modified(copy->face(i)))) {
           images.push_back(image);
         }
+        bool imaged = false;
         for (const TopoDS_Shape& image : images) {
           if (!namer.contains(image)) {
             continue;
           }
+          imaged = true;
+          kept.emplace_back(i, image);
           if (!checked) {
             checked = true;
             right_side = along_normal(copy->face(i), image, distance, tolerance);
@@ -2216,8 +2399,19 @@ ShapePtr offset_surface(const std::string& feature, const Shape& body, const std
             namer.add(image, face_name(feature, "offset", face));
           }
         }
+        if (!imaged && closed < 0) {
+          closed = i;
+        }
       }
       if (right_side) {
+        // Every picked face has its offset, each trimmed by its
+        // neighbours' offsets, and the result is sound (mitcad#5408): a
+        // distance that closes a face is refused, not returned as the
+        // neighbours' untrimmed planes.
+        if (closed >= 0) {
+          refuse_closed_face(body, closed, distance);
+        }
+        require_bounded(body, picked, kept, maker.Shape(), distance, tolerance);
         namer.finish();
         return namer.shape();
       }

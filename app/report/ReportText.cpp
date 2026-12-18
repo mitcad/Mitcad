@@ -452,6 +452,8 @@ CrashReport parseCrashReport(const QByteArray& text) {
       report.message = value;
     } else if (key == QStringLiteral("display")) {
       report.display = value;
+    } else if (key == QStringLiteral("browser")) {
+      report.browser = value;
     }
   }
   // A report the handler could not finish still says what crashed.
@@ -915,6 +917,97 @@ bool importHadErrors(const QJsonObject& result) {
 
 QString importedFileZipName(const QString& path) {
   return QStringLiteral("mitcad-report/imported/") + QFileInfo(path).fileName();
+}
+
+// ---------------------------------------------------------------------------
+// A crash inside the web browser component's runtime (mitcad#5139)
+
+bool crashInBrowserRuntime(const QStringList& stack) {
+  for (const QString& line : stack) {
+    // macOS names the framework with spaces, which its frame's form does
+    // not take as a module's name.
+    if (line.contains(QLatin1String("Chromium Embedded Framework"))) {
+      return true;
+    }
+    const QString module = parseFrame(line).module.toLower();
+    if (module.startsWith(QLatin1String("libcef.")) || module == QLatin1String("libcef")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+namespace {
+
+constexpr int kBrowserLogLineLength = 200;
+
+// A line of CEF's log for the report: Chromium's prefix
+// ("[pid:tid:MMDD/HHMMSS.mmm:LEVEL:file.cc(123)] ") left out but its level
+// kept, on one line, cut.
+QString browserLogLine(const QString& line) {
+  static const QRegularExpression prefix(
+      QStringLiteral(R"(^\[[0-9]+:[0-9]+:[0-9/.]+:([A-Z_]+):([^\]]*)\]\s*)"));
+  QString text = line.simplified();
+  if (const QRegularExpressionMatch match = prefix.match(text); match.hasMatch()) {
+    text = QStringLiteral("%1 %2: %3").arg(match.captured(1), match.captured(2), text.mid(match.capturedLength()));
+  }
+  if (text.size() > kBrowserLogLineLength) {
+    text = text.left(kBrowserLogLineLength - 1) + QStringLiteral("…");
+  }
+  return text;
+}
+
+bool fatalBrowserLogLine(const QString& line) {
+  return line.contains(QLatin1String(":FATAL:")) || line.contains(QLatin1String("Check failed"));
+}
+
+} // namespace
+
+QStringList browserLogTail(const QByteArray& tail, int count) {
+  QStringList lines;
+  for (const QString& line : QString::fromUtf8(tail).split(QLatin1Char('\n'))) {
+    if (!line.trimmed().isEmpty()) {
+      lines << line;
+    }
+  }
+  const qsizetype first = std::max<qsizetype>(0, lines.size() - std::max(0, count));
+  QStringList kept;
+  for (qsizetype i = first - 1; i >= 0; --i) {
+    if (fatalBrowserLogLine(lines[i])) {
+      kept << browserLogLine(lines[i]);
+      break;
+    }
+  }
+  for (qsizetype i = first; i < lines.size(); ++i) {
+    kept << browserLogLine(lines[i]);
+  }
+  return kept;
+}
+
+QStringList crashBrowserDiagnostics(const CrashReport& crash, const QByteArray& logTail, qint64 logChanged) {
+  QStringList lines;
+  if (!crash.browser.isEmpty()) {
+    lines << QStringLiteral("Web browser at the crash: %1").arg(crash.browser);
+  }
+  if (!crashInBrowserRuntime(crash.stack)) {
+    return lines;
+  }
+  if (logChanged <= 0) {
+    lines << QStringLiteral("Web browser's log at the crash: none");
+  } else if (crash.time > 0 && logChanged > crash.time + 60) {
+    lines << QStringLiteral("Web browser's log at the crash: changed by a later run");
+  } else {
+    const QStringList tail = browserLogTail(logTail);
+    if (tail.isEmpty()) {
+      lines << QStringLiteral("Web browser's log at the crash: empty");
+    } else {
+      lines << QStringLiteral("Web browser's log at the crash (its last lines):");
+      for (const QString& line : tail) {
+        lines << QStringLiteral("  ") + line;
+      }
+    }
+  }
+  return lines;
 }
 
 } // namespace mitcad::report

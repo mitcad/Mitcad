@@ -61,7 +61,7 @@ gp_Dir moveAxisOf(const gp_Trsf& frame, int axis);
 // A free move as the panel holds it (mitcad#1583): its X, Y and Z
 // distances (mm) and its angles about X, then Y, then Z (radians), about a
 // pivot. The model's matrix (`free`'s three rows of a rotation and a
-// translation, commands.md) is p -> R (p - c) + c + t about the pivot c.
+// translation, reference/solid-features.md) is p -> R (p - c) + c + t about the pivot c.
 struct FreeMove {
   gp_XYZ moved{0.0, 0.0, 0.0};
   double rx = 0.0;
@@ -76,7 +76,7 @@ QJsonArray freeMatrixOf(const FreeMove& move, const gp_Pnt& pivot);
 
 // The motion of Rotate, Point to Point and Point to Position (mitcad#838)
 // from what the model worked it out of, an exact preview's `motion`
-// (commands.md): Rotate turns right-handed about the reported axis by its
+// (reference/solid-features.md): Rotate turns right-handed about the reported axis by its
 // Angle, Point to Point moves from the reported point to the other (with
 // Along X, Y or Z only that distance, mitcad#2339), Point
 // to Position the reported point to its X, Y and Z. None when the basis is

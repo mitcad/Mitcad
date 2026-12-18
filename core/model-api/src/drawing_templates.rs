@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Sheet templates and revisions of drawings (mitcad#707 phase 4,
-//! `mitcad_model_drawing::template`; commands.md, "Drawing templates and
+//! `mitcad_model_drawing::template`; reference/drawing-views.md, "Drawing templates and
 //! revisions"): the template a command chooses, the title block's fields
 //! filled in from the design whenever a sheet is drawn, the revision
 //! commands, saving a sheet's template to the user's or the project's
@@ -28,8 +28,9 @@
 //! state, so a design changed since a release never shows it; not in the
 //! built-in templates, a field opts in); `param:Name` the value of the design's parameter
 //! `Name` (mitcad#2483, as the sheet's notes show it:
-//! [`DrawingTemplatesOps::parameter_text`], an area or a volume with the
-//! design's decimals of physical quantities, mitcad#3370; the reference
+//! [`Document::parameter_shown_text`], an area or a volume with the
+//! design's decimals of physical quantities, mitcad#3370, grouped by the
+//! design's Thousands separator, mitcad#5434; the reference
 //! itself when the design has no such parameter); any other name is the
 //! sheet's value of it (Sheet…, the sheet's `title_block.properties`),
 //! else the default of the template's own property of that name
@@ -39,6 +40,10 @@
 //! The numbers filled in (a property's number value, a mass, a
 //! parameter's number, the scale) are written with the drawing's Decimal
 //! Separator (mitcad#4118); a text property or parameter as typed.
+//!
+//! A sheet's notes and texts show the same values for the same names
+//! (mitcad#5145, [`DrawingTemplatesOps::with_parameters`]), but a name
+//! that names nothing stays as written in them.
 
 use std::path::Path;
 
@@ -50,11 +55,9 @@ use super::annotations::present;
 use super::prelude::*;
 use mitcad_model::drawing::parameter_text;
 use mitcad_model::drawing::parameter_text::Named;
-use mitcad_model::expr::{DEFAULT_DECIMALS, Dims};
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::properties::fixed_decimals;
 use mitcad_model::{Document, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
@@ -237,13 +240,40 @@ fn slug(name: &str) -> String {
     }
 }
 
-/// What a sheet's fields are filled in from.
-struct TitleContext<'a> {
+/// What a sheet's fields are filled in from, and the names in braces of
+/// its notes and texts (mitcad#5145).
+pub(super) struct TitleContext<'a> {
     drawing: &'a Drawing,
     si: usize,
     title: Option<&'a str>,
     scale: f64,
     units: Units,
+}
+
+impl<'a> TitleContext<'a> {
+    /// The sheet `si` of `drawing`, its title block's scale
+    /// ([`title_scale`]); `title` the design's file title, `units` the
+    /// sheet's (in the drawing's standard and decimal separator).
+    pub(super) fn new(
+        drawing: &'a Drawing,
+        si: usize,
+        title: Option<&'a str>,
+        units: Units,
+    ) -> Self {
+        Self {
+            drawing,
+            si,
+            title,
+            scale: title_scale(&drawing.sheets[si]),
+            units,
+        }
+    }
+}
+
+/// The scale a sheet's title block shows: its first base view's, else its
+/// first view's, else 1:1.
+pub(super) fn title_scale(sheet: &DrawingSheet) -> f64 {
+    sheet.title_scale_view().map_or(1.0, |v| sheet.scale(v.id))
 }
 
 /// The document's methods of this module used across the api, as an
@@ -286,29 +316,27 @@ pub(super) trait DrawingTemplatesOps<K: Kernel> {
     /// command puts it back.
     fn edit_drawing_title_block(&mut self, c: TitleBlockCommand) -> Result<Value, ApiError>;
 
-    /// What a drawing's text shows for the design's parameter `name`
-    /// (mitcad#2483): a number in its unit as Edit Parameters shows it
-    /// (`120 mm`, an angle's degrees as `°`), a text parameter's text; none
-    /// when the design has no such parameter. A number with the drawing's
-    /// decimal `separator` (mitcad#4118), a text parameter's as typed.
-    fn parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String>;
-
     /// A note's or a text's words with their parameter references
     /// (`{param:Name}`) filled in; the parameters it refers to that the
     /// design lacks, each once, go to `missing` (their references stay as
-    /// written). Its other names in braces (mitcad#5049) are `component`'s
-    /// properties as a title block field fills them in (`{Mass}`,
-    /// `{Area}`, `{Volume}` and the other computed values, `{Set/Key}`,
-    /// [`Document::component_property_for_title`]); one that names nothing,
-    /// or nothing to show, stays as written, and so do all of them without
-    /// a `component`. The values filled in with the drawing's decimal
-    /// `separator` (mitcad#4118); the words typed around them as typed.
+    /// written). Its other names in braces show what a title block field
+    /// of its `sheet` shows for them (mitcad#5145): the sheet's and the
+    /// drawing's values (`{Checked By}`, `{date}`, `{scale}`, …) and
+    /// `component`'s properties (mitcad#5049: `{Mass}`, `{Area}`,
+    /// `{Volume}` and the other computed values, `{Set/Key}`,
+    /// [`Document::component_property_for_title`]); a text about another
+    /// component than the drawing's takes that component's properties
+    /// first, and the drawing's component's are not its. A name with an
+    /// empty value shows empty, as the field does; one that names nothing
+    /// (a mass while a body has no material too) stays as written. The
+    /// values filled in with the drawing's decimal separator (mitcad#4118);
+    /// the words typed around them as typed.
     fn with_parameters(
         &self,
         text: &str,
+        sheet: &TitleContext<'_>,
         component: Option<ComponentUid>,
         missing: &mut Vec<String>,
-        separator: DecimalSeparator,
     ) -> String;
 
     /// The parameters a sheet's title block refers to that the design
@@ -559,47 +587,32 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         Ok(json!({"drawing": old.uid, "sheet": c.sheet}))
     }
 
-    fn parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
-        let parameters = self.parameters();
-        let parameter = parameters.get(parameters.find(name)?)?;
-        if parameter.is_text() {
-            return Some(parameter.text().unwrap_or_default().to_owned());
-        }
-        let text = parameter.formatted_value(DEFAULT_DECIMALS);
-        // An angle shown to a reader in degrees: `°`, not the expressions'
-        // `deg`.
-        let text = match text.strip_suffix(" deg") {
-            Some(number) => format!("{number}°"),
-            None => text,
-        };
-        Some(separator.write(&text))
-    }
-
     fn with_parameters(
         &self,
         text: &str,
+        sheet: &TitleContext<'_>,
         component: Option<ComponentUid>,
         missing: &mut Vec<String>,
-        separator: DecimalSeparator,
     ) -> String {
-        // Each property worked out once (a mass measures the bodies).
+        let separator = sheet.units.separator;
+        // Each name worked out once (a mass measures the bodies).
         let mut known: Vec<(String, Option<String>)> = Vec::new();
         parameter_text::fill_names(text, &mut |named| match named {
+            // As a title block field shows it (mitcad#5434: an area or a
+            // volume with the design's decimals, grouped by three when the
+            // design says so).
             Named::Parameter(name) => {
-                let value = self.parameter_text(name, separator);
+                let value = self.title_parameter_text(name, separator);
                 if value.is_none() && !missing.iter().any(|m| m == name) {
                     missing.push(name.to_owned());
                 }
                 value
             }
             Named::Property(key) => {
-                let component = component?;
                 if let Some((_, v)) = known.iter().find(|(k, _)| k == key) {
                     return v.clone();
                 }
-                let v = self
-                    .component_property_for_title(component, key, separator)
-                    .filter(|v| !v.trim().is_empty());
+                let v = self.note_value(sheet, component, key);
                 known.push((key.to_owned(), v.clone()));
                 v
             }
@@ -632,6 +645,33 @@ trait DrawingTemplatesLocal<K: Kernel> {
     /// The value of one of a title block's names.
     fn title_value(&self, c: &TitleContext<'_>, key: &str) -> String;
 
+    /// What a name in braces of a note or a text on the sheet `c` shows
+    /// (mitcad#5145): what a field of its title block shows for it, a text
+    /// about another component than the drawing's (`component`) with that
+    /// component's properties first and in place of the drawing's
+    /// component's; none when the name names nothing.
+    fn note_value(
+        &self,
+        c: &TitleContext<'_>,
+        component: Option<ComponentUid>,
+        key: &str,
+    ) -> Option<String>;
+
+    /// The value of a title block's name other than a parameter's, with
+    /// `component`'s properties (none: no component's), and with the
+    /// materials and the mass of the bodies the drawing shows when
+    /// `shown`; empty when what it names is empty, none when the name
+    /// names nothing (a name of the component's while there is none, a
+    /// property nothing has, a mass that cannot be told without the
+    /// bodies shown).
+    fn title_lookup(
+        &self,
+        c: &TitleContext<'_>,
+        component: Option<ComponentUid>,
+        shown: bool,
+        key: &str,
+    ) -> Option<String>;
+
     /// The materials of the bodies a drawing's component shows, each once.
     fn shown_materials(&self, drawing: &Drawing) -> String;
 
@@ -641,51 +681,87 @@ trait DrawingTemplatesLocal<K: Kernel> {
     /// the drawing's decimal `separator` (mitcad#4118).
     fn shown_mass(&self, drawing: &Drawing, separator: DecimalSeparator) -> String;
 
-    /// A parameter's value as a title block shows it (mitcad#3370): an
-    /// area or a volume with exactly the design's decimals of physical
-    /// quantities when it has them, rounded in the parameter's unit;
-    /// every other parameter, and every parameter with the automatic
-    /// texts, as [`DrawingTemplatesOps::parameter_text`] gives it. None
-    /// when the design has no such parameter. A number with the drawing's
-    /// decimal `separator` (mitcad#4118).
+    /// A parameter's value as a title block field, a note and a text on
+    /// the sheet show it (mitcad#3370, mitcad#5434): an area or a volume
+    /// with exactly the design's decimals of physical quantities when it
+    /// has them, rounded in the parameter's unit; every other number in
+    /// its unit as Edit Parameters shows it (`120 mm`, an angle's degrees
+    /// as `°`), a text parameter's text as typed; a number grouped by three
+    /// when the design's Thousands separator is on
+    /// ([`Document::parameter_shown_text`]). None when the design has no
+    /// such parameter. A number with the drawing's decimal `separator`
+    /// (mitcad#4118).
     fn title_parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String>;
 }
 
 impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
     fn title_parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
-        let parameters = self.parameters();
-        let parameter = parameters.get(parameters.find(name)?)?;
-        let unit = parameter.unit();
-        match self.physical_decimals() {
-            // An area or a volume always has a length unit (`mm^3`).
-            Some(decimals)
-                if !parameter.is_text() && matches!(unit.dims(), Dims::AREA | Dims::VOLUME) =>
-            {
-                let number = fixed_decimals(parameter.value_in_unit(), usize::from(decimals));
-                Some(separator.write(&format!("{number} {unit}")))
-            }
-            _ => self.parameter_text(name, separator),
-        }
+        // As a property's reference fills it in (mitcad#5434): grouped by
+        // three when the design's Thousands separator is on.
+        self.parameter_shown_text(name, separator)
     }
 
     fn title_value(&self, c: &TitleContext<'_>, key: &str) -> String {
+        // A parameter's value (mitcad#2483), its reference as written
+        // when the design has no such parameter; an area or a volume
+        // with the design's decimals (mitcad#3370); a number with the
+        // drawing's decimal separator (mitcad#4118).
+        if let Some(name) = parameter_text::referenced(key) {
+            return self
+                .title_parameter_text(name, c.units.separator)
+                .unwrap_or_else(|| parameter_text::reference(name));
+        }
+        // A name that names nothing shows empty in a field.
+        self.title_lookup(c, Some(c.drawing.component), true, key)
+            .unwrap_or_default()
+    }
+
+    fn note_value(
+        &self,
+        c: &TitleContext<'_>,
+        component: Option<ComponentUid>,
+        key: &str,
+    ) -> Option<String> {
+        let own = c.drawing.component;
+        // A text about another component: its own properties first
+        // (mitcad#5049), its empty one empty unless the sheet has a value.
+        let mut named = false;
+        if let Some(other) = component.filter(|k| *k != own) {
+            match self.component_property_for_title(other, key, c.units.separator) {
+                Some(v) if !v.trim().is_empty() => return Some(v),
+                Some(_) => named = true,
+                None => {}
+            }
+        }
+        self.title_lookup(c, component, component == Some(own), key)
+            .or_else(|| named.then(String::new))
+    }
+
+    fn title_lookup(
+        &self,
+        c: &TitleContext<'_>,
+        component: Option<ComponentUid>,
+        shown: bool,
+        key: &str,
+    ) -> Option<String> {
         let sheet = &c.drawing.sheets[c.si];
         let block = &sheet.title_block;
-        let component = c.drawing.component;
         // A mass, area or volume with the design's decimals (mitcad#3189);
         // a number with the drawing's decimal separator, a text as typed
         // (mitcad#4118).
         let separator = c.units.separator;
-        let property = |key: &str| {
-            self.component_property_for_title(component, key, separator)
-                .filter(|v| !v.trim().is_empty())
+        // The component's property as stored or worked out, empty or not.
+        let stored = |key: &str| {
+            component
+                .and_then(|component| self.component_property_for_title(component, key, separator))
         };
+        let property = |key: &str| stored(key).filter(|v| !v.trim().is_empty());
         // The design's summary (mitcad#1088): the root's set Summary.
         let summary = |key: &str| {
             self.component_stored_property(ComponentUid::ROOT, &format!("{SUMMARY_SET}/{key}"))
                 .filter(|v| !v.trim().is_empty())
         };
-        match key {
+        let value = match key {
             // A component's own Title (the root's: the summary's), else
             // its name: the design's summary names the design, not each
             // of its components.
@@ -701,6 +777,9 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .clone()
                 .or_else(|| property("Part number"))
                 .unwrap_or_default(),
+            // Only a component's: none for a text whose component cannot
+            // be told.
+            "part_number" | "description" if component.is_none() => return None,
             "part_number" => property("Part number").unwrap_or_default(),
             "description" => property("Description")
                 .or_else(|| property(&format!("{SUMMARY_SET}/Comments")))
@@ -741,43 +820,59 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
             // (mitcad#3548), apart from the drawing's own revision; empty
             // for a design that is no release's content.
             "release" => self.version_release().unwrap_or_default().to_owned(),
-            "material" => property("Material").unwrap_or_else(|| self.shown_materials(c.drawing)),
+            // The component's property, else the materials of the bodies
+            // the drawing shows (not a text's about another component).
+            "material" => match property("Material") {
+                Some(v) => v,
+                None if shown => self.shown_materials(c.drawing),
+                None => return stored("Material").map(|_| String::new()),
+            },
             // A stored `Mass` as a stored `Material` (mitcad#722), else
-            // worked out from the bodies shown; a number either way with
-            // the design's decimals, a stored text as written
-            // (mitcad#3189).
-            "mass" => self
-                .component_stored_property_for_title(component, "Mass", separator)
-                .filter(|v| !v.trim().is_empty())
-                .unwrap_or_else(|| self.shown_mass(c.drawing, separator)),
-            // A parameter's value (mitcad#2483), its reference as written
-            // when the design has no such parameter; an area or a volume
-            // with the design's decimals (mitcad#3370); a number with the
-            // drawing's decimal separator (mitcad#4118).
-            other if parameter_text::referenced(other).is_some() => {
-                let name = parameter_text::referenced(other).unwrap_or_default();
-                self.title_parameter_text(name, separator)
-                    .unwrap_or_else(|| parameter_text::reference(name))
-            }
-            // The sheet's value (Sheet…), else the template's own
-            // default (mitcad#4505), else the component's property.
-            other => block
-                .properties
-                .iter()
-                .find(|(k, _)| k.trim().eq_ignore_ascii_case(other))
-                .map(|(_, v)| v.clone())
-                .filter(|v| !v.trim().is_empty())
-                .or_else(|| {
-                    sheet
-                        .template
-                        .as_ref()
-                        .and_then(|t| t.property(other))
-                        .map(|p| p.default_value.clone())
-                        .filter(|v| !v.trim().is_empty())
+            // worked out from the bodies shown (not for a text about
+            // another component); a number either way with the design's
+            // decimals, a stored text as written (mitcad#3189).
+            "mass" => match component
+                .and_then(|component| {
+                    self.component_stored_property_for_title(component, "Mass", separator)
                 })
-                .or_else(|| property(other))
-                .unwrap_or_default(),
-        }
+                .filter(|v| !v.trim().is_empty())
+            {
+                Some(v) => v,
+                None if shown => self.shown_mass(c.drawing, separator),
+                None => return None,
+            },
+            // The sheet's value (Sheet…), else the template's own
+            // default (mitcad#4505), else the component's property: the
+            // first that is not empty, empty when each of them it names
+            // is (mitcad#5145), none when none names it.
+            other => {
+                let sheet_value = block
+                    .properties
+                    .iter()
+                    .find(|(k, _)| k.trim().eq_ignore_ascii_case(other))
+                    .map(|(_, v)| v.clone());
+                let default = sheet
+                    .template
+                    .as_ref()
+                    .and_then(|t| t.property(other))
+                    .map(|p| p.default_value.clone());
+                let named = sheet_value.is_some() || default.is_some();
+                if let Some(v) = sheet_value
+                    .into_iter()
+                    .chain(default)
+                    .find(|v| !v.trim().is_empty())
+                {
+                    return Some(v);
+                }
+                match stored(other) {
+                    Some(v) if !v.trim().is_empty() => v,
+                    Some(_) => String::new(),
+                    None if named => String::new(),
+                    None => return None,
+                }
+            }
+        };
+        Some(value)
     }
 
     fn shown_materials(&self, drawing: &Drawing) -> String {

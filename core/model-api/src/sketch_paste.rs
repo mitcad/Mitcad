@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Copy and paste of a planar sketch as a sketch of its own (mitcad#2904,
-//! see `commands.md`, "Paste a sketch as a new sketch"): the command
+//! see `reference/sketch-geometry.md`, "Paste a sketch as a new sketch"): the command
 //! `paste_sketch`, run by `Document::paste_sketch`.
 
 use serde::Deserialize;

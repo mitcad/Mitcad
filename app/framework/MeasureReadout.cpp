@@ -165,6 +165,15 @@ void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& 
   }
 }
 
+void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& axis) {
+  MeasureCallout callout;
+  callout.key = QStringLiteral("axis");
+  // The middle of coincident points is the one point.
+  callout.anchor = middle(p, q);
+  callout.rows.push_back(axis);
+  readout.callouts.push_back(callout);
+}
+
 std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QRectF& view, const QPointF& away,
                                   QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged) {
   const QRectF inside = view.adjusted(kViewMargin, kViewMargin, -kViewMargin, -kViewMargin);

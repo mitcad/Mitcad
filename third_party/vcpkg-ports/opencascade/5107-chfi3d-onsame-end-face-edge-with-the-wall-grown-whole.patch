@@ -1,0 +1,464 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: at an ordinary OnSame end of a rounding, the end face's edge with
+the opposite face grows whole up to the rounding (mitcad#5107, after
+mitcad#5082).
+
+The case: a concave rounding along a ledge's top edge against a wall, the
+ledge wide enough for the ball (no ride on its far edge). At the ledge's
+end faces the end is OnSame: each end face grows up to the rounding's end
+section, and its edge with the wall (the prolonged edge, from the floor to
+the ledge's old top vertex) grows with it up to the rounding's contact on
+the wall. OCCT added the missing piece from the old top vertex as an edge
+of its own (PerformOneCorner's VARIANT1), so the edge kept that vertex: one
+edge and one vertex more at each end than the bodies stored in imported
+designs. Port patch 5082 made the edge whole at the end of a ride only.
+
+- ChFi3d_Builder::PerformOneCorner, OnSame with the prolonged edge: the
+  whole line of port patch 5082 (ChFi3d_WholeProlongedLine: both faces
+  planes, the prolonged edge a line, the prolongation straight on along
+  it) is made at an end where the blend rolls on no edge too, where the
+  prolonged edge is free (ChFi3d_ProlongedEdgeFree: it bounds the face at
+  the end and the opposite face only, nothing has cut it yet, no blend
+  ends at its other vertex or runs along an edge there, no other edge
+  between the same two faces meets it there, and the corner's vertex has
+  three edges, so that it is left on no edge: a boss's foot rounded where
+  an edge goes on up the boss's wall from that vertex keeps OCCT's piece;
+  a thread's root circle with its chamfer cone, in two edges at the
+  circle's seam vertex, each with an end of the same rounding, keeps
+  OCCT's pieces: both made whole from that vertex left the root's and the
+  cone's wires open there).
+- Where those faces are not both planes or the edge is not a line, at a
+  ride or an ordinary end with a free edge: where the prolonged edge's own
+  curve goes on past the corner's vertex (a line, a conic, a periodic
+  curve) through the prolongation, lying on both faces' surfaces, the
+  prolongation along it (ChFi3d_WholeProlongedEdge), the edge is that
+  curve from its other vertex to the opposite contact's end, its curves on
+  the faces the edge's own p-curves where they go on with it parametrized
+  as the curve, otherwise the curve projected onto the face's surface (a
+  hyperbola on a cone), and the prolonged edge is dropped as in 5082.
+  The faces stay as they were; edge and vertex counts drop by one each at
+  every such end.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5107.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 50899c02..1f1f47f6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -12209,6 +12209,346 @@ static bool ChFi3d_WholeProlongedLine(const TopoDS_Edge&             Arcprol,
+   return !Pop.IsNull() && !Pv.IsNull();
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ProlongedEdgeFree
++// purpose  : Whether the prolonged edge Arcprol of an OnSame end, from its
++//           other vertex V2 to the corner's vertex, may be made whole
++//           (mitcad#5107): it bounds the face at the end Fv and the
++//           opposite face Fop and no other face, nothing has cut it yet,
++//           no blend ends at V2 or runs along an edge at V2 (a corner
++//           there would cut or prolong the same edge from its other end),
++//           and the corner's vertex VtxProl has three edges, the spine's,
++//           Arcprol and the edge the blend cuts on the face at the end, so
++//           that it is left on no edge (with a fourth edge there, an edge
++//           going on from the vertex along Arcprol's line up a boss's wall,
++//           the vertex stays a vertex of the result and the whole edge
++//           would run past it).
++//=======================================================================
++
++static bool ChFi3d_ProlongedEdgeFree(const TopOpeBRepDS_DataStructure&                   DStr,
++                                     const ChFiDS_StripeMap&                             VDataMap,
++                                     const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
++                                     const ChFiDS_Map&                                   EFMap,
++                                     const ChFiDS_Map&                                   VEMap,
++                                     const TopoDS_Edge&                                  Arcprol,
++                                     const TopoDS_Vertex&                                V2,
++                                     const TopoDS_Vertex&                                VtxProl,
++                                     const TopoDS_Face&                                  Fv,
++                                     const TopoDS_Face&                                  Fop)
++{
++  if (Arcprol.IsNull() || V2.IsNull() || VtxProl.IsNull() || Fv.IsNull() || Fop.IsNull()
++      || Fv.IsSame(Fop) || !EFMap.Contains(Arcprol) || !VEMap.Contains(V2) || !VEMap.Contains(VtxProl))
++  {
++    return false;
++  }
++  if (DStr.HasShape(Arcprol) && !DStr.ShapeInterferences(Arcprol).IsEmpty())
++  {
++    return false;
++  }
++  // Three edges at the corner's vertex (the map lists an edge once for each
++  // of its faces).
++  {
++    NCollection_List<TopoDS_Shape> aDistinct;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(VtxProl)); it.More(); it.Next())
++    {
++      bool isNew = true;
++      for (NCollection_List<TopoDS_Shape>::Iterator itD(aDistinct); itD.More() && isNew; itD.Next())
++      {
++        isNew = !itD.Value().IsSame(it.Value());
++      }
++      if (isNew)
++      {
++        aDistinct.Append(it.Value());
++      }
++    }
++    if (aDistinct.Extent() != 3)
++    {
++      return false;
++    }
++  }
++  // Fv and Fop, once each.
++  int nV = 0, nOp = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Arcprol)); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(Fv))
++    {
++      nV++;
++    }
++    else if (it.Value().IsSame(Fop))
++    {
++      nOp++;
++    }
++    else
++    {
++      return false;
++    }
++  }
++  if (nV != 1 || nOp != 1)
++  {
++    return false;
++  }
++  // No other edge between Fv and Fop at V2: where their curve of contact is
++  // split there (a closed circle in two edges at its seam's vertex), an end
++  // of a blend at the other edge prolongs that one from V2 too, and both
++  // edges made whole from V2 left the two faces' wires open there.
++  for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(Arcprol) || !EFMap.Contains(it.Value()))
++    {
++      continue;
++    }
++    bool hasV = false, hasOp = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(it.Value())); itF.More(); itF.Next())
++    {
++      hasV  = hasV || itF.Value().IsSame(Fv);
++      hasOp = hasOp || itF.Value().IsSame(Fop);
++    }
++    if (hasV && hasOp)
++    {
++      return false;
++    }
++  }
++  for (int i = 1; i <= VDataMap.Extent(); i++)
++  {
++    if (VDataMap.FindKey(i).IsSame(V2))
++    {
++      return false;
++    }
++  }
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More(); itS.Next())
++  {
++    const occ::handle<ChFiDS_Spine> aSp = itS.Value().IsNull() ? occ::handle<ChFiDS_Spine>()
++                                                                : itS.Value()->Spine();
++    if (aSp.IsNull())
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(V2)); itE.More(); itE.Next())
++    {
++      if (aSp->Index(TopoDS::Edge(itE.Value())) != 0)
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_WholeProlongedEdge
++// purpose  : As ChFi3d_WholeProlongedLine for any two faces meeting along
++//           one smooth curve (mitcad#5107): the prolonged edge Arcprol,
++//           from V2 to VtxProl, has a curve that goes on past VtxProl (a
++//           line, a conic, a periodic curve) and runs on through the
++//           prolongation Zob to its end P, the curve between VtxProl and P
++//           lying on both faces' surfaces and Zob along it. The whole edge
++//           is then Arcprol's own curve from V2 to P: C3d runs from V2 to P,
++//           PcOp and PcV are its curves on Fop (Arcprol oriented OonFop
++//           there) and on Fv, parametrized as C3d: Arcprol's own p-curves
++//           where they go on with it up to P (lines and circles in the
++//           faces' parameters), otherwise C3d projected onto the face's
++//           surface (a hyperbola on a cone, whose p-curve is a B-spline
++//           ending at Arcprol's vertex), in the face's domain, its ends on
++//           V2 and P.
++//=======================================================================
++
++static bool ChFi3d_WholeProlongedEdge(const TopoDS_Edge&                    Arcprol,
++                                      const TopAbs_Orientation              OonFop,
++                                      const TopoDS_Vertex&                  V2,
++                                      const TopoDS_Vertex&                  VtxProl,
++                                      const TopoDS_Face&                    Fop,
++                                      const TopoDS_Face&                    Fv,
++                                      const occ::handle<Adaptor3d_Surface>& HSop,
++                                      const occ::handle<Adaptor3d_Surface>& HSv,
++                                      const occ::handle<Geom_Curve>&        Zob,
++                                      const double                          Tol,
++                                      occ::handle<Geom_Curve>&              C3d,
++                                      occ::handle<Geom2d_Curve>&            PcOp,
++                                      occ::handle<Geom2d_Curve>&            PcV,
++                                      double&                               tolreached)
++{
++  if (Arcprol.IsNull() || V2.IsNull() || VtxProl.IsNull() || V2.IsSame(VtxProl) || Zob.IsNull()
++      || BRep_Tool::Degenerated(Arcprol))
++  {
++    return false;
++  }
++  double                  f = 0., l = 0.;
++  occ::handle<Geom_Curve> C = BRep_Tool::Curve(Arcprol, f, l);
++  if (C.IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_TrimmedCurve> aTr = occ::down_cast<Geom_TrimmedCurve>(C);
++  if (!aTr.IsNull())
++  {
++    C = aTr->BasisCurve();
++  }
++  const double tV     = BRep_Tool::Parameter(VtxProl, Arcprol);
++  const double t2     = BRep_Tool::Parameter(V2, Arcprol);
++  const bool   atLast = tV > t2;
++  const gp_Pnt B      = BRep_Tool::Pnt(VtxProl);
++  const double zf     = Zob->FirstParameter();
++  const double zl     = Zob->LastParameter();
++  const gp_Pnt P      = Zob->Value(zl);
++  if (Zob->Value(zf).Distance(B) > Tol || P.Distance(B) <= Tol)
++  {
++    return false;
++  }
++  // A point's parameter on the curve, past VtxProl on a periodic one (within
++  // a period of V2).
++  const auto aParam = [&](const gp_Pnt& theQ, double& theT) {
++    GeomAPI_ProjectPointOnCurve aProj(theQ, C);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++    {
++      return false;
++    }
++    theT = aProj.LowerDistanceParameter();
++    if (C->IsPeriodic())
++    {
++      const double T = C->Period();
++      theT = atLast ? ElCLib::InPeriod(theT, tV, tV + T) : ElCLib::InPeriod(theT, tV - T, tV);
++      if (std::abs(theT - t2) >= T - Precision::PConfusion())
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  double tP = 0.;
++  if (!aParam(P, tP) || (atLast ? tP <= tV : tP >= tV)
++      || (!C->IsPeriodic() && (tP < C->FirstParameter() || tP > C->LastParameter())))
++  {
++    return false;
++  }
++  // The curve continued on both surfaces, and Zob along it, between VtxProl
++  // and P.
++  const occ::handle<Geom_Surface> SOp = BRep_Tool::Surface(Fop);
++  const occ::handle<Geom_Surface> SV  = BRep_Tool::Surface(Fv);
++  if (SOp.IsNull() || SV.IsNull())
++  {
++    return false;
++  }
++  for (int k = 1; k <= 3; k++)
++  {
++    const gp_Pnt Q = C->Value(tV + (tP - tV) * 0.25 * k);
++    for (const occ::handle<Geom_Surface>& S : {SOp, SV})
++    {
++      GeomAPI_ProjectPointOnSurf aPr(Q, S);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > Tol)
++      {
++        return false;
++      }
++    }
++    double tz = 0.;
++    if (!aParam(Zob->Value(zf + (zl - zf) * 0.25 * k), tz)
++        || (atLast ? (tz < tV || tz > tP) : (tz > tV || tz < tP)))
++    {
++      return false;
++    }
++  }
++  // Arcprol's own p-curves, where they are defined from V2 to P on their
++  // surfaces there.
++  double                    u1 = 0., u2 = 0.;
++  occ::handle<Geom2d_Curve> pcOp =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(Arcprol.Oriented(OonFop)), Fop, u1, u2);
++  occ::handle<Geom2d_Curve> pcV  = BRep_Tool::CurveOnSurface(Arcprol, Fv, u1, u2);
++  const gp_Pnt              A    = BRep_Tool::Pnt(V2);
++  bool                      isOwn[2] = {false, false};
++  for (int k = 0; k < 2; k++)
++  {
++    occ::handle<Geom2d_Curve>& pc = k == 0 ? pcOp : pcV;
++    if (pc.IsNull())
++    {
++      continue;
++    }
++    const occ::handle<Geom_Surface>&       S    = k == 0 ? SOp : SV;
++    const occ::handle<Geom2d_TrimmedCurve> aTr2 = occ::down_cast<Geom2d_TrimmedCurve>(pc);
++    if (!aTr2.IsNull())
++    {
++      pc = aTr2->BasisCurve();
++    }
++    if (!pc->IsPeriodic()
++        && (tP < pc->FirstParameter() || tP > pc->LastParameter() || t2 < pc->FirstParameter()
++            || t2 > pc->LastParameter()))
++    {
++      continue;
++    }
++    const gp_Pnt2d uv  = pc->Value(tP);
++    double         su1 = 0., su2 = 0., sv1 = 0., sv2 = 0.;
++    S->Bounds(su1, su2, sv1, sv2);
++    const double eps = Precision::PConfusion();
++    if ((!S->IsUPeriodic() && (uv.X() < su1 - eps || uv.X() > su2 + eps))
++        || (!S->IsVPeriodic() && (uv.Y() < sv1 - eps || uv.Y() > sv2 + eps)))
++    {
++      continue;
++    }
++    const gp_Pnt2d uv2 = pc->Value(t2);
++    isOwn[k] = S->Value(uv.X(), uv.Y()).Distance(P) <= Tol && S->Value(uv2.X(), uv2.Y()).Distance(A) <= Tol;
++  }
++  const double a = atLast ? t2 : tP;
++  const double b = atLast ? tP : t2;
++  C3d            = new Geom_TrimmedCurve(C, a, b);
++  if (isOwn[0])
++  {
++    PcOp = new Geom2d_TrimmedCurve(pcOp, a, b);
++  }
++  if (isOwn[1])
++  {
++    PcV = new Geom2d_TrimmedCurve(pcV, a, b);
++  }
++  if (!atLast)
++  {
++    // From V2 to P: reversed.
++    C3d->Reverse();
++    if (isOwn[0])
++    {
++      PcOp->Reverse();
++    }
++    if (isOwn[1])
++    {
++      PcV->Reverse();
++    }
++  }
++  for (int k = 0; k < 2; k++)
++  {
++    occ::handle<Geom2d_Curve>& pc = k == 0 ? PcOp : PcV;
++    // (The own p-curve parametrized as the 3d curve: trimmed or reversed
++    // alike, as a circle and its p-curve that is a circle on a plane. Not
++    // made a B-spline moved onto the 3d curve's range: a circle made a
++    // B-spline takes another parametrization, its points off the 3d
++    // curve's at equal parameters over the whole edge.)
++    if (isOwn[k] && std::abs(pc->FirstParameter() - C3d->FirstParameter()) <= Precision::PConfusion()
++        && std::abs(pc->LastParameter() - C3d->LastParameter()) <= Precision::PConfusion())
++    {
++      continue;
++    }
++    // The whole curve projected onto the face's surface, in the face's
++    // domain, from V2 to P.
++    const TopoDS_Face&               F    = k == 0 ? Fop : Fv;
++    const occ::handle<Geom_Surface>& S    = k == 0 ? SOp : SV;
++    double                           aTol = Tol;
++    pc = GeomProjLib::Curve2d(C3d, C3d->FirstParameter(), C3d->LastParameter(), S, aTol);
++    if (pc.IsNull() || aTol > Tol)
++    {
++      return false;
++    }
++    pc = ChFi3d_InFaceDomain(pc, F);
++    if (pc.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt2d uvA = pc->Value(C3d->FirstParameter());
++    const gp_Pnt2d uvP = pc->Value(C3d->LastParameter());
++    if (S->Value(uvA.X(), uvA.Y()).Distance(A) > Tol || S->Value(uvP.X(), uvP.Y()).Distance(P) > Tol)
++    {
++      return false;
++    }
++  }
++  tolreached =
++    std::max(BRep_Tool::Tolerance(Arcprol), ChFi3d_EvalTolReached(HSop, PcOp, HSv, PcV, C3d));
++  return true;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -14954,17 +15294,60 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     // along the prolonged edge between two planes, the edge is made whole,
+     // one line from its other vertex V2 to the opposite contact's end, and
+     // the prolonged edge is dropped, mitcad#5082.)
++    // (The same at an ordinary OnSame end, the blend rolling on no edge,
++    // where nothing else cuts or prolongs that edge; and, at either kind
++    // of end, where the face at the end and the opposite face meet along
++    // one smooth curve that the prolonged edge's own curve continues: the
++    // edge is that curve from V2 to the opposite contact's end,
++    // mitcad#5107.)
+     bool isWholeProl = false;
+-    if (!cutArcop && Fd->IsOnCurve(IFadArc) && !Fd->IsOnCurve(IFopArc))
+-    {
++    if (!cutArcop)
++    {
++      const bool isRide  = Fd->IsOnCurve(IFadArc) && !Fd->IsOnCurve(IFopArc);
++      const bool isPlain = !Fd->IsOnCurve(IFadArc) && !Fd->IsOnCurve(IFopArc);
++      const bool isFree  = (isRide || isPlain)
++                          && ChFi3d_ProlongedEdgeFree(DStr,
++                                                      myVDataMap,
++                                                      myListStripe,
++                                                      myEFMap,
++                                                      myVEMap,
++                                                      Arcprol,
++                                                      V2,
++                                                      VtxProl,
++                                                      Fv,
++                                                      Fzob);
+       occ::handle<Geom_Curve>   aW3d;
+       occ::handle<Geom2d_Curve> aWop, aWv;
+-      if (ChFi3d_WholeProlongedLine(Arcprol, V2, VtxProl, Fzob, Fv, zob3d, 10 * tolapp3d, aW3d, aWop, aWv))
++      double                    aWtol = tolreached;
++      if ((isRide || isFree)
++          && ChFi3d_WholeProlongedLine(Arcprol, V2, VtxProl, Fzob, Fv, zob3d, 10 * tolapp3d, aW3d, aWop, aWv))
+       {
+         isWholeProl = true;
+-        zob3d       = aW3d;
+-        zob2dop     = aWop;
+-        zob2dv      = aWv;
++      }
++      else if (isFree
++               && ChFi3d_WholeProlongedEdge(Arcprol,
++                                            OArcprolop,
++                                            V2,
++                                            VtxProl,
++                                            Fzob,
++                                            Fv,
++                                            HBop,
++                                            HBs,
++                                            zob3d,
++                                            10 * tolapp3d,
++                                            aW3d,
++                                            aWop,
++                                            aWv,
++                                            aWtol))
++      {
++        isWholeProl = true;
++        tolreached  = aWtol;
++      }
++      if (isWholeProl)
++      {
++        zob3d   = aW3d;
++        zob2dop = aWop;
++        zob2dv  = aWv;
+       }
+     }
+ 

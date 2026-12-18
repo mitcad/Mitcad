@@ -104,7 +104,7 @@ set_text() {
   ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
   ui_expect_new "Parameters dialog opened" "the table opened"
   ui_expect_log "Parameters $1 expression at" "$1's cells are logged"
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1 expression"
   ui_sync
   ui_key ctrl+a

@@ -289,7 +289,12 @@ F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes) {
   body.record = data.record;
   body.history = data.history;
   body.top_level = data.top_level;
-  const brep::BuildResult result = brep::build_body(to_body(data));
+  // The report's box is not kept here (mitcad#5286: OCCT's optimal box of
+  // every face, costly on exact offset faces): the model boxes the body
+  // itself when it needs to.
+  brep::BuildOptions options;
+  options.box = false;
+  const brep::BuildResult result = brep::build_body(to_body(data), options);
   const brep::BuildReport& r = result.report;
   body.built = r.built && !result.shape.IsNull();
   body.solid = r.solid;
@@ -305,6 +310,11 @@ F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes) {
     body.messages.push_back(rust::String(message));
   }
   body.raw_volume = r.raw_volume;
+  for (const auto& [name, seconds] : r.steps) {
+    body.step_names.push_back(rust::String(name));
+    body.step_seconds.push_back(seconds);
+  }
+  body.build_steps = rust::String(r.build_steps);
   std::shared_ptr<geometry::Shape> shape;
   if (body.built) {
     shape = std::make_shared<geometry::Shape>(result.shape);

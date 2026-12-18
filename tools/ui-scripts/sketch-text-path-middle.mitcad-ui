@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# A sketch text centered on a path (mitcad#5231): Edit Text on the text
+# "HI", the line from (-25, 0) to (25, 0) picked in Path, Vertical
+# Alignment (shown also on a path) set to Middle, OK; Edit Text opened
+# again shows Middle. The wrapper replaces ENTER_SKETCH with the
+# frontend's ordinary timeline activation on the fixture's Sketch1
+# (tools/ui-scripts/sketch-text-path-middle.json): the line, two framing
+# points at (-30, -22) and (30, 22), and the text at (-10, 10), 5 mm high.
+# The saved sketch is checked by
+# tools/ui-scripts/sketch-text-path-middle-check.json. Run by
+# tools/ui-sketch-text-path-middle-test.sh (Linux),
+# tools/ui-windows-sketch-text-path-middle-test.ps1 (Windows) and
+# tools/ui-macos-sketch-text-path-middle-test.sh (macOS).
+#
+# sketch-click-text picks the text by its string wherever it is.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Edit Text: the line picked in Path (clear of the text, which starts
+# at the line's start once it is on it), Vertical Alignment Middle; OK.
+mark
+sketch-click-text '^HI$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+wait-log '^Panel Edit Text input valign at '
+expect-choice-text valign '^Baseline$'
+mark
+click-logged '^Panel Edit Text input path at '
+wait-idle
+sketch-click 15 0
+wait-log '^Edit Text Path: 1 '
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+qt-choice input_valign 'Middle'
+expect-choice-text valign '^Middle$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+button '^OK$'
+wait-log '^Added Edit Text'
+wait-idle
+
+# 2. Opened again: Vertical Alignment shows Middle, the path's.
+mark
+sketch-click-text '^HI$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-choice-text valign '^Middle$'
+screenshot '${MITCAD_TEST_WORK}/sketch-text-path-middle.png'
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

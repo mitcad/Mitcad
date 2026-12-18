@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Sweep, Loft, Rib, Web, Coil and Pipe (commands.md, "sweep",
+// Sweep, Loft, Rib, Web, Coil and Pipe (reference/sweeps-surfaces.md, "sweep",
 // "loft", "pipe", "coil", "rib, web"), with all of their panel options, and
-// Helix (mitcad#27; commands.md, "helix"); the curve tools Intersection
+// Helix (mitcad#27; reference/sweeps-surfaces.md, "helix"); the curve tools Intersection
 // Curve, Helix Curve, Isoparametric Curve and Blend Curve.
 #include <algorithm>
 #include <array>
@@ -35,6 +35,7 @@
 #include "CurveOnFaceInsert.hpp"
 #include "LoftEdit.hpp"
 #include "LoftEnds.hpp"
+#include "PathLinks.hpp"
 #include "PlaceInputs.hpp"
 #include "RibDraft.hpp"
 #include "SketchNormal.hpp"
@@ -133,7 +134,7 @@ QVector<InputDef> pathInputs(const QString& id, const QString& name, const Comma
 // when the preview found the profile past the start of an open path (inside
 // it, or at its end, where Distance 2 is all there is), or when the edited
 // sweep has one of its own. The preview's place of the profile is kept in
-// the state as "sweep_path" (commands.md, "sweep").
+// the state as "sweep_path" (reference/sweeps-surfaces.md, "sweep").
 bool distance2Shown(const CommandState& state) {
   const QJsonObject place = state.object(QStringLiteral("sweep_path"));
   // A point as a profile at the path's start (mitcad#4115): the part
@@ -267,6 +268,51 @@ bool loadPath(const QJsonValue& path, CommandState& state, const QString& id, co
 QJsonValue pathOfInput(const CommandState& state, const QString& id, bool chain, Built& result,
                        const CommandContext& context) {
   return pathOf(state.items(id), chain, result, id, context, pathReversed(state, id));
+}
+
+// The links of a path's curves of another component than the active one
+// (mitcad#5438): a curve feature, or a sketch's or a 3D sketch's curves,
+// picked in an occurrence of that component, linked from that occurrence
+// to where the active component is seen (its first occurrence; none in the
+// root), into `datumLinks` (the model's `datum_links` of a Pipe, a Sweep or
+// a Loft). Edges, faces and the active component's own curves add none.
+void addPathLinks(const Selection& items, const CommandContext& context, QJsonObject& datumLinks) {
+  QString active = QStringLiteral("C0");
+  try {
+    active = componentsOf(context).value(QStringLiteral("active")).toString(QStringLiteral("C0"));
+  } catch (const std::exception&) {
+    // The root then.
+  }
+  QString home;
+  if (active != QStringLiteral("C0")) {
+    bool found = false;
+    eachOccurrence(context, [&active, &home, &found](const QJsonObject& node, const QString& at) {
+      if (!found && str(node, "component") == active) {
+        home = at;
+        found = true;
+      }
+    });
+  }
+  addPickLinks(
+      items, active, home, [&context](const QString& path) { return occurrenceComponent(path, context); },
+      datumLinks);
+}
+
+// An edited Sweep's or Loft's `datum_links` as saved (mitcad#5456): the
+// links of what the panel keeps without showing it, an auxiliary curve.
+const QString kKeptPathLinks = QStringLiteral("kept_path_links");
+
+// The picks of input `id` back in the occurrences their links were made
+// from (mitcad#5438), so that an edited feature shows them there and links
+// them again as they were.
+void unlinkPath(CommandState& state, const QString& id, const QJsonObject& datumLinks) {
+  if (datumLinks.isEmpty()) {
+    return;
+  }
+  Selection items = state.items(id);
+  if (relinkPicks(items, datumLinks)) {
+    state.setItems(id, items);
+  }
 }
 
 } // namespace
@@ -423,7 +469,7 @@ CommandDef sweepCommand(const CommandContext& context) {
         })) {
       return Built::failure(QObject::tr("Select profiles or sketch curves, not both."), QStringLiteral("profiles"));
     }
-    if (!ofCurves && oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    if (!ofCurves && oneSketch(profiles, result, QStringLiteral("profiles"), context).isEmpty()) {
       return result;
     }
     const bool chain = state.checked(QStringLiteral("chain"));
@@ -434,6 +480,10 @@ CommandDef sweepCommand(const CommandContext& context) {
     result.def = {{QStringLiteral("type"), QStringLiteral("sweep")},
                   {QStringLiteral("path"), path},
                   {QStringLiteral("extent"), pathExtent(state, true)}};
+    // Curves of other components the path and the rails run along
+    // (mitcad#5438).
+    QJsonObject datumLinks;
+    addPathLinks(state.items(QStringLiteral("path")), context, datumLinks);
     // Each sketch's curves as picked, unchained (mitcad#3447).
     result.def.insert(ofCurves ? QStringLiteral("profile_curves") : QStringLiteral("profiles"),
                       ofCurves ? profileCurvesOf(profiles, false) : profileRefsOf(profiles, state, context));
@@ -446,6 +496,7 @@ CommandDef sweepCommand(const CommandContext& context) {
         return result;
       }
       result.def.insert(QStringLiteral("guide_rail"), rail);
+      addPathLinks(state.items(QStringLiteral("rail")), context, datumLinks);
       result.def.insert(QStringLiteral("profile_scaling"), state.choice(QStringLiteral("scaling")));
       if (state.choice(QStringLiteral("rail_point")) == QStringLiteral("plane")) {
         result.def.insert(QStringLiteral("rail_point"), QStringLiteral("plane"));
@@ -456,6 +507,7 @@ CommandDef sweepCommand(const CommandContext& context) {
           return result;
         }
         result.def.insert(QStringLiteral("guide_rail2"), rail2);
+        addPathLinks(state.items(QStringLiteral("rail2")), context, datumLinks);
       }
     } else if (state.choice(QStringLiteral("type")) == QStringLiteral("surface")) {
       QJsonArray faces;
@@ -485,10 +537,16 @@ CommandDef sweepCommand(const CommandContext& context) {
             result.def.insert(key, kept.value(key));
           }
         }
+        // An auxiliary curve of another component keeps its link
+        // (mitcad#5456).
+        addFrameLink(kept.value(QStringLiteral("frame")).toObject(), state.object(kKeptPathLinks), datumLinks);
       }
     }
     if (state.checked(QStringLiteral("flip"))) {
       result.def.insert(QStringLiteral("flip"), true);
+    }
+    if (!datumLinks.isEmpty()) {
+      result.def.insert(QStringLiteral("datum_links"), datumLinks);
     }
     addOperation(result.def, state);
     return result;
@@ -510,10 +568,14 @@ CommandDef sweepCommand(const CommandContext& context) {
       state.setItems(QStringLiteral("profiles"), picks);
     }
     loadPath(feature.value(QStringLiteral("path")), state, QStringLiteral("path"), context);
+    // Curves of other components back where they were picked (mitcad#5438).
+    const QJsonObject datumLinks = feature.value(QStringLiteral("datum_links")).toObject();
+    unlinkPath(state, QStringLiteral("path"), datumLinks);
     if (feature.contains(QStringLiteral("guide_rail"))) {
       state.setChoice(QStringLiteral("type"), QStringLiteral("rail"));
       const bool chain = state.checked(QStringLiteral("chain"));
       loadPath(feature.value(QStringLiteral("guide_rail")), state, QStringLiteral("rail"), context);
+      unlinkPath(state, QStringLiteral("rail"), datumLinks);
       state.setChecked(QStringLiteral("chain"), chain || state.checked(QStringLiteral("chain")));
       state.setChoice(QStringLiteral("scaling"),
                       feature.value(QStringLiteral("profile_scaling")).toString(QStringLiteral("scale")));
@@ -522,6 +584,7 @@ CommandDef sweepCommand(const CommandContext& context) {
       if (feature.contains(QStringLiteral("guide_rail2"))) {
         const bool chained = state.checked(QStringLiteral("chain"));
         loadPath(feature.value(QStringLiteral("guide_rail2")), state, QStringLiteral("rail2"), context);
+        unlinkPath(state, QStringLiteral("rail2"), datumLinks);
         state.setChecked(QStringLiteral("chain"), chained || state.checked(QStringLiteral("chain")));
       }
     }
@@ -551,6 +614,8 @@ CommandDef sweepCommand(const CommandContext& context) {
       }
     }
     state.setObject(QStringLiteral("kept"), kept);
+    // The links, for the kept frame's auxiliary curve (mitcad#5456).
+    state.setObject(kKeptPathLinks, datumLinks);
     if (!kept.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Sweep: keeps %1")
                                 .arg(QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact)));
@@ -853,15 +918,23 @@ CommandDef loftCommand(const CommandContext& context) {
       // one plane are one section, a profile of curves of one sketch or
       // several (loftProfileGroups). A 3D sketch's curves in its sketch
       // plane.
+      // A curve feature's curve clicked is refused with what to use
+      // instead (mitcad#5021, solidCurveFeatureHint).
       selectionInput(QStringLiteral("sections"), QObject::tr("Profiles"),
-                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | kPointKinds, 2, 0)
+                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Feature |
+                         kPointKinds,
+                     2, 0)
           .withTooltip(QObject::tr("Sections in order; curves picked together on one plane are one section; "
                                    "points first or last"))
           .withAccepts([&context](const SelectionItem& item) {
-            return (item.kind != SelectKind::Face || item.geometry == QStringLiteral("plane")) &&
+            return item.kind != SelectKind::Feature &&
+                   (item.kind != SelectKind::Face || item.geometry == QStringLiteral("plane")) &&
                    planeCurveTakes(item, context);
           })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            if (item.kind == SelectKind::Feature) {
+              return isFeatureCurve(item) ? solidCurveFeatureHint(QObject::tr("Surface Loft")) : QString();
+            }
             return planeCurveRefusal(item, context);
           })
           // A region under the cursor before a curve across it: a rail
@@ -960,6 +1033,9 @@ CommandDef loftCommand(const CommandContext& context) {
     }
     const QString guide = state.choice(QStringLiteral("guide"));
     const QJsonObject keptPaths = state.object(kKeptPaths);
+    // Curves of other components the rails or the centre line run along
+    // (mitcad#5456), as the Pipe and Sweep panels write them.
+    QJsonObject datumLinks;
     if (guide == QStringLiteral("rails")) {
       const bool chain = state.checked(QStringLiteral("chain"));
       QJsonArray rails;
@@ -976,6 +1052,7 @@ CommandDef loftCommand(const CommandContext& context) {
         }
         addKeptReversed(rail, keptPaths, picks);
         rails.append(rail);
+        addPathLinks(picks, context, datumLinks);
       }
       result.def.insert(kRails, rails);
     } else if (guide == QStringLiteral("centerline")) {
@@ -989,6 +1066,7 @@ CommandDef loftCommand(const CommandContext& context) {
       }
       addKeptReversed(line, keptPaths, picks);
       result.def.insert(QStringLiteral("centerline"), line);
+      addPathLinks(picks, context, datumLinks);
       // An edited loft's frame and orientation along the centre line
       // (mitcad#543, mitcad#547: the imports' pipe modes), which the panel
       // does not show, kept as they are.
@@ -998,6 +1076,11 @@ CommandDef loftCommand(const CommandContext& context) {
           result.def.insert(key, kept.value(key));
         }
       }
+      // An auxiliary curve of another component keeps its link.
+      addFrameLink(kept.value(QStringLiteral("frame")).toObject(), state.object(kKeptPathLinks), datumLinks);
+    }
+    if (!datumLinks.isEmpty()) {
+      result.def.insert(QStringLiteral("datum_links"), datumLinks);
     }
     if (state.checked(QStringLiteral("closed"))) {
       result.def.insert(QStringLiteral("closed"), true);
@@ -1034,6 +1117,11 @@ CommandDef loftCommand(const CommandContext& context) {
     // Each rail's, and the centre line's, own chain flag and direction
     // (mitcad#4625), for `build`.
     QJsonObject keptPaths;
+    // Curves of other components back in the occurrences they were picked
+    // at (mitcad#5456), before their picks are kept with their flags; the
+    // links kept for the frame's auxiliary curve.
+    const QJsonObject datumLinks = feature.value(QStringLiteral("datum_links")).toObject();
+    state.setObject(kKeptPathLinks, datumLinks);
     const QJsonArray rails = feature.value(kRails).toArray();
     if (!rails.isEmpty()) {
       state.setChoice(QStringLiteral("guide"), QStringLiteral("rails"));
@@ -1042,7 +1130,8 @@ CommandDef loftCommand(const CommandContext& context) {
       for (int i = 0; i < rails.size(); ++i) {
         bool chained = false;
         const QString key = CommandState::rowKey(kRails, i, QStringLiteral("path"));
-        if (const auto path = pathItems(rails[i], context, &chained)) {
+        if (auto path = pathItems(rails[i], context, &chained)) {
+          relinkPicks(*path, datumLinks);
           state.setItems(key, *path);
           keepPathFlags(keptPaths, *path, rails[i]);
         }
@@ -1057,7 +1146,8 @@ CommandDef loftCommand(const CommandContext& context) {
     } else if (feature.contains(QStringLiteral("centerline"))) {
       state.setChoice(QStringLiteral("guide"), QStringLiteral("centerline"));
       const QJsonValue line = feature.value(QStringLiteral("centerline"));
-      if (const auto path = pathItems(line, context)) {
+      if (auto path = pathItems(line, context)) {
+        relinkPicks(*path, datumLinks);
         state.setItems(QStringLiteral("centerline"), *path);
         keepPathFlags(keptPaths, *path, line);
       }
@@ -1232,7 +1322,7 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
   def.enabled = [&context] { return hasSketches(context, true); };
   const QString type = def.featureType;
 
-  def.build = [type](const CommandState& state, const CommandContext&) {
+  def.build = [type](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& curves = state.items(QStringLiteral("curves"));
     QJsonObject path;
@@ -1244,7 +1334,7 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
       }
       path.insert(QStringLiteral("feature"), curves.first().owner);
     } else {
-      const QString sketch = oneSketch(curves, result, QStringLiteral("curves"));
+      const QString sketch = oneSketch(curves, result, QStringLiteral("curves"), model);
       if (sketch.isEmpty()) {
         return result;
       }
@@ -1631,12 +1721,19 @@ CommandDef pipeCommand(const CommandContext& context) {
     if (pipeCornersShown(state) && state.choice(QStringLiteral("corners")) == QStringLiteral("rounded")) {
       result.def.insert(QStringLiteral("corners"), QStringLiteral("rounded"));
     }
+    // A curve of another component the path runs along (mitcad#5438).
+    QJsonObject datumLinks;
+    addPathLinks(state.items(QStringLiteral("path")), context, datumLinks);
+    if (!datumLinks.isEmpty()) {
+      result.def.insert(QStringLiteral("datum_links"), datumLinks);
+    }
     addOperation(result.def, state);
     return result;
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadPath(feature.value(QStringLiteral("path")), state, QStringLiteral("path"), context, true);
+    unlinkPath(state, QStringLiteral("path"), feature.value(QStringLiteral("datum_links")).toObject());
     state.setChoice(QStringLiteral("section"), feature.value(QStringLiteral("section")).toString(QStringLiteral("circular")));
     if (feature.contains(QStringLiteral("corners"))) {
       state.setChoice(QStringLiteral("corners"), feature.value(QStringLiteral("corners")).toString(QStringLiteral("mitered")));
@@ -1979,7 +2076,7 @@ CommandDef helixCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
-    if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    if (oneSketch(profiles, result, QStringLiteral("profiles"), model).isEmpty()) {
       return result;
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("helix")},
@@ -2572,7 +2669,7 @@ IsoHome isoHome(const CommandState& state, const CommandContext& context, const 
 // A face picked in an occurrence of another component than the curve's:
 // its body's link, {"source": <the occurrence it was picked at>,
 // "target": <where the curve's component is seen>}, the root's empty path
-// left out (the model's `links`, commands.md "Isoparametric Curve"); an
+// left out (the model's `links`, reference/sketch-3d.md "Isoparametric Curve"); an
 // empty object for a face of the curve's own component. The model moves
 // the face and the clicked point, which the view gives in the face's own
 // component, into the curve's coordinates by it.

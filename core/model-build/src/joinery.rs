@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Joinery at junctions of timber members (mitcad#478; `commands.md`,
+//! Joinery at junctions of timber members (mitcad#478; `reference/build.md`,
 //! "BUILD: timber construction", *Joinery*): a housing, a notch or a
 //! half-lap, a rectangular cut sized from the other member's section, kept
 //! in the members' derived parts (`cuts`) and bound to the members: the

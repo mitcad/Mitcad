@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Casework (mitcad#2604, step 3; `commands.md`, "Casework"): a cabinet, a
+//! Casework (mitcad#2604, step 3; `reference/build.md`, "Casework"): a cabinet, a
 //! box or a drawer of wooden panels joined by Wood Joints, made in one
 //! command (`add_casework`) and one undo step.
 //!

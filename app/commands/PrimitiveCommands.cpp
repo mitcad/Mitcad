@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // New Component (the ASSEMBLE group) and the primitives Box, Cylinder, Cone,
 // Sphere and Torus (the CREATE group; U4;
-// commands.md, "box, cylinder, cone, sphere, torus" and "Components and
+// reference/solid-features.md, "box, cylinder, cone, sphere, torus" and "Components and
 // occurrences (F6)"). A primitive is placed by a pick (mitcad#656,
 // PlaceInputs.hpp): on an axis, at a point, or on a face or a plane at
 // distances from two of its edges; a box also turns about its axis.

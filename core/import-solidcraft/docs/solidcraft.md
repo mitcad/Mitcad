@@ -31,7 +31,7 @@ Only a file that is not a design is refused.
 The file keeps definitions only, not bodies: nothing is checked against
 stored results, and nothing falls back to them. A feature that does not
 map or fails is a suppressed placeholder with the reason, and the timeline
-goes on. Command, options and report: [commands.md](../../model-api/src/commands.md#solidcraft-import).
+goes on. Command, options and report: [reference/import-export.md](../../model-api/src/reference/import-export.md#solidcraft-import).
 
 | SolidCraft | MitCad |
 |---|---|
@@ -245,12 +245,12 @@ on `format-80-unresolved-forms`):
 
 | Change (format) | SolidCraft | MitCad |
 |---|---|---|
-| `plane-square-to-line` (64) | `PlaneRef::SquareToLine`: through a point, square to a straight edge, sketch line or axis | a straight edge or sketch line: a hidden `normal_at_point` plane on it at the point, and the plane `offset_through_point` of it through the point (exact also where the line ends short of the point); the X, Y or Z axis (or this component's origin axis): the origin plane square to it `offset_through_point`; another component's origin axis: a fixed plane square to where its placement puts it, moved through the point, with a note. A construction axis, a round face's or a round edge's axis: MitCad's `normal_to_line` plane through the point, its normal along that axis, so it follows the axis (mitcad#3981, [commands.md](../../model-api/src/commands-3.md#plane-lying-along-path-and-plane-normal-to-line-mitcad3981)); the side it faces is the axis's direction as MitCad reads it (a round edge's or face's axis along its largest component) |
-| `point-at-average-of-points` (67) | a point at the average of two or more points | MitCad's `construction_point` `average` of the same points ([commands.md](../../model-api/src/commands-3.md#point-at-the-average-of-points-mitcad3969)) |
+| `plane-square-to-line` (64) | `PlaneRef::SquareToLine`: through a point, square to a straight edge, sketch line or axis | a straight edge or sketch line: a hidden `normal_at_point` plane on it at the point, and the plane `offset_through_point` of it through the point (exact also where the line ends short of the point); the X, Y or Z axis (or this component's origin axis): the origin plane square to it `offset_through_point`; another component's origin axis: a fixed plane square to where its placement puts it, moved through the point, with a note. A construction axis, a round face's or a round edge's axis: MitCad's `normal_to_line` plane through the point, its normal along that axis, so it follows the axis (mitcad#3981, [reference/construction-measure.md](../../model-api/src/reference/construction-measure.md#plane-lying-along-path-and-plane-normal-to-line)); the side it faces is the axis's direction as MitCad reads it (a round edge's or face's axis along its largest component) |
+| `point-at-average-of-points` (67) | a point at the average of two or more points | MitCad's `construction_point` `average` of the same points ([reference/construction-measure.md](../../model-api/src/reference/construction-measure.md#point-at-the-average-of-points)) |
 | `plane-at-angle-through-axis` (74) | `through_axis`: the base brought onto the axis (moved along its normal, tilted by the least turn), then turned about it | MitCad's `angle` plane about the line from the base, which brings its plane onto the line the same way (the same plane, also where the axis lies off the base); the sketch's frame SolidCraft's. Without `through_axis` a turn about a line outside the plane stays fixed, as before |
 | `plane-at-angle-from-one-line` (78) | the `sketch_plane` reference (the plane a sketch lies on, found again), a perpendicular base through the sketch line | the plane the MitCad sketch lies on (an origin plane, a construction plane or a face); the perpendicular base an `angle` plane a quarter turn about the line from it, the plane at an angle an `angle` plane from that, so it follows the sketch's plane and the line |
 | `along-path-chain` (80) | `chain` on Plane and Point Along Path: an edge with the edges that continue it smoothly, a sketch curve with the curves of its sketch that do | the path of the chain in walking order: from the far end behind the picked edge or curve, through it, to the far end ahead (a closed chain from the picked one's start). Edges: the group of the kernel's tangent chains that holds the edge; sketch curves: walked in the file's sketch within 2 degrees, of the picked curve's kind (drawn or construction), infinite lines and centerlines left out, with drawn ones the sketch's 3D curves, as SolidCraft walks them; a fit spline's and a 3D curve's ends and directions are read from the MitCad sketch's curve, which runs through the same points (mitcad#3981), the others' from the file's points. A chain of 3D curves is the 3D sketch's path of them, running through the first the way the walk does. A chain that branches is a placeholder, as SolidCraft refuses it; so is one that runs from the sketch's curves on into its 3D curves, as one MitCad path takes the curves of one sketch (`PathRef` in `core/model/src/features/geom_ref.rs`) |
-| `plane-along-path-orientation` (80) | `lie_along`: the plane holds the path's tangent and stands square to the path's own plane, facing out of the way the path turns in all | MitCad's `lying_along_path` plane on the same path at the same position (mitcad#3981, [commands.md](../../model-api/src/commands-3.md#plane-lying-along-path-and-plane-normal-to-line-mitcad3981)), which works the plane out from the path on every recompute as SolidCraft does: the path's turn read along it, and on an edge of the model the face beside the edge within 60 degrees of the plane's normal deciding the side, out of the material. Any path the import takes: a sketch's lines, arcs, conics, ellipses and splines (MitCad's sketch paths run along ellipses and splines since mitcad#3981), a 3D curve, an edge, a chain of them. A straight path is a placeholder, as SolidCraft refuses it ("a straight path turns in no plane for the plane to lie in") |
+| `plane-along-path-orientation` (80) | `lie_along`: the plane holds the path's tangent and stands square to the path's own plane, facing out of the way the path turns in all | MitCad's `lying_along_path` plane on the same path at the same position (mitcad#3981, [reference/construction-measure.md](../../model-api/src/reference/construction-measure.md#plane-lying-along-path-and-plane-normal-to-line)), which works the plane out from the path on every recompute as SolidCraft does: the path's turn read along it, and on an edge of the model the face beside the edge within 60 degrees of the plane's normal deciding the side, out of the material. Any path the import takes: a sketch's lines, arcs, conics, ellipses and splines (MitCad's sketch paths run along ellipses and splines since mitcad#3981), a 3D curve, an edge, a chain of them. A straight path is a placeholder, as SolidCraft refuses it ("a straight path turns in no plane for the plane to lie in") |
 | `driven-sketch-offset-distance` (80) | an offset's `offset_distance` constraint with `driven`: the distance other constraints set | a driven dimension reads it: MitCad's offset record has no distance that other relations set, so an offset of one line, arc or circle is held by its relations (parallel to its source, or round its centre) and the dimension, whose reference is the file's parameter; an offset of several curves keeps each curve to its source the same way and names the one distance they share as left out (mitcad#3980, [Sketch offsets](#sketch-offsets-mitcad3980)) |
 
 The documented base stays format 63: format 64 alone brings changes this
@@ -277,7 +277,7 @@ constraint that names one of its curves) come in as MitCad's own
 
 - **Driving.** An offset of lines and arcs that run end to end, or of one
   circle, is the sketch's offset record (`offsets`, [the sketch's
-  offsets](../../model-api/src/commands.md)), built as MitCad's Offset
+  offsets](../../model-api/src/reference/README.md)), built as MitCad's Offset
   builds one: each line parallel to its source at a `line_distance`, each
   arc or circle round its source's centre (`concentric` where the file
   gives it a centre of its own) with a construction line across the gap
@@ -460,7 +460,7 @@ pick, else the face or edge at the pick (within 0.05 mm, the picks of
 curved faces lying on their triangles). The faces and edges found are
 then MitCad's topological names, which follow later edits.
 
-Tests: see [commands.md](../../model-api/src/commands.md#solidcraft-import).
+Tests: see [reference/import-export.md](../../model-api/src/reference/import-export.md#solidcraft-import).
 The test designs (`core/solidcraft/tests/designs`) are written by hand;
 their expected values are worked out from SolidCraft's definitions
 (`core/solidcraft/tests/designs/README.md`). SolidCraft itself is not built
@@ -539,7 +539,7 @@ with "no face at …: no body", the extrudes with "unknown variant
   coordinates into theirs (`refs.rs`). A pick that names a body, or that
   lies on the own component's bodies, resolves as before. The feature
   then links the body ([Geometry of other
-  components](../../model-api/src/commands-2.md#geometry-of-other-components),
+  components](../../model-api/src/reference/sketch-projections.md#geometry-of-other-components),
   mitcad#100): a construction plane, axis or point by its `links`, an
   extrusion or revolution by its `object_links`, a sketch on such a face
   by its `plane_link`, each `{"source": <the occurrence path>}` with the

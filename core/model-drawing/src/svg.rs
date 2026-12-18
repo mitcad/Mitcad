@@ -242,6 +242,7 @@ pub fn write(sheet: &Sheet) -> String {
                     angle,
                     anchor,
                     text,
+                    face,
                 } => {
                     let anchor = match anchor {
                         Anchor::Start => "start",
@@ -254,9 +255,18 @@ pub fn write(sheet: &Sheet) -> String {
                     } else {
                         String::new()
                     };
+                    // A table's styled header (mitcad#5247): its weight and
+                    // slant; a regular text is written as before.
+                    let mut letters = String::new();
+                    if face.bold {
+                        letters.push_str(r#" font-weight="bold""#);
+                    }
+                    if face.italic {
+                        letters.push_str(r#" font-style="italic""#);
+                    }
                     let _ = writeln!(
                         out,
-                        r#"<text x="{x}" y="{y}" font-family="Helvetica, Arial, sans-serif" font-size="{}" text-anchor="{anchor}"{turn}{text_fill}>{}</text>"#,
+                        r#"<text x="{x}" y="{y}" font-family="Helvetica, Arial, sans-serif" font-size="{}"{letters} text-anchor="{anchor}"{turn}{text_fill}>{}</text>"#,
                         n(font_size(*height)),
                         escape(text)
                     );

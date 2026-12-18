@@ -104,7 +104,7 @@ set_angle() {
   ui_expect_new "Parameters dialog opened" "the dialog opened"
   # Its cells are logged as it is first laid out.
   ui_expect_log "Parameters a expression at" "the dialog lists a"
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_mark
   ui_double_click_logged "Parameters a expression"
   ui_sync

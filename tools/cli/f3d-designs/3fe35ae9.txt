@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# A holder (28 items, mitcad#4672, the twenty-ninth link of the
+# fillet-chamfer chain): a plate with a wall along its back edge, three ribs
+# 2 high standing against the wall and gussets at the plate's ends.
+# Chamfer1 (#19, 3 both ways) takes the wall's foot between the ribs, two
+# edges: the chamfer runs on along the wall over the ribs, lower than it,
+# up to the gussets, one planar face. Each edge's chamfer alone ran on over
+# the other edge, so both at once made two blends over the whole wall, one
+# over the other, and #19 fell back (the stored bodies replaced the
+# replay); a chamfer stretch lying on another's run on past its edge is now
+# dropped (port patch 4672). Fillet3 (#21), which fell back on dev too,
+# comes in with port patch 4421 (mitcad#4421). Every
+# item parametric with no retry on the file's
+# state, every modelling input read, each item verified against its history
+# state (#19 within 6.2e-15); the replay's bodies match the file's, face
+# counts included, volume within 1e-6, 0.0005 mm.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27
+volume tolerance: 1e-4
+replay matches: yes

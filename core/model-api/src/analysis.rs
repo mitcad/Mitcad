@@ -2,7 +2,7 @@
 //! Queries on construction geometry and analysis (F5): datums, physical
 //! properties, measurement, interference, sections and comparison with a
 //! STEP file, their text form for `mitcad-cli`, and shapes for display.
-//! See `commands.md`.
+//! See `reference/README.md`.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
@@ -873,14 +873,14 @@ pub trait AnalysisApi<K: Kernel> {
     fn analysis(&self, json: &str, as_json: bool) -> Result<String, ApiError>;
 
     /// A shape for display: a datum, a section, a clipped body or the
-    /// overlap of two bodies (see `commands.md`). None when there is none
+    /// overlap of two bodies (see `reference/assemblies.md`). None when there is none
     /// (an empty section or no overlap).
     fn analysis_shape(&self, json: &str) -> Result<Option<K::Shape>, ApiError>;
 
     /// The `clip` shapes of [`Document::analysis_shape`] for several bodies
     /// at one plane, worked out together (the OCCT kernel clips them on
     /// all cores, mitcad#438): one result per body, in the request's order,
-    /// each with the error `clip` would give it (see `commands.md`).
+    /// each with the error `clip` would give it (see `reference/construction-measure.md`).
     fn analysis_clips(&self, json: &str) -> Result<Vec<Result<K::Shape, ApiError>>, ApiError>;
 
     /// [`Document::analysis_clips`] prepared to be worked out later without
@@ -1510,6 +1510,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         add_plane_json(&mut value["a"], a.element.as_ref());
         add_occurrence_json(&mut value["a"], a.occurrence.as_ref());
         add_click_json(&mut value["a"], query.a_at, &a.placed);
+        if let Some(flat) = flat_pattern_boundary_json(self, &query.a) {
+            value["a"]["flat_pattern"] = flat;
+        }
         if let Some(b_input) = &query.b {
             let b = resolve(b_input)?;
             value["b"] = measurement_json(&measure_resolved(kernel, &b, &b_input.describe())?);
@@ -1518,6 +1521,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             add_plane_json(&mut value["b"], b.element.as_ref());
             add_occurrence_json(&mut value["b"], b.occurrence.as_ref());
             add_click_json(&mut value["b"], query.b_at, &b.placed);
+            if let Some(flat) = flat_pattern_boundary_json(self, b_input) {
+                value["b"]["flat_pattern"] = flat;
+            }
             let (shape_a, shape_b, placed) = common_frame(kernel, &a, &b, "measure")?;
             let in_frame_a = Selection {
                 shape: &shape_a,
@@ -3022,7 +3028,7 @@ impl<K: Kernel> PreparedClips<K> {
     }
 
     /// The clips, one per body in the request's order, each with the error
-    /// `clip` would give it (see `commands.md`).
+    /// `clip` would give it (see `reference/construction-measure.md`).
     pub fn run(&self, kernel: &K) -> Vec<Result<K::Shape, ApiError>> {
         let mut results = Vec::with_capacity(self.items.len());
         let mut items = Vec::new();
@@ -3332,6 +3338,39 @@ fn add_occurrence_json(value: &mut Value, occurrence: Option<&OccurrencePath>) {
     if let Some(path) = occurrence {
         value["occurrence"] = json!(path);
     }
+}
+
+/// A whole sheet body's Flat Pattern boundary (mitcad#5421, GitHub
+/// mitcad/Mitcad#1740; construction-measure.md "Measure: a sheet body's
+/// Flat Pattern boundary lengths"): the developed blank's
+/// `outer_boundary_length`, `inner_boundary_length` (its holes and
+/// cut-outs) and their sum `boundary_length`, as the Flat Pattern DXF
+/// cuts them; `refusal` (in words, with the agent's `detail` where it
+/// says more) when the pattern cannot be developed. None for a face,
+/// edge, vertex or datum and for a body that is no sheet.
+fn flat_pattern_boundary_json<K: Kernel>(doc: &Document<K>, arg: &SelectionArg) -> Option<Value> {
+    let input = doc.selection_fields(arg).ok()?;
+    if input.datum.is_some()
+        || input.face.is_some()
+        || input.edge.is_some()
+        || input.vertex.is_some()
+    {
+        return None;
+    }
+    Some(match doc.flat_pattern_boundary(input.body?)? {
+        Ok(lengths) => json!({
+            "outer_boundary_length": lengths.outer,
+            "inner_boundary_length": lengths.inner,
+            "boundary_length": lengths.outer + lengths.inner,
+        }),
+        Err(refusal) => {
+            let mut value = json!({"refusal": refusal.message});
+            if !refusal.detail.is_empty() {
+                value["detail"] = json!(refusal.detail);
+            }
+            value
+        }
+    })
 }
 
 /// A pick's click (mitcad#3551) in the design's coordinates, placed as the

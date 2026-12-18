@@ -175,7 +175,7 @@ struct SnapTarget {
   QString point;
   // A linked source (Origin, LinkedPoint, a Midpoint or On Curve of
   // another sketch or an edge, OnEdge, OnFace): the point is attached to
-  // it, put on its reference curve or on the face (commands.md "Linked
+  // it, put on its reference curve or on the face (reference/sketch-3d.md "Linked
   // references").
   QJsonValue source;
   // A curve of this sketch (OnCurve, Midpoint): Point on Curve or Midpoint.

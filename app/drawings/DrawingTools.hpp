@@ -7,7 +7,7 @@
 // view, picks of model edges on a view), the hint the sheet shows
 // meanwhile, and its options (drop-downs, check boxes, texts) that the
 // workspace's panel shows; `command` turns the picks and the options into
-// the model's command (core/model-api/src/commands.md, "Drawings in the
+// the model's command (core/model-api/src/reference/drawing-views.md, "Drawings in the
 // design" and "Annotations on drawing views"). Plain Qt Core: app.unit
 // tests it.
 
@@ -40,6 +40,8 @@ enum class SheetPick {
              // (a local section's, mitcad#3519)
   CirclePoints, // two clicks anywhere: a circle's centre, then a point on it (mitcad#4685)
   Corners,      // two clicks anywhere: a rectangle's opposite corners, its sides along the sheet (mitcad#4685)
+  EdgeThenPlace, // a click on a straight edge of a view, then where what it makes goes along the line
+                 // square to the edge (an auxiliary view, mitcad#5184)
 };
 
 // Whether a tool's clicks draw outside the model, anywhere on the sheet,
@@ -146,8 +148,9 @@ struct DrawingToolDef {
 };
 
 // The tools: Base View, Flat Pattern View (mitcad#2446: a base view of a
-// sheet-metal body's Flat Pattern), Projected View, Section View, Detail
-// View, Break;
+// sheet-metal body's Flat Pattern), Projected View, Auxiliary View
+// (mitcad#5184: square to a straight edge clicked on a view), Section View,
+// Detail View, Break;
 // then the annotations' tools: Dimension, Ordinate, Baseline, Model Items
 // (mitcad#1406: no picks; the sketch dimensions and the model's
 // annotations switched on for the selected views, or all the sheet's, by
@@ -583,5 +586,32 @@ QString annotationPrefixValue(const QString& text, const QList<QPair<QString, QS
 // What the row shows of a dimension's `format`: "auto" without a prefix
 // of its own (none or null), else its prefix ("" for None).
 QString annotationPrefixShown(const QJsonObject& format);
+
+// Hidden and tangent edges per body (mitcad#5158): what a base view's
+// Shows row's Hidden and Tangent boxes show for the body `body` placed at
+// `occurrence` (a path "O1/O2", empty for the component's own bodies):
+// of the view's `body_edges` the closest choice of each (the body's own,
+// then its occurrences' from the deepest), else the view's Hidden Edges
+// (`viewHidden`) and Tangent Edges (`viewTangent`); `ownHidden` and
+// `ownTangent` say a choice decided it.
+struct BodyEdgesShown {
+  bool hidden = false;
+  bool tangent = false;
+  bool ownHidden = false;
+  bool ownTangent = false;
+};
+BodyEdgesShown bodyEdgesOf(const QJsonArray& choices, bool viewHidden, bool viewTangent, const QString& body,
+                           const QString& occurrence);
+// The edit_drawing_body_edges command of a click on a Shows row's Hidden
+// (`field` "hidden") or Tangent ("tangent") box: of the body row's body
+// and occurrence, or of the occurrence row's occurrence (`body` empty);
+// `on` the box checked. With `reset` (Use View Style) the row's choice is
+// taken away, `field` and `on` left out. Empty for a row of nothing.
+QJsonObject bodyEdgesEdit(const QString& drawing, int view, const QString& body, const QString& occurrence,
+                          const QString& field, bool on, bool reset = false);
+// Whether Use View Style has anything to clear for a row: a choice of the
+// body (where `occurrence` places it), or for an occurrence row (`body`
+// empty) one of the occurrence or of anything within it.
+bool bodyEdgesChosen(const QJsonArray& choices, const QString& body, const QString& occurrence);
 
 } // namespace mitcad::drawings

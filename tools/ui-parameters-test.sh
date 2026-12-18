@@ -34,7 +34,7 @@ expect_volume() {
 
 # edit_cell "name column" text: double-click a cell, replace its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
   ui_key ctrl+a
@@ -52,7 +52,7 @@ ui_expect_new "Parameters: d1 = 60 mm (60 mm); d2 = 40 mm (40 mm); d3 = 20 mm (2
 ui_expect_new "Parameters new name at" "its cells are logged"
 
 echo "--- A user parameter, typed in the empty row (mitcad#2202)"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_mark
 ui_step "the empty row's name"           ui_click_logged "Parameters new name"
 ui_expect_new "Editing new parameter name" "its name is edited"
@@ -67,7 +67,7 @@ ui_step "leave the new empty row (Esc)"  ui_key Escape
 echo "--- A favourite (P9)"
 ui_expect_new "Parameters width favorite at" "the star's place is logged"
 ui_mark
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "star width"                     ui_click_logged "Parameters width favorite"
 ui_expect_new "Parameter width favorite: on" "width is a favourite"
 ui_expect_new "Parameters favorites: width" "listed first, under Favorites"
@@ -75,7 +75,7 @@ ui_expect_new "Parameters favorites: width" "listed first, under Favorites"
 echo "--- Expressions"
 # d1, d2 and d3 are the demo's model parameters: on Model Parameters,
 # width on User Parameters (mitcad#4492).
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d1 expression at" "the model parameters' cells are logged"
 ui_mark
@@ -88,14 +88,14 @@ ui_expect_new "Parameter d2 expression: d1 * 2 = 70 mm" "d2 from d1"
 expect_volume 49000 "35 x 70 x 20"
 
 echo "--- Refused: a cycle, a unit"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "User Parameters"
 ui_expect_new "Parameters width expression at" "width's cells are logged"
 ui_mark
 ui_step "width = d2 / 2 (a cycle)"       edit_cell "width expression" "d2 / 2"
 ui_expect_new "Parameter width expression: d2 / 2 refused: " "the cycle refused"
 grep -q "Body Body1 (F2.b0): volume 49000.000 ->" "$UI_LOG" && ui_fail "the body changed"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d3 expression at" "d3's cells are logged"
 ui_mark
@@ -104,7 +104,7 @@ ui_expect_new "Parameter d3 expression: 30 deg refused: " "the angle refused for
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
 echo "--- Rename, delete, comment"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "User Parameters"
 ui_expect_new "Parameters width name at" "width's cells are logged"
 ui_mark
@@ -113,7 +113,7 @@ ui_expect_new "Parameter width name: w = 30 mm" "renamed"
 ui_expect_new "d1 = w + 5 mm (35 mm)" "d1's expression follows the new name"
 ui_expect_new "Parameters favorites: w" "the favourite follows the new name"
 ui_expect_log "Parameters in use: w (d1 of the feature " "w's delete button is disabled: d1 uses it"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d3 comment at" "d3's cells are logged"
 ui_mark

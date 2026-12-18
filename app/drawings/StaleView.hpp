@@ -8,7 +8,7 @@
 // `warn_out_of_date` (Warn When View Is Out of Date), `missing` and `gone`,
 // a view projected, cut or enlarged from one `out_of_date_from` (its base
 // view's id), and each sheet's `out_of_date_views` (core/model-api/src/
-// commands.md, "Out-of-date views"). The sheet's marker, the sheet tab,
+// reference/drawing-views.md, "Out-of-date views"). The sheet's marker, the sheet tab,
 // the view's panel and the Drawings card read them through these.
 
 #include <QCoreApplication>

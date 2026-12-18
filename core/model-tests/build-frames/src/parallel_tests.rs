@@ -457,7 +457,7 @@ fn it_follows_the_target_when_it_moves_and_turns() {
     // turned about its axis by Placement (build_edit): the joints after its
     // joint, the parallel profile's too, follow it. (A move_occurrence
     // later in the timeline leaves the parts jointed to it where their
-    // joints put them, commands.md.)
+    // joints put them, reference/build.md.)
     let mut doc = design();
     let t = place(
         &mut doc,

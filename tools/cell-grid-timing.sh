@@ -14,7 +14,7 @@
 #      tools/ui-scripts/cell-grid-plate-timing.mitcad-ui): the panel picks
 #      the profiles and the keep-out profile, then the same cases are
 #      edited from the timeline.
-# The numbers for commands-2.md "Cell Grid" are a release build's: a debug
+# The numbers for reference/build.md "Cell Grid" are a release build's: a debug
 # build's model is several times slower.
 #   UI_APP=build/rel/app/mitcad tools/cell-grid-timing.sh
 # Outputs (overwritten by the next run): build/cell-grid-timing/ (or the

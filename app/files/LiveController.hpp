@@ -2,7 +2,7 @@
 #pragma once
 
 // Live updates in the application (mitcad#89, sections 9 and 12): the MQTT
-// connections of the core's LiveHub (core/ffi/src/live.rs, commands.md
+// connections of the core's LiveHub (core/ffi/src/live.rs, reference/documents.md
 // "Live updates") for the Cloud projects that name a broker. They only make
 // things arrive sooner: edit locks, requests, versions sent and who has a
 // design open; git stays what grants a lock and holds the versions.

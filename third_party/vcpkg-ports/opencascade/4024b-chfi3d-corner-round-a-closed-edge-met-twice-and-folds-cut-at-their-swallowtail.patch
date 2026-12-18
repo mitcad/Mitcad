@@ -1,0 +1,881 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the corner of more than three roundings at a vertex that a closed
+edge with a rounding begins and ends at is built, and a closed chain whose
+contact line folds is cut where the fold's swallowtail crosses itself
+(mitcad#4024, after patch 4024).
+
+The case: a tube and an arm (cylinders of radius 13) with a triangular web
+between them, its outer face tangent to both, its tips needles exactly on
+the tubes' end circles. A rounding of 0.5 of the end circles and the web's
+hypotenuse edge meets at each tip: each end circle is a closed edge whose
+only vertex is the tip, and round the tip the faces are the end face, the
+cylinder, the web's outer face, its hypotenuse face and the cylinder again
+(the cylinder met twice). Its rim, after a 45 degree cut through the tee's
+corner, rounded with 1: one closed chain of four tangent edges, two of
+them 0.22 long across slivers of the tubes' junction rounding.
+
+- PerformMoreThreeCorner: where a closed edge with a non-periodic stripe
+  begins and ends at the vertex (NextEdgeOfParse), the parse of edges and
+  faces round the vertex meets that edge twice, once for each end of its
+  stripe (the first end along the spine's direction at its start, the
+  last against it at its end), and of the edges of a face at the vertex
+  takes the one whose direction from the vertex lies closest to the
+  slot's before it, the neighbour in that face's sector round the vertex.
+  ChFi3d_cherche_edge skips an edge whose two ends are the same vertex and
+  takes any edge not met yet: "Failed to find edge" at both tips. The
+  edge met twice is not refused (the check of an edge met twice) where its
+  two slots are its stripe's two ends. The set-back of each stripe's ends
+  to the corner's common distance from the vertex is a length: along such
+  a stripe (a circle's) the pcurves' parameter is an angle, and the length
+  taken as one cut the stripe back by 262 degrees instead of 4.6 mm (the
+  plate's sides then crossed the end face, and the plate was not made).
+  There it is divided by the contact's speed along the parameter. The two
+  ends of such a stripe with no other stripe at the vertex (the end
+  circle rounded alone) are not made into a corner, as before: nothing
+  sets the corner back from the vertex, and the plate through the vertex
+  on curves shrunk to it left self-intersecting wires.
+- ChFi3d_FoldCutsOf (patch 2228's cuts round each stretch where a contact
+  line folds, ChFi3d_FoldCuts a tenth of its length outside it):
+  ChFi3d_SwallowtailOfFold widens each stretch to where its contact line,
+  estimated as the edge moved R tan(a / 2) into the face (ChFi3d_FoldRatio's
+  distance), crosses itself before its first cusp and after its second, the
+  swallowtail's crossing, where it lies outside the cuts and on the edges
+  before and after the fold's edge. On the cut's rim the line folds on the
+  cut plane along the sliver's whole edge (fold ratio 1.64): the walk
+  across the fold's guide went untwisted from each cut to the cusps
+  (0.064 of the guide each), and those short pieces, the twisted piece's
+  neighbours, ended short of the crossing; their contacts did not cross
+  (ChFi3d_IntTraces), and the plane's new boundary ran back over itself by
+  0.27 (a self-intersecting wire). Widened to the crossing (spine 37.90 to
+  38.27 for the fold from 37.97 to 38.20), the neighbours cut each other
+  there. Where the crossing lies on the fold's own edge, as on the cases
+  of patches 2228 and 4995, the twisted piece runs from cut to cut, its
+  neighbours reach the crossing, and the cuts are as they were (widened,
+  the twisted piece and its filling grew there).
+- ChFi3d_Builder::Compute: a closed chain of constant radius that fails
+  otherwise is computed again at its folds too (patch 4995 did so for one
+  that builds and one that fails with a twisted piece without neighbours),
+  its error as it was where that fails as well. The cut's rim with 1
+  failed with "Path failed!" (the walk stopping at the first fold).
+- With the walk traced (MITCAD_TRACE_FILLET_WALK): the corner's slots
+  round the vertex (each stripe's end points and parameters), the
+  intersections of neighbouring stripes, a connecting curve across several
+  faces, the plate's curves (their ends and orders) and whether it was
+  made; each fold's swallowtail crossing.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4024b.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 66e02da4..de4cff06 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -10747,8 +10747,20 @@ void ChFi3d_Builder::Compute()
+     const bool aBuilt   = badstripes.Extent() == aBadBefore;
+     const bool aTwisted = !aBuilt && itel.Value()->Spine()->IsPeriodic()
+                           && itel.Value()->Spine()->ErrorStatus() == ChFiDS_TwistedSurface;
+-    const int  aAtFolds = aBuilt || aTwisted ? aComputedAtFoldsOfClosedChain(itel.ChangeValue()) : 0;
+-    if (aTwisted && aAtFolds == 1)
++    // (One that fails otherwise, its walk stopping at a fold, is computed so
++    // too now that each fold is cut where its swallowtail crosses itself
++    // (ChFi3d_SwallowtailOfFold): the rim of a cut through two tubes
++    // rounded across a junction sliver narrower than the radius, "Path
++    // failed!" before; its error as it was where that fails too,
++    // mitcad#4024.)
++    const ChFiDS_ErrorStatus aFailStatus   = itel.Value()->Spine()->ErrorStatus();
++    const bool               aFailedClosed = !aBuilt && !aTwisted && itel.Value()->Spine()->IsPeriodic();
++    const int  aAtFolds = aBuilt || aTwisted || aFailedClosed ? aComputedAtFoldsOfClosedChain(itel.ChangeValue()) : 0;
++    if (aFailedClosed && aAtFolds == 2)
++    {
++      itel.Value()->Spine()->SetErrorStatus(aFailStatus);
++    }
++    if ((aTwisted || aFailedClosed) && aAtFolds == 1)
+     {
+       for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(badstripes); itB.More(); itB.Next())
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 1059067d..5d46efa8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -27331,6 +27331,241 @@ static void ChFi3d_FoldsOfContact(const occ::handle<ChFiDS_Spine>& Spine,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactEstimate
++// purpose  : Where a rounding of radius R along edge E (at its parameter
++//            T) touches face F, OnF the edge's orientation in F, G its other
++//            face: the edge's point moved R tan(a / 2) into F (a the angle
++//            between the faces' outward normals), the distance from the
++//            edge at which a ball between two planes touches them
++//            (ChFi3d_FoldRatio's). False where it cannot be told.
++//=======================================================================
++static bool ChFi3d_ContactEstimate(const TopoDS_Edge&       E,
++                                   const BRepAdaptor_Curve& C,
++                                   const TopoDS_Face&       F,
++                                   const TopAbs_Orientation OnF,
++                                   const TopoDS_Face&       G,
++                                   const double             R,
++                                   const double             T,
++                                   gp_Pnt&                  P)
++{
++  const auto anOutward = [&](const TopoDS_Face& aFace, gp_Dir& aN) {
++    const BRepAdaptor_Curve2d aPC(E, aFace);
++    const gp_Pnt2d            aUV = aPC.Value(T);
++    const BRepAdaptor_Surface aS(aFace, false);
++    BRepLProp_SLProps         aProps(aS, aUV.X(), aUV.Y(), 1, 1.e-9);
++    if (!aProps.IsNormalDefined())
++    {
++      return false;
++    }
++    aN = aProps.Normal();
++    if (aFace.Orientation() == TopAbs_REVERSED)
++    {
++      aN.Reverse();
++    }
++    return true;
++  };
++  gp_Pnt aP;
++  gp_Vec aD1;
++  C.D1(T, aP, aD1);
++  gp_Dir aNF, aNG;
++  if (aD1.Magnitude() < gp::Resolution() || !anOutward(F, aNF) || !anOutward(G, aNG))
++  {
++    return false;
++  }
++  const gp_Vec aAlong  = OnF == TopAbs_FORWARD ? aD1 : -aD1;
++  const gp_Vec anInto  = gp_Vec(aNF).Crossed(aAlong);
++  const double anAngle = aNF.Angle(aNG);
++  if (anInto.Magnitude() < gp::Resolution() || anAngle < 1.e-3 || anAngle > M_PI - 1.e-3)
++  {
++    return false;
++  }
++  P = aP.Translated(anInto.Normalized() * (R * std::tan(anAngle / 2.)));
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_SwallowtailOfFold
++// purpose  : (mitcad#4024) The stretch [Start, End] of Spine's edge IE
++//            where the contact line of a rounding of radius R folds on one
++//            of the edge's faces (ChFi3d_FoldsOfContact: the fold ratio
++//            above 1, between the line's two cusps), widened to where the
++//            line crosses itself before and after it: the swallowtail's
++//            crossing, where the pieces beside the fold's twisted piece cut
++//            each other (ChFi3d_IntTraces). The fold's cuts lie a tenth of
++//            its length outside it (ChFi3d_FoldCuts); a crossing farther
++//            out left the neighbours' contacts apart, and the face's new
++//            boundary ran back over itself (the rim of a 45 degree cut
++//            through two tubes, rounded with 1 across a junction sliver
++//            narrower than that: fold ratio 1.64 on the cut plane along the
++//            sliver's 0.22 long edge, the twisted piece's contact running
++//            back 0.27 past the neighbours' ends, a self-intersecting wire).
++//            The line is estimated by ChFi3d_ContactEstimate along the
++//            spine's edges on the same face, a window around the stretch;
++//            the stretch is left as it is where no crossing is found or the
++//            crossing lies within the cuts' margin.
++//=======================================================================
++static void ChFi3d_SwallowtailOfFold(
++  const occ::handle<ChFiDS_Spine>&                                     Spine,
++  const std::function<void(const int, TopoDS_Face&, TopoDS_Face&)>& Faces,
++  const int                                                            IE,
++  const double                                                         R,
++  const double                                                         Tol,
++  double&                                                              Start,
++  double&                                                              End)
++{
++  const auto anOrientationIn = [](const TopoDS_Edge& E, const TopoDS_Face& F, TopAbs_Orientation& On) {
++    int aSeen = 0;
++    for (TopExp_Explorer anEx(F, TopAbs_EDGE); anEx.More(); anEx.Next())
++    {
++      if (anEx.Current().IsSame(E))
++      {
++        On = anEx.Current().Orientation();
++        aSeen++;
++      }
++    }
++    return aSeen == 1 && (On == TopAbs_FORWARD || On == TopAbs_REVERSED);
++  };
++  // The face on which the line folds: the one whose fold ratio passes 1
++  // in the stretch's middle.
++  TopoDS_Face aFold;
++  {
++    TopoDS_Face aF1, aF2;
++    Faces(IE, aF1, aF2);
++    const TopoDS_Edge&      E = Spine->Edges(IE);
++    const BRepAdaptor_Curve C(E);
++    double                  aTm = 0.;
++    Spine->Parameter(IE, 0.5 * (Start + End), aTm, false);
++    for (int aSide = 0; aSide < 2 && aFold.IsNull(); aSide++)
++    {
++      const TopoDS_Face& F = aSide == 0 ? aF1 : aF2;
++      const TopoDS_Face& G = aSide == 0 ? aF2 : aF1;
++      TopAbs_Orientation anOn = TopAbs_FORWARD;
++      double             aRatio = 0.;
++      if (!F.IsNull() && !G.IsNull() && anOrientationIn(E, F, anOn)
++          && ChFi3d_FoldRatio(E, C, F, anOn, G, R, aTm, aRatio) && aRatio > 1.)
++      {
++        aFold = F;
++      }
++    }
++  }
++  if (aFold.IsNull())
++  {
++    return;
++  }
++  const double aLength = End - Start;
++  const double aMargin = std::max(10. * Tol, 0.1 * aLength);
++  const double aWindow = std::max(3. * aLength, R);
++  const double aLo = Start - aWindow, aHi = End + aWindow;
++  const int    aN  = 600;
++  const double aStep = (aHi - aLo) / aN;
++  const double aPeriod = Spine->IsPeriodic() ? Spine->Period() : 0.;
++  // The estimated contact on aFold at spine parameters along the window.
++  std::vector<std::pair<double, gp_Pnt>> aLine;
++  for (int k = 0; k <= aN; k++)
++  {
++    const double aW = aLo + k * aStep;
++    double       aWin = aW;
++    if (aPeriod > 0.)
++    {
++      const double aW0 = Spine->FirstParameter(1);
++      aWin             = aW0 + std::fmod(std::fmod(aW - aW0, aPeriod) + aPeriod, aPeriod);
++    }
++    else if (aW < Spine->FirstParameter(1) || aW > Spine->LastParameter(Spine->NbEdges()))
++    {
++      continue;
++    }
++    const int   aIE = Spine->Index(aWin, true);
++    TopoDS_Face aF1, aF2;
++    Faces(aIE, aF1, aF2);
++    const TopoDS_Face& F = aF1.IsSame(aFold) ? aF1 : aF2;
++    const TopoDS_Face& G = aF1.IsSame(aFold) ? aF2 : aF1;
++    if (!F.IsSame(aFold) || G.IsNull())
++    {
++      continue;
++    }
++    const TopoDS_Edge& E    = Spine->Edges(aIE);
++    TopAbs_Orientation anOn = TopAbs_FORWARD;
++    if (!anOrientationIn(E, F, anOn))
++    {
++      continue;
++    }
++    const BRepAdaptor_Curve C(E);
++    double                  aT = 0.;
++    Spine->Parameter(aIE, aWin, aT, false);
++    gp_Pnt aP;
++    if (ChFi3d_ContactEstimate(E, C, F, anOn, G, R, aT, aP))
++    {
++      aLine.emplace_back(aW, aP);
++    }
++  }
++  // The closest approach of the line before the stretch (its first cusp)
++  // to the line after it (past its second).
++  double aBest = RealLast(), aW1 = 0., aW2 = 0.;
++  for (size_t i = 0; i + 1 < aLine.size(); i++)
++  {
++    if (aLine[i + 1].first > Start || aLine[i + 1].first - aLine[i].first > 1.5 * aStep)
++    {
++      continue;
++    }
++    for (size_t j = 0; j + 1 < aLine.size(); j++)
++    {
++      if (aLine[j].first < End || aLine[j + 1].first - aLine[j].first > 1.5 * aStep)
++      {
++        continue;
++      }
++      // Closest points of segments [a0, a1] and [b0, b1].
++      const gp_XYZ a0 = aLine[i].second.XYZ(), a1 = aLine[i + 1].second.XYZ();
++      const gp_XYZ b0 = aLine[j].second.XYZ(), b1 = aLine[j + 1].second.XYZ();
++      const gp_XYZ u = a1 - a0, v = b1 - b0, w0 = a0 - b0;
++      const double a = u.Dot(u), b = u.Dot(v), c = v.Dot(v), d = u.Dot(w0), e = v.Dot(w0);
++      const double aDen = a * c - b * b;
++      double       s = 0., t = 0.;
++      if (aDen > 1.e-30)
++      {
++        s = std::min(1., std::max(0., (b * e - c * d) / aDen));
++      }
++      t = c > 1.e-30 ? std::min(1., std::max(0., (b * s + e) / c)) : 0.;
++      if (a > 1.e-30)
++      {
++        s = std::min(1., std::max(0., (b * t - d) / a));
++      }
++      const double aDist = ((a0 + u * s) - (b0 + v * t)).Modulus();
++      if (aDist < aBest)
++      {
++        aBest = aDist;
++        aW1   = aLine[i].first + s * (aLine[i + 1].first - aLine[i].first);
++        aW2   = aLine[j].first + t * (aLine[j + 1].first - aLine[j].first);
++      }
++    }
++  }
++  const bool aCrossing = aBest < 0.05 * R && aW1 < Start && aW2 > End;
++  if (ChFi3d_TracingWalkOnSpine())
++  {
++    std::fprintf(stderr,
++                 "fillet walk: fold from w %.9g to %.9g: its contact line crosses itself %s at w %.9g and "
++                 "%.9g (%.3g apart)\n",
++                 Start, End, aCrossing ? "" : "nowhere near", aW1, aW2, aBest);
++  }
++  // (Only where the crossing lies on the edges before and after the fold's
++  // edge: there the walk across the fold's guide went untwisted from each
++  // cut to the cusps it found on the edge (0.064 of the guide on each side
++  // of the sliver's edge), and those short pieces, the twisted piece's
++  // neighbours, ended short of the crossing. Where the crossing lies on
++  // the fold's own edge, as on the cases of patches 2228 and 4995, the
++  // twisted piece runs from cut to cut, its neighbours are the pieces
++  // beyond, which reach the crossing, and the cuts are as they were:
++  // widened there, the twisted piece and its filling grew.)
++  const bool aBeyondEdge =
++    aW1 < Spine->FirstParameter(IE) - Tol && aW2 > Spine->LastParameter(IE) + Tol;
++  if (!aCrossing || !aBeyondEdge || (aW1 >= Start - aMargin && aW2 <= End + aMargin))
++  {
++    return;
++  }
++  Start = std::min(Start, aW1);
++  End   = std::max(End, aW2);
++}
++
+ //=======================================================================
+ // function : ChFi3d_FoldCuts
+ // purpose  : Where the guides of Spine are split around the stretches
+@@ -27602,6 +27837,18 @@ static std::vector<double> ChFi3d_FoldCutsOf(
+     int       aFolds[2];
+     const int aBefore = aStarts.Length();
+     ChFi3d_FoldsOfContact(Spine, iedge, aF1, aF2, aFil->Radius(), aStarts, aEnds, aMost, aFolds);
++    // (Each fold widened to its swallowtail's crossing, mitcad#4024.)
++    for (int i = aBefore + 1; i <= aStarts.Length(); i++)
++    {
++      try
++      {
++        OCC_CATCH_SIGNALS
++        ChFi3d_SwallowtailOfFold(Spine, Faces, iedge, aFil->Radius(), Tol, aStarts(i), aEnds(i));
++      }
++      catch (Standard_Failure const&)
++      {
++      }
++    }
+     aSideOf.Faces.emplace_back(aF1, aF2);
+     for (int aSide = 0; aSide < 2; aSide++)
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 12d6bac3..2c19c6b9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -133,6 +133,53 @@
+ #include <NCollection_IndexedMap.hxx>
+ #include <ChFi3d.hxx>
+ 
++#include <cstdlib>
++#include <iostream>
++
++namespace
++{
++bool cnTraceOn()
++{
++  static const bool anOn = std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr;
++  return anOn;
++}
++
++void cnTraceFace(const char* theTag, const TopoDS_Shape& theFace)
++{
++  if (theFace.IsNull() || theFace.ShapeType() != TopAbs_FACE)
++  {
++    std::cerr << "  " << theTag << " (none)";
++    return;
++  }
++  const TopoDS_Face& aF = TopoDS::Face(theFace);
++  double             u1, u2, v1, v2;
++  BRepTools::UVBounds(aF, u1, u2, v1, v2);
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(aF);
++  const gp_Pnt                    aP = aS->Value(0.5 * (u1 + u2), 0.5 * (v1 + v2));
++  std::cerr << "  " << theTag << " " << aS->DynamicType()->Name() << " mid(" << aP.X() << ","
++            << aP.Y() << "," << aP.Z() << ")";
++}
++
++void cnTraceEdge(const char* theTag, const TopoDS_Shape& theEdge)
++{
++  if (theEdge.IsNull())
++  {
++    std::cerr << "  " << theTag << " (none)";
++    return;
++  }
++  const TopoDS_Edge& anE = TopoDS::Edge(theEdge);
++  double             f, l;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, f, l);
++  if (aC.IsNull())
++  {
++    std::cerr << "  " << theTag << " (no curve)";
++    return;
++  }
++  const gp_Pnt aP = aC->Value(0.5 * (f + l));
++  std::cerr << "  " << theTag << " mid(" << aP.X() << "," << aP.Y() << "," << aP.Z() << ")";
++}
++} // namespace
++
+ // performances
+ #ifdef OCCT_DEBUG
+   #include <OSD_Chronometer.hxx>
+@@ -1333,6 +1380,165 @@ static int IndexOfSurfDataAtEnd(const occ::handle<ChFiDS_Stripe>& theStripe, con
+   return theSens == 1 ? 1 : theStripe->SetOfSurfData()->Length();
+ }
+ 
++//=======================================================================
++// function : ClosedEdgeAtVertex
++// purpose  : Whether theEdge begins and ends at theV (a closed edge whose
++//           only vertex is theV, such as a circle whose seam vertex is the
++//           corner's).
++//=======================================================================
++
++static bool ClosedEdgeAtVertex(const TopoDS_Edge& theEdge, const TopoDS_Vertex& theV)
++{
++  if (theEdge.IsNull() || BRep_Tool::Degenerated(theEdge))
++  {
++    return false;
++  }
++  const TopoDS_Vertex aV1 = TopExp::FirstVertex(theEdge);
++  const TopoDS_Vertex aV2 = TopExp::LastVertex(theEdge);
++  return aV1.IsSame(theV) && aV2.IsSame(theV);
++}
++
++//=======================================================================
++// function : DirectionOfSlot
++// purpose  : The direction in which the edge of a slot of the corner's
++//           parse leaves theV: along the stripe's spine from its end
++//           theSens (1: first, -1: last) where the slot has a stripe,
++//           along the edge's curve from its end at theV otherwise (the
++//           edge not closed at theV).
++//=======================================================================
++
++static bool DirectionOfSlot(const occ::handle<ChFiDS_Stripe>& theStripe,
++                            const int                         theSens,
++                            const TopoDS_Edge&                theEdge,
++                            const TopoDS_Vertex&              theV,
++                            gp_Vec&                           theDir)
++{
++  gp_Pnt aP;
++  gp_Vec aD;
++  if (!theStripe.IsNull())
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = theStripe->Spine();
++    if (theSens == 1)
++    {
++      aSp->D1(aSp->FirstParameter(), aP, aD);
++    }
++    else
++    {
++      aSp->D1(aSp->LastParameter(), aP, aD);
++      aD.Reverse();
++    }
++  }
++  else
++  {
++    if (ClosedEdgeAtVertex(theEdge, theV))
++    {
++      return false;
++    }
++    const BRepAdaptor_Curve aC(theEdge);
++    const gp_Pnt            aPV = BRep_Tool::Pnt(theV);
++    gp_Pnt                  aPF, aPL;
++    gp_Vec                  aDF, aDL;
++    aC.D1(aC.FirstParameter(), aPF, aDF);
++    aC.D1(aC.LastParameter(), aPL, aDL);
++    aD = aPF.SquareDistance(aPV) <= aPL.SquareDistance(aPV) ? aDF : -aDL;
++  }
++  if (aD.Magnitude() < gp::Resolution())
++  {
++    return false;
++  }
++  theDir = aD.Normalized();
++  return true;
++}
++
++//=======================================================================
++// function : NextEdgeOfParse
++// purpose  : The parse round a vertex theV that a closed edge with a
++//           stripe begins and ends at (mitcad#4024: the end circle of an
++//           arm, with its seam vertex at the needle tip of a web whose
++//           faces meet the arm's cylinder there, so that the cylinder is
++//           met twice round the vertex): the edge of theFace at theV that
++//           follows the slot theFrom, whose direction from theV is
++//           theFromDir. ChFi3d_cherche_edge skips a closed edge and takes
++//           any edge not met yet; here a closed edge met once is met again
++//           (its other end: theSecond, its direction theDir the opposite
++//           of the first meeting's), and of several edges the one whose
++//           direction from theV is closest to theFromDir's, the
++//           neighbour of the slot in theFace's sector, is taken. False
++//           where none is found.
++//=======================================================================
++
++static bool NextEdgeOfParse(const TopoDS_Vertex&                    theV,
++                            const NCollection_Array1<TopoDS_Shape>& theEvive,
++                            const NCollection_Array1<gp_Vec>&       theDirs,
++                            const int                               theFrom,
++                            const TopoDS_Face&                      theFace,
++                            TopoDS_Edge&                            theEdge,
++                            gp_Vec&                                 theDir,
++                            bool&                                   theSecond)
++{
++  theEdge.Nullify();
++  theSecond          = false;
++  double aBestAngle  = RealLast();
++  const gp_Vec& aRef = theDirs.Value(theFrom);
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aMapE;
++  TopExp::MapShapes(theFace, TopAbs_EDGE, aMapE);
++  for (int ie = 1; ie <= aMapE.Extent(); ie++)
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aMapE(ie));
++    if (BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    const TopoDS_Vertex aV1 = TopExp::FirstVertex(aE);
++    const TopoDS_Vertex aV2 = TopExp::LastVertex(aE);
++    if (!aV1.IsSame(theV) && !aV2.IsSame(theV))
++    {
++      continue;
++    }
++    const bool aClosed = ClosedEdgeAtVertex(aE, theV);
++    int        aMet    = 0;
++    int        aMetAt  = -1;
++    for (int k = 0; k <= theFrom; k++)
++    {
++      if (theEvive.Value(k).IsSame(aE))
++      {
++        aMet++;
++        aMetAt = k;
++      }
++    }
++    gp_Vec aDir;
++    if (aClosed)
++    {
++      if (aMet != 1)
++      {
++        continue;
++      }
++      aDir = -theDirs.Value(aMetAt);
++    }
++    else
++    {
++      if (aMet != 0)
++      {
++        continue;
++      }
++      occ::handle<ChFiDS_Stripe> aNone;
++      if (!DirectionOfSlot(aNone, 0, aE, theV, aDir))
++      {
++        continue;
++      }
++    }
++    const double anAngle = aDir.Angle(aRef);
++    if (anAngle < aBestAngle)
++    {
++      aBestAngle = anAngle;
++      theEdge    = aE;
++      theDir     = aDir;
++      theSecond  = aClosed;
++    }
++  }
++  return !theEdge.IsNull();
++}
++
+ //=======================================================================
+ // function : CommonPointAtEnd
+ // purpose  : The common point at the end <theSens> of surface data
+@@ -1879,10 +2085,75 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   RemoveSurfData(myVDataMap, myEFMap, edgecouture, facecouture, V1);
+ 
+   // parse edges and faces
++  // (A closed edge with a stripe beginning and ending at V1, its faces met
++  // twice round V1: the parse meets the edge twice, once for each end of
++  // its stripe, and goes by the edges' directions from V1, mitcad#4024.)
++  bool aClosedAtV = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(myVEMap(V1)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(itE.Value());
++    if (!ClosedEdgeAtVertex(anE, V1))
++    {
++      continue;
++    }
++    bool aStriped = false;
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myVDataMap(Jndex));
++         itS.More() && !aStriped;
++         itS.Next())
++    {
++      const occ::handle<ChFiDS_Spine>& aSp = itS.Value()->Spine();
++      aStriped = aSp->NbEdges() == 1 && aSp->Edges(1).IsSame(anE) && !aSp->IsPeriodic();
++    }
++    if (!aStriped)
++    {
++      aClosedAtV = false;
++      break;
++    }
++    aClosedAtV = true;
++  }
++  NCollection_Array1<gp_Vec> aDirs(0, size);
++  bool                       aSecondMeet = false;
++  gp_Vec                     aNextDir;
+   trouve = false;
+   TopoDS_Edge   Enext;
+   TopoDS_Vertex VV;
+   TopoDS_Face   Fcur, Fnext;
++  for (It.Initialize(myVDataMap(Jndex)); It.More() && !trouve && aClosedAtV; It.Next())
++  {
++    cnext = It.Value();
++    CD.SetValue(0, cnext);
++    Index.SetValue(0, ChFi3d_IndexOfSurfData(V1, cnext, sense));
++    sens.SetValue(0, sense);
++    numfa.SetValue(0, 1, SurfIndex(CD, 0, Index.Value(0), FACE2));
++    numfa.SetValue(1, 0, numfa.Value(0, 1));
++    Fcur = TopoDS::Face(DStr.Shape(numfa.Value(0, 1)));
++    Fvive.SetValue(0, 1, Fcur);
++    Fvive.SetValue(1, 0, Fcur);
++    jf.SetValue(0, 2);
++    Ecur = sense == 1 ? cnext->Spine()->Edges(1) : cnext->Spine()->Edges(cnext->Spine()->NbEdges());
++    Evive.SetValue(0, Ecur);
++    gp_Vec aDir0;
++    if (!DirectionOfSlot(cnext, sense, Ecur, V1, aDir0))
++    {
++      continue;
++    }
++    aDirs.SetValue(0, aDir0);
++    trouve = NextEdgeOfParse(V1, Evive, aDirs, 0, Fcur, Enext, aNextDir, aSecondMeet);
++  }
++  if (aClosedAtV && !trouve)
++  {
++    throw Standard_ConstructionError(
++      "PerformMoreThreeCorner: pb in the parsing of edges and faces round a closed edge");
++  }
++  // (The two ends of a closed edge's stripe with no other stripe at V1:
++  // nothing sets the corner back from V1, and the plate through V1 on
++  // curves shrunk to it left self-intersecting wires on the faces round
++  // it. Not made, as before.)
++  if (aClosedAtV && nconges < 3)
++  {
++    throw Standard_ConstructionError(
++      "PerformMoreThreeCorner: the two ends of a closed edge's stripe alone at a vertex");
++  }
+   for (It.Initialize(myVDataMap(Jndex)); It.More() && !trouve; It.Next())
+   {
+     cnext = It.Value();
+@@ -1913,7 +2184,16 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   int nbcouture = 0;
+   for (ii = 1; ii < nedge; ii++)
+   {
+-    if (Fcur.IsSame(facecouture) && nbcouture == 0)
++    aSecondMeet = false;
++    if (aClosedAtV)
++    {
++      if (!NextEdgeOfParse(V1, Evive, aDirs, ii - 1, Fcur, Enext, aNextDir, aSecondMeet))
++      {
++        Enext.Nullify();
++      }
++      aDirs.SetValue(ii, aNextDir);
++    }
++    else if (Fcur.IsSame(facecouture) && nbcouture == 0)
+     {
+       Enext = edgecouture;
+       nbcouture++;
+@@ -2011,6 +2291,19 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           }
+         }
+       }
++      if (trouve && aSecondMeet)
++      {
++        // (The other end of the stripe of a closed edge met before.)
++        for (int k = 0; k < ii; k++)
++        {
++          if (Evive.Value(k).IsSame(Enext))
++          {
++            sense = -sens.Value(k);
++            index = IndexOfSurfDataAtEnd(cnext, sense);
++            break;
++          }
++        }
++      }
+       if (trouve)
+       {
+         CD.SetValue(ii, cnext);
+@@ -2090,6 +2383,43 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       SummarizeNormal(V1, Fcur, Ecur, SumFaceNormalAtV1);
+     }
+   }
++  if (cnTraceOn())
++  {
++    const gp_Pnt aPV = BRep_Tool::Pnt(V1);
++    std::cerr << "[cncrn] vertex (" << aPV.X() << "," << aPV.Y() << "," << aPV.Z()
++              << ") nedge " << nedge << " nconges " << nconges << " couture " << couture
++              << " bordlibre " << bordlibre << std::endl;
++    for (ic = 0; ic < nedge; ic++)
++    {
++      Indices(nedge, ic, icplus, icmoins);
++      std::cerr << "[cncrn]  " << ic << " sharp " << sharp.Value(ic) << " sens " << sens.Value(ic)
++                << " jf " << jf.Value(ic) << " index " << Index.Value(ic);
++      cnTraceEdge("edge", Evive.Value(ic));
++      cnTraceFace("face to next", Fvive.Value(ic, icplus));
++      if (!sharp.Value(ic))
++      {
++        std::cerr << " S1 " << SurfIndex(CD, ic, Index.Value(ic), FACE1) << " S2 "
++                  << SurfIndex(CD, ic, Index.Value(ic), FACE2) << " numfa "
++                  << numfa.Value(ic, icplus);
++        const occ::handle<ChFiDS_SurfData>& aSD =
++          CD.Value(ic)->SetOfSurfData()->Value(Index.Value(ic));
++        const bool aFirst = sens.Value(ic) == 1;
++        const ChFiDS_CommonPoint& aC1 = aSD->Vertex(aFirst, 1);
++        const ChFiDS_CommonPoint& aC2 = aSD->Vertex(aFirst, 2);
++        std::cerr << " end pts (" << aC1.Point().X() << "," << aC1.Point().Y() << ","
++                  << aC1.Point().Z() << ") arc " << aC1.IsOnArc() << " (" << aC2.Point().X()
++                  << "," << aC2.Point().Y() << "," << aC2.Point().Z() << ") arc "
++                  << aC2.IsOnArc() << " interf1 " << aSD->InterferenceOnS1().FirstParameter()
++                  << ".." << aSD->InterferenceOnS1().LastParameter() << " interf2 "
++                  << aSD->InterferenceOnS2().FirstParameter() << ".."
++                  << aSD->InterferenceOnS2().LastParameter() << " spine "
++                  << CD.Value(ic)->Spine()->FirstParameter() << ".."
++                  << CD.Value(ic)->Spine()->LastParameter() << " sd "
++                  << aSD->FirstSpineParam() << ".." << aSD->LastSpineParam();
++      }
++      std::cerr << std::endl;
++    }
++  }
+   // An edge met twice in the parse round the vertex (the faces round it no
+   // longer close, as where a stripe's face at the vertex is consumed by
+   // another stripe's blend): the corner cannot be built from this parse,
+@@ -2099,7 +2429,9 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+   {
+     for (ind = ic + 1; ind < nedge; ind++)
+     {
+-      if (Evive.Value(ic).IsSame(Evive.Value(ind)))
++      if (Evive.Value(ic).IsSame(Evive.Value(ind))
++          && !(aClosedAtV && ClosedEdgeAtVertex(TopoDS::Edge(Evive.Value(ic)), V1)
++               && sens.Value(ic) == -sens.Value(ind)))
+       {
+         throw Standard_ConstructionError(
+           "PerformMoreThreeCorner: an edge met twice in the parsing of edges and faces");
+@@ -2794,6 +3126,16 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     }
+   }
+ 
++  if (cnTraceOn())
++  {
++    for (ic = 0; ic < nedge; ic++)
++    {
++      Indices(nedge, ic, icplus, icmoins);
++      std::cerr << "[cncrn] inters " << ic << "-" << icplus << " oksea " << oksea.Value(ic)
++                << " p " << p.Value(ic, icplus) << " " << p.Value(icplus, ic) << " jf "
++                << jf.Value(ic) << std::endl;
++    }
++  }
+   // case if there are only intersections
+   // the parametres on Pcurves are the extremities of the stripe
+   double para;
+@@ -2959,6 +3301,31 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           if ((!oksea.Value(icmoins)) || (oksea.Value(icmoins) && (distance > 1.3 * dist)))
+           {
+             ec = distance - dist;
++            if (aClosedAtV)
++            {
++              // (The set-back is a length; the stripe's parameter on its
++              // pcurve is the spine's only along a straight spine: on a
++              // closed edge's, a circle's, it is an angle, and the length
++              // taken as one cut the stripe back by 262 degrees instead of
++              // 4.6 mm, mitcad#4024. As a length along the contact.)
++              const int    jfc = 3 - jf.Value(ic);
++              const int    isd = i.Value(ic, icmoins);
++              const double p0  = p.Value(ic, icmoins);
++              const double h   = 1.e-4;
++              const double p1  = sens.Value(ic) == 1 ? p0 + h : p0 - h;
++              gp_Pnt2d     q0, q1;
++              gp_Pnt       P0, P1;
++              Calcul_P2dOnSurf(CD.Value(ic), jfc, isd, p0, q0);
++              Calcul_P2dOnSurf(CD.Value(ic), jfc, isd, p1, q1);
++              const int isurf = SurfIndex(CD, ic, isd, ChFiSURFACE);
++              DStr.Surface(isurf).Surface()->D0(q0.X(), q0.Y(), P0);
++              DStr.Surface(isurf).Surface()->D0(q1.X(), q1.Y(), P1);
++              const double aSpeed = P0.Distance(P1) / h;
++              if (aSpeed > Precision::Confusion())
++              {
++                ec = ec / aSpeed;
++              }
++            }
+             if (oksea.Value(icmoins))
+             {
+               oksea.SetValue(icmoins, false);
+@@ -3490,6 +3857,14 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+             Fproj.Remove(1);
+             Fproj.Prepend(face1);
+           }
++          if (cnTraceOn())
++          {
++            std::cerr << "[cncrn] moresurf " << ic << "->" << icplus << " faces " << iface1 << " "
++                      << iface2 << " nbface " << nbface;
++            cnTraceFace("face1", face1);
++            cnTraceFace("face2", face2);
++            std::cerr << std::endl;
++          }
+           for (nb = 1; nb <= nbface - 1; nb++)
+           {
+             cherche_edge1(TopoDS::Face(Fproj.Value(nb)), TopoDS::Face(Fproj.Value(nb + 1)), edge);
+@@ -3650,6 +4025,8 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     constr = 0;
+   }
+   GeomPlate_BuildPlateSurface PSurf(degree, nbcurvpnt, nbiter, tol2d, tolapp3d, angular);
++  // (The plate's curves, for MITCAD_TRACE_FILLET_WALK's trace, mitcad#4024.)
++  NCollection_Sequence<occ::handle<GeomPlate_CurveConstraint>> aCnConts;
+   // calculation of curves on surface for each stripe
+   for (ic = 0; ic < nedge; ic++)
+   {
+@@ -3680,6 +4057,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       occ::handle<GeomPlate_CurveConstraint> Cont =
+         new GeomPlate_CurveConstraint(HCons, Order.Value(ic), nbcurvpnt, tolapp3d, angular, 0.1);
+       PSurf.Add(Cont);
++      aCnConts.Append(Cont);
+ 
+       // calculate indexes of points and of the curve for the DS
+       isfirst = (sens.Value(ic) == 1);
+@@ -4134,6 +4512,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           occ::handle<GeomPlate_CurveConstraint> Cont =
+             new GeomPlate_CurveConstraint(HCons, Order.Value(n3d), 10, tolapp3d, angular, 0.1);
+           PSurf.Add(Cont);
++      aCnConts.Append(Cont);
+ 
+           // calculation of curve 3d if it is not a projection
+           if (curveint.IsNull())
+@@ -4310,6 +4689,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           occ::handle<GeomPlate_CurveConstraint> Cont =
+             new GeomPlate_CurveConstraint(HCons, Order.Value(n3d), 10, tolapp3d, angular, 0.1);
+           PSurf.Add(Cont);
++      aCnConts.Append(Cont);
+           TopOpeBRepDS_Curve tcurv3d(cproj, error);
+           indcurve3d.SetValue(n3d, DStr.AddCurve(tcurv3d));
+           Interfp1 = ChFi3d_FilPointInDS(TopAbs_FORWARD, indcurve3d.Value(n3d), indpoint1, pardeb);
+@@ -4445,6 +4825,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         occ::handle<GeomPlate_CurveConstraint> Cont =
+           new GeomPlate_CurveConstraint(HCons, Order.Value(n3d), 10, tolapp3d, angular, 0.1);
+         PSurf.Add(Cont);
++      aCnConts.Append(Cont);
+         TopOpeBRepDS_Curve tcurv3d(ctrim, 1.e-4);
+         indcurve3d.SetValue(n3d, DStr.AddCurve(tcurv3d));
+         Interfp1 =
+@@ -4466,6 +4847,20 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+ #ifdef OCCT_DEBUG
+   ChFi3d_ResultChron(ch, t_plate); // result performances for plate
+ #endif
++  if (cnTraceOn())
++  {
++    std::cerr << "[cncrn] plate of " << aCnConts.Length() << " curves done " << PSurf.IsDone()
++              << std::endl;
++    for (int k = 1; k <= aCnConts.Length(); k++)
++    {
++      gp_Pnt aP1, aP2;
++      aCnConts(k)->D0(aCnConts(k)->FirstParameter(), aP1);
++      aCnConts(k)->D0(aCnConts(k)->LastParameter(), aP2);
++      std::cerr << "[cncrn]   curve " << k << " order " << aCnConts(k)->Order() << " from ("
++                << aP1.X() << "," << aP1.Y() << "," << aP1.Z() << ") to (" << aP2.X() << ","
++                << aP2.Y() << "," << aP2.Z() << ")" << std::endl;
++    }
++  }
+ 
+   // call of approx
+ 

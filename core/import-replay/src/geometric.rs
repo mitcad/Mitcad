@@ -586,13 +586,27 @@ pub(crate) fn measure<K: Kernel>(
     Ok((a, b))
 }
 
-/// The folder [`crate::Importer::dump_item`] writes to: `MITCAD_IMPORT_DUMP`
-/// with `MITCAD_IMPORT_TRACE`, else none.
-fn dump_folder() -> Option<std::path::PathBuf> {
+/// The folder [`crate::Importer::dump_item`] writes item `name`'s bodies
+/// to: `MITCAD_IMPORT_DUMP` with `MITCAD_IMPORT_TRACE`, else none; with
+/// `MITCAD_IMPORT_DUMP_ITEMS` (item names separated by commas) only for
+/// those items (mitcad#5353: the designs test dumps the one item it traces,
+/// not every item's bodies).
+fn dump_folder(name: &str) -> Option<std::path::PathBuf> {
     if !tracing() {
         return None;
     }
-    std::env::var_os("MITCAD_IMPORT_DUMP").map(std::path::PathBuf::from)
+    let dir = std::env::var_os("MITCAD_IMPORT_DUMP").map(std::path::PathBuf::from)?;
+    let items = std::env::var("MITCAD_IMPORT_DUMP_ITEMS").ok();
+    dumps_item(items.as_deref(), name).then_some(dir)
+}
+
+/// Whether item `name` is among `items` (`MITCAD_IMPORT_DUMP_ITEMS`, names
+/// separated by commas; None or blank: every item).
+fn dumps_item(items: Option<&str>, name: &str) -> bool {
+    match items.map(str::trim) {
+        None | Some("") => true,
+        Some(list) => list.split(',').any(|n| n.trim() == name),
+    }
 }
 
 /// Whether the faces of an item's result that its state lacks, and those
@@ -648,6 +662,44 @@ fn dump_shapes<K: Kernel>(
             let _ = std::fs::write(dir.join(format!("{stem}.{which}.{n}.bin")), data);
         }
     }
+}
+
+/// For traces ([`crate::Importer::dump_item`]'s folder): a final body of
+/// the replay and the stored body it is compared with, as
+/// `final-<file's body>.replay.0.bin` and `final-<file's body>.file.0.bin`
+/// (the file's body name, characters other than ASCII letters and digits
+/// as `_`), so that their comparison can be run again on the two alone
+/// (mitcad#5280: geometry/analysis's `test_probe_compare_booleans`).
+/// `MITCAD_IMPORT_DUMP_FINAL` (a folder, with `MITCAD_IMPORT_TRACE`)
+/// writes these only, not the items' bodies; with `MITCAD_IMPORT_DUMP`
+/// and `MITCAD_IMPORT_DUMP_ITEMS` a pair is written only when the list
+/// names the file's body. Nothing is written without either variable.
+pub(crate) fn dump_final_pair<K: Kernel>(
+    kernel: &K,
+    file_body: &str,
+    replay: &K::Shape,
+    file: &K::Shape,
+) {
+    let finals = std::env::var_os("MITCAD_IMPORT_DUMP_FINAL")
+        .filter(|_| tracing())
+        .map(std::path::PathBuf::from);
+    let Some(dir) = finals.or_else(|| dump_folder(file_body)) else {
+        return;
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let name: String = file_body
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let stem = format!("final-{name}");
+    dump_shapes(kernel, &dir, &stem, "replay", std::slice::from_ref(replay));
+    dump_shapes(kernel, &dir, &stem, "file", std::slice::from_ref(file));
+    trace!(
+        "{file_body}: the final body and the file's written to {} as {stem}",
+        dir.display()
+    );
 }
 
 /// The file's states an item's change is checked against: the state the
@@ -886,7 +938,7 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     /// Nothing is written without the variable; a body that cannot be
     /// written or a state not rebuilt is left out.
     pub(crate) fn dump_item(&mut self, name: &str, before: &[(BodyUid, K::Shape)], states: States) {
-        let Some(dir) = dump_folder() else {
+        let Some(dir) = dump_folder(name) else {
             return;
         };
         if std::fs::create_dir_all(&dir).is_err() {
@@ -928,7 +980,7 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     /// that the result taken can be set beside the file's state after it
     /// (mitcad#4933).
     pub(crate) fn dump_taken(&mut self, name: &str) {
-        let Some(dir) = dump_folder() else {
+        let Some(dir) = dump_folder(name) else {
             return;
         };
         let stem = dump_stem(name);
@@ -1239,6 +1291,15 @@ mod tests {
     use super::*;
     use mitcad_model::NewFace;
     use mitcad_model::testing::MockShape;
+
+    #[test]
+    fn the_dump_takes_the_items_named_or_every_item() {
+        // (mitcad#5353: the designs test dumps the item it traces.)
+        assert!(dumps_item(None, "Fillet2"));
+        assert!(dumps_item(Some(" "), "Fillet2"));
+        assert!(dumps_item(Some("Fillet1, Fillet2"), "Fillet2"));
+        assert!(!dumps_item(Some("Fillet1,Fillet22"), "Fillet2"));
+    }
 
     fn face(area: f64, largest: f64) -> Deviation {
         Deviation {

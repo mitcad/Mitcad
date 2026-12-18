@@ -525,7 +525,7 @@ Checklist for a new command or feature type:
   Object "The plane, face, point or straight line the profiles start
   at"). `objectOf` sends such a pick as the
   model's `{"type": "point", "point": <its reference>}` or `{"type":
-  "line", "line": <its reference>}` (commands.md, *extrude*: the plane
+  "line", "line": <its reference>}` (reference/solid-features.md, *extrude*: the plane
   through it parallel to the sketch, or across a hole's axis), and
   `loadObject` and `objectShowable` take it back. Extrude's `build`
   refuses a line that leans out of the planes parallel to the profiles
@@ -569,7 +569,7 @@ Checklist for a new command or feature type:
   Symmetric ("A symmetric extrusion goes a distance or through all.") and
   with Start: Object ("To Next starts at the profile plane or an offset
   from it."); `loadSide` and `canEdit` take it back; the drag proxy has
-  none for it. The model finds the faces (commands.md, *Extrude To Next*).
+  none for it. The model finds the faces (reference/solid-features.md, *Extrude To Next*).
 - Every unit a dialog or panel offers starts at millimeters, the thread
   table at ISO metric (`tools/ui-units-test.sh`).
 
@@ -670,7 +670,7 @@ Modifiers:
   `CommandSupport.cpp`): a straight B-spline or Bezier edge is a `line`
   and a planar spline face a `plane` (`geometry::is_straight`,
   `geometry::face_plane`, within 1e-6 mm), as the model reads them
-  (commands.md, *construction_plane, construction_axis,
+  (reference/construction-measure.md, *construction_plane, construction_axis,
   construction_point*). A sheet body's straight edges and planar walls
   are such splines once a bend is in it (a Fold, a Convert to Sheet Metal
   with bends), so the Line and Plane inputs of the Construct commands take
@@ -706,7 +706,7 @@ Modifiers:
   Replace Face's source, Split Face's and Delete Face's Faces, Split
   Body's Bodies and splitting tool, Pattern's Faces and Sweep's Guide
   Surface use it; the model refuses mesh bodies in those features anyway
-  (commands.md, "Mesh bodies in surface operations").
+  (reference/import-export.md, "Mesh bodies in surface operations").
 - `withColor(color)`: a selection's highlight color; otherwise blue,
   orange, green, purple in input order.
 - `withOrdered()`: the picks' order matters (loft sections); the panel
@@ -1342,7 +1342,7 @@ Pairs, whose clicks on a cloud are no picks).
 - Fillet's Corner Type (mitcad#2332): while a set is Curvature (G2), its
   row note says that G2 roundings meet in a free-form patch, not a ball,
   and that Setback starts it 1.5 times the radius from the corner
-  (`withRowNote`; commands.md "G2 corners").
+  (`withRowNote`; reference/solid-features.md "G2 corners").
 - `editsAlso`: other definition types the command edits (Move/Copy edits
   `move` and `move_occurrence`; `build` gives the type).
 - `init(state, context)`: defaults that depend on the model, applied after
@@ -1614,7 +1614,7 @@ Three other kinds of panels:
 References (`commands/CommandSupport`):
 
 - `SelectionItem::reference()` gives the JSON reference of an item
-  (commands.md, "References to geometry"): `{"sketch", "region"}` for a
+  (reference/core.md, "References to geometry"): `{"sketch", "region"}` for a
   profile, `{"body", "face"}`, `{"body", "edge"}`, `{"body", "vertex"}`,
   `{"body"}`, `{"sketch", "curve"}`, `{"sketch", "point"}`, or a datum id
   (`"xy"`, `"y"`, `"F5"`).
@@ -1861,7 +1861,7 @@ References (`commands/CommandSupport`):
   back from (`CommandSession::editPreviewCommand`, mitcad#1860): the
   joints, rigid groups and other features that only place occurrences
   right after the edited one hold in the preview, so an assembly does not
-  come apart while one of its joints is edited (commands.md, "Preview").
+  come apart while one of its joints is edited (reference/core.md, "Preview").
   Tests: `tools/ui-joint-edit-empty-offset-test.sh`,
   `app.ui-windows-joint-edit-empty-offset`,
   `app.ui-macos-joint-edit-empty-offset` (the shared steps
@@ -2114,11 +2114,14 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
   design). Disabled, with the reason as its tooltip (logged `Save As Mesh disabled: <reason>`),
   when the items have no solid or mesh body. Its dialog (Format, Unit,
   Structure, Refinement with Custom's three numbers, On its print bed face)
-  logs `Save As Mesh dialog opened: bodies …; print bed face available` and
+  logs `Save As Mesh dialog opened: bodies …; print bed face available` (with
+  `; left out …` and `; left out as hidden …` before the bed face when
+  bodies are left out: a component picked saves what is shown in it,
+  [mitcad#5366](COMMANDS.md#save-as-mesh-and-selected-bodies-a-component-picked-writes-what-is-shown-in-it-mitcad5366)) and
   `Save As Mesh dialog: 3mf, mm, one file, medium`; each file written
   `Saved as mesh <path>: …, <n> body(ies)`, and on the bed `Save As Mesh
   bed <file>: …` as Send to Slicer's. The model's
-  [`export`](../core/model-api/src/commands.md#mesh-files-in-a-unit-with-a-longest-edge)
+  [`export`](../core/model-api/src/reference/import-export.md#mesh-files-in-a-unit-with-a-longest-edge)
   writes the files; `tools/ui-save-as-mesh-test.sh`,
   `tools/ui-windows-save-as-mesh-test.ps1`.
 - **Save as Holder…** (TL6b, `MainWindow::saveBodyAsHolder`,
@@ -2588,7 +2591,7 @@ Materials and Appearances windows only manage the libraries.
 A display state like the light bulb (mitcad#1093), to look inside an
 assembly while its housing stays in sight. The model keeps it per body and
 per occurrence (`set_body_transparent`, `set_occurrence_transparent`;
-[commands.md](../core/model-api/src/commands.md#transparent-bodies-and-occurrences-mitcad1093)):
+[reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md#transparent-bodies-and-occurrences)):
 saved with the design, one undo step per change, independent of the
 light bulb and of the appearance and material.
 
@@ -3309,7 +3312,8 @@ mitcad#1975: every button whose name has more than ten letters, Offset
 Plane: Offset, 2-Point Rectangle: Rectangle, Edit Parameters…:
 Parameters, Close Drawing: Close, Edit Materials…: Materials, Design
 Properties…: Properties, Export Bend Table…: Bend Table; no two alike on one tab), else its name without the mnemonic and a
-trailing ellipsis. One line, elided past two and a half icons
+trailing ellipsis. One line, elided past two and a half icons (a little over three on macOS, whose
+system font is wider: mitcad#5196)
 (`ribbonLabelWidthLimit`), in the captions' 0.85 of the ribbon's font at
 Icon size rather than Text size (`ribbonLabelFontScale`), so that a label
 grows with its icon. Docked draws them with Qt's
@@ -3726,7 +3730,7 @@ vertices; with Sketch Curves and Points two sketch points.
 
 A measurement kept in the design (mitcad#649; since mitcad#702 an
 annotation, *Annotations* below; the model's *Measurement objects* and
-*Annotations* in `core/model-api/src/commands.md`;
+*Annotations* in `core/model-api/src/reference/drawing-annotations.md`;
 `MainWindowMeasurements.cpp`, `view/MeasurementDrawing`,
 `view/MeasurementOverlay`, `view/Snapshot.cpp`, `view/SnapshotDialog`,
 `view/ViewSnapshot.cpp`).
@@ -3834,6 +3838,8 @@ Turntable: an exploded view or a motion study" (mitcad#3840).
   **Folder**; a video's frames go into `<video name>-frames` beside it,
   named `frame-0001.png`, `frame-0002.png`, …), **Video encoder** (the
   FFmpeg program found, or why there is none, and **Locate FFmpeg…**),
+  **Quality** (Standard, High or Maximum for a video, mitcad#5433: the
+  section "Export Turntable: Quality and Preview" of `app/COMMANDS.md`),
   **Axis** (the design's Z, Y or X axis or the view's up, each through
   the middle of the shown bodies' box, else the view's target; with a
   round face, a circle or an arc, or a construction or origin axis
@@ -3843,7 +3849,9 @@ Turntable: an exploded view or a motion study" (mitcad#3840).
   duration sets the frames), **Between frames** (the step), **Size** (the
   view's, 1280 × 720, 1920 × 1080, 3840 × 2160 or Custom width and
   height, up to 8192 pixels a side) and **Style** (the view's visual
-  style, or Rendered with the render worker). The choices are remembered
+  style, or Rendered with the render worker). **Preview** beside Export
+  plays the frames once in the view (mitcad#5433, same section). The
+  choices are remembered
   in the settings group `turntable` (with the FFmpeg program located).
   A video's sides are made even (its encoders keep the colors at half
   resolution). A file or frames that exist are replaced only after a
@@ -3956,7 +3964,7 @@ MCP picture draws the bodies with their edges (mitcad#4953)).
 
 Dimensions, leader notes, datum labels and feature control frames kept
 in the design (mitcad#702; the model's *Annotations* and *Datums and
-feature control frames* in `core/model-api/src/commands.md`;
+feature control frames* in `core/model-api/src/reference/drawing-annotations.md`;
 `MainWindowAnnotations.cpp`, `view/AnnotationsWindow`,
 `view/AnnotationDialogs`, `view/MeasurementDrawing`,
 `view/MeasurementOverlay`). The application draws what the model's
@@ -4281,7 +4289,7 @@ picture (`tools/xwd2png.py` with a rectangle), for a look against it.
 
 New Thread, Gear, Pulley and Bearing panels pre-fill their fit fields with
 the ordinary user-parameter names in the model's
-[`Printed fit parameters`](../core/model-api/src/commands-2.md#printed-fit-parameters)
+[`Printed fit parameters`](../core/model-api/src/reference/printing.md#printed-fit-parameters)
 table. Thread offers radial and flank clearance, Gear backlash, a seated
 Gear or Pulley bore clearance, and Bearing radial clearance, axial
 clearance, element gap and the fit clearance used when seated.
@@ -4304,7 +4312,7 @@ parameter is zero.
 Edit Parameters has **Import...** and **Export...** at the left of its
 bottom row (`ParametersDialog::importParameters`, `exportParameters`;
 mitcad#666). The model reads and writes the CSV
-([commands.md, "Parameters as CSV"](../core/model-api/src/commands-2.md#parameters-as-csv));
+([reference/parameters.md, "Parameters as CSV"](../core/model-api/src/reference/parameters.md#parameters-as-csv));
 the dialog only reads and writes the file (UTF-8) in Qt's or the
 platform's file dialog of the Import or Export group
 (`framework/DialogFolders`).
@@ -4432,7 +4440,7 @@ selection color. The lines are display only: they take no clicks and the
 selection does not change. The model is not rolled back and nothing is
 rebuilt: the feature's build kept the edges as polylines at the view's
 display tolerance, and the `feature_inputs` query only reads them
-(`core/model-api/src/commands.md`, "Feature inputs";
+(`core/model-api/src/reference/core.md`, "Feature inputs";
 `MainWindowFeatureInputs.cpp`, once per refresh of the scene). A feature
 whose build kept none (one not built since the document was read without
 building) shows no lines until its next build; selecting it starts
@@ -4460,7 +4468,7 @@ Edit Parameters has two tabs, **Parameters** (Alt+P: the table above)
 and **Tables** (Alt+T; `browser/TablesPage.*`): the design's tables of
 data that formulas look up with XLOOKUP, MATCH and INDEX
 ([docs/table-lookups.md](../docs/table-lookups.md); the model's side:
-[commands.md, "Tables" and "Tables as CSV"](../core/model-api/src/commands.md)).
+[reference/parameters.md, "Tables" and "Tables as CSV"](../core/model-api/src/reference/parameters.md)).
 The tab works while a sketch or a panel is open, as the Parameters tab
 does (its commands go through `DocumentHost::runParameterCommand` then;
 a panel's expressions follow a renamed table). The note about what is
@@ -4830,7 +4838,7 @@ removed, Check again shows it missing, and copied back, found.
 ## Drawings
 
 Drawings kept in the design (mitcad#707, phases 1 to 4; the model's side in
-`core/model-api/src/commands.md`, *Drawings in the design*, *Annotations
+`core/model-api/src/reference/drawing-views.md`, *Drawings in the design*, *Annotations
 on drawing views*, *Tables on drawing views* and *Drawing templates and
 revisions*). The app
 paints what the model's `drawing` query gives and sends the model's
@@ -5276,7 +5284,7 @@ drawing commands; it computes no geometry of its own.
   dragged by 4.0,4.0`). A view the model could not
   draw keeps a red dashed box at its place with why, so that it can be
   selected and deleted (the query's `broken` and `box`).
-- **Large views** (mitcad#1997; the model's side in `commands.md`,
+- **Large views** (mitcad#1997; the model's side in `reference/drawing-views.md`,
   *Projected once, inside the command*). Adding a view, changing a view
   (its scale, direction, style, subject) and a sheet's projection method
   project what they change inside their command's job: the progress dialog
@@ -5320,7 +5328,7 @@ drawing commands; it computes no geometry of its own.
   alone), `width` and `pattern`; Reset to View Style the same with
   `"reset": true` (`lineStyleEdit`, `lineStyleOf` in `DrawingTools`). The
   choice is the view's only: an edge's wins over its body's, a body's over
-  its component's, and the hidden lines keep their dashes (commands.md,
+  its component's, and the hidden lines keep their dashes (reference/drawing-views.md,
   "Line styles in drawing views"). The sheet logs the views' choices when
   they change, `Drawing lines: view 1: edge E{…} of F2.b0 thick phantom`
   (or `none`, `lineStylesText`), and the pens its views' lines take,
@@ -5390,7 +5398,7 @@ drawing commands; it computes no geometry of its own.
   clears the picks so far, then ends the tool; a tool's button again ends
   it. A table ends its tool and is selected, its panel shown; a balloon's
   tool stays for the next one.
-- **Annotations** (phase 2; the model's side in `commands.md`,
+- **Annotations** (phase 2; the model's side in `reference/drawing-annotations.md`,
   *Annotations on drawing views*). The annotations' tools are on the bar
   after a gap, as their icons (their names and tooltips in their
   tooltips), and are commands of the window like the views' tools. Their
@@ -5437,14 +5445,14 @@ drawing commands; it computes no geometry of its own.
   hover words: Corner of Tube 2` (`none`) when they change. A click on a
   line the view draws picks that line's own straight edge, not a round
   face seen from the side whose outline it also is (a rounded tube's
-  corner; commands.md, mitcad#1691), so one click on a tube's long line
+  corner; reference/drawing-views.md, mitcad#1691), so one click on a tube's long line
   with Auto dimensions its length; the Dimension tool's hint says so:
   `Click a straight edge for its length, or the edges, circles or corners
   to dimension`. Tests: `tools/ui-drawing-hover-body-test.sh` (a frame of
   two touching bars: the shared corner's body outlined and named, the
   preview's value as placed), `core/model-tests/drawing-views/src/chosen_dimension_tests.rs`
   (a rounded tube's long line). A click on a line of a center mark the view draws picks
-  its circle's center (`drawing_pick`'s `center_line`, commands.md
+  its circle's center (`drawing_pick`'s `center_line`, reference/drawing-views.md
   "Corners and centre lines on drawing views"; logged `Drawing hover:
   center line at …`, `Drawing picked center line (1): …`), so a corner and
   a hole's center line make a dimension in either order, horizontal or
@@ -5456,7 +5464,7 @@ drawing commands; it computes no geometry of its own.
   {"kind":"pattern_line",…}}`); with Auto, Radius or Diameter a click on a
   center pattern's circle picks that circle, and its diameter reads
   `Ø60 B.C.` (logged `Drawing picked circle (1): {…"pattern_circle"…}`;
-  commands.md "A center pattern's bolt circle and center lines as picks",
+  reference/drawing-views.md "A center pattern's bolt circle and center lines as picks",
   mitcad#1693, `tools/ui-drawing-bolt-circle-test.sh`). **Always show
   corners** (Preferences ›
   Display › *Always show corners in drawings*, off by default, with
@@ -5537,7 +5545,7 @@ drawing commands; it computes no geometry of its own.
   edit, the model as it was. The model's annotations the sheet's views
   bring in are logged `Drawing model items: Offset1 in view 1; DatumA in
   view 3` (`none`) when they change.
-- **Dimension spacing** (mitcad#1173; the model's side in `commands.md`,
+- **Dimension spacing** (mitcad#1173; the model's side in `reference/drawing-annotations.md`,
   *Dimension spacing*). A dimension (Dimension, Ordinate, Baseline and
   Chain: linear, ordinate, angle, radius, diameter) snaps to the spacing
   of the dimension placed before it in the drawing and to multiples of it
@@ -5565,7 +5573,7 @@ drawing commands; it computes no geometry of its own.
   dimension goes where it is clicked. Tests:
   `tools/ui-drawing-dimension-spacing-test.sh`,
   `app.ui-windows-drawing-spacing`.
-- **Leader angles** (mitcad#1294; the model's side in `commands.md`,
+- **Leader angles** (mitcad#1294; the model's side in `reference/drawing-annotations.md`,
   *Annotations on drawing views*). A datum label's filled triangle sits
   with its base along the picked edge (a circle's tangent, a round face's
   outline) at the tip, on the side of its square, and its leader runs
@@ -5602,7 +5610,7 @@ drawing commands; it computes no geometry of its own.
   center and onto its center line, 45°, Shift as clicked, a break's
   sides).
 - **Sliding a datum's triangle** (mitcad#1295; the model's side in
-  `commands.md`, *Annotations on drawing views*, `slide` and
+  `reference/drawing-annotations.md`, *Annotations on drawing views*, `slide` and
   `tip_along`). A drag that starts on a datum label's filled triangle or
   on a feature control frame's arrow (the annotation's first fill,
   `SheetAnnotation::tip`, within 4 pixels or 0.8 mm; logged `Drawing
@@ -5618,7 +5626,7 @@ drawing commands; it computes no geometry of its own.
   `tools/ui-drawing-dimension-spacing-test.sh` (the triangle dragged
   along the edge, undone; the square dragged alone).
 - **Datum labels on an extension line and on a face** (mitcad#1296; the
-  model's side in `commands.md`, *Datum labels on an extension line and
+  model's side in `reference/drawing-views.md`, *Datum labels on an extension line and
   on a face*). A datum's triangle dragged past its straight edge's end
   runs on along the edge's line, and the label draws its own thin
   extension line from 1 mm off the edge's end to 2 mm past the tip; it
@@ -5636,7 +5644,7 @@ drawing commands; it computes no geometry of its own.
   `tools/ui-drawing-dimension-spacing-test.sh` (the triangle dragged past
   the edge's end; a datum inside the front face with a dot, switched to a
   triangle in its panel).
-- **Tables** (phase 3; the model's side in `commands.md`, *Tables on
+- **Tables** (phase 3; the model's side in `reference/drawing-annotations.md`, *Tables on
   drawing views*). Hole Table and Bill of Materials take a click on a view and
   then one where the table goes; the table is selected, and its panel
   (`DrawingWorkspace::fillTablePanel`) has, each change one
@@ -5655,9 +5663,11 @@ drawing commands; it computes no geometry of its own.
   Descending, a hole table's Origin (Lower Left Corner, Component Origin,
   and A Point of the Model when it has an origin pick; choosing one of
   its own drops the pick) and Tags, a bill of materials's Rows (First Level,
-  Components Only), Title (empty: its own), Delete. Its "Shows" row has its
+  Components Only), Title (the title the sheet shows, its own included;
+  cleared: no title, mitcad#5427), Delete. Its "Shows" row has its
   rows in words. A table is dragged as an annotation is (by its title,
-  cells or tags; `move`), and Delete deletes it. A balloon's panel shows
+  cells or tags, by its cells when it has no title; `move`), and Delete
+  deletes it. A balloon's panel shows
   its number; a balloon whose component is gone, or that no bill of materials
   of the sheet lists, keeps a red box with why.
 - **The tools as commands.** Each tool is also a command of the window
@@ -5812,7 +5822,7 @@ drawing commands; it computes no geometry of its own.
   refused and not sent, 2:3 sent, the model's 0.667 shown as 1:1.5).
 
 - **Cut sheets** (mitcad#853; the model's side in
-  `core/model-api/src/commands.md`, *Cut sheets*): Create Drawing's dialog
+  `core/model-api/src/reference/manufacturing.md`, *Cut sheets*): Create Drawing's dialog
   has a **Kind** first (Drawing, Cut Sheet; `drawingKind`); Cut Sheet
   shows **Width** and **Height** (the material, 600 × 300 mm,
   `drawingCutWidth`, `drawingCutHeight`) instead of the template and the
@@ -5853,7 +5863,7 @@ drawing commands; it computes no geometry of its own.
   written).
 
 - **Curved outlines, extreme points and moved labels** (mitcad#1909, GitHub
-  #363; the model's side in `commands.md`, *Curved outlines and extreme
+  #363; the model's side in `reference/drawing-views.md`, *Curved outlines and extreme
   points on drawing views; labels moved*). The outline a view draws where a
   curved face turns away (a pipe bend's outer curve seen along its axis, a
   sphere, a cone) is picked as an edge is: Dimension's hover names it
@@ -5956,7 +5966,7 @@ steps `tools/ui-scripts/drawing-title-block-sheets.mitcad-ui`, also
 
 A body's print bed face (mitcad#731; the model's `set_print_bed_face`, the
 `bodies` query's `print_bed_face` and `export`'s `on_bed`, see
-`core/model-api/src/commands.md`, "Print bed faces"):
+`core/model-api/src/reference/printing.md`, "Print bed faces"):
 
 - **The view's context menu** (`MainWindowContextMenu.cpp`), with one face
   of a body that is not a surface body selected (a right click selects
@@ -6027,7 +6037,7 @@ Images placed in the design to model from (mitcad#782; the model's
 `calibrate_image_reference`, `set_image_reference_visible`,
 `rename_image_reference`, `delete_image_reference` and the
 `image_references`, `image_reference_image`, `image_reference_outline`
-and `image_info` queries, see `core/model-api/src/commands.md`, "Image
+and `image_info` queries, see `core/model-api/src/reference/app-and-agents.md`, "Image
 references"). The code: `MainWindowImageReferences.cpp` (the commands,
 the refresh, calibration), `view/ImageReferences.*` (the query's entries
 as drawn, points on an image and its plane, the log line; plain Qt Core),
@@ -6597,7 +6607,7 @@ the window's live MCP server.
 ## Dogbone
 
 **Dogbone** (`solid.dogbone`, `commands/DogboneCommands.cpp`, mitcad#1011;
-the model's `dogbone`, `core/model-api/src/commands.md` "Dogbone") is in
+the model's `dogbone`, `core/model-api/src/reference/manufacturing.md` "Dogbone") is in
 the SOLID tab's MODIFY group's Joinery submenu (mitcad#1975), not
 pinned, found by the search also as `cnc`, `router`,
 `relief`, `t-bone` and `corner`. Its icon `dogbone` is the timeline's
@@ -6923,7 +6933,7 @@ collapse as the toolbar panel's do).
   (`accept`, OK named **Add**) that adds the annotation outside the
   panel's undo range, one undo step. Material and Process Note are the
   model's notes written from the body (`material`, `process_note`:
-  `core/model-api/src/commands.md`, *Material and process notes*); the
+  `core/model-api/src/reference/app-and-agents.md`, *Material and process notes*); the
   Annotations window, the editor and the view show them as notes, their
   text not editable.
 - **Previews** (mitcad#1097). While its picks and fields are complete, each
@@ -6932,7 +6942,7 @@ collapse as the toolbar panel's do).
   leader, text, frame, letter or dimension where and as Add will put
   them. The panel's `build` gives the `add_annotation` command, and
   `CommandDef::acceptPreview` sends it with the view's direction and
-  `"preview": true` (`core/model-api/src/commands.md`, *Annotations*:
+  `"preview": true` (`core/model-api/src/reference/drawing-annotations.md`, *Annotations*:
   the model places it as it would add it and stores nothing); Add runs
   the same command, so the two cannot differ. It follows the pick, the
   text, the letter, the tolerance chosen and the view's direction (the
@@ -6953,8 +6963,11 @@ collapse as the toolbar panel's do).
   bodies (`withAccepts`; another face is refused with "Pick a planar face
   of a body."), its message asking for one; **Export** (Enter) writes the
   face picked there through the same file dialog, and the panel stays
-  open when the dialog is canceled or the model refuses. With one
-  selected it writes at once, as before: the command's `runsAtOnce`
+  open when the dialog is canceled or the model refuses. A planar face
+  selected first opens the panel with it in **Face** and its **Outline**
+  (mitcad#5281, [app/COMMANDS.md](COMMANDS.md#export-face-as-dxf-the-outline-choice-mitcad5281));
+  before that it wrote at once. A cylindrical or conical face selected
+  first still writes at once: the command's `runsAtOnce`
   (`framework/Command.hpp`, asked by `MainWindow::trigger` before a panel
   opens) does the work and no panel opens. Logged `Export Face as DXF: no
   planar face selected, the panel opens`, then the panel's own lines
@@ -7051,7 +7064,7 @@ collapse as the toolbar panel's do).
     own: Add Print Value… adds one.*
   - **On the bed** (mitcad#2910), after Add Print Value…: how the body
     lies on the print bed, its print orientation ([A body's print
-    orientation](../core/model-api/src/commands-2.md#a-bodys-print-orientation)).
+    orientation](../core/model-api/src/reference/printing.md#a-bodys-print-orientation)).
     A drop-down (`makeCardOnBed`): *Automatic* (none: the export lays the
     body on a flat face of its own choice), *Bottom down*, *Top down*,
     *Front down*, *Back down*, *Left side down*, *Right side down* (a
@@ -7210,7 +7223,7 @@ use the Annotate group.
 ## Convert Mesh
 
 **Convert Mesh** (`solid.convert_mesh`, `commands/ConvertMeshCommands.cpp`,
-mitcad#1082; the model's `mesh_convert`, `core/model-api/src/commands.md`
+mitcad#1082; the model's `mesh_convert`, `core/model-api/src/reference/import-export.md`
 "Convert Mesh" and its "Faceted solid") is in the SOLID tab's MODIFY
 group's `bodies` section, after Scale, not pinned,
 found by the search also as `stl`, `obj`, `mesh`, `solid`, `remix` and
@@ -7236,7 +7249,12 @@ found by the search also as `stl`, `obj`, `mesh`, `solid`, `remix` and
   within 0.01 mm; …`, or the triangle count over 500000).
 - **Insert Mesh** (`MainWindow::insertMesh`, `askMeshInsert` in
   `files/FileDialogs.cpp`): its dialog has the unit (not for a 3MF file,
-  which says its unit itself, mitcad#2156), **Convert to solid**
+  which says its unit itself, mitcad#2156), **Move to origin**
+  (mitcad#5435, off at first, remembered as `insertMesh/moveToOrigin`:
+  `import_file`'s `to_origin`, the mesh moved by a Move in the import's
+  undo step so that its middle is at the origin and its bottom on the XY
+  plane, before any conversion; see the section *Insert Mesh: Move to
+  origin* in `COMMANDS.md`), **Convert to solid**
   (remembered as `insertMesh/convertToSolid`) and, enabled with it, *Weld
   tolerance* (mm) and *Merge angle* (degrees), 0.01 and 0.5 at first.
   With it, each mesh body of the import gets a faceted `mesh_convert`
@@ -7267,7 +7285,7 @@ found by the search also as `stl`, `obj`, `mesh`, `solid`, `remix` and
 ## Mesh tools
 
 mitcad#1871 (`commands/MeshToolsCommands.cpp`; the model's
-`core/model-api/src/commands.md` "Mesh tools for reverse engineering"): six
+`core/model-api/src/reference/import-export.md` "Mesh tools for reverse engineering"): six
 commands in the SOLID tab's MODIFY group, in its **Mesh** submenu after
 Convert Mesh, found by the search also as `mesh`, `stl`, `scan` and their
 own words. Each starts with *Mesh Body* (`body`: a body or a face whose
@@ -7312,8 +7330,8 @@ F2.b0]`, `Preview <Command>: ok`, and on OK the `Added …` line below.
 
 mitcad#2515 (`commands/MeshShapeCommands.cpp`, the mesh body input shared
 with the tools above through `commands/MeshToolsSupport.hpp`; the model's
-`core/model-api/src/commands.md` "Mesh tools: Smooth, Combine, Offset and
-Shell, Align, Plane Cut"): five more commands in the **Mesh** submenu of
+`core/model-api/src/reference/import-export.md` "Mesh tools for reverse
+engineering"): five more commands in the **Mesh** submenu of
 the SOLID tab's MODIFY group, after Fit Surface, found by the search also
 as `mesh`, `stl` and their own words. Each is a feature that makes new
 mesh bodies and hides the mesh bodies it starts from in the same undo
@@ -7355,7 +7373,7 @@ as above.
 
 mitcad#1095, #1110, #1816 (`commands/InspectCommands.cpp`,
 `commands/PropertiesReport.*`; the model's `properties` query in
-`core/model-api/src/commands.md`, *Analysis queries*): **Physical
+`core/model-api/src/reference/construction-measure.md`, *Physical Properties*): **Physical
 Properties** (`inspect.properties`, icon `properties`) in the Solid tab's
 Inspect group shows the selected bodies (a face, edge or vertex counts its
 body; a selected component its bodies and its sub-components', as the
@@ -7463,7 +7481,7 @@ material values in each system in
 mitcad#1094 (`MainWindowCenterOfMass.cpp`, `view/CenterOfMass.*`,
 `view/CenterOfMassView.cpp`, `browser/BrowserPanel.cpp`,
 `browser/BrowserController.cpp`; the model's *Center of Mass* in
-`core/model-api/src/commands.md`): the center of mass of the whole design
+`core/model-api/src/reference/construction-measure.md`): the center of mass of the whole design
 as a marker in the view, with a row in the browser.
 
 - **Center of Mass** (`inspect.center_of_mass`, icon `center-of-mass`) in
@@ -7525,7 +7543,7 @@ in, hidden).
 
 mitcad#1119 (`MainWindowComments.cpp`, `view/Comments.*`,
 `view/CommentPinOverlay.*`, `view/CommentsWindow.*`; the model's
-*Comments* in `core/model-api/src/commands.md`, the MCP side in
+*Comments* in `core/model-api/src/reference/app-and-agents.md`, the MCP side in
 `docs/mcp.md` and `docs/ai-chat.md`): notes pinned to the place they are
 about, which point an AI agent at it. The application draws what the
 model's `comments` query gives (each comment's `place`, `label`, status
@@ -7927,7 +7945,7 @@ unchanged model geometry/undo. Its grouped and separate captures are
 
 mitcad#1050 (`files/MainWindowPlates.cpp`, `print/OwnSettingsDialog.*`,
 `OcctViewer::setPlateView`; the model's *Print plates* in
-`core/model-api/src/commands.md`): the design's print plates, in a panel
+`core/model-api/src/reference/printing.md`): the design's print plates, in a panel
 of the 3D Print tab's Printers group after Processes… (`make.plates`, icon
 `print-plates`: two plates with printed blocks). The panel has one
 **Close** button: every change is its own undo step, as Send to Slicer's
@@ -7988,7 +8006,7 @@ change in Sketch9`, `edge E{…} found as E{…} …`; shown in plain words,
 again …", mitcad#1334); its definition keeps
 the old reference, so the warning stays until the reference is written.
 **Auto Fix** (icon `ok`) writes it: the model's `auto_fix` command
-(*Auto Fix* in `core/model-api/src/commands.md`) with the features, one
+(*Auto Fix* in `core/model-api/src/reference/core.md`) with the features, one
 undo step `Auto Fix <feature>` (`Auto Fix <group>` for a group, `Auto
 Fix <n> Features` for a selection), the bodies unchanged.
 
@@ -8023,7 +8041,7 @@ Fix <n> Features` for a selection), the bodies unchanged.
 - **A thread whose face does not fit it** (mitcad#1632): the same Auto
   Fix sets the value or dimension that sets the face's diameter to the
   thread's (*Fitting the face to the thread* in
-  `core/model-api/src/commands.md`), in the same undo step `Auto Fix
+  `core/model-api/src/reference/holes-machine-elements.md`), in the same undo step `Auto Fix
   Thread2`, and the summary says what changed ("Thread2: the hole fitted
   to the thread: Sketch2's dimension 72/2 is now 73.835/2"). It is
   offered only when something it can change sets the diameter (else the
@@ -8054,7 +8072,7 @@ menu fixes the warning again (mitcad#1677). `test_app`'s
 GitHub mitcad/Mitcad#380: a warning the user has seen no longer marks the
 design. `BrowserController::acknowledgeWarnings` sends the model's
 `acknowledge_warnings` (*Acknowledged warnings* in
-`core/model-api/src/commands.md`; one undo step, nothing recomputed);
+`core/model-api/src/reference/app-and-agents.md`; one undo step, nothing recomputed);
 the timeline query's `acknowledged` is `DocumentSnapshot::Feature::
 acknowledged`.
 
@@ -8316,9 +8334,8 @@ page, Floating and Docked, light and dark).
     count. A delete goes to the service's trash: its notice's **Undo**
     restores it with everything in it (`resource_restore`, mitcad#2386;
     *Restored Archive.*), as long as its name is free there. The core's
-    commands: core/model-api/src/commands.md "MitCad Cloud: spaces and
-    reorganizing" and "MitCad Cloud: tags in the gallery, the trash and the
-    service v0.7".
+    commands: core/model-api/src/reference/documents.md "MitCad Cloud: spaces and
+    reorganizing" and "MitCad Cloud: tags in the gallery and the trash".
   - **The add card** (mitcad#2336, `files/StartAddCard.*`): a group's add
     row opens a card in the right column (not a dialog), set up for what
     is made there. **Add Project**: three ways side by side, **New** (the
@@ -8383,7 +8400,7 @@ page, Floating and Docked, light and dark).
     tags after its type (in the list, after the type), and its menu has
     **Tags…** (an Editor of the project or more), which edits them in place
     on the card (Enter keeps them, Escape gives up). The core's commands:
-    core/model-api/src/commands.md "MitCad Cloud: the project card's
+    core/model-api/src/reference/documents.md "MitCad Cloud: the project card's
     details". Test: `tools/ui-start-project-card-test.sh`,
     `app.ui-windows-start-project-card`, `app.ui-macos-start-project-card`
     (`tools/ui-scripts/start-project-card.mitcad-ui`).
@@ -8510,7 +8527,7 @@ page, Floating and Docked, light and dark).
     places too: the MitCad Cloud card's **Browse Community** link under its
     state (while on) and Open Project…'s **Browse Community…** (the quick
     actions above) choose the row and show the gallery. Chosen, the right column is the community's gallery
-    (the core's community commands, core/model-api/src/commands.md
+    (the core's community commands, core/model-api/src/reference/documents.md
     "MitCad Cloud: the community", run by the window's cloud controller):
     the title **Community**, the gallery's categories as filter chips
     (**All** first, in rows that wrap), the tags chosen as chips after them
@@ -8549,12 +8566,16 @@ page, Floating and Docked, light and dark).
     offered and the line says so. **Open** (mitcad#2978,
     `cloud/MainWindowCommunityOpen.cpp`) is offered to everyone, the
     primary button where Copy is not (Sign In…, not allowed): the
-    publication is fetched into the cache of Community parts as Insert
-    from Community fetches a part (`publication_part`, its fork reused, so
-    the first open needs an account: without one it says so in words;
-    opened again it comes from the cache, `cached`, with or without one),
-    and its design (the first, or the one chosen in **Design** where the
-    project has several) opens **read-only** in a tab of its own (the
+    publication's MitCad files are fetched into the cache of Community
+    parts (`publication_open`, mitcad#2983, reference/documents.md "Open from the
+    Community") with or without an account and without a fork: nothing is
+    added to the account's projects; opened again it comes from the cache
+    (`cached`). A service that gives the files to accounts only is said in
+    words ("Opening it the first time needs a MitCad Cloud account: sign in
+    first."), with the details' Sign In… beside it; so are a project made
+    private after it was published, damaged files and more than MitCad
+    takes. Then its design (the first, or the one chosen in **Design**
+    where the project has several) opens **read-only** in a tab of its own (the
     window itself while it holds only the untouched untitled design), in
     the window's read-only mode (as a MitCad Cloud design with the Reader
     right only; no edit lock and no lock banner). Its tab and the window
@@ -8574,7 +8595,8 @@ page, Floating and Docked, light and dark).
     computer. Try again in a while."). Turned off (signed out, in
     Preferences, by the service) the row goes, what was read is forgotten
     and the browser shows Recent. Tests: app.unit's
-    `tests/start_community.cpp`, the crate's `src/tests/community.rs`, and
+    `tests/start_community.cpp`, the crate's `src/tests/community.rs` and
+    `src/tests/community_open.rs` (Open's fetch), and
     `tools/ui-start-community-test.sh`, `app.ui-windows-start-community`
     and `app.ui-macos-start-community`
     (`tools/ui-scripts/start-community.mitcad-ui` against `cloud
@@ -8582,7 +8604,8 @@ page, Floating and Docked, light and dark).
     Project…'s Browse Community… in `tools/ui-start-community-open-test.sh`,
     `app.ui-windows-start-community-open` and
     `app.ui-macos-start-community-open`
-    (`tools/ui-scripts/start-community-open.mitcad-ui`).
+    (`tools/ui-scripts/start-community-open.mitcad-ui`), which also check
+    that Open added no project to the service and made no fork.
   - A click on a card opens the design as Open Recent does (in the window
     while it holds an untouched untitled design), and it joins the recent
     list; its context menu has Open, Pin or Unpin and (a recent design)
@@ -8865,8 +8888,8 @@ a run goes cancels it before its preview, which builds. The model's side:
 ## Envelope
 
 **Envelope** (`solid.envelope`, `commands/EnvelopeCommands.cpp`,
-mitcad#1276; the model's `envelope`, `core/model-api/src/commands.md`
-"Envelope") is in the SOLID tab's CREATE menu in a section of its own
+mitcad#1276; the model's `envelope`, `core/model-api/src/reference/solid-features.md`
+"envelope") is in the SOLID tab's CREATE menu in a section of its own
 (`envelope`) after Mirror, before the Machine Elements submenu; not
 pinned, found by the search also as `wrap`, `skin`, `placeholder`,
 `simplify`, `layout` and `hull`. Its icon `envelope` is the timeline's too
@@ -8908,7 +8931,7 @@ Shape choice and the Box shape's inputs (mitcad#5019) are in
 GitHub mitcad/Mitcad#142. `MainWindowVisibility.cpp`
 (`registerViewShowCommands`, `toggleViewShow`, `syncViewShowChecks`), the
 menu in `ViewController::createMenus`, the model's `set_view_show`
-(`core/model-api/src/commands.md`, "View › Show of the whole design").
+(`core/model-api/src/reference/app-and-agents.md`, "View › Show of the whole design").
 
 - **Commands:** `view.show_origins` (**Origins**: the design's origin
   planes, axes and point, and the joint origins), `view.show_construction`
@@ -9074,7 +9097,18 @@ in `app/browser/EyeSwipe.cpp`).
   first one's press too (`takeBackVisibilitySteps`: undo to the
   remembered depth; during a command's panel the eyes drawn again and the
   first row clicked again), logged `Eye swipe <path>: taken back 4`. The
-  release that follows changes nothing.
+  release that follows changes nothing. The steps taken back are dropped,
+  not kept for Redo (`undo` with `keep_redo: false`, mitcad#5186): Redo
+  right after the Esc changes no row; a redo step from before the swipe is
+  kept only where the model kept it (the press's own step cleared it, as
+  any new step does).
+- **A busy model** (mitcad#5186): the eye's signals (the press, the
+  swipe's start, its rows, its end) run in the order they came
+  (`BrowserController::followInOrder`, `eye_swipe::InOrder`): a call that
+  comes while a job computes the model waits for it and every later one
+  waits behind it, so the press (its undo depth remembered, its step made)
+  always runs before the swipe starts, and the swipe is one undo step
+  whether or not the model was busy at the press.
 - **Scrolling:** with the pointer beyond the rows' top or bottom edge, or
   within a row's height of it when it last moved that way, the rows scroll
   one step every 60 ms and the rows coming under the pointer are passed
@@ -9089,12 +9123,15 @@ in `app/browser/EyeSwipe.cpp`).
   still clicks one eye at a time.
 
 Tests: `app.unit` `eye_swipe` (the rows' rules, the name, each row once,
-the log lines, the scroll direction); `tools/ui-browser-test.sh` ("Eye
-swipe": four pins hidden by one swipe and one undo step, the selection
-unchanged; mixed states; Esc during a swipe up; rows dimmed by Isolate
-and rows under a hidden component left; a swipe held below a long list
-scrolls it); `tools/ui-windows-browser-test.ps1` (a swipe over four
-bodies, one undo step; Esc).
+the log lines, the scroll direction; the calls in order with the model
+busy at the press, one undo step, mitcad#5186); `tools/ui-browser-test.sh`
+("Eye swipe": four pins hidden by one swipe and one undo step, the
+selection unchanged; mixed states; Esc during a swipe up, Redo then
+changing no row; rows dimmed by Isolate and rows under a hidden component
+left; a swipe held below a long list scrolls it);
+`tools/ui-windows-browser-test.ps1` (a swipe over four bodies, one undo
+step; Esc, then Redo); `undo_keep_redo_5186_tests` in
+`core/model-tests/api` (`undo` with `keep_redo: false`).
 
 ## Isolate and Unisolate by a key (mitcad#2482)
 
@@ -9163,7 +9200,7 @@ A linked component (Insert Component, Linked) changes only with its file.
   file the link names (from the design's folder) in a tab of its own
   (`WindowManager::openFileBeside`), or brings its tab forward; never in
   place of the holder. Update Link runs
-  [`update_link`](../core/model-api/src/commands-2.md#linked-designs-read-again-while-open-mitcad1416)
+  [`update_link`](../core/model-api/src/reference/linked-designs.md#linked-designs-read-again-while-open)
   for the row's component, Update All Links without `component`; each is
   one undo step (`Update Link part`, `Update All Links`), none when no file
   changed; the result's lines go to the message band (a warning when a
@@ -9206,7 +9243,7 @@ A linked component (Insert Component, Linked) changes only with its file.
   from an error, the linked file's path).
 - **Edit in Place** (mitcad#2321, GitHub mitcad/Mitcad#598,
   `files/MainWindowEditInPlace.cpp`; the model's side in
-  [commands.md](../core/model-api/src/commands-2.md#edit-in-place-mitcad2321)):
+  [reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#edit-in-place)):
   the browser's menu of a linked design's occurrence row and the view's
   menu of a linked component or one of its bodies have **Edit in Place**
   after Open Linked Design (the browser's before it, at the menu's top,
@@ -9491,7 +9528,7 @@ SOLID tab's Create group, after Pipe; `SweepCommands.cpp`; also in a 2D
 sketch's Sketch › Create › Project / Intersect, which finishes the sketch
 first: [COMMANDS.md](COMMANDS.md#intersection-curve-from-the-sketch-tab-mitcad4713)) makes the 3D
 curve whose views along two sketches' normals are curves of those
-sketches (the model's `intersection_curve`, `core/model-api/src/commands.md`,
+sketches (the model's `intersection_curve`, `core/model-api/src/reference/sketch-3d.md`,
 "Intersection Curve (mitcad#1405)"):
 
 - **Inputs:** First Curves and Second Curves (`first`, `second`: sketch
@@ -9774,7 +9811,9 @@ or any other value: 100; `framework/InterfaceSize`).
   `MITCAD_USER_QT_SCALE_FACTOR` (`none` when there was none) for the
   processes MitCad starts, so that Restart MitCad or an installed update
   starts with the user's factor times the newly saved size, not this
-  run's product; at 100 % the user's own value is put back.
+  run's product; at 100 % the user's own value is put back. An outside
+  program (a slicer, a browser) gets the user's value back, not MitCad's
+  ([Outside programs get the user's environment](COMMANDS.md#outside-programs-get-the-users-environment-mitcad4099)).
 - **The window:** with no place kept ([The window's size and
   place](#the-windows-size-and-place-mitcad1710)), a new window is 1280 x
   800 logical pixels, or the primary screen's available area where that
@@ -10026,7 +10065,8 @@ widened. Now (`framework/CommandDockWidth`):
   (`commandDock`, at the upper right) was 300 px at every size too: it is
   now `commandPanelMinimumWidth()` wide, the same helper (600 px at 200%),
   within the view less its margins (`FloatingLayout`). It is not dragged
-  wider. The palette's Create and Constraints buttons, 34 x 34 px at 100%,
+  wider (since mitcad#5423 it is, by its left edge, and kept: see that
+  section in COMMANDS.md). The palette's Create and Constraints buttons, 34 x 34 px at 100%,
   grow with Icon size (`uiIconSize`), so that their icons are not cut (44 px
   icons in 34 px buttons at 200% before); `Palette buttons clipped` also
   counts a button smaller than its icon. A command's panel lays out to the
@@ -10378,14 +10418,25 @@ formats MitCad imports come into the open design as components.
   starts from the event loop once the file is in
   (`MainWindow::startWebDownloadMove`), so that the files a zip's Import
   brings in one after another all come in first and Move starts once, on
-  the last of them (mitcad#1839). The component that was active before
+  the last of them (mitcad#1839). OK keeps where it was moved as the
+  component's own placement, as Paste does: no Move in the timeline
+  (mitcad#5477, `MainWindow::placeWebDownload`). The Move its OK made is
+  taken back, the occurrence's transform set instead
+  (`set_occurrence_transform`) and joined to the insert's undo step
+  `Insert <file>`, so one Undo takes back the component with its
+  placement (logged `Component from Web: placed <name> at (x, y, z)`).
+  A Move that is not of the new component alone (bodies, or more
+  components picked in the panel) and a placement the model refuses (a
+  grounded occurrence) keep the Move as Move/Copy made it (logged `the
+  Move of <name> stays in the timeline: <why>`). Cancel leaves the
+  component where the insert put it. The component that was active before
   the insert is made active again after `import_file`
   (`activate_component`), so the next download is again a component of it
   (mitcad#4050 kept this). With an isolation on that leaves the new
   occurrence out (Browser › Isolate of another component), the new
   occurrence joins the isolation in the insert's undo step (the model's
-  `isolated_added`, [commands-2.md](../core/model-api/src/commands-2.md),
-  "New content under hidden parents is shown"), so it is drawn;
+  `isolated_added`, [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md),
+  "New content under hidden parents and in an isolation"), so it is drawn;
   `MainWindow::noteShownParents` says it in the status bar, as Move starts
   and again when Move closes: "PB300_mount:1 was outside the
   isolation; added to it so the new component can be seen." (logged
@@ -10919,9 +10970,11 @@ the same on Linux, Windows and macOS (`framework/WindowPlace`,
   or full screen again when it was (macOS: its own zoom and full screen,
   in a space of its own). On Linux and macOS that state is given once the
   window has shown at its normal place (in the event loop after its first
-  show). On Windows a kept maximized state, a kept full screen and full
-  screen over a maximized window are given before the first show
-  (`restoredStates`): the window is made at the kept place, given the
+  show). On Windows a kept maximized state and a kept full screen are
+  given before the first show (`restoredStates`; full screen over a
+  maximized window: maximized before the show and full screen once shown,
+  as F11 gives it, since with Qt's border in full screen, mitcad#4097, a
+  window given both while hidden was shown maximized only): the window is made at the kept place, given the
   state while hidden and shown once, covering its screen (full screen,
   mitcad#3392: Windows' full screen makes the window frameless over its
   whole monitor, and given to a window shown in its frame a moment
@@ -11109,7 +11162,7 @@ cannot leave the window) or the AppKit frontend.
 ## Flex (mitcad#1713)
 
 **Flex** (`solid.flex`, `commands/FlexCommands.cpp`, the route while it is
-laid `commands/FlexRoute.*`; the model's `flex` feature: commands.md,
+laid `commands/FlexRoute.*`; the model's `flex` feature: reference/assemblies.md,
 "Flex") lays a wire, a cable, a hose, a flat cable or a strip through the
 model by clicks. It is a feature command (`featureType` `flex`: its panel
 also edits an item from the timeline), in the SOLID CREATE menu after
@@ -11349,7 +11402,7 @@ project folder).
 
 ## Flex editing (mitcad#1713)
 
-A Flex item (core's commands.md, "Flex") is edited in one **edit
+A Flex item (core's reference/assemblies.md, "Flex items") is edited in one **edit
 session** (owner 14.11.2026, as a sketch is edited): the Flex panel open on
 the item (type, section, size, hollow and wall, bend radii, appearance)
 and, at the same time, the item's handles in the 3D view (its nodes, the
@@ -11620,7 +11673,7 @@ window's hooks).
 
 A Flex item let hang is taken in hand as a real hose is, in a panel of
 its own that also carries the design's direction of gravity (the model's
-side: core's commands.md, "Gravity" and "Hanging cables"). There is no
+side: core's reference/assemblies.md, "Gravity" and "Hanging cables"). There is no
 gravity tool of its own (owner 15.11.2026: Gravity Direction in MODIFY,
 its Clear Gravity button and the context menu's Gravity from Here were
 taken out). Code: `commands/GravityCommands.cpp` (the panel),
@@ -11830,7 +11883,7 @@ mitcad#1013 (`cam/MainWindowCam.cpp`, `cam/CamMachinesDialog.*`,
 `cam/CamSimulateDialog.*`, `cam/CamToolpaths.*`,
 `view/CamToolpathOverlay.cpp`, the stock: `cam/MainWindowCamStock.cpp`,
 `cam/CamStock.*`, `view/CamStockOverlay.cpp`; the model's commands and queries in
-`core/model-api/src/commands.md`, "CAM: setups, operations and machines";
+`core/model-api/src/reference/manufacturing.md`, "CAM: setups, operations and machines";
 the design in `docs/cam.md`): the Make workspace's **CNC** tab
 (`MAKE_CNC`, after 3D Print and Laser; `displayName` keeps the acronym in
 capitals; a group until the owner's split of 18.11.2026), in the Floating
@@ -11983,7 +12036,7 @@ post written anyway: 1 problem(s) listed at its start`.
   not more than 0° or not less than 180° is refused at the field),
   Optimal Load, Minimum Cutting Radius, Transition Type, No-Engagement
   Feedrate and Lift Height (Adaptive Clearing; see the section
-  "Adaptive Clearing's settings (GitHub #1110)"),
+  "CAM: Adaptive Clearing"),
   Stock to Leave (labelled Radial (wall) Stock to Leave on the Contour,
   Pocket, Adaptive Clearing and Rest Machining), Axial (floor) Stock to
   Leave (those four: the floor left this much high; empty shows Auto,
@@ -12018,7 +12071,10 @@ post written anyway: 1 problem(s) listed at its start`.
   operations (3D Roughing, Raster Finishing, Waterline Finishing; the
   model's `roughing_3d`, `raster_finish`, `waterline_finish`) pick
   **Bodies** (each a `body` input in its occurrence; none: the setup's
-  bodies) and a **Boundary** (`geometry`: planar faces and profiles;
+  bodies) and a **Boundary** (`geometry`: faces of any shape and
+  profiles, mitcad#5415: a face that is not planar and level bounds by
+  the area it covers seen from above; the tip "Faces or sketch profiles
+  the tool's center stays within, seen from above; none: the stock";
   none: the stock), and have Adaptive Clearing (3D Roughing, the kind's
   `adaptive`), Pass Angle and Steepest Slope (Raster Finishing, the
   kind's `angle` and `slope`) or Shallowest Slope (Waterline Finishing,
@@ -12324,7 +12380,7 @@ post written anyway: 1 problem(s) listed at its start`.
   drawn as a cylinder of its diameter along the work's Z in the `Handle`
   color, its operation the current one; closing it takes the tool away.
 - **Simulate's stock** (phase 3, `cam/MainWindowCamStock.cpp`,
-  `cam/CamStock.*`, `view/CamStockOverlay.cpp`; `cam_simulate`, commands.md
+  `cam/CamStock.*`, `view/CamStockOverlay.cpp`; `cam_simulate`, reference/manufacturing.md
   "CAM: stock simulation"): when Simulate opens, the stock as the setup's
   program cuts it is read once, on a grid of at most 150 000 nodes, with
   snapshots after up to 120 evenly spaced places of the playback; the
@@ -12356,7 +12412,7 @@ post written anyway: 1 problem(s) listed at its start`.
   none is typed; the text written whole (`QSaveFile`). A refusal (an
   operation that fails, no machine) is a warning dialog in words.
   From operations' Browser rows (mitcad#2806, GitHub mitcad/Mitcad#875;
-  `cam_post`'s `operations`, core/model-api/src/commands.md "CAM: Post
+  `cam_post`'s `operations`, core/model-api/src/reference/manufacturing.md "CAM: Post
   Process of some of a setup's operations"): the Setup fixed, a row
   *Operations* with their names in the setup's order
   (`camPostOperations`) and, when operations of the setup before them
@@ -12459,7 +12515,8 @@ post written anyway: 1 problem(s) listed at its start`.
   `CAM machine controllers: router: grbl, grblhal, …`; the milling
   dialects are grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
   LinuxCNC, Makera Carvera and Makera Carvera Air, mitcad#2349,
-  Estlcam, mitcad#2625, and Haas pre-NGC, mitcad#2901; Post
+  Estlcam, mitcad#2625, Haas pre-NGC, mitcad#2901, and MASSO G3,
+  mitcad#5414; Post
   Process's Controller offers the same list; the turning dialects are
   Fanuc (turning) and LinuxCNC (turning), mitcad#2425, then LinuxCNC
   (turning, T remap: station, offset) and LinuxCNC (turning, T remap:
@@ -12515,7 +12572,7 @@ post written anyway: 1 problem(s) listed at its start`.
   again.
 - **Machine libraries and the tool table** (mitcad#2839, GitHub
   mitcad/Mitcad#902; `CamMachinesDialog.cpp`, `CamToolTable.cpp`, the
-  model's side in commands.md "CAM: machine libraries edited in place and
+  model's side in reference/manufacturing.md "CAM: machine libraries edited in place and
   tool tables"). **Library…** (`camMachineLibrary`, a button with My
   library, This project; the latter only in a project) opens the same
   window on that library (`Host::library`, `libraryHost`), titled
@@ -12955,7 +13012,7 @@ post written anyway: 1 problem(s) listed at its start`.
   on Direction Line when Along Line has none; `load` sets them back
   (absent: Perpendicular to Chord). Flip turns the direction. The preview
   runs the same definition, so it follows them all.
-- **Model** (`core/model/src/features/rib.rs`, `commands.md` "rib, web"):
+- **Model** (`core/model/src/features/rib.rs`, `reference/sweeps-surfaces.md` "rib, web"):
   the kernel continues each open end along its tangent up to the
   participants' faces (`geometry/src/rib.cpp`, `extension`); an end that
   meets no face stays as drawn and comes back as the rib's warning, its
@@ -12991,7 +13048,7 @@ at a glance.
   feature, mitcad#1699) and in the timeline's sketch menu after Project
   Again (`BrowserController::featureMenu`). A 3D sketch has none.
 - **Model:** `set_sketch_dimensions_shown` (`sketch`, `shown`;
-  `core/model-api/src/commands.md` "Show Dimensions of a sketch"):
+  `core/model-api/src/reference/sketch-constraints.md` "Show Dimensions of a sketch"):
   display state the design keeps (`DisplayState::sketch_dimensions`), not
   a feature change: nothing recomputes, no light bulb changes, one undo
   step `Show Dimensions of Sketch1` / `Hide Dimensions of Sketch1` per
@@ -13050,8 +13107,8 @@ at a glance.
 `ConstructCommands.cpp`, icon `coordinate-system`; the Construct group's
 menu, after Offset Plane Through Point since mitcad#3955; search words
 frame, triad, ucs, plane through point, plane normal) makes the model's
-`coordinate_system` (`core/model-api/src/commands.md`, *Coordinate
-System*): a frame at a point with its axes along edges, for sketches,
+`coordinate_system` (`core/model-api/src/reference/construction-measure.md`, *coordinate_system*):
+a frame at a point with its axes along edges, for sketches,
 joints, Align and exports in that frame (GitHub mitcad/Mitcad#280).
 
 - **Inputs:** **Origin** (a vertex, a point, a circle's center, a sketch
@@ -13100,7 +13157,7 @@ joints, Align and exports in that frame (GitHub mitcad/Mitcad#280).
 ## Curve tools: Helix Curve, Surface Helix and Intersection Curve of faces and bodies (mitcad#1777)
 
 Helical paths for a later Sweep or Pipe (GitHub mitcad/Mitcad#305; the
-model's side in `core/model-api/src/commands.md`, "Curve tools").
+model's side in `core/model-api/src/reference/sketch-3d.md`, "Curve tools").
 
 - **Helix Curve** (`solid.helix_curve`, the SOLID tab's Create group after
   Intersection Curve; `SweepCommands.cpp`, `helixCurveCommand`): the
@@ -13162,7 +13219,7 @@ model's side in `core/model-api/src/commands.md`, "Curve tools").
 ## Form (mitcad#1757)
 
 A Form is a body whose surface is the smooth limit surface of a control
-cage (commands.md, "Form: subdivision surfaces from a control cage"; the
+cage (reference/sweeps-surfaces.md, "Form: subdivision surfaces from a control cage"; the
 model's `form.*` commands and `form_cage`, `form_limit` queries). The UI
 is `commands/FormCommands.cpp` (the two commands),
 `commands/FormCage.cpp` (the cage read, the picks, the edits' commands and
@@ -13284,7 +13341,7 @@ the view) and `MainWindowForm.cpp` (Edit Form opened for a Form feature).
     `Form edit fill_hole asked for: Edit chosen, then Apply`.
   - The handles are worked out in the Form's component's coordinates and
     placed by its first occurrence (`handlesSeenAt`).
-- **Open Cage as Form** (mitcad#1757, commands.md "Forms from imported
+- **Open Cage as Form** (mitcad#1757, reference/sweeps-surfaces.md "Forms from imported
   cages"): the view's context menu on a face or a body of an imported
   body that carries a kept control cage (a base feature's body with
   `cage`, an `.f3d` Form body's: `MainWindow::hasKeptCage` reads the
@@ -13505,8 +13562,8 @@ its rows by a column when the column's header is clicked.
 ## Fill Cavity
 
 **Fill Cavity** (`solid.fill_cavity`, `commands/FillCavityCommands.cpp`,
-mitcad#1818; the model's `fill_cavity`, `core/model-api/src/commands.md`
-"Fill Cavity") is in the SOLID tab's MODIFY group, section `faces`, after
+mitcad#1818; the model's `fill_cavity`, `core/model-api/src/reference/solid-features.md`
+"fill_cavity") is in the SOLID tab's MODIFY group, section `faces`, after
 Replace Face; not pinned, found by the search also as `fill`, `pocket`,
 `slit`, `cavity`, `close` and `plug`. Its icon `fill-cavity` is the
 timeline's too (`featureIcon`).
@@ -13601,7 +13658,7 @@ they landed.
   true` and the `end_offset` expression for either when it is checked;
   `load` sets the check from the feature, so a web saved without it opens
   with it off and keeps its ends as drawn.
-- **Model** (`core/model/src/features/rib.rs`, `commands.md` "rib, web"):
+- **Model** (`core/model/src/features/rib.rs`, `reference/sweeps-surfaces.md` "rib, web"):
   a web takes `extend_ends` and `end_offset`; Rib and Web rebuild their
   tool at each copy of a pattern (`Evaluate::placed_tool`) when the extent
   is To Next or Extend Ends is on, so a copy reaches the faces and is cut
@@ -13640,7 +13697,7 @@ dense grids (hexagonal cells, grids of circles).
   sketch, open or closed, or a flat intersection curve* (the Rib's keep
   "open"). Nothing else in the panel changes; the curves picker already
   took every sketch curve.
-- **Model** (`core/model/src/features/rib.rs`, commands.md "rib, web"): a
+- **Model** (`core/model/src/features/rib.rs`, reference/sweeps-surfaces.md "rib, web"): a
   web's closed curves are no longer refused; a point among the curves is,
   in words.
 - **Kernel** (`geometry/src/rib.cpp`, `web_tool`): an ellipse, a spline,
@@ -14053,7 +14110,7 @@ workspace selector opens it there too (mitcad#2082).
 ## A sheet's contents in the Drawings card (mitcad#2620)
 
 GitHub mitcad/Mitcad#679: one place to find, select, edit and hide what
-is on a sheet. The model's side: `core/model-api/src/commands.md`,
+is on a sheet. The model's side: `core/model-api/src/reference/drawing-views.md`,
 *Hidden views and annotations, and the sheets' contents*.
 
 - **Where:** the Drawings card of the Floating layout ("The Drawings
@@ -14116,7 +14173,7 @@ is on a sheet. The model's side: `core/model-api/src/commands.md`,
 ## Bill of Materials kinds and the Sheet Parts tab (mitcad#1980)
 
 GitHub mitcad/Mitcad#414; the model's side in
-`core/model-api/src/commands.md`, *Bill of Materials kinds and the Sheet
+`core/model-api/src/reference/drawing-annotations.md`, *Bill of Materials kinds and the Sheet
 Metal list*; `build/BuildLists.cpp`.
 
 - **Kind as a column.** The Bill of Materials tab's Property columns
@@ -14165,7 +14222,7 @@ Metal list*; `build/BuildLists.cpp`.
 ## BOM Structure and the Bill of Materials' views (mitcad#1985)
 
 GitHub mitcad/Mitcad#414; the model's side in
-`core/model-api/src/commands.md`, *BOM Structure and the Bill of
+`core/model-api/src/reference/drawing-annotations.md`, *BOM Structure and the Bill of
 Materials' views*; `build/BuildLists.cpp`.
 
 - **The BOM Structure** of a component (Normal, Purchased, Phantom,
@@ -14202,7 +14259,7 @@ Materials' views*; `build/BuildLists.cpp`.
 
 ## Sheet process profiles
 
-Sheet parts by material and process (mitcad#1939; commands.md "Sheet
+Sheet parts by material and process (mitcad#1939; reference/sheet-metal.md "Sheet
 process profiles"). **Sheet Rules** (and a Face or Convert to Sheet Metal
 with rules of their own) has **Process** (From Material, Metal, Board,
 Laser Sheet; From Material since mitcad#3471, "Sheet Rules' Process From
@@ -14310,7 +14367,7 @@ choice runs `edit_material` with `sheet_process` (null for By Class).
 ## Panelize (mitcad#2005)
 
 **Panelize** (`solid.panelize`, `commands/PanelizeCommands.cpp`, GitHub
-mitcad/Mitcad#423; the model's `panelize`, `core/model-api/src/commands.md`
+mitcad/Mitcad#423; the model's `panelize`, `core/model-api/src/reference/build.md`
 "Panelize") is in the SOLID tab's MODIFY group, section `bodies`, after
 Split Body; not pinned, found by the search also as `panel`, `cabinet`,
 `board`, `plate`, `carcass` and `thickness`. Its icon `panelize` is the
@@ -14350,7 +14407,7 @@ body activates that component (`ActivateOnPick`, the `faces` input).
 `cam/MainWindowCamTurning.cpp` (the panels), `cam/MainWindowCam.cpp` (the
 setup panel's lathe values), `cam/MainWindowCamStock.cpp` (Simulate's
 turned section); the model's commands in
-`core/model-api/src/commands.md`, "CAM: turning on a lathe"; the design
+`core/model-api/src/reference/manufacturing.md`, "CAM: turning on a lathe"; the design
 in `docs/cam.md`, "Turning". A setup whose machine is a lathe turns its
 bodies about the spindle axis (the setup's Z Axis: a cylindrical face or
 an axis; the design's Z through the bodies when none).
@@ -14513,8 +14570,8 @@ an axis; the design's Z through the bodies when none).
   *Geometry*: From model, or Points: <name> (`turning.profile`). A setup
   without bodies turns its bar alone (New Setup's Bar Diameter and Bar
   Length, the work zero and the spindle axis as picked), its roughings
-  and finishes following profiles (core/model-api/src/commands.md,
-  "CAM: Points profiles for turning"). Log `CAM points profile panel:
+  and finishes following profiles (core/model-api/src/reference/manufacturing.md,
+  "CAM: points profiles for turning"). Log `CAM points profile panel:
   setup 1`, `Panel Points Profile placeholder points.1.x: 36`, `CAM
   points profile drawn: 10 line(s)`, `CAM points profile: new in Setup 1
   (1 profiles)`, `CAM points profile refused: <message>`.
@@ -14610,7 +14667,7 @@ an axis; the design's Z through the bodies when none).
 `cam/MainWindowCam.cpp` (the milling operations' panels),
 `cam/CamMachinesDialog.cpp` (the lathe's C axis and its live tools),
 `cam/MainWindowCamStock.cpp` (Simulate's summary); the model's commands
-in `core/model-api/src/commands.md`, "CAM: live tools on a lathe's C
+in `core/model-api/src/reference/manufacturing.md`, "CAM: live tools on a lathe's C
 axis"; the design in `docs/cam.md`, "Live tools on the C axis". A lathe
 with a C axis and live tools mills and drills on the part's face and
 diameter with driven tools on its turret.
@@ -14640,7 +14697,7 @@ diameter with driven tools on its turret.
   and adds to its summary the live tools' cuts in words, per side: the
   most material they leave over the part and whether they cut into it; a
   rapid that cuts shows its warning. **Post Process…** writes them with
-  the C axis (`core/model-api/src/commands.md`).
+  the C axis (`core/model-api/src/reference/manufacturing.md`).
 - **Log lines** (for UI tests): `CAM operation panel drill: a live tool
   on the face`, `CAM live tools: Setup 1: face, 2 operation(s), left 0,
   gouge 0, 0 rapid cut(s)`, `CAM machine form accepted: mill-turn: live
@@ -14662,7 +14719,7 @@ diameter with driven tools on its turret.
 hand-over), `cam/MainWindowCamTurning.cpp` (the turning panels'
 sub-spindle), `cam/CamMachinesDialog.cpp` (the lathe's axes, the B head
 holder), `cam/CamStock.cpp` and `cam/MainWindowCamStock.cpp` (the stock
-in 3D); the model's commands in `core/model-api/src/commands.md`, "CAM:
+in 3D); the model's commands in `core/model-api/src/reference/manufacturing.md`, "CAM:
 the Y axis, the B head and the sub-spindle"; the design in
 `docs/cam.md`, same title.
 
@@ -15088,7 +15145,7 @@ as they are made.
   value is not 0 (an expression not yet evaluated as it is), so a rib or
   web without a draft is saved as before; `load` sets it from the feature
   (absent: 0 deg).
-- **Model** (`core/model/src/features/rib.rs`, `commands.md` "rib, web"):
+- **Model** (`core/model/src/features/rib.rs`, `reference/sweeps-surfaces.md` "rib, web"):
   `draft_angle` maps as the feature's parameter and goes to the kernel in
   radians (`RibSpec::draft_angle`); one of 90 degrees or more either way
   is refused. The kernel builds the draft into the tool
@@ -15116,7 +15173,7 @@ as they are made.
 `ConstructCommands.cpp`, icon `plane-perpendicular`; the Construct group's
 menu after Plane Tangent to Face at Point) makes the model's
 `construction_plane` of the type `perpendicular_at_point`
-(`core/model-api/src/commands.md`): through the face's point nearest to
+(`core/model-api/src/reference/construction-measure.md`): through the face's point nearest to
 the point, containing the face's normal there, turned about it.
 
 - **Inputs:** **Face** (any face or a plane, mitcad#2282), **Point** (`kPointKinds`), **Angle**
@@ -15151,7 +15208,7 @@ the point, containing the face's normal there, turned about it.
 ## Assembly cuts (mitcad#2131)
 
 A Cut made in an assembly machines occurrences of linked and multiply
-placed components there only (`core/model-api/src/commands.md`, "Assembly
+placed components there only (`core/model-api/src/reference/assemblies.md`, "Assembly
 cuts"; the user guide's "Assembly cuts").
 
 - **Affected components** (`app/framework/CutTargetsPanel.cpp`): a row
@@ -15220,7 +15277,7 @@ cuts"; the user guide's "Assembly cuts").
 
 Only chosen components or bodies of another design linked, instead of
 the whole design (model: [Linked parts of a
-design](../core/model-api/src/commands-2.md#linked-parts-of-a-design-mitcad2130)).
+design](../core/model-api/src/reference/linked-designs.md#linked-parts-of-a-design)).
 
 - **Insert Component** and **From an Open Design…** (`insert.component`,
   `insert.open_design`) of a design file in the project ask, as before,
@@ -15288,7 +15345,7 @@ design](../core/model-api/src/commands-2.md#linked-parts-of-a-design-mitcad2130)
 
 **Boundary Fill** (`solid.boundary_fill`,
 `commands/BoundaryFillCommands.cpp`, mitcad#2149, GitHub mitcad/Mitcad#481;
-the model's `boundary_fill` of mitcad#457, `core/model-api/src/commands.md`
+the model's `boundary_fill` of mitcad#457, `core/model-api/src/reference/sweeps-surfaces.md`
 "Boundary Fill") makes solids of the space that solids, surface bodies and
 planes close off together. Its home is the SOLID tab's CREATE group,
 section `patterns`, after Thicken; a second place (`"repeat": true`) is
@@ -15406,7 +15463,7 @@ Analysis.
 - **Model:** `core/model/src/document/analyses.rs` (`DraftAnalysis`,
   `Document::draft_pull`, `pull_direction`), the classification
   `print_analysis::drafts`, the query in `core/model-api/src/print.rs`
-  (`DraftOps`); `commands.md` "Draft analysis".
+  (`DraftOps`); `reference/construction-measure.md` "Draft analysis".
 - **Tests:** `app/tests/draft_analysis.cpp` (the definition, the query,
   the log line, the result area's words and swatches, the overlay's three
   classes and its log), `app/tests/color_roles.cpp` (the three roles off
@@ -15426,7 +15483,7 @@ Analysis.
 
 GitHub mitcad/Mitcad#545: nested closed shapes extrude as the outer
 shape less the inner ones without first removing a pre-selected region.
-The model gives each sketch's outline set (core/model-api commands.md
+The model gives each sketch's outline set (core/model-api reference/sketch-projections.md
 "The outline set": the regions its own curves bound at an even nesting
 depth, a plate less its holes with an island in a hole added, separate
 outlines each; none when two of its closed curves cross) as `outline` and
@@ -15493,7 +15550,7 @@ In the Bill of Materials window (`build.parts_list`), **Group identical
 parts** (`buildPartsGroupIdentical`) is enabled in all three views, not
 only in Every component: the `parts_list` query gets `group_identical`
 with its `view` (`parts`, `structured`; the model's rules in
-`core/model-api/src/commands.md`, section of the same name).
+`core/model-api/src/reference/linked-designs.md`, section of the same name).
 
 - **Parts only** combines equal parts across the whole design (equal
   library profiles placed as separate components, a part made by hand to
@@ -15515,7 +15572,7 @@ with its `view` (`parts`, `structured`; the model's rules in
 ## Cell Grid
 
 **Cell Grid** (`solid.cell_grid`, `commands/CellGridCommands.cpp`,
-mitcad#2238; the model's `cell_grid`, `core/model-api/src/commands.md`
+mitcad#2238; the model's `cell_grid`, `core/model-api/src/reference/build.md`
 "Cell Grid") fills the closed profiles of a sketch with cells of one
 shape and cuts them from bodies in one operation: vents, grilles,
 lightening patterns. It is in the SOLID tab's Create group after Hole
@@ -15596,7 +15653,7 @@ hexagon cells) is the timeline's too (`featureIcon`).
 
 ## Point Clouds (mitcad#2240)
 
-A scan's points kept in the design as a reference (`commands.md` "Point
+A scan's points kept in the design as a reference (`reference/import-export.md` "Point
 clouds"); not bodies.
 
 - **Insert › Point Cloud** `insert.point_cloud` (Insert group of the Solid
@@ -15734,7 +15791,7 @@ A scan compared with its design, kept like Draft Analysis.
 ## Point Cloud Tools (mitcad#2516)
 
 A scan placed on the design, cleaned and rebuilt as a mesh body
-(`commands.md` "Point cloud tools"; `commands/PointCloudTools.cpp`,
+(`reference/import-export.md` "Point clouds"; `commands/PointCloudTools.cpp`,
 registered by `MainWindow::registerPointCloudCommands`). Not on the
 toolbar, as Move Point Cloud is not: a cloud's row menu in the Browser
 (*Align Point Cloud | Filter Point Cloud | Reconstruct Mesh*, after *New
@@ -15939,7 +15996,7 @@ menu, `framework/ParameterField.cpp`, mitcad#567, mitcad#568).
 ## Cone (mitcad#2239)
 
 **Cone** (`solid.cone`, icon `cone`; Solid › Create, after Cylinder; the
-model's `cone`, `core/model-api/src/commands.md`, *box, cylinder, cone,
+model's `cone`, `core/model-api/src/reference/solid-features.md`, *box, cylinder, cone,
 sphere, torus*) makes a cone or a frustum, placed and operated as
 Cylinder is (`commands/PrimitiveCommands.cpp`): Place On and the place
 inputs of every part placed by a pick ([Placement by picked
@@ -15969,7 +16026,7 @@ the cone in, as for the other primitives (`ActivateOnPick.cpp`).
 
 A script is a JSON file of steps, the model's `run_script` steps: commands
 (`{"cmd": …}`), comments (`{"comment": …}`) and expectations
-(`{"expect": …}`, `core/model-api/src/commands.md` "Scripts"). The
+(`{"expect": …}`, `core/model-api/src/reference/core.md` "Scripts"). The
 application writes and runs them in four commands:
 
 | Command | Id | Where | What it does |
@@ -16162,7 +16219,7 @@ object names, the settings and the log lines below keep their names.
 Geometry right after the splines, icon `equation-curve`, keywords
 formula, equation, involute, spiral, parametric, polar, function) makes
 a curve given by formulas of the design's parameters
-([commands.md](../core/model-api/src/commands.md), "Equation curves in a
+([reference/sketch-geometry.md](../core/model-api/src/reference/sketch-geometry.md), "Equation curves in a
 sketch"). Its panel (`equationInputs`, shared with the edit):
 
 - **Mode** (`mode`): Explicit: y(x), Parametric: x(t), y(t), or Polar: r(t).
@@ -16235,7 +16292,7 @@ An image put on a face of a body: a label, a logo or a warning sign
 (mitcad#2244; the model's `insert_decal`, `edit_decal`,
 `set_decal_visible`, `rename_decal`, `delete_decal` and the `decals`,
 `decal_image` and `decal_outline` queries, see
-`core/model-api/src/commands.md`, "Decals"). The code:
+`core/model-api/src/reference/app-and-agents.md`, "Decals"). The code:
 `MainWindowDecals.cpp` (the command, the refresh, the decal under a right
 click), `view/Decals.*` (the query's entries as drawn, the decal under a
 point, the log line; plain Qt Core), `view/DecalView.cpp`
@@ -16328,7 +16385,7 @@ bodies).
 
 A third kind of project beside Local and Cloud: **MitCad Cloud**, kept by
 the MitCad Cloud service (its REST API, not git; the core's client is
-`core/cloud`, its commands commands.md "MitCad Cloud"). A project opened
+`core/cloud`, its commands reference/documents.md "MitCad Cloud"). A project opened
 from it is a **working copy** in the application's data folder (`MitCad
 Cloud/<space>/<project>`), laid out as any project, so designs, links and
 the B-rep store work as in a local project; `inspect_folder` reports it
@@ -16492,7 +16549,7 @@ is first shown.
   design, the reason in the dim line under the details. A double click on
   a card inserts.
 - **Insert** closes the window; the window's cloud fetches the part
-  (`publication_part`, commands.md "Drafts and Insert from Community"):
+  (`publication_part`, reference/documents.md "Drafts and Insert from Community"):
   the publication (a draft: its project) forked with `reuse` into the
   account's own projects, as every import of a Community part is, and its
   files downloaded into the cache of Community parts (`community-parts` in
@@ -16564,7 +16621,7 @@ active window opens them (`MainWindow::openLink`,
   `mitcad://cloud/open?project=<id>[&file=<id>[&version=<n>]]`, and the
   web page's `&handoff=<id>` ([Back to the web page](#mitcad-links-mitcad2403)
   below). Ids only (the service's UUIDs); the link never names a host. Read by the core's
-  strict parser (`link_parse`, `core/cloud/src/link.rs`, commands.md
+  strict parser (`link_parse`, `core/cloud/src/link.rs`, reference/documents.md
   "MitCad Cloud: links"): another scheme, family or path, a user name,
   port or `@`, a fragment, percent-encoding, an unknown, repeated or empty
   parameter, an id not in the service's form, a version that is not a
@@ -16660,7 +16717,7 @@ active window opens them (`MainWindow::openLink`,
   characters (`A-Z`, `a-z`, `0-9`, `-`, `_`); empty, malformed or
   repeated, the link is refused as any other. MitCad reports what became
   of the link to the service, `PUT /api/v1/link-handoffs/{id}` with
-  `{"state"}` and no sign-in (`link_handoff`, commands.md "MitCad Cloud:
+  `{"state"}` and no sign-in (`link_handoff`, reference/documents.md "MitCad Cloud:
   link hand-overs"), so that the page can go back to the project's page:
   `received` when it starts reading the link (before `link_target`, so
   always first), `opened` when the working copy, the copy or the lesson
@@ -16754,7 +16811,7 @@ are read apart from any list that shows them, by `installedCloudLessons`
 (`TutorialChoice`, Help › Tutorials…) call.
 
 - **The form:** `mitcad://cloud/tutorial?publication=<id>[&lesson=<id>]`,
-  read by the same strict parser (`link_parse`; commands.md "MitCad Cloud:
+  read by the same strict parser (`link_parse`; reference/documents.md "MitCad Cloud:
   tutorial courses"): the course's id and a lesson's (a tutorial's id);
   `source`, `repo`, a host or anything else is refused with the one
   message. The arrival, the forwarding of a later start, the policy and
@@ -16828,7 +16885,7 @@ are read apart from any list that shows them, by `installedCloudLessons`
   again), never adds a git source, and writes only into the tutorial
   store's course folder and the lesson's new design (its starting designs
   copied as before). A package is unpacked only into its course's folder
-  (commands.md: no paths out of it, no links or special files, the
+  (reference/README.md: no paths out of it, no links or special files, the
   service's size limits).
 - **Logs** (ids only): `Cloud link from argument: cloud/tutorial
   publication <id> lesson extrude-block; parser: ok; policy: ask`,
@@ -17086,7 +17143,7 @@ Cylinder/Cone/Torus) still wants a real face.
 `cam/MainWindowCam.cpp` (the milling panels' *On the Sub-Spindle*),
 `cam/CamMachinesDialog.cpp` (the B head's clamp, the Sub-Spindle page),
 `cam/MainWindowCamStock.cpp` (the sub-spindle's live cuts in Simulate);
-the model's commands in `core/model-api/src/commands.md`, "CAM: live
+the model's commands in `core/model-api/src/reference/manufacturing.md`, "CAM: live
 tools on the sub-spindle"; the design in `docs/cam.md`, same title.
 
 - **Machines and Tools…**: Edit Machine… of a lathe shows *B Head Clamp*
@@ -17143,7 +17200,7 @@ and the Z-only control, the Sub-Spindle Zones page),
 operation panels' note), `cam/CamToolpaths.cpp` (`cam::mainAfterSub`),
 `browser/BrowserPanel.cpp` (the misplaced operation's row),
 `cam/MainWindowCamStock.cpp` (the sub-spindle's hits in Simulate); the
-model's commands in `core/model-api/src/commands.md`, "CAM: the
+model's commands in `core/model-api/src/reference/manufacturing.md`, "CAM: the
 sub-spindle's body, its moving zones and a Z-only control"; the design in
 `docs/cam.md`, same title.
 
@@ -17215,7 +17272,7 @@ piece, its far side the chain offset by the depth (as a sketch's Offset).
   Depth.* `load` sets Corners back from the feature (absent: Sharp).
   The preview runs the same definition.
 - **Model** (`core/model/src/features/rib.rs`, `normal_far`;
-  `commands.md` "rib, web"): the chain is offset in the sketch plane by
+  `reference/sweeps-surfaces.md` "rib, web"): the chain is offset in the sketch plane by
   the sketch's Offset (`mitcad_sketch::offset::compute`, and
   `compute_sharp` for Corners Sharp on lines and arcs, mitcad#1774's
   sharp corners) and sent to the kernel as `RibSpec::far`
@@ -17239,7 +17296,7 @@ turret's body), `cam/MainWindowCamStock.cpp` (`showCamSubSpindle`),
 `cam/MainWindowCam.cpp` (the scene), `cam/CamToolpaths.cpp`
 (`cam::subSpindleLines`, `cam::subSpindleFace`),
 `view/CamToolpathOverlay.cpp` (the lines); the model's commands in
-`core/model-api/src/commands.md`, "CAM: the sub-spindle drawn in
+`core/model-api/src/reference/manufacturing.md`, "CAM: the sub-spindle drawn in
 Simulate, the turret's body against it, its own profile"; the design in
 `docs/cam.md`, "The sub-spindle drawn, the turret's body and the
 sub-spindle's profile".
@@ -17287,7 +17344,7 @@ sub-spindle's profile".
 `cam/MainWindowCam.cpp` (the scene), `cam/CamToolpaths.cpp`
 (`cam::operationEntry`, `cam::zoneLines`, `cam::turretLines`, the tool's
 work point in `PlaybackPoint::work`), `view/CamToolpathOverlay.cpp` (the
-lines); the model's commands in `core/model-api/src/commands.md`, "CAM:
+lines); the model's commands in `core/model-api/src/reference/manufacturing.md`, "CAM:
 the zones and the turret drawn in Simulate, the turret against the main
 chuck and the fixed zones"; the design in `docs/cam.md`, "The zones and
 the turret drawn, the turret against the main chuck and the fixed zones".
@@ -17512,7 +17569,7 @@ thickness of their own; the rest keep the shell's.
   thickness. `describe` adds ", N face(s) at their own thickness" when
   there are any ("Added shell removing 1 face(s), 1 face(s) at their own
   thickness").
-- **Model** (`core/model/src/features/shell.rs`, `commands.md` "Shell:
+- **Model** (`core/model/src/features/shell.rs`, `reference/face-features.md` "Shell:
   faces with their own thickness"): `face_thicknesses`, each entry's
   values parameters of their own (`face_thicknesses[i].own_inside`, `.own_outside`: "Shell1 own_inside")
   after the shell's; the faces references renamed and found again as the
@@ -17554,7 +17611,7 @@ thickness of their own; the rest keep the shell's.
 
 GitHub mitcad/Mitcad#659: the lip's and groove's walls and the boss's ribs
 and hole as molded parts need them. The panel (`PlasticCommands.cpp`)
-writes the model's fields of commands.md (*Plastic part features*, *boss*
+writes the model's fields of reference/holes-machine-elements.md (*Plastic part features*, *boss*
 and *lip, groove*); a definition saved before them loads with every new
 field off and is built as before.
 
@@ -17601,7 +17658,7 @@ field off and is built as before.
 A drawing's Text and Note and a title block field may show the design's
 parameters: `{param:Length}` in their text stands for Length's value,
 which the model fills in whenever it draws the sheet and its exports
-(core/model-api/src/commands.md, "Parameters in drawings' texts"), so
+(core/model-api/src/reference/parameters.md, "Parameters in drawings' texts"), so
 Edit Parameters (on the drawing's bar) changes the sheet at once.
 
 - **Insert Parameter…** ends the standard context menu (a right-click,
@@ -17653,7 +17710,7 @@ drawn with `MAKER=ACME {param:Finish}`.
 ## Minimum Radius (mitcad#2518)
 
 The smallest radius of curvature of faces, kept like Draft Analysis
-(`core/model-api/src/commands.md` "Minimum radius analysis").
+(`core/model-api/src/reference/construction-measure.md` "Minimum radius analysis").
 
 - **Command** `inspect.min_radius` (Inspect group of the Solid tab, after
   Point Cloud Deviation; icon `min-radius`; `commands/InspectCommands.cpp`,
@@ -17703,7 +17760,7 @@ The smallest radius of curvature of faces, kept like Draft Analysis
   #c2188b Radius under 4 mm`.
 - **Model:** `core/model/src/document/analyses.rs` (`MinRadiusAnalysis`),
   the query in `core/model-api/src/print.rs` (`MinRadiusOps`), the kernel's
-  `face_curvatures` (`core/cpp/bridge/min_radius.cpp`); `commands.md`
+  `face_curvatures` (`core/cpp/bridge/min_radius.cpp`); `reference/construction-measure.md`
   "Minimum radius analysis".
 - **Tests:** `app/tests/min_radius_analysis.cpp` (the definition, the
   query, the log line, the result area's words, the overlay's marker,
@@ -17723,7 +17780,7 @@ The smallest radius of curvature of faces, kept like Draft Analysis
 ## Isoparametric Curve (mitcad#2522)
 
 A face's u or v curve as a 3D curve that follows the face (the model's
-`isoparametric_curve`, `core/model-api/src/commands.md`, "Isoparametric
+`isoparametric_curve`, `core/model-api/src/reference/sketch-3d.md`, "Isoparametric
 Curve").
 
 - **Isoparametric Curve** (`solid.isoparametric_curve`, the SOLID tab's
@@ -17895,7 +17952,7 @@ and measured again whenever the model changes, with a clearance.
   12.5); legend MinDistance1: #d02020 Closer than the clearance, 6 mm`.
 - **Model:** `core/model/src/document/analyses.rs`
   (`MinimumDistanceAnalysis`, `Document::minimum_distance_check`), the
-  query in `core/model-api/src/min_distance.rs`; `commands.md` "Minimum
+  query in `core/model-api/src/min_distance.rs`; `reference/construction-measure.md` "Minimum
   distance".
 - **Tests:** `app/tests/minimum_distance.cpp` (the picks of a selection
   and back, the definition and its clearance, the query and its error,
@@ -17930,7 +17987,7 @@ nothing.
   1 to 1000). The picks become the query's `bodies`, per body and
   occurrence in the order first picked (`continuityBodies`,
   `commands/ContinuityAnalysis.cpp`).
-- **Query:** one `edge_continuity` (core/model-api commands.md
+- **Query:** one `edge_continuity` (core/model-api reference/construction-measure.md
   "Continuity analysis") with the settings; its `error` (a body gone, an
   edge or face no longer on the body) in words (`userText`).
 - **Result area** (`continuityText`): "Within a gap of 0.01 mm, an angle
@@ -18074,7 +18131,7 @@ faces of other bodies.
   `core/model/src/surface_analysis.rs` (the stripes, the curvature
   values), the kernel's `surface_samples` and `face_isocurves`
   (`core/cpp/bridge/surface_quality.cpp`), the query in
-  `core/model-api/src/surface_quality.rs`; `commands.md` "Surface quality
+  `core/model-api/src/surface_quality.rs`; `reference/construction-measure.md` "Surface quality
   analyses".
 - **Tests:** `app/tests/surface_analysis.cpp` (the definitions, the query,
   the scale's colors and words, the log lines, the result area, the
@@ -18115,7 +18172,7 @@ inflection point (where the bend changes sides).
   inspection), and sketch mode draws with them.
 - **Query:** one `curvature_comb` with the picks (each with its
   occurrence) and the two values (`commands/CurvatureComb.cpp`,
-  `curvatureCombQuery`); `commands.md` "Curvature comb".
+  `curvatureCombQuery`); `reference/construction-measure.md` "Curvature comb".
 - **Result:** the rows *Curves*, *Inflections* (the main one) and
   *Smallest radius* (the tightest bend, in the design's unit); an item the
   model could not comb (a sketch on a curved face) is named in the text.
@@ -18157,7 +18214,7 @@ inflection point (where the bend changes sides).
 ## Nest Flat Patterns and the cutting program (mitcad#2553)
 
 GitHub mitcad/Mitcad#732; the model's side in
-`core/model-api/src/commands.md`, *Cutting a cut sheet with a plasma
+`core/model-api/src/reference/manufacturing.md`, *Cutting a cut sheet with a plasma
 torch*, and `docs/cam.md`, *Sheet cutting*. Code:
 `MainWindowMake.cpp` (`nestFlatPatterns`),
 `drawings/NestFlatPatternsDialog.cpp`, `drawings/CutSheetCutting.cpp`
@@ -18226,7 +18283,7 @@ commands).
   onto the Bracket said as an overlap, Cutting Program… stating it with
   Save Program… disabled; dragged back, Show Cutting Paths drawing four
   loops and the program written, its hole as `G3` arcs and no `G2`); the
-  model's and the program's in `commands.md` and `docs/cam.md`.
+  model's and the program's in `reference/manufacturing.md` and `docs/cam.md`.
 
 ## Accessibility Analysis (mitcad#2638)
 
@@ -18312,7 +18369,7 @@ kept like Draft Analysis.
 - **Model:** `core/model/src/accessibility.rs` (the rays and balls on the
   meshes), `core/model/src/document/accessibility_analyses.rs`
   (`AccessibilityAnalysis`), the query in
-  `core/model-api/src/accessibility.rs`; `commands.md` "Accessibility
+  `core/model-api/src/accessibility.rs`; `reference/construction-measure.md` "Accessibility
   analysis".
 - **Tests:** `app/tests/accessibility_analysis.cpp` (the definition for
   each method, the query, the log line, the result area's words and
@@ -18336,7 +18393,7 @@ kept like Draft Analysis.
 ## Midsurface (mitcad#2643)
 
 The mid-surface of a thin-walled solid as a new surface body (the
-model's `midsurface`, `core/model-api/src/commands.md`, "Midsurface").
+model's `midsurface`, `core/model-api/src/reference/sweeps-surfaces.md`, "Midsurface").
 
 - **Midsurface** (`surface.midsurface`, the SURFACE tab's Create group
   after Offset Surface, and a second place in the SOLID tab's Create
@@ -18367,7 +18424,7 @@ model's `midsurface`, `core/model-api/src/commands.md`, "Midsurface").
 `app/browser/ReplaceComponentDialog.cpp`, opened by
 `BrowserController::openReplaceComponent`) swaps a component for a design
 file or another component of the design, through the model's
-`replace_component` (`core/model-api/src/commands.md`, "Replace
+`replace_component` (`core/model-api/src/reference/linked-designs.md`, "Replace
 Component"). Its home is the SOLID tab's ASSEMBLE group, after New
 Component; the search finds it also as `swap`, `substitute`, `exchange`,
 `new version` and `replace part`. Also in the context menu of a
@@ -18598,7 +18655,7 @@ while the design changes.
   Bodies is gone: remove it from the list`, `Edited analysis Interference1`.
 - **Model:** `core/model/src/document/analyses.rs`
   (`InterferenceAnalysis`, `InterferenceBody`, `AnalysisDef::is_drawn`),
-  the `interference` query's `name`; `commands.md` "Interference checks
+  the `interference` query's `name`; `reference/assemblies.md` "Interference checks
   kept in the document (mitcad#2664)" and "Interference where the design
   places the bodies (mitcad#2685)".
 - **Tests:** `tools/ui-interference-check-test.sh` (Windows
@@ -18618,7 +18675,7 @@ while the design changes.
   deleted, its gone pick marked and said, removed with ✕, Body3 picked,
   and kept (the file's bodies checked). `tools/ui-inspect-test.sh` closes
   its Interference with Esc, keeping nothing. The model's tests in
-  `commands.md`.
+  `reference/construction-measure.md`.
 
 ## Parameter forms (mitcad#2691)
 
@@ -18775,7 +18832,7 @@ words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
 ## Split for Print Bed
 
 mitcad#2691 (`commands/SplitForBedCommands.cpp`; the model's
-`split_for_bed`, `core/model-api/src/commands.md` "Split for the print
+`split_for_bed`, `core/model-api/src/reference/solid-features.md` "Split for the print
 bed"): a body larger than the printer's bed cut into pieces that each fit
 it, joined by connectors of MitCad's own design. A feature command on 3D
 Print's Prepare group after Print Analysis (`make.split_for_bed`, icon
@@ -18819,7 +18876,7 @@ feature with the same icon.
   model's `cuts`, by MCP or a script) is not edited in the panel, which
   has no fields for them (`canEdit`).
 - **Print plates:** the alike pieces and pins print as copies of the first
-  of them on the first plate (commands.md, *Split for the print bed*):
+  of them on the first plate (reference/printing.md, *Split for the print bed*):
   the `print_plates` query lists the first once with its
   `count`, and the Plates… window's note of the placements on no plate
   counts each copy (`MainWindowPlates.cpp`).
@@ -18829,7 +18886,7 @@ feature with the same icon.
   information's sizes and the Height limit are of the body as it prints;
   the pieces and pins take the body's orientation as a direction, by which
   the plates and Export on the bed lay them, and a piece's own replaces it
-  (commands.md, *Split for the print bed*).
+  (reference/printing.md, *Split for the print bed*).
 
 ## Table Pattern (mitcad#2691)
 
@@ -18939,7 +18996,7 @@ bullets below are mitcad#2690's.
 A design with components and configuration rows is linked with its
 components in one of its rows (model: `insert_component`'s `config`,
 `set_component_parameters` and the `components` query's `link_options`,
-[commands.md](../core/model-api/src/commands.md)).
+[reference/README.md](../core/model-api/src/reference/README.md)).
 
 - **Insert Component** (`askLinked`, `insertLinkDialog`): before it asks,
   `MainWindow::insertComponent` reads the file's `link_parts` query (once;
@@ -19150,7 +19207,7 @@ The words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
 
 Every face of bodies colored by the wall thickness behind it, the walls
 under a minimum and over a maximum marked, kept like Draft Analysis
-(`core/model-api/src/commands.md` "Thickness analysis").
+(`core/model-api/src/reference/construction-measure.md` "Thickness analysis").
 
 - **Command** `inspect.thickness_analysis` (Inspect group of the Solid
   tab, after Minimum Distance; icon `thickness-analysis`;
@@ -19219,7 +19276,7 @@ under a minimum and over a maximum marked, kept like Draft Analysis
 - **Model:** `core/model/src/print_analysis.rs` (`thickness_map`),
   `core/model/src/document/thickness_analysis.rs` (`ThicknessAnalysis`,
   the Plastic Rules' limits), the query in `core/model-api/src/print.rs`
-  (`ThicknessOps`); `commands.md` "Thickness analysis".
+  (`ThicknessOps`); `reference/construction-measure.md` "Thickness analysis".
 - **Tests:** `app/tests/thickness_analysis.cpp` (the definition, the
   query, the log line, the result area's words, the scale's colors, the
   overlay's pieces, markers and legend and its log, the hover's pick),
@@ -19239,7 +19296,7 @@ under a minimum and over a maximum marked, kept like Draft Analysis
 ## Missing files of an assembly (mitcad#2658)
 
 An `.iam` import's referenced files that are not where the assembly saved
-them (the model's `import_iam`, commands.md ".iam import" and "Missing
+them (the model's `import_iam`, reference/import-export.md ".iam import" and "Missing
 files of an .iam import"):
 
 - **Before the import** (File › Open and Import, which ask; `F3dImport`
@@ -19402,7 +19459,7 @@ Depth two, which left the diameters' text a sliver.
 
 `library/LibraryManager.*`, `library/GroupPicker.*`,
 `cloud/CloudLibraryData.*`, `files/MainWindowLibraryManager.cpp`; the
-model's side in commands.md, "Library Manager and the Community library";
+model's side in reference/linked-designs.md, "Library Manager and the Community library";
 the service's side is MitCad Cloud's review before publication and its
 curated Community tree (mitcad-cloud#89). A library of one's own is put
 together and sent to the Community library from one place. The unit sent
@@ -19692,7 +19749,7 @@ and the Z when a face was picked and worked them out only when it
 generated; the pitch, the diameter and the depth of a standard thread had
 to be looked up elsewhere. Now the face and the thread table fill visible
 values, each still to change before OK, and the panel sends what it shows
-(the model's side: [commands.md](../core/model-api/src/commands.md), the
+(the model's side: [reference/README.md](../core/model-api/src/reference/README.md), the
 section of the same name).
 
 - **Under Thread:** *Standard* (None, the default, or a standard of the
@@ -19720,7 +19777,7 @@ section of the same name).
   refuses it. Saved as `kind.tip_radius`, left out when empty, and filled
   in again when the operation is reopened.
 - **An operation made before** Insert Tip Radius keeps its program
-  (`kind.tip_corrected`, commands.md): without a standard its depth left
+  (`kind.tip_corrected`, reference/holes-machine-elements.md): without a standard its depth left
   empty is from the pitch alone whatever the tool's tip, on reopening, OK
   and Generate, and the placeholder says so, "Auto (0.05 mm not applied,
   T4)"; a radius typed takes up the correction (also once it is cleared
@@ -19773,7 +19830,7 @@ section of the same name).
   full-profile and a partial-profile tool, 0.05 mm typed and Thread
   Depth's placeholder following, without a standard too, below zero
   refused at the field, OK, Generate, reopened, cleared and saved without
-  it); the model's tests are listed in commands.md.
+  it); the model's tests are listed in reference/holes-machine-elements.md.
 
 ## The edited sketch's curves first in picks (mitcad#2729)
 
@@ -19946,8 +20003,8 @@ usability review of mitcad#2691's windows:
 ## Circuit boards (mitcad#2648)
 
 A printed circuit board's `.kicad_pcb` file comes in as a linked
-component with its footprints' components (`insert_board`, commands.md,
-"Circuit boards from .kicad_pcb files"; `files/MainWindowBoard.cpp`,
+component with its footprints' components (`insert_board`, reference/manufacturing.md,
+"Circuit boards"; `files/MainWindowBoard.cpp`,
 `files/BoardInsert.cpp`):
 
 - **Insert › Insert Board…** (`insert.board`, in the INSERT group after

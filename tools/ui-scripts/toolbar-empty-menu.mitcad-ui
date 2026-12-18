@@ -25,8 +25,8 @@ wait-idle
 mark
 context-menu-logged '^Ribbon free at ' keep-open
 wait-log '^Ribbon empty part right-clicked at '
-wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
-expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
+wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
+expect-popup-entries '^Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
 key Escape
 wait-idle
 
@@ -34,8 +34,8 @@ wait-idle
 mark
 context-menu-logged '^Ribbon page free at ' keep-open
 wait-log '^Ribbon empty part right-clicked at '
-wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
-expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
+wait-log '^Ribbon panel menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar[^|]* \| Reset Toolbar( \| - \| Browser \| Timeline( \| .*)?)?$'
+expect-popup-entries '^Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?( \| Browser \| Timeline( \| .*)?)?$'
 key Escape
 wait-idle
 
@@ -43,7 +43,7 @@ wait-idle
 mark
 context-menu-logged '^Ribbon tab SOLID at ' keep-open
 wait-log '^Ribbon tabs menu SOLID: '
-expect-popup-entries '^Solid \| Surface \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?$'
+expect-popup-entries '^Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| 3D Print \| Laser \| CNC \| Manage \| Customize Toolbar[^|]* \| Reset Toolbar( \(disabled\))?$'
 key Escape
 wait-idle
 expect-no-log '^Ribbon panel menu '

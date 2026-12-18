@@ -40,6 +40,8 @@ use super::thread::check_undercut_values;
 use super::thread::undercut::{
     ThreadUndercut, check_undercut_room, check_undercut_thread, ends_meet,
 };
+// How a modelled thread's grooves meet its undercut (mitcad#5242).
+use super::thread::undercut::UndercutGrooves;
 use super::thread_table::{ThreadData, ThreadStandard};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
@@ -763,6 +765,13 @@ impl<P> HoleDef<P> {
             && thread.ends.is_none()
         {
             thread.ends = Some(ends);
+        }
+        // Its undercut's `grooves` too (mitcad#5242).
+        if let Some(thread) = &mut self.thread
+            && thread.modeled
+            && let Some(undercut) = &mut thread.undercut
+        {
+            undercut.settle_grooves(UndercutGrooves::settled(ends));
         }
     }
 
@@ -2337,15 +2346,16 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             thread,
         } = self.hole_tool(ctx, uid, &positions, &participants)?;
         let sheet_body = match participants.as_slice() {
-            [(body, _)] => Some(*body),
+            [(body, shape)] => Some((*body, shape.clone())),
             _ => None,
         };
         if let (Some(scope), Some(discovery)) = (scope, discovery) {
             return scope.apply(ctx, discovery, tool);
         }
-        if let (Some(depth), Some(body)) = (sheet_depth, sheet_body)
-            && let Some(mut output) =
-                crate::sheet::folded::cut::hole_cut(ctx, body, &positions, diameter, depth)?
+        if let (Some(depth), Some((body, shape))) = (sheet_depth, sheet_body)
+            && let Some(mut output) = crate::sheet::folded::cut::hole_cut(
+                ctx, body, &shape, &tool, &positions, diameter, depth,
+            )?
         {
             output.tool = Some(tool);
             return Ok(output);
@@ -2495,6 +2505,9 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                         radius: size.radius,
                         angle: size.angle,
                         ends: vec![ends_at; faces.len()],
+                        // (Its grooves as cut before, mitcad#5242.)
+                        flat_ends: thread.modeled
+                            && thread.undercut.as_ref().is_some_and(|u| u.flat_grooves()),
                     })
                 }
                 None => None,

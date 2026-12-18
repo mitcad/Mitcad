@@ -737,7 +737,7 @@ every entity outright, the others as `inferred`, and keeps a datum only
 where it lies where the file has it (planes: normal and distance; points;
 axes: line and direction, the reverse direction as a second candidate).
 A planar face is its whole plane for the point of an axis perpendicular to
-it (`commands.md`), so that a point off the face projects as the original
+it (`reference/README.md`), so that a point off the face projects as the original
 does. New plane definition `offset_through_point`.
 
 On the 27 designs of both private corpora that hold the planes left fixed,
@@ -1348,7 +1348,8 @@ A text on a path: below.
 
 A text's path constraint is a class of its own (`9D30FCDC`, a subclass of
 the constraint class) that keeps, between its root part and its sketch
-reference, the text again (after a `u8 1` from class version 1), a `u32`
+reference, the text again (after a `u8` 1 or 0 from class version 1,
+below), a `u32`
 character count and per character `u32 16` and a row-major 4×4 matrix: the
 character's placement in the sketch (cm), its x axis the baseline's
 direction, its y axis the character's up, its translation the pen moved up
@@ -1400,4 +1401,22 @@ middle side (4 mm here; `geometry/src/removed.cpp`), then as before: about
 10 s, and both holes parametric. An open path below its text and a path turning clockwise
 about the sketch normal are not in the test files; the side and the swap
 follow the same rule, the start of an arc is its own.
+
+A reported bevel jig (mitcad#5379, GitHub mitcad/Mitcad#1731, content id
+ba088185) has two labels along straight construction lines, `TOP 35°`
+(seven characters) and `BOTTOM 25°` (ten), each engraved by an extrude
+cut. Their path constraints have an attribute (`EntityGenesis`, a
+`uint64`) and then the byte 0, not 1, before the text: the per-character
+part did not read for either. The constraint reader then looked for the
+sketch reference within 1 000 bytes of the roles: the shorter label's lay
+997 bytes on, the longer one's 1 393, so "label bottom" came in without
+its text (`left out: 1 × constraint type not decoded`), its cut had no
+profile and fell back to the stored bodies at the end of the timeline,
+which masked every edit before it. The part now takes the byte 0 or 1
+before the text (what it says is not known: both labels read above their
+lines by the order of their matrices), and a text's path constraint looks
+for the sketch in its whole record where the part does not read. The
+replay names a text it cannot place among the sketch's items left out
+(`a text along a path whose path is not decoded`, `a text without a
+position`), where before it left it out without a word.
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Options of inserted components in commands and queries (mitcad#801;
-//! `commands.md`, "Options of inserted components"): the answer of
+//! `reference/parameters.md`, "Options of inserted components"): the answer of
 //! `set_component_parameters`, the `configure` query of a component, and
 //! what `library_parts` and `parts_list` say of a component with options.
 

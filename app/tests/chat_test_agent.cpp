@@ -25,7 +25,10 @@
 //              account error; with "slowly" it waits for account-go.png;
 //              the account check's probe fails for the network instead
 //              while network-down.png is there and network-up.png not
-//   otherwise  a plain answer naming what came with the message
+//   otherwise  a plain answer naming what came with the message; while the
+//              work folder has chat-reply.txt (the Korean round trip,
+//              mitcad#4011) that file's text, an empty line and the
+//              message's own text, for every agent below too (roundTrip)
 //
 // It records each start's arguments (chat-starts.jsonl) and each message's
 // text, context and pictures (chat-messages.jsonl) in the work folder, and
@@ -82,6 +85,7 @@
 // script's output in terminal-output.txt, and ends no sooner than 3 s
 // after it started: later than MitCad's "returned at once" (2 s), so that
 // its end is the terminal's end.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -224,10 +228,60 @@ int testTerminal(const QStringList& args) {
   return ran && shell.exitStatus() == QProcess::NormalExit ? shell.exitCode() : 1;
 }
 
+// The Korean round trip (mitcad#4011, tools/ui-chat-hangul-test.py): while
+// the work folder has chat-reply.txt, a message that none of the words
+// above starts is answered with that file's text (UTF-8), an empty line and
+// the message's own text as it came; every answer is streamed in pieces of
+// three UTF-16 units (a piece may end between the jamo of a decomposed
+// syllable), and every line of output is written in two parts split inside
+// the UTF-8 bytes of its first character that is not ASCII, a moment apart,
+// so that the reader has to join bytes before it reads characters.
+bool roundTrip() { return QFileInfo::exists(QDir(work()).filePath(QStringLiteral("chat-reply.txt"))); }
+
+QString roundTripReply(const QString& text) {
+  QFile file(QDir(work()).filePath(QStringLiteral("chat-reply.txt")));
+  if (!file.open(QIODevice::ReadOnly)) {
+    return text;
+  }
+  return QString::fromUtf8(file.readAll()) + QStringLiteral("\n\n") + text;
+}
+
+// An answer's streamed pieces: its two halves, or for the round trip pieces
+// of three UTF-16 units (a surrogate pair kept whole).
+QStringList streamPieces(const QString& text) {
+  if (!roundTrip()) {
+    const qsizetype half = text.size() / 2;
+    return {text.left(half), text.mid(half)};
+  }
+  QStringList pieces;
+  for (qsizetype at = 0; at < text.size();) {
+    qsizetype length = std::min<qsizetype>(3, text.size() - at);
+    if (at + length < text.size() && text.at(at + length - 1).isHighSurrogate()) {
+      ++length;
+    }
+    pieces << text.mid(at, length);
+    at += length;
+  }
+  return pieces;
+}
+
 void emitLine(const QJsonObject& message) {
-  const QByteArray line = QJsonDocument(message).toJson(QJsonDocument::Compact);
-  std::fwrite(line.constData(), 1, static_cast<std::size_t>(line.size()), stdout);
-  std::fputc('\n', stdout);
+  const QByteArray line = QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+  qsizetype split = 0;
+  if (roundTrip()) {
+    // Right after the lead byte of the first character of several bytes.
+    for (qsizetype at = 0; at + 1 < line.size() && split == 0; ++at) {
+      if ((static_cast<unsigned char>(line.at(at)) & 0xC0) == 0xC0) {
+        split = at + 1;
+      }
+    }
+  }
+  if (split > 0) {
+    std::fwrite(line.constData(), 1, static_cast<std::size_t>(split), stdout);
+    std::fflush(stdout);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  std::fwrite(line.constData() + split, 1, static_cast<std::size_t>(line.size() - split), stdout);
   std::fflush(stdout);
 }
 
@@ -331,9 +385,8 @@ public:
     emitLine({{QStringLiteral("type"), QStringLiteral("stream_event")},
               {QStringLiteral("event"), QJsonObject{{QStringLiteral("type"), QStringLiteral("message_start")},
                                                     {QStringLiteral("message"), QJsonObject{{QStringLiteral("id"), id}}}}}});
-    // The text in two pieces, then the whole message.
-    const qsizetype half = text.size() / 2;
-    const QStringList pieces{text.left(half), text.mid(half)};
+    // The text in pieces (two, or the round trip's), then the whole message.
+    const QStringList pieces = streamPieces(text);
     for (const QString& piece : pieces) {
       emitLine({{QStringLiteral("type"), QStringLiteral("stream_event")},
                 {QStringLiteral("event"),
@@ -622,6 +675,10 @@ int printMode(const QStringList& args) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
       }
       conversation.end(true, QStringLiteral("error_during_execution"), QStringLiteral("Interrupted by the user."));
+    } else if (roundTrip()) {
+      const QString reply = roundTripReply(text);
+      conversation.answer(reply);
+      conversation.end(false, QStringLiteral("success"), reply);
     } else {
       if (text == QStringLiteral("second follow-up without view")) {
         emitLine({{QStringLiteral("type"), QStringLiteral("system")},
@@ -780,8 +837,7 @@ public:
   void answer(const QString& text) {
     ++m_items;
     const QString item = QStringLiteral("msg_%1").arg(m_items);
-    const qsizetype half = text.size() / 2;
-    const QStringList pieces{text.left(half), text.mid(half)};
+    const QStringList pieces = streamPieces(text);
     for (const QString& piece : pieces) {
       notify(QStringLiteral("item/agentMessage/delta"), {{QStringLiteral("threadId"), m_thread},
                                                         {QStringLiteral("turnId"), m_turn},
@@ -861,7 +917,8 @@ private:
 };
 
 // The thread's configuration as MitCad must give it: its bridge as the only
-// MCP server (with the chat's marker), Codex's own tools off with the keys
+// MCP server that starts (with the chat's marker; the user's own servers
+// turned off, mitcad#5208), Codex's own tools off with the keys
 // the current Codex knows (none it dropped), nothing asked.
 bool expectedThread(const QJsonObject& params, QString* program, QStringList* arguments) {
   const QJsonObject config = params.value(QStringLiteral("config")).toObject();
@@ -881,7 +938,18 @@ bool expectedThread(const QJsonObject& params, QString* program, QStringList* ar
       return false;
     }
   }
-  return servers.size() == 1 && !program->isEmpty() && arguments->contains(QStringLiteral("--chat-session")) &&
+  // The user's own servers (CODEX_HOME's config.toml) are there only turned
+  // off, each with its own table (mitcad#5208).
+  for (auto other = servers.begin(); other != servers.end(); ++other) {
+    const QJsonObject table = other.value().toObject();
+    if (other.key() != QStringLiteral("mitcad") &&
+        (table.value(QStringLiteral("enabled")) != QJsonValue(false) ||
+         (!table.contains(QStringLiteral("command")) && !table.contains(QStringLiteral("url"))))) {
+      return false;
+    }
+  }
+  return servers.contains(QStringLiteral("mitcad")) && !program->isEmpty() &&
+         arguments->contains(QStringLiteral("--chat-session")) &&
          params.value(QStringLiteral("approvalPolicy")).toString() == QStringLiteral("never") &&
          config.value(QStringLiteral("web_search")).toString() == QStringLiteral("disabled") &&
          config.value(QStringLiteral("sandbox_mode")).toString() == QStringLiteral("read-only") &&
@@ -969,6 +1037,16 @@ int appServer(const QStringList& args) {
         status.insert(QStringLiteral("error"), QStringLiteral("test agent: the bridge did not start"));
       }
       notify(QStringLiteral("mcpServer/startupStatus/updated"), status);
+      // A server of Codex's own that the thread did not turn off
+      // (mitcad#5208): the panel names it once per conversation.
+      if (QFileInfo::exists(QDir(work()).filePath(QStringLiteral("codex-other-server")))) {
+        for (const char* state : {"starting", "ready"}) {
+          notify(QStringLiteral("mcpServer/startupStatus/updated"),
+                 {{QStringLiteral("name"), QStringLiteral("codex_apps")},
+                  {QStringLiteral("threadId"), thread},
+                  {QStringLiteral("status"), QString::fromLatin1(state)}});
+        }
+      }
     } else if (method == QStringLiteral("turn/start")) {
       ++turns;
       const QString turnId = QStringLiteral("turn_%1").arg(turns);
@@ -1057,6 +1135,9 @@ int appServer(const QStringList& args) {
           reply(interrupt, QJsonObject());
         }
         turn.end(QStringLiteral("interrupted"), QString());
+      } else if (roundTrip()) {
+        turn.answer(roundTripReply(text));
+        turn.end(QStringLiteral("completed"), QString());
       } else {
         const QString answer = QStringLiteral("Hello from the test agent: %1 characters of context, %2 picture(s).")
                                    .arg(context.size())
@@ -1121,8 +1202,7 @@ public:
       : m_session(std::move(session)), m_bridge(bridge), m_inbox(inbox), m_next(next) {}
 
   void answer(const QString& text) {
-    const qsizetype half = text.size() / 2;
-    const QStringList pieces{text.left(half), text.mid(half)};
+    const QStringList pieces = streamPieces(text);
     for (const QString& piece : pieces) {
       acpUpdate(m_session, {{QStringLiteral("sessionUpdate"), QStringLiteral("agent_message_chunk")},
                             {QStringLiteral("content"), acpText(piece)}});
@@ -1397,6 +1477,9 @@ int acpAgent(const QStringList& args) {
           return candidate.value(QStringLiteral("method")).toString() == QStringLiteral("session/cancel");
         }, 60000, &cancel);
         stopped(asked ? QStringLiteral("cancelled") : QStringLiteral("end_turn"));
+      } else if (roundTrip()) {
+        turn.answer(roundTripReply(text));
+        stopped(QStringLiteral("end_turn"));
       } else {
         turn.answer(QStringLiteral("Hello from the test agent: %1 characters of context, %2 picture(s).")
                         .arg(context.size())

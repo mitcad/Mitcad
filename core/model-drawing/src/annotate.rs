@@ -52,7 +52,7 @@ use super::compose::{
 use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line, elbowed};
 // Arrows outside a small circle and by choice (mitcad#4120).
 use super::compose::too_short_for_arrows;
-use super::sheet::{Anchor, Group, Item, Pen, text_width};
+use super::sheet::{Anchor, Group, Item, Pen, text_width, text_width_in};
 // Edge break symbols (mitcad#3793).
 pub use super::edge_break::EDGE_BREAK_SHIFT;
 use mitcad_model::Characteristic;
@@ -227,6 +227,13 @@ pub struct BodyGeometry {
     /// round outside or a bore), by the face, in its own coordinates: how
     /// far such a face reaches along its axis and round it.
     pub round_ends: Vec<(FaceName, Vec<Vec3>)>,
+    /// Points along each of its edges that is no line and no circle, by
+    /// the edge, in its own coordinates, in order along the edge, its ends
+    /// among them (mitcad#5409: a bend's edge where a cut wrapped over the
+    /// bend meets it, which a view along the bend sees as the bend's
+    /// circle, [`curve_seen_as_circle`]). Empty where the kernel does not
+    /// sample them.
+    pub curve_points: Vec<(EdgeName, Vec<Vec3>)>,
 }
 
 /// A curved face that is no cylinder (mitcad#1909): its name (and its
@@ -742,6 +749,124 @@ pub fn seen_curve(
     }
 }
 
+/// How near the points along a curve that is no line and no circle must
+/// lie to a circle, seen along a view's eye, for the view to see the curve
+/// as that circle, mm: the import's geometric tolerance (mitcad#224).
+pub const ON_CIRCLE_TOLERANCE: f64 = 0.01;
+
+/// How far round a circle the points of a curve must go for the view to
+/// see the curve as the circle they fit when it bounds no round face that
+/// gives the circle (radians, about 6 degrees): a curve that is nearly
+/// straight fits a very large circle within [`ON_CIRCLE_TOLERANCE`]
+/// without being round.
+const LEAST_FITTED_TURN: f64 = 0.1;
+
+/// A curve that is no line and no circle, seen along `eye`, as the circle
+/// it lies on in the view (mitcad#5409: where a cut wrapped over a bend
+/// meets the bend's round face, the kernel gives a curve that is no
+/// circle, yet a view along the bend sees it on the bend's circle): a
+/// circle at right angles to the eye through the curve's first point,
+/// going round as the curve does from its first point to its last (all the
+/// way round where it closes or turns a whole turn), so that a view sees
+/// it end on ([`seen_curve`]) where it sees the curve.
+///
+/// `points`: along the curve in order, its ends among them. `rounds`: the
+/// round faces the curve bounds, each a point of its axis, its unit axis
+/// and its radius. The circle is the first round face's whose axis lies
+/// along the eye, when every point lies within [`ON_CIRCLE_TOLERANCE`] of
+/// it in the view: its own radius. Else, with three points or more, the
+/// circle that fits them best when they all lie that near it and go round
+/// it [`LEAST_FITTED_TURN`] at least. None otherwise: the view sees the
+/// curve as before (its chord).
+pub fn curve_seen_as_circle(
+    points: &[Vec3],
+    rounds: &[(Vec3, Vec3, f64)],
+    eye: Vec3,
+) -> Option<CurveGeometry> {
+    let e = mitcad_vec3::unit(eye)?;
+    let p0 = *points.first()?;
+    // Into the plane through the first point at right angles to the eye.
+    let flat = |p: Vec3| {
+        mitcad_vec3::sub(
+            p,
+            mitcad_vec3::scale(e, mitcad_vec3::dot(mitcad_vec3::sub(p, p0), e)),
+        )
+    };
+    let seen: Vec<Vec3> = points.iter().map(|p| flat(*p)).collect();
+    let on = |center: Vec3, radius: f64| {
+        seen.iter()
+            .all(|q| (mitcad_vec3::distance(*q, center) - radius).abs() <= ON_CIRCLE_TOLERANCE)
+    };
+    for (origin, axis, radius) in rounds {
+        let along =
+            mitcad_vec3::unit(*axis).is_some_and(|a| mitcad_vec3::dot(a, e).abs() > 1.0 - 1e-6);
+        if along && *radius > ON_CIRCLE_TOLERANCE && on(flat(*origin), *radius) {
+            return circle_round(&seen, flat(*origin), *radius, e);
+        }
+    }
+    if seen.len() < 3 {
+        return None;
+    }
+    let (x, y) = face_axes(e);
+    let local: Vec<P2> = seen
+        .iter()
+        .map(|q| {
+            let d = mitcad_vec3::sub(*q, p0);
+            [mitcad_vec3::dot(d, x), mitcad_vec3::dot(d, y)]
+        })
+        .collect();
+    let (c, radius, turn) = super::convention::fitted_circle(&local, ON_CIRCLE_TOLERANCE)?;
+    if turn < LEAST_FITTED_TURN {
+        return None;
+    }
+    let center = mitcad_vec3::add(
+        p0,
+        mitcad_vec3::add(mitcad_vec3::scale(x, c[0]), mitcad_vec3::scale(y, c[1])),
+    );
+    circle_round(&seen, center, radius, e)
+}
+
+/// The circle about `center` (at right angles to the unit eye `e`) that
+/// points in its plane go round, in order: from the first to the last, its
+/// normal the eye or against it as they turn; its start and its end one
+/// point where they close or turn all the way round. None where they do
+/// not turn.
+fn circle_round(seen: &[Vec3], center: Vec3, radius: f64, e: Vec3) -> Option<CurveGeometry> {
+    let (first, last) = (*seen.first()?, *seen.last()?);
+    let turn: f64 = seen
+        .windows(2)
+        .map(|w| {
+            let (u, v) = (
+                mitcad_vec3::sub(w[0], center),
+                mitcad_vec3::sub(w[1], center),
+            );
+            mitcad_vec3::dot(mitcad_vec3::cross(u, v), e).atan2(mitcad_vec3::dot(u, v))
+        })
+        .sum();
+    if turn.abs() < 1e-9 {
+        return None;
+    }
+    let rim = |q: Vec3| {
+        let d = mitcad_vec3::unit(mitcad_vec3::sub(q, center))?;
+        Some(mitcad_vec3::add(center, mitcad_vec3::scale(d, radius)))
+    };
+    let start = rim(first)?;
+    let closed = turn.abs() >= TAU - 1e-9
+        || (turn.abs() > PI && mitcad_vec3::distance(first, last) <= ON_CIRCLE_TOLERANCE);
+    let end = if closed { start } else { rim(last)? };
+    Some(CurveGeometry::Circle {
+        center,
+        normal: if turn > 0.0 {
+            e
+        } else {
+            mitcad_vec3::scale(e, -1.0)
+        },
+        radius,
+        start,
+        end,
+    })
+}
+
 // --- Words ---------------------------------------------------------------
 
 /// A dimension's value in words as #702's engine writes it: the main text
@@ -1180,7 +1305,11 @@ pub fn ordinate_axes(annotation: &ViewAnnotation) -> (P2, P2) {
 
 /// The direction (unit, view) a linear dimension measures along, and
 /// whether its picks are parallel lines; a horizontal or vertical one's
-/// as turned with its view (`turn`, degrees).
+/// as turned with its view (`turn`, degrees). Parallel to Edge and
+/// Perpendicular to Edge (mitcad#5429) take their reference edge as the
+/// view sees it after the two picks (`seen[2]`, as
+/// [`seen_with_reference`] adds it): along it or square to it, so they
+/// follow the model and the view without a turn of their own.
 pub fn linear_axes(
     along: Option<Along>,
     turn: Option<f64>,
@@ -1203,7 +1332,49 @@ pub fn linear_axes(
                 .map(|d| (false, d))
                 .ok_or_else(|| "the picks lie on one point".to_owned())
         }
+        Some(by @ (Along::ParallelToEdge | Along::PerpendicularToEdge)) => {
+            let edge = reference_direction(seen)?;
+            Ok((
+                false,
+                if by == Along::ParallelToEdge {
+                    edge
+                } else {
+                    perp(edge)
+                },
+            ))
+        }
     }
+}
+
+/// The direction (unit, view) of a linear dimension's reference edge
+/// (mitcad#5429): the straight line the view sees after its two picks;
+/// why not, when there is none or it is seen end on.
+pub fn reference_direction(seen: &[Seen]) -> Result<P2, String> {
+    match seen.get(2) {
+        Some(Seen::Line(a, b)) => vec2::unit(sub2(*b, *a)).ok_or_else(|| {
+            "the reference edge is seen end on: it sets no direction in this view".to_owned()
+        }),
+        Some(_) => Err(
+            "the reference edge is not straight in this view: only a straight edge sets the \
+             direction"
+                .to_owned(),
+        ),
+        None => Err(
+            "the dimension has no reference edge to measure parallel or perpendicular to"
+                .to_owned(),
+        ),
+    }
+}
+
+/// What its view sees of an annotation's picks (`seen`, in their order)
+/// with what it sees of its reference edge (`reference`, mitcad#5429)
+/// after them, as [`linear_axes`] takes them: the picks alone for an
+/// annotation without one.
+pub fn seen_with_reference(mut seen: Vec<Seen>, reference: Option<Seen>) -> Vec<Seen> {
+    if let Some(r) = reference {
+        seen.push(r);
+    }
+    seen
 }
 
 /// The corner of two straight edges and the unit rays from it to their
@@ -2910,12 +3081,70 @@ fn is_plain_center(annotation: &ViewAnnotation) -> bool {
     annotation.reach.is_zero() && annotation.pattern.is_none()
 }
 
+/// The straight line a pick is drawn as (view mm): a straight edge or a
+/// cut line's piece, and a circle or an arc seen edge on (from the side),
+/// across the reach it is drawn over; None for the rest.
+fn drawn_straight(s: &Seen) -> Option<(P2, P2)> {
+    match *s {
+        Seen::Line(a, b) => Some((a, b)),
+        Seen::Circle {
+            center,
+            radius,
+            end_on: false,
+            across,
+            arc,
+        } => {
+            let (low, high) = arc.unwrap_or((-radius, radius));
+            Some((
+                add2(center, mul2(across, low)),
+                add2(center, mul2(across, high)),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// How far apart two parallel drawn lines may lie and still be one line
+/// (view mm).
+const SAME_LINE: f64 = 1e-6;
+
+/// Two picks of a centerline as two parallel straight edges
+/// (mitcad#5416): where one or both are circles seen edge on, each as the
+/// line it is drawn as, when those lines are parallel and not one line (a
+/// turned part's end faces' rims seen from the side or in a section, and
+/// a straight edge or a cut line's piece beside one); None otherwise
+/// (two circles drawn on one line keep the line through their centres).
+pub fn edge_on_as_edges(seen: &[Seen]) -> Option<[Seen; 2]> {
+    let [p, q] = seen else {
+        return None;
+    };
+    let edge_on = |s: &Seen| matches!(s, Seen::Circle { end_on: false, .. });
+    if !edge_on(p) && !edge_on(q) {
+        return None;
+    }
+    let (a1, b1) = drawn_straight(p)?;
+    let (a2, b2) = drawn_straight(q)?;
+    let d1 = vec2::unit(sub2(b1, a1))?;
+    let d2 = vec2::unit(sub2(b2, a2))?;
+    if vec2::cross(d1, d2).abs() > 1e-6 {
+        return None;
+    }
+    if vec2::cross(d1, sub2(mid(a2, b2), mid(a1, b1))).abs() <= SAME_LINE {
+        return None;
+    }
+    Some([Seen::Line(a1, b1), Seen::Line(a2, b2)])
+}
+
 fn centerline_of(
     g: &mut Group,
     annotation: &ViewAnnotation,
     seen: &[Seen],
     frame: &Frame<'_>,
 ) -> Result<(), String> {
+    // Circles seen edge on as the parallel lines they are drawn as
+    // (mitcad#5416).
+    let edges = edge_on_as_edges(seen);
+    let seen: &[Seen] = edges.as_ref().map_or(seen, |e| &e[..]);
     let scale = frame.map.scale;
     let rim = |s: &Seen| match *s {
         Seen::Circle {
@@ -3195,7 +3424,8 @@ pub fn pattern_span(centres: &[P2], center: P2) -> Option<(f64, f64)> {
 
 /// The line a centreline annotation draws (mitcad#1693), in the
 /// coordinates of its picks as the view sees them (view mm): a round
-/// face's axis; halfway between two parallel straight edges, over both;
+/// face's axis; halfway between two parallel straight edges, over both
+/// (circles seen edge on as the lines they are drawn as, mitcad#5416);
 /// through two centres, run on beyond each by a circle's radius there and
 /// `beyond` more. None where it draws no straight line (a curved slot's
 /// arc, picks it refuses).
@@ -3209,6 +3439,10 @@ pub fn centerline_ends(seen: &[Seen], beyond: f64) -> Option<(P2, P2)> {
 /// in the picks' coordinates. None also where its ends would meet or
 /// pass one another (the sheet refuses to draw it).
 pub fn centerline_ends_reaching(seen: &[Seen], beyond: f64, more: [f64; 2]) -> Option<(P2, P2)> {
+    // As the sheet draws it: circles seen edge on as their drawn lines
+    // (mitcad#5416).
+    let edges = edge_on_as_edges(seen);
+    let seen: &[Seen] = edges.as_ref().map_or(seen, |e| &e[..]);
     let rim = |s: &Seen| match *s {
         Seen::Circle {
             radius,
@@ -4214,8 +4448,9 @@ pub fn group_bounds(g: &Group) -> Bounds {
                 angle,
                 anchor,
                 text,
+                face,
             } => {
-                let w = text_width(text, *height);
+                let w = text_width_in(text, *height, *face);
                 let along = [angle.cos(), angle.sin()];
                 let up = [-angle.sin(), angle.cos()];
                 let start = match anchor {
@@ -5356,6 +5591,7 @@ mod tests {
             angle,
             anchor,
             text,
+            ..
         } = item
         else {
             panic!("not a text: {item:?}");
@@ -5921,6 +6157,7 @@ mod tests {
             to: [10.0, 0.0],
             pen: SketchPen::from(SketchPenName::Thick),
             refs: Vec::new(),
+            rectangle: None,
         };
         line.check().unwrap();
         // In a view at 2:1 placed at (100, 50).
@@ -5972,6 +6209,7 @@ mod tests {
             to: [1.0, 1.0],
             pen: SketchPen::default(),
             refs: Vec::new(),
+            rectangle: None,
         };
         assert!(short.check().unwrap_err().contains("length"));
         let backwards = SketchItem::Arc {
@@ -6042,6 +6280,7 @@ mod tests {
             to: [10.0, 0.0],
             pen: SketchPen::new(PenWidth::Thin, PenPattern::Dashed),
             refs: Vec::new(),
+            rectangle: None,
         };
         let value = serde_json::to_value(&hidden).unwrap();
         assert_eq!(value["pen"], "hidden", "{value}");
@@ -6053,6 +6292,7 @@ mod tests {
             to: [10.0, 0.0],
             pen: SketchPen::new(PenWidth::Thick, PenPattern::Dashed),
             refs: Vec::new(),
+            rectangle: None,
         };
         let value = serde_json::to_value(&thick_dashed).unwrap();
         assert!(value.get("pen").is_none(), "{value}");
@@ -7218,3 +7458,7 @@ mod angle_run_on_tests;
 #[cfg(test)]
 #[path = "annotate_mirror_4781_tests.rs"]
 mod mirror_4781_tests;
+
+#[cfg(test)]
+#[path = "annotate_curve_circle_5409_tests.rs"]
+mod curve_circle_5409_tests;

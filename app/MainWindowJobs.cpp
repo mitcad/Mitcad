@@ -181,13 +181,16 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
   QPointer<QWidget> before;             // the window that had the input when it showed
   if (batch && batch->dialog) {
     dialog = batch->dialog.data();
+    // The cursor goes before the dialog shows: one of a longer busy step
+    // held still (an open, mitcad#5211) puts the arrow over the dialog
+    // when it shows (WaitCursor.hpp).
+    cursor.release();
     if (!dialog->isVisible()) {
       // Hidden for a question (pauseJobBatch).
       batch->before = QApplication::activeWindow();
       dialog->showProgress(stageNow(), job.control().progress(), timeShown());
       showDialog(dialog);
     }
-    cursor.release();
   }
   QEventLoop loop;
   // A wait ends when the worker is done, and when the dialog is due.
@@ -248,10 +251,12 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
         });
         dialog = own.get();
       }
+      // The dialog takes clicks; the cursor says so: it goes before the
+      // dialog shows, so that a longer busy step's guard held still (an
+      // open, mitcad#5211) puts the arrow over it (WaitCursor.hpp).
+      cursor.release();
       dialog->showProgress(stageNow(), job.control().progress(), timeShown());
       showDialog(dialog);
-      // The dialog takes clicks; the cursor says so.
-      cursor.release();
       qDebug().noquote() << QStringLiteral("Progress dialog shown: %1").arg(label);
     }
 #ifdef MITCAD_MACOS_NATIVE_UI
@@ -292,9 +297,15 @@ QJsonObject MainWindow::command(const QJsonObject& command) {
   Q_ASSERT(!m_viewer->isPainting());
   const QString name = command.value(QStringLiteral("cmd")).toString();
   // Every change of the document passes here: a read-only window
-  // (mitcad#89) refuses what would change the design.
-  if (windowReadOnly() && !m_writeAnyway && !readOnlyModelCommand(name)) {
-    throw ReadOnlyError(readOnlyReason().toStdString());
+  // (mitcad#89) refuses what would change the design, and so does the Mode
+  // Play, which keeps no change; the Mode Joints poses nothing
+  // (mitcad#5279).
+  if (keepsNoChange() && !m_writeAnyway && !readOnlyModelCommand(name)) {
+    throw ReadOnlyError(keepsNoChangeReason().toStdString());
+  }
+  if (!m_writeAnyway && (name == QLatin1String("pose_occurrence") || name == QLatin1String("pose_by_move")) &&
+      !posingRefusal().isEmpty()) {
+    throw ReadOnlyError(posingRefusal().toStdString());
   }
   QJsonObject answer = m_documentSession->command(command);
   // Edit in Place (mitcad#2321): what the command picked on the assembly,
@@ -322,9 +333,9 @@ bool MainWindow::modelPreviewAsync(const QByteArray& request, const QString& nam
 bool MainWindow::modelRuntimeCommandAsync(const QJsonObject& request, QObject* context, AsyncCompletion completion) {
   Q_ASSERT(!m_viewer->isPainting());
   const QString name = request.value(QStringLiteral("cmd")).toString();
-  // A read-only window: refused as command() refuses it, by the caller's
-  // command.
-  if (windowReadOnly() && !m_writeAnyway && !readOnlyModelCommand(name)) {
+  // A read-only window and the Mode Play (mitcad#5279): refused as
+  // command() refuses it, by the caller's command.
+  if (keepsNoChange() && !m_writeAnyway && !readOnlyModelCommand(name)) {
     return false;
   }
   return m_documentSession->runtimeCommandAsync(request, context, [completion = std::move(completion)](

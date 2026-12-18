@@ -61,8 +61,24 @@ TOTAL_TOLERANCE = 1e-2
 
 
 def info(cli, design):
+    # (The kernel's trace of chamfer pieces found lying on another's run-on
+    # blend, port patch 4672: which are dropped and which kept, each with
+    # the first whole chamfer try that ends after it, naming the feature,
+    # mitcad#4672.)
+    env = dict(os.environ, MITCAD_TRACE_CHAMFER_RUN_ON="1", MITCAD_DRESSUP_TRIES="1")
     done = subprocess.run([cli, "info", design, "--json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+                          encoding="utf-8", errors="replace", env=env)
+    trace, waiting = [], False
+    for line in done.stderr.splitlines():
+        if line.startswith("chamfer run-on:"):
+            trace.append(line)
+            waiting = True
+        elif waiting and line.startswith("dressup-tries: ") and not line.startswith("dressup-tries:  "):
+            trace.append(line)
+            waiting = False
+    print(f"note {sum(1 for line in trace if line.startswith('chamfer'))} chamfer run-on trace lines")
+    for line in trace[:40]:
+        print(f"     {line}")
     if done.returncode != 0:
         fail(f"mitcad-cli info failed ({done.returncode}):\n{done.stdout}{done.stderr}")
     try:

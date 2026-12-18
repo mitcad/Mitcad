@@ -3,7 +3,7 @@
 //! `parameters_csv` query (Mitcad's table), the `parameters_csv_preview`
 //! query (what an import would do) and the `import_parameters_csv`
 //! command. The CSV is the text itself: the application reads and writes
-//! the file. See `commands.md`, "Parameters as CSV".
+//! the file. See `reference/parameters.md`, "Parameters as CSV".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

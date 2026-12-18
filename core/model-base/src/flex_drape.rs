@@ -8,7 +8,7 @@
 //! locked ([`DrapeNodesSpec`], [`crate::Kernel::flex_drape_nodes`]).
 //! Millimetres and seconds, the coordinates of the item's component. The
 //! model keeps the chain between steps (`Document::flex_hang`);
-//! `commands.md`, "Hanging cables", is the contract; the geometry is
+//! `reference/assemblies.md`, "Hanging cables", is the contract; the geometry is
 //! `geometry/include/mitcad/geometry/flex_drape.hpp`.
 
 use crate::datum::Vec3;

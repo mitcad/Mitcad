@@ -713,6 +713,11 @@ m/min</translation>
 <context>
     <name>Choice</name>
     <message>
+        <source>Normal</source>
+        <comment>A hole&apos;s fit: the medium one, between Fine and Coarse</comment>
+        <translation>Meánach</translation>
+    </message>
+    <message>
         <source>Choose an operation</source>
         <translation>Roghnaigh oibríocht</translation>
     </message>
@@ -2149,6 +2154,10 @@ m/min</translation>
         <translation>Ga neodrach</translation>
     </message>
     <message>
+        <source>Section K-Factor</source>
+        <translation>Fachtóir K an Chrosghearrtha</translation>
+    </message>
+    <message>
         <source>From Component</source>
         <translation>Ó Chomhpháirt</translation>
     </message>
@@ -2263,6 +2272,10 @@ m/min</translation>
     <message>
         <source>Plain number</source>
         <translation>Gnáthuimhir</translation>
+    </message>
+    <message>
+        <source>As Stored</source>
+        <translation>Mar a stóráladh</translation>
     </message>
     <message>
         <source>Length</source>
@@ -4166,7 +4179,7 @@ m/min</translation>
     </message>
     <message>
         <source>Fine</source>
-        <translation>Críochnaithe</translation>
+        <translation>Mín</translation>
     </message>
     <message>
         <source>Coarse</source>
@@ -4455,6 +4468,18 @@ m/min</translation>
     <message>
         <source>Blocker</source>
         <translation>Bac</translation>
+    </message>
+    <message>
+        <source>Body along the face</source>
+        <translation>Corp feadh na haghaidh</translation>
+    </message>
+    <message>
+        <source>This face only</source>
+        <translation>An aghaidh seo amháin</translation>
+    </message>
+    <message>
+        <source>Axis Distance</source>
+        <translation>Fad ón ais</translation>
     </message>
 </context>
 <context>
@@ -5753,6 +5778,14 @@ m/min</translation>
         <translation>Ga</translation>
     </message>
     <message>
+        <source>Parallel to Edge</source>
+        <translation>Comhthreomhar leis an gCiumhais</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>Ingearach ar an gCiumhais</translation>
+    </message>
+    <message>
         <source>Diameter</source>
         <translation>Trastomhas</translation>
     </message>
@@ -5837,8 +5870,8 @@ m/min</translation>
         <translation>Tarraing lárlíne trí dhá chiorcal nó idir dhá ciumhais</translation>
     </message>
     <message>
-        <source>Click two circles, or two parallel edges</source>
-        <translation>Cliceáil dhá chiorcail, nó dhá ciumhaiseanna comhthreomhar</translation>
+        <source>Click two circles, or two parallel edges (edge-on circles count as edges)</source>
+        <translation>Cliceáil dhá chiorcal, nó dhá chiumhais chomhthreomhara (áirítear ciorcail a fheictear ón taobh mar chiumhaiseanna)</translation>
     </message>
     <message>
         <source>Drawn</source>
@@ -6215,6 +6248,22 @@ m/min</translation>
     <message>
         <source>Drag out of a view, or click where the next view goes</source>
         <translation>Tarraing amach as amharc, nó cliceáil áit a dtéann an chéad amharc eile</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Amharc Cúnta</translation>
+    </message>
+    <message>
+        <source>Projects a view square to an edge of a view</source>
+        <translation>Teilgeann sé amharc ingearach le ciumhais amhairc</translation>
+    </message>
+    <message>
+        <source>Click a straight edge on a view, then where the auxiliary view goes</source>
+        <translation>Cliceáil ciumhais dhíreach ar amharc, ansin an áit a dtéann an t-amharc cúnta</translation>
+    </message>
+    <message>
+        <source>Click where the auxiliary view goes</source>
+        <translation>Cliceáil an áit a dtéann an t-amharc cúnta</translation>
     </message>
     <message>
         <source>Section View</source>
@@ -13663,10 +13712,6 @@ m/min</translation>
         <translation>Bearnaí suas go dtí %1, geoiméadracht beag faoi %2.</translation>
     </message>
     <message>
-        <source>Select items of one sketch.</source>
-        <translation>Roghnaigh míreanna de sceitse amháin.</translation>
-    </message>
-    <message>
         <source>Select edges and faces of one body.</source>
         <translation>Roghnaigh ciumhaiseanna agus aghaidheanna de chorp amháin.</translation>
     </message>
@@ -13763,6 +13808,10 @@ m/min</translation>
         <translation>%1 níos gaire</translation>
     </message>
     <message>
+        <source>Select one curve feature&apos;s curve by itself.</source>
+        <translation>Roghnaigh cuar gné cuair amháin ina aonar.</translation>
+    </message>
+    <message>
         <source>Select sketch curves, or one plane, face or body.</source>
         <translation>Roghnaigh cuair sceitse, nó plána amháin, aghaidh nó corp.</translation>
     </message>
@@ -13815,6 +13864,14 @@ m/min</translation>
         <translation>Plána, aghaidh, corp, nó cuair sceitse de sceitse amháin</translation>
     </message>
     <message>
+        <source>A plane, a face, a body, sketch curves of one sketch, or a curve feature&apos;s curve on the surface</source>
+        <translation>Plána, aghaidh, corp, cuair sceitse d’aon sceitse amháin, nó cuar gné cuair ar an dromchla</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, a plane, a face, a body or sketch curves.</source>
+        <translation>Ní dhéanann an ghné seo cuar: roghnaigh cuar gné cuair, plána, aghaidh, corp nó cuair sceitse.</translation>
+    </message>
+    <message>
         <source>Moves a plane tool along its normal</source>
         <translation>Bog uirlis phlána ar feadh a gnáthleibhéil</translation>
     </message>
@@ -13857,6 +13914,10 @@ m/min</translation>
     <message>
         <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
         <translation>Tá an dá roghnú i socrúcháin éagsúla den chomhpháirt a choinníonn an paraiméadar. Roghnaigh an dá cheann in aon socrúchán amháin.</translation>
+    </message>
+    <message>
+        <source>A curve feature&apos;s curve is no profile: a solid takes sketch profiles. Use %1 for a surface of the curve, or draw the profile in a sketch.</source>
+        <translation>Ní próifíl é cuar gné cuair: glacann solad le próifílí sceitse. Úsáid %1 le haghaidh dromchla den chuar, nó tarraing an phróifíl i sceitse.</translation>
     </message>
     <message>
         <source>Automatic</source>
@@ -16019,8 +16080,12 @@ m/min</translation>
         <translation>Aghaidh Scoite</translation>
     </message>
     <message>
-        <source>Splits faces along a plane, a face, a body or sketch curves</source>
-        <translation>Splits aghaidheanna feadh plánaí, aghaidh, corp nó cuar sceitse</translation>
+        <source>Splits faces along a plane, a face, a body, sketch curves or a curve on them</source>
+        <translation>Scoilteann sé aghaidheanna feadh plána, aghaidhe, coirp nó cuair sceitse, nó feadh cuair orthu</translation>
+    </message>
+    <message>
+        <source>Extends a face, sketch curves or a curve on the faces so that the tool cuts through them</source>
+        <translation>Leathnaíonn sé aghaidh, cuair sceitse nó cuar ar na haghaidheanna ionas go ngearrfaidh an uirlis tríothu</translation>
     </message>
     <message>
         <source>Faces to Split</source>
@@ -16033,10 +16098,6 @@ m/min</translation>
     <message>
         <source>Extend Splitting Tool</source>
         <translation>Leathnaigh Uirlis Scoilt</translation>
-    </message>
-    <message>
-        <source>Extends a face or sketch curves of the tool so that they cut through the body</source>
-        <translation>Leathnaíonn sé aghaidh nó cuair sceitse den uirlis ionas go ngearrfaidh siad tríd an gcorp</translation>
     </message>
     <message>
         <source>Pieces</source>
@@ -19247,6 +19308,62 @@ m/min</translation>
         <translation>Pointe ar %1</translation>
     </message>
     <message>
+        <source>This sheet is shown as its Flat Pattern, and Measure measures faces, edges and vertices on the folded sheet. Turn off Show Flat Pattern to measure them, or choose Bodies in Selection Filter for the Flat Pattern&apos;s Outer and Inner.</source>
+        <translation>Taispeántar an leathán seo mar a Phatrún Maol, agus tomhaiseann Beart aghaidheanna, ciumhaiseanna agus rinn ar an leathán fillte. Múch Taispeáin Patrún Maol chun iad a thomhas, nó roghnaigh Coirp sa Scagaire roghnúcháin le haghaidh Seachtrach agus Istigh an Phatrúin Mhaoil.</translation>
+    </message>
+    <message>
+        <source>The boundary of the picked faces could not be measured.</source>
+        <translation>Níorbh fhéidir teorainn na n-aghaidheanna roghnaithe a thomhas.</translation>
+    </message>
+    <message>
+        <source>The area of a picked face could not be measured.</source>
+        <translation>Níorbh fhéidir achar aghaidh roghnaithe a thomhas.</translation>
+    </message>
+    <message>
+        <source>Selection 1: %1 faces</source>
+        <translation>Roghnúchán 1: %1 aghaidh</translation>
+    </message>
+    <message>
+        <source>The areas of the picked faces added together, each face once</source>
+        <translation>Achair na n-aghaidheanna roghnaithe curtha le chéile, gach aghaidh uair amháin</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>Fad na teorann</translation>
+    </message>
+    <message>
+        <source>The faces&apos; boundary without the edges they share; on a sheet, not the Flat Pattern</source>
+        <translation>Teorainn na n-aghaidheanna gan na ciumhaiseanna a roinneann siad; ar leathán, ní an Patrún Maol</translation>
+    </message>
+    <message>
+        <source>The length of the outer loop of the picked faces&apos; boundary alone</source>
+        <translation>Fad lúb sheachtrach theorainn na n-aghaidheanna roghnaithe amháin</translation>
+    </message>
+    <message>
+        <source>The loops of the holes in the picked faces added together</source>
+        <translation>Lúba na bpoll sna haghaidheanna roghnaithe curtha le chéile</translation>
+    </message>
+    <message>
+        <source>%1 faces</source>
+        <translation>%1 aghaidheanna</translation>
+    </message>
+    <message>
+        <source>Body %1: Flat Pattern</source>
+        <translation>Corp %1: Patrún Maol</translation>
+    </message>
+    <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds faces and edges</source>
+        <translation>An mhír tomhaiste: aghaidh, ciumhais, rinn, dáta nó mír sceitse; cuireann Ctrl+cliceáil aghaidheanna agus ciumhaiseanna leis</translation>
+    </message>
+    <message>
+        <source>A face picked takes the faces that continue it smoothly, up to sharp edges</source>
+        <translation>Tógann aghaidh roghnaithe na haghaidheanna a leanann í go réidh, suas go ciumhaiseanna géara</translation>
+    </message>
+    <message>
+        <source>The body measured: its volume and surface area, a sheet&apos;s Flat Pattern outline too</source>
+        <translation>An corp tomhaiste: a thoirt agus achar a dhromchla, agus imlíne Phatrún Maol leatháin freisin</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Axis distance: %1&lt;/b&gt;</source>
         <translation>&lt;b&gt;Fad idir aiseanna: %1&lt;/b&gt;</translation>
     </message>
@@ -19263,16 +19380,8 @@ m/min</translation>
         <translation>An rud a roghnaíonn cliceáil: aghaidheanna, ciumhaiseanna agus rinn, coirp iomlána, céimseata sceitse nó pointí ar aghaidheanna</translation>
     </message>
     <message>
-        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds edges</source>
-        <translation>An mhír tomhaiste: aghaidh, ciumhais, rinn, dáta nó mír sceitse; cuireann Ctrl+cliceáil ciumhaiseanna leis</translation>
-    </message>
-    <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>An dara mír: an fad agus an uillinn idir an dá cheann; folamh: an chéad cheann ina aonar</translation>
-    </message>
-    <message>
-        <source>The body measured: its volume and surface area</source>
-        <translation>An corp tomhaiste: a thoirt agus achar a dhromchla</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -19297,6 +19406,14 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>Dearadh: suíomhanna agus treonna i gcomhordanáidí an deartha. Sceitse: i gcinn féin an sceitse</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer %1</source>
+        <translation>Patrún Maol seachtrach %1</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner %1</source>
+        <translation>Patrún Maol istigh %1</translation>
     </message>
     <message>
         <source>Checking the bodies for interference</source>
@@ -19329,6 +19446,18 @@ m/min</translation>
             <numerusform>Trasnaíochtaí (%n):</numerusform>
             <numerusform>Trasnaíochtaí (%n):</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Péire</translation>
+    </message>
+    <message>
+        <source>Isolate</source>
+        <translation>Aonair</translation>
+    </message>
+    <message>
+        <source>Shows only the bodies of the listed pairs until Unisolate</source>
+        <translation>Ní thaispeántar ach coirp na bpéirí liostaithe go dtí go gcuirtear deireadh leis an leithlisiú</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -22983,6 +23112,82 @@ m/min</translation>
         <translation>Cóipeanna fágtha amach, de réir uimhir (2, 5): cliceáil na poncanna san amharc</translation>
     </message>
     <message>
+        <source>Angle Step</source>
+        <translation>Céim Uillinne</translation>
+    </message>
+    <message>
+        <source>Added to the angle between copies at each step after the first; negative closes them up</source>
+        <translation>Cuirtear leis an uillinn idir cóipeanna é ag gach céim i ndiaidh na chéad cheann; druideann luach diúltach le chéile iad</translation>
+    </message>
+    <message>
+        <source>Distance Step</source>
+        <translation>Céim Faid</translation>
+    </message>
+    <message>
+        <source>Added to the spacing at each step after the first; negative closes the copies up</source>
+        <translation>Cuirtear leis an spásáil é ag gach céim i ndiaidh na chéad cheann; druideann luach diúltach na cóipeanna le chéile</translation>
+    </message>
+    <message>
+        <source>Size per Step (%)</source>
+        <translation>Méid in aghaidh na Céime (%)</translation>
+    </message>
+    <message>
+        <source>Size per Step %1 (%)</source>
+        <translation>Méid in aghaidh na Céime %1 (%)</translation>
+    </message>
+    <message>
+        <source>Each copy&apos;s size as a share of the one before it; 100: the same size</source>
+        <translation>Méid gach cóipe mar chuid den cheann roimpi; 100: an méid céanna</translation>
+    </message>
+    <message>
+        <source>Parameter Steps</source>
+        <translation>Céimeanna Paraiméadair</translation>
+    </message>
+    <message>
+        <source>The parameter each copy steps</source>
+        <translation>An paraiméadar a chéimníonn gach cóip</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Céim</translation>
+    </message>
+    <message>
+        <source>Added at each step, in the parameter&apos;s unit; either sign</source>
+        <translation>Cuirtear leis é ag gach céim, in aonad an pharaiméadair; dearfach nó diúltach</translation>
+    </message>
+    <message>
+        <source>Parameters each copy is built with, stepped along the direction</source>
+        <translation>Paraiméadair a dtógtar gach cóip leo, céimnithe feadh an treo</translation>
+    </message>
+    <message>
+        <source>Click a dot</source>
+        <translation>Cliceáil ponc</translation>
+    </message>
+    <message>
+        <source>The copy&apos;s steps along the directions (2, 1): click its dot in the view</source>
+        <translation>Céimeanna na cóipe feadh na dtreonna (2, 1): cliceáil a ponc san amharc</translation>
+    </message>
+    <message>
+        <source>Turns the copy about its place</source>
+        <translation>Casann sé an chóip timpeall a háite</translation>
+    </message>
+    <message>
+        <source>Overrides</source>
+        <translation>Sáruithe</translation>
+    </message>
+    <message>
+        <source>Add Override</source>
+        <translation>Cuir Sárú Leis</translation>
+    </message>
+    <message>
+        <source>Override %1</source>
+        <translation>Sárú %1</translation>
+    </message>
+    <message>
+        <source>Copies placed by hand: their own offset and angle, no increments</source>
+        <translation>Cóipeanna a cuireadh de láimh: a bhfritháireamh agus a n-uillinn féin, gan incrimintí</translation>
+    </message>
+    <message>
         <source>Pattern Mounted Component</source>
         <translation>Patrún Comhpháirte Feistithe</translation>
     </message>
@@ -23075,12 +23280,52 @@ m/min</translation>
         <translation>Cóipeanna i gcoinne an tríú treoir</translation>
     </message>
     <message>
+        <source>Increments</source>
+        <translation>Incrimintí</translation>
+    </message>
+    <message>
+        <source>Boundary and overrides</source>
+        <translation>Teorainn agus sáruithe</translation>
+    </message>
+    <message>
+        <source>A planar face or a sketch profile: copies whose place lies outside it are left out</source>
+        <translation>Aghaidh phlána nó próifíl sceitse: fágtar ar lár cóipeanna a bhfuil a n-áit lasmuigh di</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 1 from its even place</source>
+        <translation>Bogann sé an chóip feadh Treo 1 óna háit rialta</translation>
+    </message>
+    <message>
+        <source>Offset 2</source>
+        <translation>Fritháireamh 2</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 2 from its even place</source>
+        <translation>Bogann sé an chóip feadh Treo 2 óna háit rialta</translation>
+    </message>
+    <message>
+        <source>Offset 3</source>
+        <translation>Fritháireamh 3</translation>
+    </message>
+    <message>
+        <source>Moves the copy along Direction 3 from its even place</source>
+        <translation>Bogann sé an chóip feadh Treo 3 óna háit rialta</translation>
+    </message>
+    <message>
         <source>Select the face, edge or point to measure from.</source>
         <translation>Roghnaigh an aghaidh, ciumhais nó pointe le tomhas ó.</translation>
     </message>
     <message>
         <source>Select the object the last copy reaches.</source>
         <translation>Roghnaigh an réad a shroicheann an chóip dheireanach.</translation>
+    </message>
+    <message>
+        <source>Choose the parameter of each parameter step.</source>
+        <translation>Roghnaigh paraiméadar gach céime paraiméadair.</translation>
+    </message>
+    <message>
+        <source>Click the dot of the copy to override, or type its steps (2, 1).</source>
+        <translation>Cliceáil ponc na cóipe le sárú, nó clóscríobh a céimeanna (2, 1).</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -23145,6 +23390,14 @@ m/min</translation>
     <message>
         <source>Join the copies to their original body where they touch</source>
         <translation>Ceangail na cóipeanna lena gcorp bunaidh nuair a dhéanann siad teagmháil leo</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the axis from its even place</source>
+        <translation>Casann sé an chóip níos faide timpeall na haise óna háit rialta</translation>
+    </message>
+    <message>
+        <source>Turns the copy further about the second axis from its even place</source>
+        <translation>Casann sé an chóip níos faide timpeall na dara haise óna háit rialta</translation>
     </message>
     <message>
         <source>Pattern on Path</source>
@@ -24645,6 +24898,22 @@ m/min</translation>
     <message>
         <source>The closed curves of %1 cross each other, so which areas are meant is not clear: click the areas you want in the view.</source>
         <translation>Trasnaíonn na cuair dhúnta de %1 a chéile, mar sin níl sé soiléir cé na ceantair atá i gceist: cliceáil ar na ceantar is mian leat san amharc.</translation>
+    </message>
+    <message>
+        <source>The selection holds areas of %1: select areas of one sketch.</source>
+        <translation>Tá limistéir de %1 sa roghnúchán: roghnaigh limistéir de sceitse amháin.</translation>
+    </message>
+    <message>
+        <source>The selection holds curves of %1: select curves of one sketch.</source>
+        <translation>Tá cuair de %1 sa roghnúchán: roghnaigh cuair de sceitse amháin.</translation>
+    </message>
+    <message>
+        <source>The selection holds points of %1: select points of one sketch.</source>
+        <translation>Tá pointí de %1 sa roghnúchán: roghnaigh pointí de sceitse amháin.</translation>
+    </message>
+    <message>
+        <source>The selection holds items of %1: select items of one sketch.</source>
+        <translation>Tá míreanna de %1 sa roghnúchán: roghnaigh míreanna de sceitse amháin.</translation>
     </message>
     <message>
         <source>No material</source>
@@ -26367,6 +26636,14 @@ m/min</translation>
         <translation>Línte agus áirse sceitse amháin, ceangailte ó cheann go ceann</translation>
     </message>
     <message>
+        <source>Roll Along</source>
+        <translation>Rolla feadh Cosáin</translation>
+    </message>
+    <message>
+        <source>Axis: turned about a line of its sketch; Path: carried along lines and arcs</source>
+        <translation>Ais: casta thart ar líne dá sceitse; Cosán: iompartha feadh línte agus stua</translation>
+    </message>
+    <message>
         <source>New Body: a sheet of its own; Join: added to the sheet at the profile&apos;s edge</source>
         <translation>New Body: bileog dá chuid féin; Join: curtha leis an mbileog ag ciumhais na próifíle</translation>
     </message>
@@ -26377,6 +26654,10 @@ m/min</translation>
     <message>
         <source>A line of the profile&apos;s sketch the profile turns about</source>
         <translation>Líne de sceitse na próifíle a dtéann an phróifíl timpeall uirthi</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of another sketch, from the profile&apos;s plane, square to it</source>
+        <translation>Línte agus stua sceitse eile, ó phlána an phróifíle, ingearach air</translation>
     </message>
     <message>
         <source>Rolled Angle</source>
@@ -26405,6 +26686,14 @@ m/min</translation>
     <message>
         <source>How the length along the roll is laid flat</source>
         <translation>Conas a leagtar an fad ar feadh an rolla cothrom</translation>
+    </message>
+    <message>
+        <source>Section K-Factor</source>
+        <translation>Fachtóir K an Chrosghearrtha</translation>
+    </message>
+    <message>
+        <source>Where the roll&apos;s neutral line lies across the section, from the inside (0 to 1)</source>
+        <translation>An áit a luíonn líne neodrach an rolla trasna an chrosghearrtha, ón taobh istigh (0 go 1)</translation>
     </message>
     <message>
         <source>Developed Length</source>
@@ -26437,6 +26726,14 @@ m/min</translation>
     <message>
         <source>The gap at a full turn&apos;s seam, at the neutral radius</source>
         <translation>An bhearna ag seam cas iomlán, ag an ga neodrach</translation>
+    </message>
+    <message>
+        <source>Select the path&apos;s lines and arcs in one sketch.</source>
+        <translation>Roghnaigh línte agus stua an chosáin in aon sceitse amháin.</translation>
+    </message>
+    <message>
+        <source>Select the path in a sketch other than the profile&apos;s.</source>
+        <translation>Roghnaigh an cosán i sceitse seachas sceitse an phróifíle.</translation>
     </message>
     <message>
         <source>Select a line of the profile&apos;s sketch as the axis.</source>
@@ -28159,6 +28456,10 @@ m/min</translation>
         <translation>Ailíniú Ingearach</translation>
     </message>
     <message>
+        <source>Which height of the text is at the anchor, in the frame, or on the path</source>
+        <translation>Cén airde den téacs atá ag an ancaire, sa fhráma nó ar an gcosán</translation>
+    </message>
+    <message>
         <source>Character Spacing (%)</source>
         <translation>Spásáil Carachtar (%)</translation>
     </message>
@@ -28173,10 +28474,6 @@ m/min</translation>
     <message>
         <source>A curve the text runs along</source>
         <translation>Cuar a ritheann an téacs air</translation>
-    </message>
-    <message>
-        <source>Above Path</source>
-        <translation>Os cionn na Conaire</translation>
     </message>
     <message>
         <source>Fit on Path</source>
@@ -28431,10 +28728,6 @@ m/min</translation>
         <translation>Conas a ailíníonn na línte ag an ancaire nó sa bhfráma; ar chosán, curtha ó thús an chuair</translation>
     </message>
     <message>
-        <source>Which height of the text is at the anchor or the frame: baseline, top, middle or bottom</source>
-        <translation>Cén airde den téacs atá ag an ancaire nó ag an bhfráma: bunlíne, barr, lár nó bun</translation>
-    </message>
-    <message>
         <source>Extra space between the characters, in percent of the height; 0: the font&apos;s</source>
         <translation>Spás breise idir na carachtair, i gcéatadán den airde; 0: spás an chló</translation>
     </message>
@@ -28447,12 +28740,16 @@ m/min</translation>
         <translation>Scáthánaíonn sé an téacs bun os cionn; ar chosán, go dtí taobh eile an chuair</translation>
     </message>
     <message>
-        <source>The baseline on the curve, the text on its left; off: it hangs on the right</source>
-        <translation>An bunlíne ar an gcuar, an téacs ar a chlé; as: tá sé ar crochadh ar an taobh deas</translation>
-    </message>
-    <message>
         <source>Spreads the text over the whole length of the curve</source>
         <translation>Leathnaíonn sé an téacs thar fad iomlán an chuair</translation>
+    </message>
+    <message>
+        <source>Linked</source>
+        <translation>Nasctha</translation>
+    </message>
+    <message>
+        <source>The curve follows the kept pieces when they change</source>
+        <translation>Leanann an cuar na codanna a coinníodh nuair a athraíonn siad</translation>
     </message>
     <message>
         <source>Draw the Curvature Comb of the previewed curve</source>
@@ -28477,6 +28774,38 @@ m/min</translation>
     <message>
         <source>Convert to Curve in %1</source>
         <translation>Tiontaigh go Cuar i %1</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>Cuir Comhshó go Cuar in Eagar</translation>
+    </message>
+    <message>
+        <source>The tolerance and the other settings of a curve that follows its original pieces</source>
+        <translation>An lamháltas agus na socruithe eile de chuar a leanann a bhunchodanna</translation>
+    </message>
+    <message>
+        <source>A curve that follows its original pieces</source>
+        <translation>Cuar a leanann a bhunchodanna</translation>
+    </message>
+    <message>
+        <source>Tangent keeps the direction of the end pieces at the path&apos;s ends</source>
+        <translation>Coinníonn an tadhlaí treo na gcodanna deiridh ag foircinn an chosáin</translation>
+    </message>
+    <message>
+        <source>Pick a curve that follows its original pieces.</source>
+        <translation>Roghnaigh cuar a leanann a bhunchodanna.</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve in %1</source>
+        <translation>Cuir Comhshó go Cuar in Eagar i %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Follows %n original pieces</source>
+        <translation>
+            <numerusform>Leanann sé bunchodanna: %n</numerusform>
+            <numerusform>Leanann sé bunchodanna: %n</numerusform>
+            <numerusform>Leanann sé bunchodanna: %n</numerusform>
+        </translation>
     </message>
     <message>
         <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
@@ -29287,10 +29616,6 @@ m/min</translation>
         <translation>Brúigh teorainneacha próifílí agus cuair sceitse isteach i ndromchlaí, gan caipíní</translation>
     </message>
     <message>
-        <source>The way body edges go: a straight edge, an axis or a plane&apos;s normal</source>
-        <translation>An treo a théann ciumhaiseanna coirp: ciumhais dhíreach, ais nó normalach plána</translation>
-    </message>
-    <message>
         <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
         <translation>Taobh amháin, Dhá thaobh le fad an ceann, nó Siméadrach: Fad gach treo</translation>
     </message>
@@ -29385,10 +29710,6 @@ m/min</translation>
     <message>
         <source>A surface through sections in order: curves, profiles, faces or points</source>
         <translation>Dromchla trí ailt in ord: cuair, próifílí, aghaidheanna nó pointí</translation>
-    </message>
-    <message>
-        <source>Sections in order: sketch curves or chains of edges, or profiles and faces; points first or last</source>
-        <translation>Ranna in ord: cuartha sceitse nó slabhraí ciumhaiseanna, nó próifílí agus aghaidheanna; pointí ar dtús nó deiridh</translation>
     </message>
     <message>
         <source>Join the sections&apos; other ends, to untwist the loft</source>
@@ -29675,10 +29996,6 @@ m/min</translation>
         <translation>Leathnaigh an Uirlis Bearrtha</translation>
     </message>
     <message>
-        <source>Extends a face or sketch curves of the tool so that they cut across the surface</source>
-        <translation>Leathnaíonn sé aghaidh nó cuair sceitse den uirlis ionas go ngearrfaidh siad trasna an dromchla</translation>
-    </message>
-    <message>
         <source>Click the surface on each piece to keep</source>
         <translation>Cliceáil ar an dromchla ar gach píosa a choinneáil</translation>
     </message>
@@ -29891,12 +30208,56 @@ m/min</translation>
         <translation>Trasnú Cuar</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves, edges of one body, or a curve feature&apos;s curve</source>
+        <translation>Teorainneacha próifílí, cuair sceitse, ciumhaiseanna de chorp amháin, nó cuar gné cuair</translation>
+    </message>
+    <message>
         <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or edges of one body</source>
         <translation>Teorainneacha próifílí, cuair sceitse aon sceitse amháin nó roinnt, nó ciumhaiseanna aon choirp amháin</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries, sketch curves of one sketch or several, or a curve feature&apos;s curve</source>
+        <translation>Teorainneacha próifílí, cuair sceitse de sceitse amháin nó de roinnt sceitsí, nó cuar gné cuair</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick sketch curves, profiles or a curve feature&apos;s curve.</source>
+        <translation>Ní dhéanann an ghné seo cuar: roghnaigh cuair sceitse, próifílí nó cuar gné cuair.</translation>
+    </message>
+    <message>
+        <source>Pick one curve feature&apos;s curve; join several with Composite Curve.</source>
+        <translation>Roghnaigh cuar gné cuair amháin; ceangail roinnt acu le Cuar Ilchodach.</translation>
+    </message>
+    <message>
+        <source>Pick sketch curves or a curve feature&apos;s curve, not both.</source>
+        <translation>Roghnaigh cuair sceitse nó cuar gné cuair, ní an dá rud.</translation>
+    </message>
+    <message>
+        <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
+        <translation>An treo a théann an dromchla: ciumhais dhíreach, ais, líne sceitse nó normalach plána</translation>
+    </message>
+    <message>
+        <source>Pick a straight edge, an axis, a sketch line or a plane: the surface goes along it.</source>
+        <translation>Roghnaigh ciumhais dhíreach, ais, líne sceitse nó plána: leanann an dromchla an treo sin.</translation>
+    </message>
+    <message>
+        <source>The picked item gives no direction: pick a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>Ní thugann an mhír roghnaithe treo: roghnaigh ciumhais dhíreach, ais, líne sceitse nó plána.</translation>
+    </message>
+    <message>
+        <source>Select what to extrude the curve feature&apos;s curve along: a straight edge, an axis, a sketch line or a plane.</source>
+        <translation>Roghnaigh an rud feadh a n-easbhrúitear cuar na gné cuair: ciumhais dhíreach, ais, líne sceitse nó plána.</translation>
+    </message>
+    <message>
+        <source>Sections in order: sketch curves, curve features, edge chains, profiles, faces; points first or last</source>
+        <translation>Trasghearrthaí in ord: cuair sceitse, gnéithe cuair, slabhraí ciumhaiseanna, próifílí, aghaidheanna; pointí ar dtús nó ar deireadh</translation>
+    </message>
+    <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>Roghnaigh cuair sceitse agus ciumhaiseanna mar rannóga, nó próifílí agus aghaidheanna, ní an dá chineál. Is féidir pointe a bheith ar dtús nó ar deireadh le ceachtar acu.</translation>
+    </message>
+    <message>
+        <source>Extends a face, sketch curves or a curve on the surface so that they cut across it</source>
+        <translation>Leathnaíonn sé aghaidh, cuair sceitse nó cuar ar an dromchla ionas go ngearrfaidh siad trasna air</translation>
     </message>
     <message>
         <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
@@ -31652,6 +32013,10 @@ m/min</translation>
         <translation>Amharc Rannóige</translation>
     </message>
     <message>
+        <source>Auxiliary View</source>
+        <translation>Amharc Cúnta</translation>
+    </message>
+    <message>
         <source>Detail View</source>
         <translation>Amharc Mionsonraithe</translation>
     </message>
@@ -32550,6 +32915,14 @@ m/min</translation>
     <message>
         <source>Unit of %1:</source>
         <translation>Aonad de %1:</translation>
+    </message>
+    <message>
+        <source>&amp;Move to origin</source>
+        <translation>Bog go dtí an &amp;bunphointe</translation>
+    </message>
+    <message>
+        <source>Moves the mesh so its middle is at the origin and its bottom on the XY plane</source>
+        <translation>Bogann sé an mogalra ionas go mbeidh a lár ag an mbunphointe agus a bhun ar an bplána XY</translation>
     </message>
     <message>
         <source>&amp;Convert to solid</source>
@@ -35724,6 +36097,18 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>roghnaigh líne nó deighleog polagáin rialúcháin</translation>
     </message>
     <message>
+        <source>the point picked is an end of this curve: pick another curve</source>
+        <translation>is ceann den chuar seo é an pointe roghnaithe: roghnaigh cuar eile</translation>
+    </message>
+    <message>
+        <source>pick the curve near that end</source>
+        <translation>roghnaigh an cuar in aice leis an gceann sin</translation>
+    </message>
+    <message>
+        <source>the point is an end of the curve picked: pick an end of another curve</source>
+        <translation>is ceann den chuar roghnaithe é an pointe: roghnaigh ceann de chuar eile</translation>
+    </message>
+    <message>
         <source>pick a curve of the first one&apos;s kind</source>
         <translation>roghnaigh cuar den chéad chineál</translation>
     </message>
@@ -35806,6 +36191,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>two lines, or a spline handle and a line or another handle</source>
         <translation>dhá líne, nó spline láimhseáil agus líne nó láimhseála eile</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
+        <translation>dhá chuar, nó pointe deiridh cuair agus cuar; roghnaigh gach ceann in aice leis an gceann ar cheart dó a bheith tadhlach</translation>
     </message>
     <message>
         <source>two curves; pick each near the end where it should be tangent</source>
@@ -36800,6 +37189,14 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>Ionchódóir físe:</translation>
     </message>
     <message>
+        <source>Higher quality keeps more detail in a larger video file</source>
+        <translation>Coimeádann cáilíocht níos airde níos mó mionsonraí i gcomhad físe níos mó</translation>
+    </message>
+    <message>
+        <source>&amp;Quality:</source>
+        <translation>&amp;Cáilíocht:</translation>
+    </message>
+    <message>
         <source>Camera Turn</source>
         <translation>Rothlaigh an Ceamara</translation>
     </message>
@@ -36976,6 +37373,14 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>&amp;Fráma:</translation>
     </message>
     <message>
+        <source>&amp;Preview</source>
+        <translation>&amp;Réamhamharc</translation>
+    </message>
+    <message>
+        <source>Plays the frames once in the 3D view in its visual style; Esc stops it</source>
+        <translation>Seinneann sé na frámaí uair amháin san amharc 3T ina stíl amhairc; stopann Esc é</translation>
+    </message>
+    <message>
         <source>Motion st&amp;udy:</source>
         <translation>Staidéar ar ghl&amp;uaiseacht:</translation>
     </message>
@@ -37006,6 +37411,14 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>&amp;Folder:</source>
         <translation>&amp;Fillteán:</translation>
+    </message>
+    <message>
+        <source>Only a video has a quality: PNG frames keep every pixel</source>
+        <translation>Níl cáilíocht ach ag físeán: coimeádann frámaí PNG gach picteilín</translation>
+    </message>
+    <message>
+        <source>Stop &amp;Preview</source>
+        <translation>Stop an &amp;réamhamharc</translation>
     </message>
     <message>
         <source>WebM video (*.webm)</source>
@@ -37074,6 +37487,14 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>Could not export the animation: the design cannot be posed here.</source>
         <translation>Níorbh fhéidir an bheochan a easpórtáil: ní féidir an dearadh a chur anseo.</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation: the design cannot be posed here.</source>
+        <translation>Níorbh fhéidir réamhamharc a thaispeáint den bheochan: ní féidir an dearadh a chur anseo.</translation>
+    </message>
+    <message>
+        <source>Could not preview the animation at frame %1: %2</source>
+        <translation>Níorbh fhéidir réamhamharc a thaispeáint den bheochan ag fráma %1: %2</translation>
     </message>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
@@ -37536,12 +37957,84 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>Aghaidh phlánach nó plána a bhfanann a fhaid gan athrú</translation>
     </message>
     <message>
-        <source>An axis parallel to the neutral face, at the radius to bend round</source>
-        <translation>Ais chomhthreomhar leis an aghaidh neodrach, ag an ga lúbtha</translation>
+        <source>An axis parallel to the neutral face; it sets the bend&apos;s side, and with Axis Distance its radius</source>
+        <translation>Ais chomhthreomhar leis an aghaidh neodrach; socraíonn sí taobh na lúbtha agus, le Fad ón ais, a ga</translation>
+    </message>
+    <message>
+        <source>Bend By</source>
+        <translation>Lúb de réir</translation>
+    </message>
+    <message>
+        <source>Axis Distance: the axis sets the radius; Angle: the bodies wrap through an angle</source>
+        <translation>Fad ón ais: socraíonn an ais an ga; Uillinn: timfhilltear na corpa trí uillinn</translation>
+    </message>
+    <message>
+        <source>How far the bodies wrap round the axis, up to 360 degrees for a closed ring</source>
+        <translation>Cé chomh fada a thimfhilltear na corpa thart ar an ais, suas le 360 céim le haghaidh fáinne dúnta</translation>
     </message>
     <message>
         <source>Bend the other way, round the axis mirrored in the neutral face</source>
         <translation>Lúb an treo eile, timpeall na hais atá scáthánaithe san aghaidh neodrach</translation>
+    </message>
+    <message>
+        <source>Why the body&apos;s Flat Pattern cannot be developed</source>
+        <translation>Cén fáth nach féidir Patrún Maol an choirp a fhorbairt</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary and all its holes and cut-outs added together</source>
+        <translation>Teorainn sheachtrach an Phatrúin Mhaoil agus a phoill agus a ghearrthacha go léir curtha le chéile</translation>
+    </message>
+    <message>
+        <source>The Flat Pattern&apos;s outer boundary alone: the blank&apos;s outer cutting perimeter</source>
+        <translation>Teorainn sheachtrach an Phatrúin Mhaoil amháin: imlíne ghearrtha sheachtrach an bhileoigín</translation>
+    </message>
+    <message>
+        <source>The boundaries of all the Flat Pattern&apos;s holes and cut-outs added together</source>
+        <translation>Teorainneacha phoill agus ghearrthacha uile an Phatrúin Mhaoil curtha le chéile</translation>
+    </message>
+    <message>
+        <source>Edit Named View</source>
+        <translation>Cuir Amharc Ainmnithe in Eagar</translation>
+    </message>
+    <message>
+        <source>Sets a named view&apos;s Pitch, Yaw and Roll as numbers</source>
+        <translation>Socraíonn sé tuargaint, seachrán agus tulgadh amhairc ainmnithe mar uimhreacha</translation>
+    </message>
+    <message>
+        <source>How far above the horizon the view looks from: 90° from the top, -90° from below</source>
+        <translation>Cé chomh hard os cionn na spéire is atá an t-amharc ag féachaint: 90° ón mbarr, -90° ón mbun</translation>
+    </message>
+    <message>
+        <source>Yaw</source>
+        <translation>Seachrán</translation>
+    </message>
+    <message>
+        <source>The turn about Z: 0° from the front, 90° from the left, -90° from the right</source>
+        <translation>An casadh timpeall Z: 0° ón tosach, 90° ón gclé, -90° ón deis</translation>
+    </message>
+    <message>
+        <source>Roll</source>
+        <translation>Tulgadh</translation>
+    </message>
+    <message>
+        <source>The turn about the line of sight; a positive roll turns the model clockwise</source>
+        <translation>An casadh timpeall na líne radhairc; casann tulgadh dearfach an dearadh deiseal</translation>
+    </message>
+    <message>
+        <source>Open the named view from its row in the Browser.</source>
+        <translation>Oscail an t-amharc ainmnithe óna ró sa Bhrabhsálaí.</translation>
+    </message>
+    <message>
+        <source>Pitch: check the value.</source>
+        <translation>Tuargaint: seiceáil an luach.</translation>
+    </message>
+    <message>
+        <source>Yaw: check the value.</source>
+        <translation>Seachrán: seiceáil an luach.</translation>
+    </message>
+    <message>
+        <source>Roll: check the value.</source>
+        <translation>Tulgadh: seiceáil an luach.</translation>
     </message>
 </context>
 <context>
@@ -37661,6 +38154,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>The environment&apos;s HDR image cannot be found: choose it again in the Light stage.</source>
         <translation>Ní féidir íomhá HDR na timpeallachta a aimsiú: roghnaigh é arís sa chéim Solas.</translation>
+    </message>
+    <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>Níl aon rud ticeáilte le rindreáil: ticeáil seatanna nó amhairc sa liosta.</translation>
     </message>
     <message>
         <source>There are no shots yet: save one in the Frame stage.</source>
@@ -38021,6 +38518,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>Teilgthe</translation>
     </message>
     <message>
+        <source>Auxiliary</source>
+        <translation>Cúnta</translation>
+    </message>
+    <message>
         <source>Detail</source>
         <translation>Mionsonraí</translation>
     </message>
@@ -38163,6 +38664,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>Align Mesh</source>
         <translation>Ailínigh</translation>
+    </message>
+    <message>
+        <source>Combine</source>
+        <translation>Comhcheangail</translation>
     </message>
     <message>
         <source>Back View</source>
@@ -39153,6 +39658,30 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>Cuar teilgthe</translation>
     </message>
     <message>
+        <source>Zoom to Scale</source>
+        <translation>Súmáil go scála</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>Tuismitheoir</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>Leanbh</translation>
+    </message>
+    <message>
+        <source>Cycle</source>
+        <translation>Rothlaigh</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Triail</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Ailt</translation>
+    </message>
+    <message>
         <source>Capture Position</source>
         <translation>Ionad Gabhála</translation>
     </message>
@@ -39288,6 +39817,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <source>Center Point Slot</source>
         <translation>Sliotán Lárph.</translation>
     </message>
+    <message>
+        <source>Optimize</source>
+        <translation>Optamaigh</translation>
+    </message>
 </context>
 <context>
     <name>RibbonName</name>
@@ -39326,6 +39859,14 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
     <message>
         <source>Assembly</source>
         <translation>Cóimeáil</translation>
+    </message>
+    <message>
+        <source>Repair</source>
+        <translation>Deisigh</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Tiontaigh</translation>
     </message>
     <message>
         <source>Create</source>
@@ -45260,6 +45801,10 @@ Cothabháil le chéile, na comhpháirteanna a fháil: %2</translation>
         <translation>Nuashonraigh leis an Amharc Reatha</translation>
     </message>
     <message>
+        <source>Edit Named View…</source>
+        <translation>Cuir Amharc Ainmnithe in Eagar…</translation>
+    </message>
+    <message>
         <source>New Section Analysis</source>
         <translation>Anailís Nua Rannóige</translation>
     </message>
@@ -46010,6 +46555,14 @@ Cealaíonn Cealaigh an eagarthóireacht agus an scaradh le chéile.</translation
     <message>
         <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
         <translation>Is gnéithe ar leith anois feistiú %1: cealaíonn Cealaigh é sin mar chéim ar leith.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed %n unused item(s), %1 in all.</source>
+        <translation>
+            <numerusform>Míreanna gan úsáid bainte: %n, %1 ar fad.</numerusform>
+            <numerusform>Míreanna gan úsáid bainte: %n, %1 ar fad.</numerusform>
+            <numerusform>Míreanna gan úsáid bainte: %n, %1 ar fad.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -49762,7 +50315,7 @@ Cealaíonn Cealaigh an eagarthóireacht agus an scaradh le chéile.</translation
     </message>
     <message>
         <source>Normal</source>
-        <translation>Normálach</translation>
+        <translation>Meánach</translation>
     </message>
     <message>
         <source>Down to 0.05 mm apart, at most a million points</source>
@@ -49770,7 +50323,7 @@ Cealaíonn Cealaigh an eagarthóireacht agus an scaradh le chéile.</translation
     </message>
     <message>
         <source>Fine</source>
-        <translation>Críochnaithe</translation>
+        <translation>Mín</translation>
     </message>
     <message>
         <source>Down to 0.02 mm apart, at most four million points: needs more memory</source>
@@ -51520,8 +52073,8 @@ Cealaíonn Cealaigh an eagarthóireacht agus an scaradh le chéile.</translation
         <translation>Bog Síos</translation>
     </message>
     <message>
-        <source>Remove</source>
-        <translation>Bain</translation>
+        <source>Remove highlighted row from selection</source>
+        <translation>Bain an ró aibhsithe den roghnúchán</translation>
     </message>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
@@ -56240,8 +56793,56 @@ Fetch them?</translation>
         <translation>Tá tú an dearadh seo oscailte in áiteanna eile (ó %1, gníomhach is déanaí %2).</translation>
     </message>
     <message>
+        <source>someone</source>
+        <translation>duine éigin</translation>
+    </message>
+    <message>
+        <source>an unknown time</source>
+        <translation>tréimhse anaithnid</translation>
+    </message>
+    <message>
+        <source>at an unknown time</source>
+        <translation>ag am anaithnid</translation>
+    </message>
+    <message>
+        <source>just now</source>
+        <translation>díreach anois</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 nóiméad ó shin</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1 uair ó shin</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 ar %2</translation>
+    </message>
+    <message>
+        <source>Someone may be editing %1: MitCad cannot read the lock file beside it.</source>
+        <translation>B&apos;fhéidir go bhfuil duine éigin ag cur %1 in eagar: ní féidir le MitCad an comhad glasála in aice leis a léamh.</translation>
+    </message>
+    <message>
+        <source>%1 is not locked while you edit it: MitCad cannot write its lock file beside it.</source>
+        <translation>Níl %1 faoi ghlas agus tú á chur in eagar: ní féidir le MitCad a chomhad glasála in aice leis a scríobh.</translation>
+    </message>
+    <message>
+        <source>Could not take over %1: MitCad cannot write its lock file. %2 still has the design.</source>
+        <translation>Níorbh fhéidir %1 a thógáil ar láimh: ní féidir le MitCad an comhad glasála a scríobh. Tá an dearadh fós ag %2.</translation>
+    </message>
+    <message>
+        <source>You have this design open on %1 (since %2, last active %3).</source>
+        <translation>Tá an dearadh seo oscailte agat ar %1 (ó %2, gníomhach go deireanach %3).</translation>
+    </message>
+    <message>
         <source>Take Over makes %1 editable here at once; the other window turns read-only and keeps its unsaved changes.</source>
         <translation>Déanann Take Over %1 in-eagar anseo ag an am céanna; casadh an fhuinneog eile inléite amháin agus coinníonn sé a athruithe neamhshábháilte.</translation>
+    </message>
+    <message>
+        <source>It was not used there for a while: that MitCad may no longer run.</source>
+        <translation>Níor úsáideadh ansin é le tamall: b&apos;fhéidir nach bhfuil an MitCad sin ag rith a thuilleadh.</translation>
     </message>
     <message>
         <source>&amp;Take Over</source>
@@ -56250,6 +56851,22 @@ Fetch them?</translation>
     <message>
         <source>&amp;Open Read-Only</source>
         <translation>&amp;Oscail Inléite Amháin</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>Níorbh fhéidir %1 a léamh arís: %2</translation>
+    </message>
+    <message>
+        <source>Updated to the version saved at %1.</source>
+        <translation>Nuashonraithe go dtí an leagan a sábháladh ag %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): it cannot be edited in place.</source>
+        <translation>Tá %1 á chur in eagar ag %2 (ó %3): ní féidir é a chur in eagar san áit.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2 (since %3): the changes made in place are not saved to it.</source>
+        <translation>Tá %1 á chur in eagar ag %2 (ó %3): ní shábháiltear na hathruithe a rinneadh san áit ann.</translation>
     </message>
     <message>
         <source>its holder</source>
@@ -57014,6 +57631,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>the design is open read-only</source>
         <translation>tá an dearadh oscailte inléite amháin</translation>
+    </message>
+    <message>
+        <source>the Mode is Play, which keeps no change</source>
+        <translation>is é an Mód Triail, nach gcoinníonn aon athrú</translation>
+    </message>
+    <message>
+        <source>the Mode is Joints, which poses nothing</source>
+        <translation>is é an Mód Ailt, nach gcuireann aon rud i bpose</translation>
     </message>
     <message>
         <source>finish or cancel the open command first</source>
@@ -58466,6 +59091,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Ní bhogann coirp na fréamhchomhpháirte</translation>
     </message>
     <message>
+        <source>%1 is placed by a pattern: it moves only with its pattern</source>
+        <translation>Cuireann patrún %1 ina áit: ní bhogann sé ach lena phatrún</translation>
+    </message>
+    <message>
+        <source>%1 is part of a linked design: it moves only with that design</source>
+        <translation>Is cuid de dhearadh nasctha é %1: ní bhogann sé ach leis an dearadh sin</translation>
+    </message>
+    <message>
         <source>Drag to pose %1 (Assembly Pose: no timeline feature)</source>
         <translation>Tarraing a chur ar bun %1 (Assembly Pose: aon ghné amlíne)</translation>
     </message>
@@ -58522,6 +59155,10 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Fan go gcríochnóidh an ríomh chun comhpháirteanna a tharraingt</translation>
     </message>
     <message>
+        <source>%1 (Play: shown only, nothing is kept)</source>
+        <translation>%1 (Triail: taispeántar amháin, ní choinnítear aon rud)</translation>
+    </message>
+    <message>
         <source>%1 has no joints: it is free in %2, which is flexible, and moves only by joints</source>
         <translation>Níl aon joints ag %1: tá sé saor in aisce i %2, atá solúbtha, agus bogann sé ach le hailt</translation>
     </message>
@@ -58534,8 +59171,28 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Níl aon joints ag %1 ina chomhpháirt tuismitheora: cas ar a Thionól Pose sa Bhrabhsálaithe chun é a chur</translation>
     </message>
     <message>
+        <source>its joints move %1: drag it on its own</source>
+        <translation>Bogann a hailt %1: tarraing é ina aonar</translation>
+    </message>
+    <message>
+        <source>%1 cannot be posed</source>
+        <translation>Ní féidir %1 a shocrú</translation>
+    </message>
+    <message>
+        <source>The selected components do not drag together: %1</source>
+        <translation>Ní tharraingítear na comhpháirteanna roghnaithe le chéile: %1</translation>
+    </message>
+    <message>
+        <source>Drag to pose %1 together (Assembly Pose: no timeline feature)</source>
+        <translation>Tarraing chun %1 a shocrú le chéile (Pose Tionóil: gan ghné amlíne)</translation>
+    </message>
+    <message>
         <source>Stopped at contact: %1</source>
         <translation>Stopadh ag teagmháil: %1</translation>
+    </message>
+    <message>
+        <source>Assembly Pose</source>
+        <translation>Pose Tionóil</translation>
     </message>
     <message>
         <source>No joint has a free motion to animate.</source>
@@ -58771,12 +59428,16 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Easpórtáil Aghaidh mar DXF…</translation>
     </message>
     <message>
-        <source>Writes a flat face&apos;s outline, or a round face laid flat, as DXF</source>
-        <translation>Scríobhann sé imlíne aghaidh chothrom, nó aghaidh chruinn a leagadh amach go cothrom, mar DXF</translation>
+        <source>Writes a flat face, the body&apos;s outline along it or a round face laid flat as DXF</source>
+        <translation>Scríobhann sé aghaidh chothrom, imlíne an choirp feadh na haghaidh nó aghaidh chuartha leagtha amach go cothrom mar DXF</translation>
     </message>
     <message>
-        <source>A flat face: the body&apos;s outline along it; a cylinder or cone: the face laid flat</source>
-        <translation>Aghaidh chothrom: imlíne an choirp feadh na haghaidhe; sorcóir nó cón: an aghaidh leagtha amach go cothrom</translation>
+        <source>Exported only the selected face of %1 to %2 (in %3).</source>
+        <translation>Easpórtáladh ach an aghaidh roghnaithe de %1 chuig %2 (i %3).</translation>
+    </message>
+    <message>
+        <source>Exported the outline of %1 seen along the face to %2 (in %3).</source>
+        <translation>Easpórtáladh imlíne %1 feicthe feadh na haghaidh chuig %2 (i %3).</translation>
     </message>
     <message>
         <source>This face is curved two ways and cannot be laid flat: pick a flat, cylindrical or conical face of a body.</source>
@@ -58791,12 +59452,24 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Roghnaigh aghaidh chothrom, shorcóireach nó chónúil de chorp.</translation>
     </message>
     <message>
-        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it, a cylindrical or conical face is laid flat at its own size.</source>
-        <translation>Roghnaigh aghaidh de chorp: scríobhann aghaidh chothrom imlíne an choirp feadh na haghaidhe, leagtar aghaidh shorcóireach nó chónúil amach go cothrom ina méid féin.</translation>
-    </message>
-    <message>
         <source>Export</source>
         <translation>Easpórtáil</translation>
+    </message>
+    <message>
+        <source>A flat face: the body&apos;s outline along it or the face alone; a cylinder or cone: laid flat</source>
+        <translation>Aghaidh chothrom: imlíne an choirp feadh na haghaidh nó an aghaidh léi féin; sorcóir nó cón: leagtha amach go cothrom</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Imlíne</translation>
+    </message>
+    <message>
+        <source>Body along the face: the whole body seen square on to the face; This face only: its own edges</source>
+        <translation>Corp feadh na haghaidh: an corp iomlán á fheiceáil ingearach leis an aghaidh; An aghaidh seo amháin: a ciumhaiseanna féin</translation>
+    </message>
+    <message>
+        <source>Pick a face of a body: a flat face writes the body&apos;s outline seen along it or the face alone, as Outline says; a cylindrical or conical face is laid flat at its own size.</source>
+        <translation>Roghnaigh aghaidh de chorp: scríobhann aghaidh chothrom imlíne an choirp feadh na haghaidh nó an aghaidh léi féin, de réir mar a shonraíonn Imlíne; leagtar aghaidh shorcóireach nó chónúil amach go cothrom ar a méid féin.</translation>
     </message>
     <message>
         <source>Nest Flat Patterns…</source>
@@ -58835,10 +59508,6 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>Exported the face of %1 laid flat to %2 (in %3).</source>
         <translation>Easpórtáladh aghaidh de %1 leagtha amach go cothrom chuig %2 (i %3).</translation>
-    </message>
-    <message>
-        <source>Exported the outline of %1 to %2 (in %3).</source>
-        <translation>Easpórtáladh an imlíne de %1 go %2 (i %3).</translation>
     </message>
     <message>
         <source>On the bed: %1</source>
@@ -60817,10 +61486,6 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Soinneáin Aeir</translation>
     </message>
     <message>
-        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
-        <translation>Sos {soicind} le haghaidh casadh an fhearsaid suas; folamh: gan fanacht</translation>
-    </message>
-    <message>
         <source>Dwell</source>
         <translation>Fan</translation>
     </message>
@@ -61119,6 +61784,10 @@ Ainm:</translation>
         <translation>Timpeall na gcorp: a mbosca agus na imill. Méid sheasta: bosca atá méadaithe thíos. Corp: corp den dearadh</translation>
     </message>
     <message>
+        <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
+        <translation>Aghaidheanna nó próifílí sceitse a bhfanann lár na huirlise laistigh díobh, féachaint ó thuas; dada: an stoc</translation>
+    </message>
+    <message>
         <source>Which way the spindle turns while the operation cuts</source>
         <translation>Cén treo a chasann an fhearsaid agus an oibríocht ag gearradh</translation>
     </message>
@@ -61161,6 +61830,10 @@ Ainm:</translation>
     <message>
         <source>How high the tabs stand above the bottom of the cut</source>
         <translation>Cé chomh hard a sheasann na cluaisíní os cionn bun an ghearrtha</translation>
+    </message>
+    <message>
+        <source>The safety checks did not cover the failed operations: generate again once they are fixed.</source>
+        <translation>Níor chlúdaigh na seiceálacha sábháilteachta na hoibríochtaí a theip: gin arís nuair a bheidh siad deisithe.</translation>
     </message>
     <message>
         <source>Paste CAM Operations</source>
@@ -61599,6 +62272,10 @@ Ainm:</translation>
         <translation>Ní féidir an socrú seo a mheaisíniú fós: %1</translation>
     </message>
     <message>
+        <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>Sos {seconds} nó {milliseconds} chun an fhearsaid a chur ag casadh; folamh: gan fan</translation>
+    </message>
+    <message>
         <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
         <translation>Fuinneog na Leabharlanna: uirlisí agus cásanna uirlisí, meaisíní, sealbhóirí agus daingneáin</translation>
     </message>
@@ -61713,10 +62390,6 @@ Ainm:</translation>
     <message>
         <source>Boundary</source>
         <translation>Teorainn</translation>
-    </message>
-    <message>
-        <source>Planar faces or sketch profiles the tool&apos;s center stays within; none: the stock</source>
-        <translation>Aghaidh planar nó próifílí sceitse fanann lár an uirlis laistigh; none: an stoc</translation>
     </message>
     <message>
         <source>Setup</source>
@@ -63012,7 +63685,7 @@ Ní úsáideann %3 ach conairí uirlise atá ginte. Tugann Gin %1 cothrom le dá
     </message>
     <message>
         <source>The tolerance is finer than the stock&apos;s detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate again.</source>
-        <translation>Roghnaigh Taispeáin ▸ Mionsonraí Bán ▸ Fine agus rith an insamhalta arís.</translation>
+        <translation>Tá an lamháltas níos míne ná mar is féidir le mionsonraí an stoic a thaispeáint: roghnaigh Taispeáint ▸ Mionsonraí an Stoic ▸ Mín agus insamhail arís.</translation>
     </message>
     <message>
         <source>Add a setup on a router first: New Setup with a milling machine.</source>
@@ -64157,6 +64830,22 @@ Ní úsáideann %3 ach conairí uirlise atá ginte. Tugann Gin %1 cothrom le dá
         <translation>Forscríobh an comhad leis an dearadh aisghafa, nó a shábháil ar an dearadh a ghnóthú mar chomhad eile?</translation>
     </message>
     <message>
+        <source>%1 has changed since you opened it.</source>
+        <translation>Tá %1 athraithe ó d&apos;oscail tú é.</translation>
+    </message>
+    <message>
+        <source>Could not compare %1 with the file you opened.</source>
+        <translation>Níorbh fhéidir %1 a chur i gcomparáid leis an gcomhad a d&apos;oscail tú.</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad changed the file. Overwrite replaces those changes with your design; Save As keeps both.</source>
+        <translation>D&apos;athraigh clár eile nó MitCad eile an comhad. Cuireann Forscríobh do dhearadh in ionad na n-athruithe sin; coinníonn Sábháil mar an dá cheann.</translation>
+    </message>
+    <message>
+        <source>Another program or another MitCad may have changed the file. Overwrite replaces it with your design; Save As keeps both.</source>
+        <translation>B&apos;fhéidir gur athraigh clár eile nó MitCad eile an comhad. Cuireann Forscríobh do dhearadh ina ionad; coinníonn Sábháil mar an dá cheann.</translation>
+    </message>
+    <message>
         <source>&amp;Overwrite</source>
         <translation>F&amp;orscríobh</translation>
     </message>
@@ -64671,6 +65360,14 @@ Roghnaigh a chomhad chun na teilgin a dheisiú?</translation>
         <translation>Cuir achoimre an dearaidh in eagar agus taispeáin cathain agus cé a shábháil é</translation>
     </message>
     <message>
+        <source>Optimize Design…</source>
+        <translation>Optamaigh an dearadh…</translation>
+    </message>
+    <message>
+        <source>Lists what nothing in the design uses, with sizes, to remove it</source>
+        <translation>Liostaíonn sé an méid nach n-úsáideann aon rud sa dearadh, lena méideanna, chun é a bhaint</translation>
+    </message>
+    <message>
         <source>Recompute All</source>
         <translation>Athríomh Gach Rud</translation>
     </message>
@@ -64729,6 +65426,10 @@ Roghnaigh a chomhad chun na teilgin a dheisiú?</translation>
     <message>
         <source>Design Proper&amp;ties…</source>
         <translation>Airíonna Dear&amp;tha…</translation>
+    </message>
+    <message>
+        <source>Optimi&amp;ze Design…</source>
+        <translation>Optam&amp;aigh an dearadh…</translation>
     </message>
     <message>
         <source>&amp;Open Project…</source>
@@ -65487,6 +66188,10 @@ Roghnaigh a chomhad chun na teilgin a dheisiú?</translation>
     <message>
         <source>Save as Copy keeps them in a file of their own; Save as New Version records them as a version of %1 all the same, and Sync then asks which version to keep.</source>
         <translation>Coinníonn Sábháil mar Cóip iad i gcomhad dá gcuid féin; Sábháil mar Leagan Nua taifid orthu mar leagan de %1 ar fad mar an gcéanna, agus ansin iarrann Sync cén leagan a choinneáil.</translation>
+    </message>
+    <message>
+        <source>Save as Copy keeps them in a file of their own.</source>
+        <translation>Coinníonn Sábháil mar Chóip iad i gcomhad dá gcuid féin.</translation>
     </message>
     <message>
         <source>Save as &amp;Copy…</source>
@@ -67571,6 +68276,90 @@ Scrios mar an gcéanna? Cailltear na hathruithe sin.</translation>
         <source>Opens the User Guide at %1 in the web browser</source>
         <translation>Osclaíonn sé Lámhleabhar an Úsáideora ag %1 sa bhrabhsálaí gréasáin</translation>
     </message>
+    <message>
+        <source>%1 changed on disk since you opened it. Save asks before writing over it.</source>
+        <translation>D&apos;athraigh %1 ar an diosca ó d&apos;oscail tú é. Fiafraíonn Sábháil sula scríobhann sé os a chionn.</translation>
+    </message>
+    <message>
+        <source>Select Parent</source>
+        <translation>Roghnaigh tuismitheoir</translation>
+    </message>
+    <message>
+        <source>Replaces the selection with the bodies and components that hold it</source>
+        <translation>Cuireann sé na coirp agus na comhpháirteanna a choinníonn an roghnúchán in ionad an roghnúcháin</translation>
+    </message>
+    <message>
+        <source>Select Child</source>
+        <translation>Roghnaigh leanbh</translation>
+    </message>
+    <message>
+        <source>Goes back to the selection the last Select Parent replaced</source>
+        <translation>Filleann sé ar an roghnúchán a chuir an Roghnaigh tuismitheoir deireanach ina ionad</translation>
+    </message>
+    <message>
+        <source>Select a face, edge, vertex, body, sketch item or component to select what holds it.</source>
+        <translation>Roghnaigh aghaidh, ciumhais, rinn, corp, mír sceitse nó comhpháirt chun an rud a choinníonn é a roghnú.</translation>
+    </message>
+    <message>
+        <source>The selection is at the top of the design: nothing above it holds it.</source>
+        <translation>Tá an roghnúchán ag barr an dearaidh: ní choinníonn aon rud os a chionn é.</translation>
+    </message>
+    <message>
+        <source>There is no selection to go back to: Select Child goes back through the steps of Select Parent.</source>
+        <translation>Níl aon roghnúchán le filleadh air: filleann Roghnaigh leanbh trí chéimeanna Roghnaigh tuismitheoir.</translation>
+    </message>
+    <message>
+        <source>Select Parent: the bodies and components that hold the selection (%1 + wheel up)</source>
+        <translation>Roghnaigh tuismitheoir: na coirp agus na comhpháirteanna a choinníonn an roghnúchán (%1 + roth suas)</translation>
+    </message>
+    <message>
+        <source>Select Child: back to the selection Select Parent replaced (%1 + wheel down)</source>
+        <translation>Roghnaigh leanbh: ar ais go dtí an roghnúchán a chuir Roghnaigh tuismitheoir ina ionad (%1 + roth síos)</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Mód</translation>
+    </message>
+    <message>
+        <source>How components move in this window: Play, Joints or Full</source>
+        <translation>Conas a bhogann comhpháirteanna sa fhuinneog seo: Triail, Ailt nó Lán</translation>
+    </message>
+    <message>
+        <source>Cycle Mode</source>
+        <translation>Rothlaigh an Mód</translation>
+    </message>
+    <message>
+        <source>Goes on to the next Mode the window allows: Play, Joints, Full</source>
+        <translation>Téann sé ar aghaidh chuig an gcéad Mód eile a cheadaíonn an fhuinneog: Triail, Ailt, Lán</translation>
+    </message>
+    <message>
+        <source>The Mode is Play, which keeps no change of the design: choose Joints or Full under Mode to change it.</source>
+        <translation>Is é an Mód Triail, nach gcoinníonn aon athrú ar an dearadh: roghnaigh Ailt nó Lán faoi Mód chun é a athrú.</translation>
+    </message>
+    <message>
+        <source>The Mode is Joints: components move only along their joints and are not posed. Choose Play or Full under Mode to pose them.</source>
+        <translation>Is é an Mód Ailt: ní bhogann comhpháirteanna ach feadh a n-alt agus ní chuirtear i bpose iad. Roghnaigh Triail nó Lán faoi Mód chun iad a chur i bpose.</translation>
+    </message>
+    <message>
+        <source>%1 keeps changes: %2. %3</source>
+        <translation>Coinníonn %1 athruithe: %2. %3</translation>
+    </message>
+    <message>
+        <source>%1 is not allowed: %2.</source>
+        <translation>Ní cheadaítear %1: %2.</translation>
+    </message>
+    <message>
+        <source>Mode: %1. %2.</source>
+        <translation>Mód: %1. %2.</translation>
+    </message>
+    <message>
+        <source>Mode %1: %2</source>
+        <translation>Mód %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
+        <translation>Taispeántar %1 bogtha (Triail): ní choinnítear aon rud, agus úsáideann Beart agus roghanna eile an áit ina bhfuil na comhpháirteanna tógtha. Taispeánann Athshocraigh Pose nó fágáil Triail ansin iad arís.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -68807,6 +69596,49 @@ Cliceáil le haghaidh teachtaireachtaí an tseisiúin seo.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::MovementLevels</name>
+    <message>
+        <source>Play</source>
+        <translation>Triail</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Ailt</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Lán</translation>
+    </message>
+    <message>
+        <source>Drag components to try them out, also along their joints; the window keeps no change</source>
+        <translation>Tarraing comhpháirteanna chun iad a thriail, feadh a n-alt freisin; ní choinníonn an fhuinneog aon athrú</translation>
+    </message>
+    <message>
+        <source>Changes are kept; components move only along their joints, assembly constraints and rigid groups</source>
+        <translation>Coinnítear na hathruithe; ní bhogann comhpháirteanna ach feadh a n-alt, a srianta cóimeála agus a ngrúpaí righne</translation>
+    </message>
+    <message>
+        <source>Components move freely: Move/Copy, drags and poses</source>
+        <translation>Bogann comhpháirteanna go saor: Bog / Cóipeáil, tarraingtí agus pose</translation>
+    </message>
+    <message>
+        <source>The design policy keeps no moves of components: they can only be posed (Design Policy…)</source>
+        <translation>Ní choinníonn polasaí an dearaidh aon ghluaiseacht comhpháirteanna: ní féidir ach iad a chur i bpose (Polasaí Dearaidh…)</translation>
+    </message>
+    <message>
+        <source>The design policy lets components move only along their joints (Design Policy…)</source>
+        <translation>Ní ligeann polasaí an dearaidh do chomhpháirteanna bogadh ach feadh a n-alt (Polasaí Dearaidh…)</translation>
+    </message>
+    <message>
+        <source>The design is open read-only: start editing to keep changes</source>
+        <translation>Tá an dearadh oscailte inléite amháin: tosaigh ag eagarthóireacht chun athruithe a choinneáil</translation>
+    </message>
+    <message>
+        <source>Mode: %1</source>
+        <translation>Mód: %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::NavigationBar</name>
     <message>
         <source>Navigation bar</source>
@@ -69546,6 +70378,85 @@ Cliceáil le haghaidh teachtaireachtaí an tseisiúin seo.</translation>
     <message>
         <source>%1: not a number</source>
         <translation>%1: ní uimhir</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::OptimizeDesignDialog</name>
+    <message>
+        <source>Textures of library appearances</source>
+        <translation>Uigeachtaí cumaí leabharlainne</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>Cumaí</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>Ábhair</translation>
+    </message>
+    <message>
+        <source>Print profiles</source>
+        <translation>Próifílí priontála</translation>
+    </message>
+    <message>
+        <source>Sketch blocks</source>
+        <translation>Bloic sceitse</translation>
+    </message>
+    <message>
+        <source>Property types</source>
+        <translation>Cineálacha airíonna</translation>
+    </message>
+    <message>
+        <source>CAM machines</source>
+        <translation>Meaisíní CAM</translation>
+    </message>
+    <message>
+        <source>CAM posts</source>
+        <translation>Iarphróiseálaithe CAM</translation>
+    </message>
+    <message>
+        <source>Tool holders</source>
+        <translation>Sealbhóirí uirlisí</translation>
+    </message>
+    <message>
+        <source>Tables</source>
+        <translation>Táblaí</translation>
+    </message>
+    <message>
+        <source>User parameters</source>
+        <translation>Paraiméadair úsáideora</translation>
+    </message>
+    <message>
+        <source>Optimize Design</source>
+        <translation>Optamaigh an dearadh</translation>
+    </message>
+    <message>
+        <source>Nothing in this design is unused: there is nothing to remove.</source>
+        <translation>Níl aon rud gan úsáid sa dearadh seo: níl aon rud le baint.</translation>
+    </message>
+    <message>
+        <source>The design keeps these items, but nothing in it uses them. Removing them makes the design file smaller; Undo brings them back.</source>
+        <translation>Coinníonn an dearadh na míreanna seo, ach ní úsáideann aon rud ann iad. Má bhaintear iad, laghdaítear méid chomhad an deartha; tugann Cealaigh ar ais iad.</translation>
+    </message>
+    <message>
+        <source>Something that stays uses it.</source>
+        <translation>Úsáideann rud éigin a fhanann é.</translation>
+    </message>
+    <message>
+        <source>Unused once %1 is removed too.</source>
+        <translation>Gan úsáid nuair a bhaintear %1 freisin.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Bain</translation>
+    </message>
+    <message>
+        <source>Frees %1</source>
+        <translation>Saorann sé %1</translation>
+    </message>
+    <message>
+        <source>Nothing is checked.</source>
+        <translation>Níl aon rud ticeáilte.</translation>
     </message>
 </context>
 <context>
@@ -70879,6 +71790,30 @@ Cliceáil le haghaidh teachtaireachtaí an tseisiúin seo.</translation>
         <translation>Ag teacht isteach: is féidir le comhpháirteanna eile naisc a choinneáil le geoiméadracht %1. Ní mór don dá thaobh tagairt a cheadú.</translation>
     </message>
     <message>
+        <source>Movement</source>
+        <translation>Gluaiseacht</translation>
+    </message>
+    <message>
+        <source>Com&amp;ponents move:</source>
+        <translation>Comh&amp;pháirteanna a bhogann:</translation>
+    </message>
+    <message>
+        <source>Freely</source>
+        <translation>Go saor</translation>
+    </message>
+    <message>
+        <source>Along joints only</source>
+        <translation>Feadh alt amháin</translation>
+    </message>
+    <message>
+        <source>Posed only</source>
+        <translation>I bpose amháin</translation>
+    </message>
+    <message>
+        <source>Lists the moves of components this setting would not allow now</source>
+        <translation>Liostaíonn sé gluaiseachtaí comhpháirteanna nach gceadódh an socrú seo anois</translation>
+    </message>
+    <message>
         <source>A policy governs new work only: changing it removes, moves or detaches nothing. Objects that break a blocked setting are counted next to it and stay editable.</source>
         <translation>Rialaíonn polasaí obair nua amháin: ní bhainfear, ní bhogfar ná ní scaoilfear aon rud má athraítear é. Déantar réada a bhriseann socrú blocáilte a chomhaireamh in aice leis agus fanann siad in- eagarthóireachta.</translation>
     </message>
@@ -70935,8 +71870,36 @@ Cliceáil le haghaidh teachtaireachtaí an tseisiúin seo.</translation>
         <translation>Liostáil na réada a bhriseann an socrú seo</translation>
     </message>
     <message>
+        <source>No move of the components placed directly in %1 is kept: they can only be posed for the session. Its windows offer only the Mode Play.</source>
+        <translation>Ní choinnítear aon ghluaiseacht de na comhpháirteanna a cuireadh go díreach i %1: ní féidir ach iad a chur i bpose don seisiún. Ní thairgeann a fhuinneoga ach an Mód Triail.</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move only along their joints, assembly constraints and rigid groups: a drag along joints and Drive Joint are kept; Move/Copy of a component placed before, Capture Position and a placement set are refused. Its windows offer the Modes Play and Joints.</source>
+        <translation>Ní bhogann na comhpháirteanna a cuireadh go díreach i %1 ach feadh a n-alt, a srianta cóimeála agus a ngrúpaí righne: coinnítear tarraingt feadh alt agus Tiomáin an t-alt; diúltaítear do Bog / Cóipeáil de chomhpháirt a cuireadh roimhe, Ionad Gabhála agus tacar socrúcháin. Tairgeann a fhuinneoga na Móid Triail agus Ailt.</translation>
+    </message>
+    <message>
+        <source>Components placed directly in %1 move freely: Move/Copy, Capture Position, drags and poses.</source>
+        <translation>Bogann na comhpháirteanna a cuireadh go díreach i %1 go saor: Bog / Cóipeáil, Ionad Gabhála, tarraingtí agus pose.</translation>
+    </message>
+    <message>
         <source>%1 (%2 in %3)</source>
         <translation>%1 (%2 agus %3)</translation>
+    </message>
+    <message>
+        <source>%1 moves components in a way this Movement would not allow now; it stays as it is:
+
+%2</source>
+        <translation>Bogann %1 comhpháirteanna ar bhealach nach gceadódh an Gluaiseacht seo anois; fanann sé mar atá:
+
+%2</translation>
+    </message>
+    <message>
+        <source>This feature</source>
+        <translation>An ghné seo</translation>
+    </message>
+    <message>
+        <source>These features</source>
+        <translation>Na gnéithe seo</translation>
     </message>
     <message>
         <source>, linked with %1</source>
@@ -73606,6 +74569,34 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Sábháil an íomhá rindreáilte</translation>
     </message>
     <message>
+        <source>Front</source>
+        <translation>Tosach</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Cúl</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Clé</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Deas</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Barr</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bun</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Amharc Baile</translation>
+    </message>
+    <message>
         <source>Done: %1 × %2 pixels, %3 samples in %4.</source>
         <translation>Déanta: %1 × %2 picteilín, %3 samplaí i %4.</translation>
     </message>
@@ -73730,12 +74721,36 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Níl aon seatanna ann fós: sábháil ceann sa chéim Fráma.</translation>
     </message>
     <message>
+        <source>Nothing is checked to render: check shots or views in the list.</source>
+        <translation>Níl aon rud ticeáilte le rindreáil: ticeáil seatanna nó amhairc sa liosta.</translation>
+    </message>
+    <message>
         <source>Choose a folder for the images first, or save the design.</source>
         <translation>Roghnaigh fillteán do na híomhánna ar dtús, nó sábháil an dearadh.</translation>
     </message>
     <message>
         <source>The images cannot be saved in that folder: it is not there or not writable.</source>
         <translation>Ní féidir na híomhánna a shábháil san fhillteán sin: níl sé ann nó ní inscríofa.</translation>
+    </message>
+    <message>
+        <source>4 views</source>
+        <translation>4 amharc</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved</source>
+        <translation>Íomhá 2 × 2: níor sábháladh í</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: not saved: the folder cannot be written</source>
+        <translation>Íomhá 2 × 2: níor sábháladh í: ní féidir scríobh san fhillteán</translation>
+    </message>
+    <message>
+        <source>2 × 2 image: saved as %1</source>
+        <translation>Íomhá 2 × 2: sábháladh mar %1</translation>
+    </message>
+    <message>
+        <source>Render All Shots: %1 of %2 done</source>
+        <translation>Rindreáil gach seat: %1 as %2 déanta</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -74036,8 +75051,20 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Rindreáil gach seat</translation>
     </message>
     <message>
-        <source>Renders each shot one after the other and saves its image in the folder</source>
-        <translation>Rindreálann sé na seatanna ceann i ndiaidh a chéile agus sábhálann sé a n-íomhánna san fhillteán</translation>
+        <source>Renders each checked shot or view one after the other and saves its image in the folder</source>
+        <translation>Rindreálann sé gach seat nó amharc ticeáilte ceann i ndiaidh a chéile agus sábhálann sé a íomhá san fhillteán</translation>
+    </message>
+    <message>
+        <source>Render renders this shot; Render All Shots renders it when checked</source>
+        <translation>Rindreálann Rindreáil an seat seo; rindreálann Rindreáil gach seat é nuair atá sé ticeáilte</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders the design&apos;s Home view when checked</source>
+        <translation>Nuair atá sé ticeáilte, rindreálann Rindreáil gach seat Amharc Baile an dearaidh</translation>
+    </message>
+    <message>
+        <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
+        <translation>Nuair atá sé ticeáilte, rindreálann Rindreáil gach seat an t-amharc seo, curtha in oiriúint do na coirp a thaispeántar</translation>
     </message>
     <message>
         <source>Check</source>
@@ -74204,6 +75231,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Ceamara</translation>
     </message>
     <message>
+        <source>Also a 2 × 2 image</source>
+        <translation>Íomhá 2 × 2 freisin</translation>
+    </message>
+    <message>
+        <source>With four rows checked, Render All Shots also saves them two by two in one image</source>
+        <translation>Le ceithre shraith ticeáilte, sábhálann Rindreáil gach seat iad le chéile in íomhá 2 × 2 freisin</translation>
+    </message>
+    <message>
         <source>Ready to render</source>
         <translation>Réidh le rindreáil</translation>
     </message>
@@ -74283,10 +75318,6 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>The view as it is now</source>
         <translation>An radharc mar atá sé anois</translation>
-    </message>
-    <message>
-        <source>Render renders this shot</source>
-        <translation>Rindreálann Rindreáil an seat seo</translation>
     </message>
     <message>
         <source>No shot chosen: choose one in the list, or save the view as one. Render renders the view as it is.</source>
@@ -74923,6 +75954,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
 <context>
     <name>mitcad::ResultRows</name>
     <message>
+        <source>Smallest first; click for the largest first</source>
+        <translation>An ceann is lú ar dtús; cliceáil chun an ceann is mó a chur ar dtús</translation>
+    </message>
+    <message>
+        <source>Largest first; click for the smallest first</source>
+        <translation>An ceann is mó ar dtús; cliceáil chun an ceann is lú a chur ar dtús</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>Cóipeáil</translation>
     </message>
@@ -74992,6 +76031,10 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>Assembly: components, joints, constraints, motion and exploded views</source>
         <translation>Tionól: comhpháirteanna, hailt, srianta, tairiscint agus tuairimí pléasctha</translation>
+    </message>
+    <message>
+        <source>Mesh: mesh bodies inserted, repaired, changed and converted to solids and surfaces</source>
+        <translation>Mogalra: coirp mogalra á gcur isteach, á ndeisiú, á n-athrú agus á dtiontú ina gcoirp sholadacha agus ina ndromchlaí</translation>
     </message>
     <message>
         <source>Manage: the design&apos;s parameters, configurations, materials and rules</source>
@@ -77512,13 +78555,6 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     </message>
 </context>
 <context>
-    <name>mitcad::TestDriver</name>
-    <message>
-        <source>Preview of %1</source>
-        <translation>Réamhamharc ar %1</translation>
-    </message>
-</context>
-<context>
     <name>mitcad::TextureAssetModel</name>
     <message>
         <source>Tags: %1</source>
@@ -79019,6 +80055,10 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
         <translation>Caschláir</translation>
     </message>
     <message>
+        <source>The selection has no axis to turn about.</source>
+        <translation>Níl ais ag an roghnúchán le casadh timpeall uirthi.</translation>
+    </message>
+    <message>
         <source>Could not export the turntable: the selection has no axis.</source>
         <translation>Níorbh fhéidir an turntable a easpórtáil: níl aon ais sa roghnúchán.</translation>
     </message>
@@ -79061,6 +80101,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>Looks straight at the selected plane, planar face or sketch</source>
         <translation>Breathnaíonn go díreach ar an plána roghnaithe, aghaidh phlánach nó sceitse</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale…</source>
+        <translation>Súmáil go Scála…</translation>
+    </message>
+    <message>
+        <source>Zooms the view so that the design shows at a typed scale, 1:1 at real size</source>
+        <translation>Súmáil an t-amharc ionas go dtaispeántar an dearadh ar scála clóscríofa, 1:1 ar fhíormhéid</translation>
     </message>
     <message>
         <source>Turns the view about the design&apos;s Z axis until you click again or move the view</source>
@@ -79193,6 +80241,14 @@ Seolfar aon rud nach seoltar laistigh den tréimhse (%n s) an chéad uair eile a
     <message>
         <source>Saves a large picture of the view with the shown annotations</source>
         <translation>Sábhálann sé pictiúr mór den amharc agus na nótaí atá le feiceáil air</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot</source>
+        <translation>Seat Tapa</translation>
+    </message>
+    <message>
+        <source>Saves the view as the next numbered image in the design&apos;s folder, no questions</source>
+        <translation>Sábhálann sé an t-amharc mar an chéad íomhá uimhrithe eile i bhfillteán an dearaidh, gan cheist</translation>
     </message>
     <message>
         <source>Export Turntable…</source>
@@ -79843,6 +80899,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Athraíonn Ctrl+Tab:</translation>
     </message>
     <message>
+        <source>Lock designs outside projects while editing</source>
+        <translation>Dearaí lasmuigh de thionscadail a ghlasáil agus iad á gcur in eagar</translation>
+    </message>
+    <message>
+        <source>A hidden file beside the design makes it read-only in another MitCad</source>
+        <translation>Déanann comhad folaithe in aice leis an dearadh inléite amháin é i MitCad eile</translation>
+    </message>
+    <message>
+        <source>PNG</source>
+        <translation>PNG</translation>
+    </message>
+    <message>
+        <source>JPEG</source>
+        <translation>JPEG</translation>
+    </message>
+    <message>
+        <source>The file format Quick Snapshot saves the view in</source>
+        <translation>An fhormáid comhaid ina sábhálann an Seat Tapa an t-amharc</translation>
+    </message>
+    <message>
+        <source>Quick Snapshot format:</source>
+        <translation>Formáid an tSeata Thapa:</translation>
+    </message>
+    <message>
         <source>Keep the selection after a constraint</source>
         <translation>Coinnigh an roghnúchán tar éis srian</translation>
     </message>
@@ -79995,6 +81075,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Céimnigh:</translation>
     </message>
     <message>
+        <source> characters</source>
+        <translation> carachtar</translation>
+    </message>
+    <message>
+        <source>Characters a drawing tool&apos;s value field makes room for before it grows</source>
+        <translation>Líon na gcarachtar a bhfuil spás ag réimse luacha uirlise líníochta dóibh sula dtéann sé i méid</translation>
+    </message>
+    <message>
+        <source>Value field width:</source>
+        <translation>Leithead an réimse luacha:</translation>
+    </message>
+    <message>
         <source>Show &amp;viewport size</source>
         <translation>&amp;Taispeáin méid an amhairc</translation>
     </message>
@@ -80065,6 +81157,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Drawing tools add the constraints that their snaps and inferences show</source>
         <translation>Cuireann uirlisí tarraingthe leis na srianta a thaispeánann a ngreamuithe agus a n-infearthaí</translation>
+    </message>
+    <message>
+        <source>Dark value fields on a dark view</source>
+        <translation>Réimsí luacha dorcha ar amharc dorcha</translation>
+    </message>
+    <message>
+        <source>Draw the value fields of sketch tools and dimensions dark while the view&apos;s background is dark</source>
+        <translation>Tarraing réimsí luacha uirlisí sceitse agus toisí go dorcha fad atá cúlra an amhairc dorcha</translation>
     </message>
     <message>
         <source>Assembly</source>
@@ -80266,6 +81366,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>C&amp;amera:</source>
         <translation>Ce&amp;amara:</translation>
+    </message>
+    <message>
+        <source>Show the orientation cube</source>
+        <translation>Taispeáin an ciúb treoshuímh</translation>
+    </message>
+    <message>
+        <source>The cube with its Home button, arrows, Pan and Zoom in a corner of the view</source>
+        <translation>An ciúb lena chnaipe Baile, a shaigheada, Pan agus Súmáil i gcúinne den amharc</translation>
     </message>
     <message>
         <source> mm</source>
@@ -80630,6 +81738,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Layout:</source>
         <translation>&amp;Leagan Amach:</translation>
+    </message>
+    <message>
+        <source>In place of the timeline</source>
+        <translation>In ionad na hamlíne</translation>
+    </message>
+    <message>
+        <source>Above the timeline</source>
+        <translation>Os cionn na hamlíne</translation>
+    </message>
+    <message>
+        <source>Above the timeline: the timeline stays in sight while a sketch is edited</source>
+        <translation>Os cionn na hamlíne: fanann an amlíne le feiceáil agus sceitse á chur in eagar</translation>
+    </message>
+    <message>
+        <source>Sketch steps:</source>
+        <translation>Céimeanna sceitse:</translation>
     </message>
     <message>
         <source>Show &amp;quick-access toolbar</source>
@@ -81085,6 +82209,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Dath na bplánaí</translation>
     </message>
     <message>
+        <source>Calibrate…</source>
+        <translation>Calabraigh…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler, so that Zoom to Scale shows true sizes</source>
+        <translation>Tomhais líne ar an scáileán seo le rialóir, ionas go dtaispeánfaidh Súmáil go Scála fíormhéideanna</translation>
+    </message>
+    <message>
+        <source>Screen size:</source>
+        <translation>Méid an scáileáin:</translation>
+    </message>
+    <message>
         <source>Plane color:</source>
         <translation>Dath na bplánaí:</translation>
     </message>
@@ -81239,6 +82375,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The commands that fit the selection</source>
         <translation>Na horduithe a oireann don roghnúchán</translation>
+    </message>
+    <message>
+        <source>%1 + Shift + mouse wheel</source>
+        <translation>%1 + Shift + roth na luiche</translation>
+    </message>
+    <message>
+        <source>Select Parent (up) or Select Child (down) of the selection</source>
+        <translation>Roghnaigh tuismitheoir (suas) nó Roghnaigh leanbh (síos) an roghnúcháin</translation>
     </message>
     <message>
         <source>Middle double-click</source>
@@ -81431,6 +82575,78 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The view cannot turn until it is shown.</source>
         <translation>Ní féidir an t-amharc a rothlú go dtí go dtaispeántar é.</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, calibrated</source>
+        <translation>%1 picteilín in aghaidh an mm, calabraithe</translation>
+    </message>
+    <message>
+        <source>%1 pixels per mm, from the system</source>
+        <translation>%1 picteilín in aghaidh an mm, ón gcóras</translation>
+    </message>
+    <message>
+        <source>Screen Calibration</source>
+        <translation>Calabrú an Scáileáin</translation>
+    </message>
+    <message>
+        <source>Hold a ruler to the screen, measure the line below from one tick to the other and type its length. Zoom to Scale then shows true sizes on this screen.</source>
+        <translation>Coinnigh rialóir leis an scáileán, tomhais an líne thíos ó mharc amháin go dtí an marc eile agus clóscríobh a fad. Ansin taispeánfaidh Súmáil go Scála fíormhéideanna ar an scáileán seo.</translation>
+    </message>
+    <message>
+        <source>The line&apos;s length as the ruler shows it</source>
+        <translation>Fad na líne mar a thaispeánann an rialóir é</translation>
+    </message>
+    <message>
+        <source>&amp;Measured length:</source>
+        <translation>&amp;Fad tomhaiste:</translation>
+    </message>
+    <message>
+        <source>Now:</source>
+        <translation>Anois:</translation>
+    </message>
+    <message>
+        <source>Clear Calibration</source>
+        <translation>Glan an Calabrú</translation>
+    </message>
+    <message>
+        <source>Use the size the system reports for this screen again</source>
+        <translation>Úsáid arís an méid a thuairiscíonn an córas don scáileán seo</translation>
+    </message>
+    <message>
+        <source>Zoom to Scale</source>
+        <translation>Súmáil go Scála</translation>
+    </message>
+    <message>
+        <source>Shows the design at this scale on the screen: at 1:1 a length in the design measures the same with a ruler held to the screen.</source>
+        <translation>Taispeáin an dearadh ag an scála seo ar an scáileán: ag 1:1 tomhaiseann fad sa dearadh an méid céanna le rialóir a choinnítear leis an scáileán.</translation>
+    </message>
+    <message>
+        <source>Screen length to design length, such as 1:1, 2:1 or 1:2.5</source>
+        <translation>Fad ar an scáileán go fad sa dearadh, mar 1:1, 2:1 nó 1:2.5</translation>
+    </message>
+    <message>
+        <source>&amp;Scale:</source>
+        <translation>&amp;Scála:</translation>
+    </message>
+    <message>
+        <source>Calibrate Screen…</source>
+        <translation>Calabraigh an Scáileán…</translation>
+    </message>
+    <message>
+        <source>Measure a line on this screen with a ruler so that the scale is true</source>
+        <translation>Tomhais líne ar an scáileán seo le rialóir ionas go mbeidh an scála fíor</translation>
+    </message>
+    <message>
+        <source>Screen:</source>
+        <translation>Scáileán:</translation>
+    </message>
+    <message>
+        <source>Type the scale as two numbers with a colon between them, such as 1:1, 2:1 or 1:2.5.</source>
+        <translation>Clóscríobh an scála mar dhá uimhir agus : eatarthu, mar 1:1, 2:1 nó 1:2.5.</translation>
+    </message>
+    <message>
+        <source>Could not zoom to the scale: the view is not shown yet.</source>
+        <translation>Níorbh fhéidir súmáil go dtí an scála: níl an t-amharc le feiceáil go fóill.</translation>
     </message>
 </context>
 <context>
@@ -81864,6 +83080,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The account check failed: %1</source>
         <translation>Theip ar an seiceáil cuntais: %1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
+        <translation>Níor thosaigh uirlisí MitCad i %1: tá an iomarca cúntóirí nasctha le MitCad. Dún cuid acu, nó dícheangail iad i roghchlár an táscaire cúntóirí, agus ansin tosaigh comhrá nua.</translation>
+    </message>
+    <message>
+        <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
+        <translation>Chuir %1 tús freisin le freastalaithe MCP de do chumraíocht féin: %2. Ní le MitCad a n-uirlisí, agus ní bhaineann Ceaduithe an chomhrá leo.</translation>
     </message>
     <message>
         <source>%1 could not go on with the earlier conversation; a new one started.</source>
@@ -84096,8 +85320,20 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         <translation>Ní mór cuntas MitCad Cloud a bheith agat chun é a oscailt den chéad uair: sínigh isteach ar dtús.</translation>
     </message>
     <message>
-        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
-        <translation>Ní cheadaíonn a cheadúnas cóip, mar sin ní féidir le MitCad Cloud a chuid comhad a oscailt.</translation>
+        <source>Its maker has made the project private, so it opens only as a copy in your own projects.</source>
+        <translation>Rinne a chruthaitheoir an tionscadal príobháideach, mar sin ní osclaítear é ach mar chóip i do thionscadail féin.</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>Níl aon dearadh le hoscailt aige.</translation>
+    </message>
+    <message>
+        <source>Its files from MitCad Cloud were damaged, so it was not opened.</source>
+        <translation>Bhí a chomhaid ó MitCad Cloud damáistithe, mar sin níor osclaíodh é.</translation>
+    </message>
+    <message>
+        <source>It is larger than MitCad takes.</source>
+        <translation>Tá sé níos mó ná mar a ghlacann MitCad leis.</translation>
     </message>
     <message>
         <source>%1 and %2</source>
@@ -84825,6 +86061,10 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         <translation>Tá céim greille líníochta ó %1 go %2.</translation>
     </message>
     <message>
+        <source>Click on the view its other picks are on.</source>
+        <translation>Cliceáil ar an radharc a bhfuil a roghanna eile air.</translation>
+    </message>
+    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>Is éard atá in airde téacs ná méid i milliméadair, ní %1.</translation>
     </message>
@@ -84869,8 +86109,24 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         <translation>Deireadh Líne san Amharc</translation>
     </message>
     <message>
+        <source>Edge-on circle of %1</source>
+        <translation>Ciorcal de %1 a fheictear ón taobh</translation>
+    </message>
+    <message>
+        <source>Click a straight edge</source>
+        <translation>Cliceáil ciumhais dhíreach</translation>
+    </message>
+    <message>
         <source>Finding what can be picked on the views…</source>
         <translation>Ag cuardach an méid is féidir a roghnú ar na radharcanna…</translation>
+    </message>
+    <message>
+        <source>Click the edge that sets the direction (Esc: start again)</source>
+        <translation>Cliceáil an chiumhais a shocraíonn an treo (Esc: tosaigh arís)</translation>
+    </message>
+    <message>
+        <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
+        <translation>Cliceáil an dá chiumhais, ciorcal nó cúinne le toisiú, ansin an chiumhais a shocraíonn an treo</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -85031,6 +86287,10 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Detail View</source>
         <translation>Amharc Mionsonraithe</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Amharc Cúnta</translation>
     </message>
     <message>
         <source>View %1</source>
@@ -85417,8 +86677,44 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         <translation>Níl aon treo le tógáil ag an amharc ainmnithe.</translation>
     </message>
     <message>
+        <source>Name</source>
+        <translation>Ainm</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Folaithe</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tadhlaíoch</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s hidden edges, whatever the view&apos;s Hidden Edges says</source>
+        <translation>Tarraingíonn sé ciumhais fholaithe an choirp, is cuma cad a deir Ciumhais Fholaithe an amhairc</translation>
+    </message>
+    <message>
+        <source>Draws the body&apos;s tangent edges, whatever the view&apos;s Tangent Edges says</source>
+        <translation>Tarraingíonn sé ciumhais thadhlaíocha an choirp, is cuma cad a deir Ciumhais Thadhlaíocha an amhairc</translation>
+    </message>
+    <message>
         <source>The occurrences and bodies the view draws</source>
         <translation>Na tarluithe agus na coirp a tharraingíonn an amharc</translation>
+    </message>
+    <message>
+        <source>Hidden edges chosen for this body</source>
+        <translation>Ciumhais fholaithe roghnaithe don chorp seo</translation>
+    </message>
+    <message>
+        <source>Hidden edges as the view&apos;s Hidden Edges</source>
+        <translation>Ciumhais fholaithe mar a shocraíonn Ciumhais Fholaithe an amhairc</translation>
+    </message>
+    <message>
+        <source>Tangent edges chosen for this body</source>
+        <translation>Ciumhais thadhlaíocha roghnaithe don chorp seo</translation>
+    </message>
+    <message>
+        <source>Tangent edges as the view&apos;s Tangent Edges</source>
+        <translation>Ciumhais thadhlaíocha mar a shocraíonn Ciumhais Thadhlaíocha an amhairc</translation>
     </message>
     <message>
         <source>Shows: %1 of %2 bodies</source>
@@ -85427,6 +86723,14 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Shows or hides the list of the occurrences and bodies the view draws</source>
         <translation>Taispeáin nó folaigh liosta na dtarluithe agus na gcoirp a tharraingíonn an t- amharc</translation>
+    </message>
+    <message>
+        <source>Use View Style</source>
+        <translation>Úsáid Stíl an Amhairc</translation>
+    </message>
+    <message>
+        <source>The row&apos;s hidden and tangent edges as the view&apos;s Hidden Edges and Tangent Edges</source>
+        <translation>Ciumhais fholaithe agus thadhlaíocha sa ró, mar a shocraíonn Ciumhais Fholaithe agus Ciumhais Thadhlaíocha an amhairc</translation>
     </message>
     <message>
         <source>The 3D view has no direction to take.</source>
@@ -85451,6 +86755,14 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Click on a view.</source>
         <translation>Cliceáil ar amharc.</translation>
+    </message>
+    <message>
+        <source>The edge that sets the direction is on the dimension&apos;s own view: click a straight edge there.</source>
+        <translation>Tá an chiumhais a shocraíonn an treo ar amharc féin an toise: cliceáil ciumhais dhíreach ann.</translation>
+    </message>
+    <message>
+        <source>Only a straight edge sets the direction: click a straight edge of the view.</source>
+        <translation>Ní shocraíonn ach ciumhais dhíreach an treo: cliceáil ciumhais dhíreach den amharc.</translation>
     </message>
     <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
@@ -85513,12 +86825,40 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2</source>
+        <translation>Athcheangail %1 %2</translation>
+    </message>
+    <message>
+        <source>Auto: the picks choose it, as for a new dimension</source>
+        <translation>Uath: roghnaíonn na roghanna é, mar a dhéantar le toise nua</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Cineál</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>Athcheangail %1 %2: cliceáil ar dara ciumhais, ciorcal nó cúinne, nó amach uathu chun an chéad cheann amháin a thoiseacht (Enter: coinnigh an ceann marcáilte, Esc: cealaigh)</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click a second edge, circle or corner, or away from them to dimension the first alone (Esc: cancel)</source>
+        <translation>Athcheangail %1 %2: cliceáil ar dara ciumhais, ciorcal nó cúinne, nó amach uathu chun an chéad cheann amháin a thoiseacht (Esc: cealaigh)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
         <translation>Athcheangail %1 %2: cliceáil ar an gciumhais, ar an gciorcal nó ar an gcúinne le haghaidh roghnú %3 as %4 (Enter: coinnigh é, Esc: cealaigh)</translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Esc: cancel)</source>
+        <translation>Athcheangail %1 %2: cliceáil ar an gciumhais, ar an gciorcal nó ar an gcúinne le haghaidh roghnú %3 as %4 (Esc: cealaigh)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>Ath-cheangal %1 %2: cliceáil ar an chiumhais, ciorcal nó cúinne ba chóir é a úsáid (Esc: cealú)</translation>
+    </message>
+    <message>
+        <source>There is no pick to keep here: click an edge, a circle or a corner of the view.</source>
+        <translation>Níl aon roghnú le coinneáil anseo: cliceáil ar chiumhais, ar chiorcal nó ar chúinne den radharc.</translation>
     </message>
     <message>
         <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
@@ -85527,10 +86867,6 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Balloon %1 is re-attached and now shows item %2.</source>
         <translation>Athcheanglaíodh balún %1 agus taispeánann sé mír %2 anois.</translation>
-    </message>
-    <message>
-        <source>Click on the view the annotation is on.</source>
-        <translation>Cliceáil ar an amharc ina bhfuil an nóta.</translation>
     </message>
     <message>
         <source>An angle takes a straight edge or line there: click one of the view.</source>
@@ -85571,6 +86907,14 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Aligned</source>
         <translation>Ailínithe</translation>
+    </message>
+    <message>
+        <source>Parallel to Edge</source>
+        <translation>Comhthreomhar leis an gCiumhais</translation>
+    </message>
+    <message>
+        <source>Perpendicular to Edge</source>
+        <translation>Ingearach ar an gCiumhais</translation>
     </message>
     <message>
         <source>Direction</source>
@@ -85861,20 +87205,40 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
         <translation>Grúpáil páirteanna comhionanna</translation>
     </message>
     <message>
-        <source>HOLES</source>
-        <translation>POILL</translation>
-    </message>
-    <message>
-        <source>BENDS</source>
-        <translation>BEATHA</translation>
-    </message>
-    <message>
-        <source>BILL OF MATERIALS</source>
-        <translation>BILLE NA nÁBHAR</translation>
-    </message>
-    <message>
         <source>Title</source>
         <translation>Teideal</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Barr</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bun</translation>
+    </message>
+    <message>
+        <source>Bottom: the header under the rows, the table growing upward</source>
+        <translation>Bun: an ceanntásc faoi na sraitheanna, an tábla ag fás aníos</translation>
+    </message>
+    <message>
+        <source>Header Row</source>
+        <translation>Sraith cheanntáisc</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Trom</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Iodálach</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Folínithe</translation>
+    </message>
+    <message>
+        <source>Header Style</source>
+        <translation>Stíl an cheanntáisc</translation>
     </message>
     <message>
         <source>The shown columns in their order on the sheet</source>
@@ -86818,6 +88182,10 @@ Má logálann tú amach, logálfar amach na cláir Codex eile ar an ríomhaire s
     <message>
         <source>Section View</source>
         <translation>Amharc Rannóige</translation>
+    </message>
+    <message>
+        <source>Auxiliary View</source>
+        <translation>Amharc Cúnta</translation>
     </message>
     <message>
         <source>Linked View</source>
@@ -90134,6 +91502,10 @@ Coimeádann Glac leis an %1 gan iad; Cealaigh Bíonn sé ar ais.</translation>
         <translation>Tarraing: bogann an roghnúchán le chéile chomh fada agus a cheadaíonn na srianta é.</translation>
     </message>
     <message>
+        <source>The handle did not move: %1</source>
+        <translation>Níor bhog an láimhseáil: %1</translation>
+    </message>
+    <message>
         <source>The tangent did not change: a handle needs a length, and where a tangency holds the direction it stays on the side the curve runs to.</source>
         <translation>Níor athraigh an tangent: ní mór do láimhseáil fad, agus nuair a shealbhaíonn tangent an treo fanann sé ar an taobh a ritheann an cuar.</translation>
     </message>
@@ -90710,6 +92082,22 @@ Coimeádann Glac leis an %1 gan iad; Cealaigh Bíonn sé ar ais.</translation>
     <message>
         <source>Projects the source again and carries the constraints and dimensions over to the new curves</source>
         <translation>Teilgean an fhoinse arís agus na srianta agus toisí a iompar thar na cuair nua</translation>
+    </message>
+    <message>
+        <source>Edit Convert to Curve</source>
+        <translation>Cuir Comhshó go Cuar in Eagar</translation>
+    </message>
+    <message>
+        <source>Changes the tolerance or the other settings so that the curve fits again</source>
+        <translation>Athraíonn sé an lamháltas nó na socruithe eile ionas go n-oirfidh an cuar arís</translation>
+    </message>
+    <message>
+        <source>Convert to Unlinked Sketch Geometry</source>
+        <translation>Tiontaigh go Céimseata Sceitse Neamhnasctha</translation>
+    </message>
+    <message>
+        <source>Keeps the curve as it is; it no longer follows its original pieces</source>
+        <translation>Coinníonn sé an cuar mar atá; ní leanann sé a bhunchodanna a thuilleadh</translation>
     </message>
     <message>
         <source>Settings</source>

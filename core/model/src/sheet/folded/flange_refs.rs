@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! A flange's sizes taken from picked geometry (mitcad#3125; commands.md,
+//! A flange's sizes taken from picked geometry (mitcad#3125; reference/sheet-metal.md,
 //! "Flange sizes from picked geometry").
 //!
 //! The picks are read as the flange is evaluated, in the frame of its

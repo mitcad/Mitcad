@@ -164,6 +164,16 @@ LinearRgb lightReaching(const ViewLighting& lighting, const std::array<double, 3
 LinearRgb highlightReaching(const ViewLighting& lighting, const std::array<double, 3>& normal, double shininess,
                             double scale = 1.0);
 
+// The most light a face the camera sees can take (mitcad#5422): the highest
+// channel of lightReaching over the normals turned towards the viewer (z at
+// least 0; a face seen from behind is lit as one turned to the viewer),
+// sampled every degree, at `scale`. 0 when no light is on. The selection's
+// lit fill reflects its color divided by it (OcctViewer's
+// selectionFillReflectance): the face turned most to the lights shows the
+// chosen color itself, every other face less, none more, so that no face
+// washes out to white whatever Light sources and Brightness in Dark hold.
+double brightestLight(const ViewLighting& lighting, double scale = 1.0);
+
 // The application's lighting (QSettings of the application), read each time.
 ViewLighting savedViewLighting();
 // Saves it (bounded) and tells ViewLightingNotifier; false when it was

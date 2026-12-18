@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Build tool of the macOS bundle (app/packaging/macos/Bundle.cmake): renders
-// the application icon (mitcad.svg) to the PNG files of an .iconset
+// the shared application artwork to the PNG files of an .iconset
 // directory, which `iconutil -c icns` turns into the bundle's icon. Uses Qt
 // Gui and Svg only; it paints into QImages, so it needs no window system.
 //
-// Usage: mitcad-iconset <icon.svg> <output.iconset>
+// Usage: mitcad-iconset <icon.svg> <small-icon.svg> <output.iconset>
 #include <QDir>
 #include <QImage>
 #include <QPainter>
@@ -15,16 +15,19 @@
 #include <cstdio>
 
 int main(int argc, char* argv[]) {
-  if (argc != 3) {
-    std::fprintf(stderr, "usage: mitcad-iconset <icon.svg> <output.iconset>\n");
+  if (argc != 4) {
+    std::fprintf(stderr, "usage: mitcad-iconset <icon.svg> <small-icon.svg> <output.iconset>\n");
     return 2;
   }
   const QString svgPath = QString::fromLocal8Bit(argv[1]);
-  const QDir outDir(QString::fromLocal8Bit(argv[2]));
+  const QString smallSvgPath = QString::fromLocal8Bit(argv[2]);
+  const QDir outDir(QString::fromLocal8Bit(argv[3]));
 
-  QSvgRenderer renderer(svgPath);
-  if (!renderer.isValid()) {
-    std::fprintf(stderr, "mitcad-iconset: cannot read %s\n", qPrintable(svgPath));
+  QSvgRenderer largeRenderer(svgPath);
+  QSvgRenderer smallRenderer(smallSvgPath);
+  if (!largeRenderer.isValid() || !smallRenderer.isValid()) {
+    const QString& invalidPath = largeRenderer.isValid() ? smallSvgPath : svgPath;
+    std::fprintf(stderr, "mitcad-iconset: cannot read %s\n", qPrintable(invalidPath));
     return 1;
   }
   if (!QDir().mkpath(outDir.absolutePath())) {
@@ -38,6 +41,8 @@ int main(int argc, char* argv[]) {
   for (const int size : sizes) {
     for (int scale = 1; scale <= 2; ++scale) {
       const int pixels = size * scale;
+      // Match the shared branding cutoff in tools/make-icons.sh.
+      QSvgRenderer& renderer = pixels < 64 ? smallRenderer : largeRenderer;
       QImage image(pixels, pixels, QImage::Format_ARGB32_Premultiplied);
       image.fill(Qt::transparent);
       {

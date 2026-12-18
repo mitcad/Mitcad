@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Ends that meet (mitcad#1940; `commands.md`, "BUILD: profile
+//! Ends that meet (mitcad#1940; `reference/build.md`, "BUILD: profile
 //! assemblies", *Ends that meet*): of two profiles placed apart, the end of
 //! one that touches, overlaps or comes within [`NEAR`] of the end of the
 //! other in a corner (`build_end_meets`), and the shared miter of the two

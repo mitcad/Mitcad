@@ -17,8 +17,16 @@
 # Final body against the stored one (mitcad#4794, the checks of
 # 14.12.2026): 97 faces against 94, spline rounding faces in two halves
 # each from the roundings #10 and #12 on (mitcad#4831); the surfaces within
-# 0.0012 mm.
-face difference: 3
+# 0.0012 mm. 96 faces against 94 since the join of a rounding face's pieces
+# on B-spline surfaces of their own (mitcad#4936; the checks of 15.12.2026,
+# mitcad#5044). Both of the two left came from the rounding #11 (the
+# trace's item 12): it runs along an edge the knob's cylinder's seam cuts
+# in two, and made a face along each piece (two halves of 7.259 mm2, each
+# on a B-spline surface of its own, where the file has one face of
+# 14.52 mm2); the rounding #25 then met the two halves at a vertex and was
+# kept in two there by the rule of mitcad#4542. Pieces of a rounding along
+# pieces of one edge are joined as pieces of one face since mitcad#5070.
+face difference: 0
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#20,#21,#22,#23,#24,#25,#26,#27
 volume tolerance: 2e-4
-check time: 9
+check time: 15

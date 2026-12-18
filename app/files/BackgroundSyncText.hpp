@@ -3,7 +3,7 @@
 
 // The background sync's words and timing (mitcad#2348, files/
 // BackgroundSync.hpp): what an answer of the version history's
-// `background_sync` (core/model-api/src/commands.md, "Remote repositories")
+// `background_sync` (core/model-api/src/reference/documents.md, "Remote repositories")
 // says in the log and in a project's marks, and when a listed project is
 // synced again. Plain Qt Core, for app.unit (tests/background_sync.cpp).
 

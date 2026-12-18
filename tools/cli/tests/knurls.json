@@ -14,6 +14,8 @@
     "form": "straight", "pitch": 1, "length": 10, "offset": 5}},
   {"expect": {"feature": "Knurl2", "status": "ok", "body": "F3.b0", "has_face": "F4:knurl_end_low(F3:side0)"}},
   {"expect": {"body": "F3.b0", "volume": 9299.78139051131, "tolerance": 0.01}},
+  {"comment": "Built at once, not glued in (mitcad#4994): the shaft's ends and its side below and above the band (4 faces, the side's pieces sharing the teeth's tops' edges), the knurled surface's 189 faces (63 tops, 126 flanks) and one end wall per groove at each end (126): 319 faces."},
+  {"expect": {"body": "F3.b0", "faces": 319}},
 
   {"comment": "A crossed knurl with raised points (Knurl3 F6) and one with sunken points (Knurl4 F8) of pitch 1 on shafts 10 across and 12 long (F5, F7): pi 10 cos 30 = 27.21 rounds to 27 teeth, 1.00767 apart across the grooves and 0.45345 deep. The volumes come from the same profile on each set of grooves (mitcad#4861): the raised points keep what both sets leave (the smaller of their radii), the sunken ones what either leaves (the larger), the crossings 0.230924 along the axis where the knurl puts them (furthest from both ends of the band, knurl.cpp crossing_shift), integrated over the turn and the 12 mm: 838.430227 and 897.324400 mm3."},
   {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [100, 0], "diameter": 10,

@@ -34,8 +34,10 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -1777,8 +1779,10 @@ TopoDS_Shape wall_foot_cut_back(double r, bool spline_edges, TopoDS_Shape& round
 // y = -3 chamfered by 2 and the chamfers' edges with that side rounded with
 // 5, as a stored design has it. The cap's edge with the cylinder keeps the
 // vertex where the bar's side met it before the chamfer, with only the two
-// pieces of that edge at it; with `joined` the pieces are one edge. A null
-// shape when a step fails.
+// pieces of that edge at it; with `joined` the pieces are one edge. (Since
+// port patch 5107 the chamfer makes that edge whole itself, mitcad#5107:
+// the vertex is put back here, the body split at that point, as the stored
+// design has it.) A null shape when a step fails.
 TopoDS_Shape bar_on_a_cylinder(bool joined) {
   const double R = 25.25, t = 1e-6;
   TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 5), gp_Dir(0, 0, 1)), R, 10).Shape();
@@ -1805,6 +1809,23 @@ TopoDS_Shape bar_on_a_cylinder(bool joined) {
     ShapeUpgrade_UnifySameDomain join(body, true, false, true);
     join.Build();
     body = join.Shape();
+  } else if (!body.IsNull()) {
+    // The caps' edges with the cylinder split where the bar's side met
+    // them (a vertex already there is kept as it is).
+    BRepAlgoAPI_Splitter           splitter;
+    NCollection_List<TopoDS_Shape> arguments;
+    NCollection_List<TopoDS_Shape> tools;
+    arguments.Append(body);
+    for (const double z : {5.0, 15.0}) {
+      tools.Append(BRepBuilderAPI_MakeVertex(gp_Pnt(-std::sqrt(R * R - 9.0), -3, z)).Vertex());
+    }
+    splitter.SetArguments(arguments);
+    splitter.SetTools(tools);
+    splitter.Build();
+    if (!splitter.IsDone()) {
+      return TopoDS_Shape();
+    }
+    body = TopExp_Explorer(splitter.Shape(), TopAbs_SOLID).Current();
   }
   return body;
 }

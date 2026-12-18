@@ -133,8 +133,8 @@ struct FeedbackAi {
 // out, it offers Sign In… and Send Without an Account (mitcad-cloud#36)
 // beside the public tracker path. While MitCad Cloud is off (mitcad#2322)
 // Sign In… and Send Without an Account are the one-time connection that
-// turns it on and accepts its terms; nothing reaches the service before
-// one of them is pressed (no similar reports, no Me Too).
+// turns it on and accepts its terms. While off, opening the form reads
+// the public report limit.
 struct FeedbackCloud {
   // MitCad Cloud is available here (mitcad#2988, cloudAvailable()): false,
   // the strip names the public issue list only and offers nothing of it.
@@ -424,10 +424,14 @@ struct CloudPreview {
   bool forcedPrivate = false;
   // The preselection by group: true public.
   QMap<QString, bool> publicByDefault;
-  // A report's limit: the policy's `max_report_bytes`; until a policy is
-  // read (without an account, before the first send registers this
-  // computer) MitCad Cloud's own default, 200 MiB (mitcad#5149).
+  // A report's limit from the policy, with MitCad Cloud's 200 MiB default.
   qint64 maxBytes = 200LL * 1024 * 1024;
+  void applyPolicyLimit(const QJsonObject& policy) {
+    const qint64 limit = policy.value(QStringLiteral("max_report_bytes")).toInteger();
+    if (limit > 0) {
+      maxBytes = limit;
+    }
+  }
   QStringList files; // the files the user added
 };
 

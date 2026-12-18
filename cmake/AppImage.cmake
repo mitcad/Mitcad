@@ -155,3 +155,29 @@ if(BUILD_TESTING)
             "${CMAKE_BINARY_DIR}/${mitcad_appimage}" "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-release>")
   set_tests_properties(app.appimage PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
 endif()
+
+# --- System packages (prototype, mitcad#5282) ---------------------------------
+
+# A .deb and an .rpm (docs/linux-packages.md) from the AppDir the appimage
+# target left in appimage/AppDir: no second build, so the target depends on
+# nothing; run it after appimage. packaging/linux/make-linux-packages.sh
+# needs dpkg-dev, and rpmbuild for the .rpm. Wherever the target makes the
+# packages, it then checks what they hold, as the ctest app.linux-packages
+# does (mitcad#5340): a build that makes them never leaves them unchecked.
+add_custom_target(linux-packages
+  COMMAND bash "${PROJECT_SOURCE_DIR}/packaging/linux/make-linux-packages.sh"
+          --version "${MITCAD_VERSION_TEXT}" "${CMAKE_BINARY_DIR}/appimage/AppDir" "${CMAKE_BINARY_DIR}/linux-packages"
+  COMMAND bash "${PROJECT_SOURCE_DIR}/tools/linux-packages-test.sh" --contents-only
+          "${CMAKE_BINARY_DIR}/linux-packages"
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+  COMMENT "Making the Linux system packages of ${MITCAD_VERSION_TEXT} from appimage/AppDir"
+  VERBATIM
+  USES_TERMINAL)
+# What they hold (tools/linux-packages-test.sh without its clean systems);
+# skipped until the linux-packages target has made this build's packages.
+if(BUILD_TESTING)
+  add_test(NAME app.linux-packages
+    COMMAND bash "${PROJECT_SOURCE_DIR}/tools/linux-packages-test.sh" --skip-stale --contents-only
+            "${CMAKE_BINARY_DIR}/linux-packages" "$<TARGET_FILE:mitcad>")
+  set_tests_properties(app.linux-packages PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()

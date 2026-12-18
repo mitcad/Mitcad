@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Hole callouts on the model (mitcad#902; `annotations.rs`, commands.md
+//! Hole callouts on the model (mitcad#902; `annotations.rs`, reference/drawing-annotations.md
 //! "Hole callouts"): an annotation of the kind `hole_callout` on a hole's
 //! round face or edge, whose text comes from the feature that made the
 //! hole, written by the exported drawing's engine

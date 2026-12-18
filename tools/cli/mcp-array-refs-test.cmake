@@ -24,7 +24,7 @@ function(command id cmd)
   set(input "${input}" PARENT_SCOPE)
 endfunction()
 
-# The outline (as core/model-api/src/commands.md's example): entries 0-2
+# The outline (as core/model-api/src/reference/core.md's example): entries 0-2
 # parameters, 3 the sketch, 4-7 the curves, 8-9 constraints, 10 the arc's
 # radius, 11 the extrusion. @L2START@ and @L3END@ are replaced below.
 set(outline [=[[

@@ -121,7 +121,7 @@
 //!   moved: it then records the occurrences at the item where it had them
 //!   before that captured position, turned as then or as right before the
 //!   item (`Captures::put_back`). MitCad's solves
-//!   keep a captured position's moves (`commands.md`, "Later solves leave
+//!   keep a captured position's moves (`reference/assemblies.md`, "Later solves leave
 //!   rows moved off where the Move put them"), and where every row on them
 //!   leaves the direction of the move free, no row tells the two places
 //!   apart. Where the replay has such occurrences elsewhere, a
@@ -136,6 +136,28 @@
 //!   file's points lie on (`flip` where the bodies touch inside), added as
 //!   a set is; else left out with the reason (MitCad's tangent rows take
 //!   only those faces).
+//! - **Read sides (mitcad#4985).** Each side's face or edge is also named
+//!   by the file's own reference (`entitiesOne`/`Two`: the decoder looks
+//!   its names up in the components' histories at the item's point of the
+//!   timeline and gives it a point on the face or the edge's middle). Where
+//!   that face or edge is among those that give the frame, the side goes on
+//!   it (`file_geometry`), else on the one nearest the file's point as
+//!   above. A set is `read` where every row of the item came in, each side
+//!   on the file's own face or edge, each flip and offset sense the only
+//!   one that holds where the file places the occurrences, and no
+//!   occurrence made flexible for it (`set_provenance`); else `inferred`,
+//!   its note saying why (a side found by its frame alone, with what the
+//!   file lacks for it, or a choice the placements leave open).
+//! - **Sides of other documents (mitcad#5238).** A side's reference is on
+//!   a component of another document only where its document GUID is one
+//!   of the documents the design places components of
+//!   ([`of_other_document`]; every reference carries a GUID, the design's
+//!   own entities one of the design's own). The decoder looks such a side
+//!   up in that document's decoded history where its file is here
+//!   (`resolve_external`), and a side of the design's own components also
+//!   in the history of the component its occurrence names; the side then
+//!   goes on that face as above. A side not found says which of these it
+//!   is ([`unplaced`]).
 
 use std::collections::BTreeMap;
 
@@ -230,6 +252,10 @@ pub struct Reference {
     fixed: bool,
     /// On a component of another document.
     inserted: bool,
+    /// Whether it is the face or edge the file's own reference names
+    /// (mitcad#4985, [`file_geometry`]); else why the side is found by its
+    /// frame alone, in words.
+    file: Result<(), String>,
 }
 
 /// One side of a row: the component the paths start in, the path and the
@@ -258,6 +284,283 @@ pub struct Row {
     /// that the set moves a part inside them where the file's relationship
     /// does (mitcad#4041).
     flex: Vec<OccurrenceUid>,
+    /// Why the row's inputs are not all the file's own (mitcad#4985): a
+    /// side found by its frame alone, a flip or an offset's sense that the
+    /// file's placements leave open. Empty: read.
+    unread: Vec<String>,
+}
+
+/// A row's definition measured where the file places the occurrences, with
+/// what was chosen where the placements leave it open
+/// ([`Relationships::relation_row`]), or why it does not hold there.
+type MeasuredRow = Result<(Map<String, Value>, Option<&'static str>), String>;
+
+/// The input provenance of a relationship's set and, where it is
+/// inferred, why (mitcad#4985). Read where every one of the item's `rows`
+/// came in (`kept`), each on the faces and edges the file's own references
+/// name, with its flip and its offset's sense the ones where the file
+/// places the occurrences (not a choice between two that both hold there),
+/// and no occurrence was made flexible for the set (`flexed`): every input
+/// is then a decoded field. Otherwise inferred: a side found only by its
+/// frame (the face nearest the file's point among those that give it), a
+/// choice, or a row left out.
+fn set_provenance(
+    rows: usize,
+    kept: &[&(usize, Row)],
+    flexed: bool,
+) -> (InputProvenance, Vec<String>) {
+    let mut why: Vec<String> = kept
+        .iter()
+        .flat_map(|(k, r)| r.unread.iter().map(move |w| format!("row {}: {w}", k + 1)))
+        .collect();
+    if kept.len() < rows {
+        why.push(format!("{} of its {rows} rows left out", rows - kept.len()));
+    }
+    if flexed {
+        why.push(
+            "an occurrence of a component of another document made flexible for it".to_owned(),
+        );
+    }
+    let provenance = if why.is_empty() {
+        InputProvenance::Read
+    } else {
+        InputProvenance::Inferred
+    };
+    (provenance, why)
+}
+
+/// The face or edge of `end`'s bodies that a side's reference in the file
+/// names (mitcad#4985), as the row's geometry (`{"body", "face"}` or
+/// `{"body", "edge"}`), or why it cannot be had, in words. The decoder
+/// looks the reference's names up in the components' histories at the
+/// item's point of the timeline and gives it a point on the face or the
+/// edge's middle, in the coordinates of the component whose history has it
+/// (`_f3d.component`); here it is found among `end`'s bodies by them, as a
+/// feature's input is (within the import's geometric tolerance).
+///
+/// A face whose names fit several faces of its component's history
+/// equally (mitcad#5238, `_f3d.candidates`: the geometry of each) gives
+/// each of those faces found among `end`'s bodies; [`Relationships::
+/// reference`] takes the one of them that gives the row's frame
+/// ([`one_giving_frame`]).
+fn file_geometry<K: ImportKernel>(
+    importer: &Importer<'_, K>,
+    end: ComponentUid,
+    entity: Option<&Value>,
+) -> Result<Vec<Value>, String> {
+    let undecoded = || "the file's reference to it is not decoded".to_owned();
+    let entity = entity.filter(|v| !v.is_null()).ok_or_else(undecoded)?;
+    let reference: ParamRef = serde_json::from_value(entity.clone()).map_err(|_| undecoded())?;
+    let (fp, what) = match &reference {
+        ParamRef::Face(fp) => (&**fp, "face"),
+        ParamRef::Edge(fp) => (&**fp, "edge"),
+        _ => return Err("the file's reference to it is no face or edge".to_owned()),
+    };
+    let placed = match what {
+        "face" => fp.point_on_face.is_some(),
+        _ => fp.mid_point.is_some(),
+    };
+    let f3d = fp.f3d.as_ref();
+    let candidates = f3d
+        .and_then(|f| f.candidates.as_deref())
+        .filter(|c| what == "face" && !c.is_empty());
+    if !placed && candidates.is_none() {
+        // Every reference carries a document GUID (the design's own
+        // entities another one than the documents it places components
+        // of): only one of those documents' is another document's
+        // (mitcad#5238).
+        let other = f3d
+            .and_then(|f| f.document.as_deref())
+            .filter(|guid| of_other_document(external_documents(importer.dump), guid))
+            .map(|guid| !importer.doc.import_scope(guid).is_empty());
+        return Err(unplaced(what, other));
+    }
+    // Its geometry is in the coordinates of the component whose history
+    // has it.
+    if let Some(c) = f3d.and_then(|f| f.component)
+        && importer.components.of_object(c).is_some_and(|c| c != end)
+    {
+        return Err(format!(
+            "the file's {what} is in another component's history than the side's"
+        ));
+    }
+    let bodies = importer.doc.component_bodies(end);
+    let keep = |b: mitcad_model::BodyUid| bodies.contains(&b);
+    if let Some(candidates) = candidates.filter(|_| !placed) {
+        // Each face the names fit, found by its own geometry.
+        let mut faces: Vec<Value> = Vec::new();
+        for c in candidates {
+            let mut one = fp.clone();
+            one.geometry.clone_from(&c.geometry);
+            one.point_on_face = c.point_on_face;
+            one.normal_at_point = c.normal_at_point;
+            if let Some(f) = one.f3d.as_mut() {
+                f.candidates = None;
+            }
+            match mitcad_import_replay::refs::resolve_face_where(importer.doc, &one, &keep) {
+                Some((b, f)) => {
+                    let g = json!({"body": b.to_string(), "face": f.to_string()});
+                    if !faces.contains(&g) {
+                        faces.push(g);
+                    }
+                }
+                None => trace_file_side(importer, end, &one, what),
+            }
+        }
+        if faces.is_empty() {
+            return Err(format!(
+                "none of the {} faces the file's names fit is on the side's bodies here",
+                candidates.len()
+            ));
+        }
+        return Ok(faces);
+    }
+    let found = match what {
+        "face" => mitcad_import_replay::refs::resolve_face_where(importer.doc, fp, &keep)
+            .map(|(b, f)| json!({"body": b.to_string(), "face": f.to_string()})),
+        _ => mitcad_import_replay::refs::resolve_file_edge_where(importer.doc, fp, &keep)
+            .map(|(b, e)| json!({"body": b.to_string(), "edge": e.to_string()})),
+    };
+    if found.is_none() {
+        trace_file_side(importer, end, fp, what);
+    }
+    found
+        .map(|g| vec![g])
+        .ok_or_else(|| format!("the file's {what} is not on the side's bodies here"))
+}
+
+/// Of the faces or edges a side's reference names (`file`, from
+/// [`file_geometry`]: one, or each face its names fit, mitcad#5238), the
+/// one among `giving`, those that give the row's frame: `Ok(Some)` where
+/// exactly one is, `Ok(None)` where none is, `Err(n)` where `n` of them
+/// are (the names and the frame do not tell which).
+fn one_giving_frame(file: &[Value], giving: &[Value]) -> Result<Option<Value>, usize> {
+    let hits: Vec<&Value> = file.iter().filter(|g| giving.contains(g)).collect();
+    match hits[..] {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        _ => Err(hits.len()),
+    }
+}
+
+/// The documents the design places components of (`_f3d.
+/// external_documents`).
+fn external_documents(dump: &mitcad_dump::Dump) -> &[mitcad_dump::ExternalDocument] {
+    dump.f3d
+        .as_ref()
+        .and_then(|f| f.external_documents.as_deref())
+        .unwrap_or_default()
+}
+
+/// Whether a reference's document GUID (`_f3d.document`) is that of one of
+/// the documents the design places components of (mitcad#5238): their
+/// `document_guid` or one of the `guids` before their URN. The decoder
+/// gives every face and edge reference a GUID, the design's own entities
+/// one of the design's own, so a GUID alone does not tell that a side is
+/// on another document's component.
+fn of_other_document(documents: &[mitcad_dump::ExternalDocument], guid: &str) -> bool {
+    documents.iter().any(|d| {
+        d.document_guid
+            .iter()
+            .chain(d.guids.iter().flatten())
+            .any(|g| g.eq_ignore_ascii_case(guid))
+    })
+}
+
+/// Why the decoder gave no geometry for the face or edge (`what`) a side's
+/// reference names (mitcad#4985, mitcad#5238), in words. `other`: None
+/// where it is the design's own (its names are in none of the design's
+/// histories at the item's point, nor in that of the component the side's
+/// occurrence names); else it is on a component of another document, and
+/// whether that document's file is here (its decoded history was looked
+/// into, at the version at hand, and has no face or edge of those names)
+/// or not (the design's file keeps the names only).
+fn unplaced(what: &str, other: Option<bool>) -> String {
+    match other {
+        None => format!("the file's {what} is not found in the history the file keeps"),
+        Some(true) => format!(
+            "the file's {what} is on a component of another document and is not found in that \
+             document's history"
+        ),
+        Some(false) => format!(
+            "the file's {what} is on a component of another document: the file keeps its names \
+             but not that document's history, which is in the document's own file"
+        ),
+    }
+}
+
+/// For `MITCAD_TRACE_RELATIONSHIP_SIDES` (mitcad#4985): where the face or
+/// edge a side's reference names is not on the side's bodies
+/// ([`file_geometry`]), what the file gives of it and, for each body within
+/// 1 mm of its point or of the side's component, how far the body is and
+/// the edges whose middles are nearest to it.
+fn trace_file_side<K: ImportKernel>(
+    importer: &Importer<'_, K>,
+    end: ComponentUid,
+    fp: &mitcad_dump::Fingerprint,
+    what: &str,
+) {
+    if std::env::var_os("MITCAD_TRACE_RELATIONSHIP_SIDES").is_none() {
+        return;
+    }
+    let f3d = fp.f3d.as_ref();
+    let point = match what {
+        "face" => fp.point_on_face,
+        _ => fp.mid_point,
+    }
+    .map(mm3);
+    let component = f3d.and_then(|f| f.component);
+    eprintln!(
+        "relationship side: the file's {what}: point {point:?}, length {:?}, ends {:?} {:?}, \
+         seam {:?}, geometry {:?}, component {component:?} (here {:?}), the side's component \
+         {end:?}, document {:?}, context {:?}, found {:?}",
+        fp.length.map(mm),
+        fp.start_point.flatten().map(mm3),
+        fp.end_point.flatten().map(mm3),
+        f3d.and_then(|f| f.seam).map(mm3),
+        fp.geometry,
+        component.and_then(|c| importer.components.of_object(c)),
+        f3d.and_then(|f| f.document.as_deref()),
+        f3d.and_then(|f| f.context.as_ref()),
+        f3d.and_then(|f| f.found.as_deref()),
+    );
+    let Some(point) = point else {
+        return;
+    };
+    let kernel = importer.doc.kernel();
+    let Ok(at) = kernel.datum_shape(&Datum::Point(DatumPoint { point }), 0.0) else {
+        return;
+    };
+    for body in importer.doc.bodies() {
+        let a = mitcad_model::analysis::Selection {
+            shape: body.shape,
+            name: None,
+        };
+        let b = mitcad_model::analysis::Selection {
+            shape: &at,
+            name: None,
+        };
+        let Ok(d) = kernel.measure_between(&a, &b).map(|s| s.distance) else {
+            continue;
+        };
+        let of = importer.doc.body_component(body.uid);
+        if d > 1.0 && of != Some(end) {
+            continue;
+        }
+        let mut near: Vec<(f64, f64, String)> = kernel
+            .edge_middles(body.shape)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| (geom::distance(m.point, point), m.length, m.name))
+            .collect();
+        near.sort_by(|x, y| x.0.total_cmp(&y.0));
+        near.truncate(3);
+        eprintln!(
+            "relationship side:   body {} of {of:?}: {d:.4} mm away; nearest edge middles \
+             (distance, length, name): {near:?}",
+            body.uid
+        );
+    }
 }
 
 /// Where a row is measured ([`Relationships::measures`]): where the file
@@ -460,13 +763,16 @@ pub trait Relationships<K: ImportKernel> {
         at: At,
     ) -> Result<Map<String, Value>, String>;
 
-    /// The reference for one of the file's frames on a side.
+    /// The reference for one of the file's frames on a side: the face or
+    /// edge the file's own reference names (`entity`, mitcad#4985) where it
+    /// gives the frame, else the one nearest `point` that does.
     fn reference(
         &self,
         side: &Side,
         kind: Kind,
         frame: &Transform,
         point: Option<Vec3>,
+        entity: Option<&Value>,
     ) -> Result<Reference, String>;
 
     /// Faces and edges of `component`'s bodies at the marker that give the
@@ -885,12 +1191,19 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             )),
         }
         let def = set(&kept);
-        // The rows' kinds, sides and values are the file's; the flip of a
-        // row and the sign of an offset are chosen by where the file places
-        // the occurrences, and each side's geometry is found by its frame.
+        // The rows' kinds, sides and values are the file's; each side on the
+        // face or edge the file's own reference names, and the flip of a row
+        // and the sign of an offset those that hold where the file places
+        // the occurrences: read (mitcad#4985). A side found by its frame
+        // alone, or a flip or sense the placements leave open, is inferred,
+        // with why.
+        let (provenance, unread) = set_provenance(rows.len(), &kept, flexed);
+        if !unread.is_empty() {
+            notes.push(format!("inputs inferred: {}", unread.join("; ")));
+        }
         let candidate = Candidate::new(def)
             .with_note(notes.join("; "))
-            .with_provenance(InputProvenance::Inferred);
+            .with_provenance(provenance);
         let mut uids = vec![uid];
         uids.extend_from_slice(captured);
         self.accepted(at, index, &uids, &candidate, None);
@@ -958,6 +1271,11 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         // The frame's side: a centring's first two are side one's.
         let side_of = |k: usize| if n == 4 { k / 2 } else { k };
         let inside = [inside_one, inside_two];
+        // The file's own reference of each frame's face or edge
+        // (mitcad#4985): the side's list in order (a centring's two faces).
+        let entities = ["entitiesOne", "entitiesTwo"]
+            .map(|key| row[key].as_array().cloned().unwrap_or_default());
+        let entity_of = |k: usize| entities[side_of(k)].get(if n == 4 { k % 2 } else { 0 });
         let mut refs = Vec::new();
         for k in 0..n {
             let side = &sides[side_of(k)];
@@ -970,7 +1288,19 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 ),
                 None => (frames[k], points.get(k).copied()),
             };
-            refs.push(self.reference(side, geometry[k], &frame, point)?);
+            // (The file's face or edge of a side inside a component of
+            // another document is in that document's part, not on the
+            // occurrence the side goes on here.)
+            let entity = inside[side_of(k)].is_none().then(|| entity_of(k)).flatten();
+            let mut reference = self.reference(side, geometry[k], &frame, point, entity)?;
+            if inside[side_of(k)].is_some() {
+                reference.file = Err(
+                    "it is inside a component of another document whose occurrences are not \
+                     here"
+                        .to_owned(),
+                );
+            }
+            refs.push(reference);
             if mitcad_import_replay::tracing() {
                 // Each side's path, its frame where the replay and the file
                 // place the occurrences, and the geometry found for it.
@@ -982,7 +1312,8 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 eprintln!(
                     "import: relationship row side {} ({}): path {names:?} ends in {}; frame \
                      origin {o:?} z {z:?}, point {:?}; world origin before the item {:?} z \
-                     {:?}, where the file places it after the item {:?} z {:?}; reference {}",
+                     {:?}, where the file places it after the item {:?} z {:?}; reference {}; \
+                     the file's own reference: {} (decoder: {})",
                     side_of(k) + 1,
                     geometry[k].as_str(),
                     a.name(side.end),
@@ -991,11 +1322,32 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                     now.apply_vector(z),
                     after.apply_point(o),
                     after.apply_vector(z),
-                    refs[k].origin
+                    refs[k].origin,
+                    match &refs[k].file {
+                        Ok(()) => "this one",
+                        Err(why) => why.as_str(),
+                    },
+                    entity_of(k)
+                        .and_then(|e| e.pointer("/_f3d/found"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("not looked for")
                 );
             }
         }
         let fixed = refs.iter().filter(|r| r.fixed).count();
+        // The sides found by their frames alone (mitcad#4985).
+        let mut unread: Vec<String> = refs
+            .iter()
+            .enumerate()
+            .filter_map(|(k, r)| {
+                let why = r.file.as_ref().err()?;
+                let side = if side_of(k) == 0 { "one" } else { "two" };
+                Some(format!(
+                    "side {side}'s {} found by its frame: {why}",
+                    geometry[k].as_str()
+                ))
+            })
+            .collect();
         let inserted = refs.iter().filter(|r| r.inserted).count();
         let value = |key: &str| {
             row.get(key)
@@ -1031,9 +1383,13 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 def.insert("b".into(), r(b));
                 // The row's kind, flip and offset where the file places the
                 // occurrences right after the item (`At::Next`: where it
-                // next records them, see below; `At::End`: at its end).
-                let measured = |at: At| -> Result<Map<String, Value>, String> {
+                // next records them, see below; `At::End`: at its end). With
+                // it, where the file's placements leave the flip or the
+                // offset's sense open (both hold there), what was chosen
+                // (mitcad#4985).
+                let measured = |at: At| -> MeasuredRow {
                     let mut def = Map::new();
+                    let mut choice = None;
                     let measures = self.measures(
                         component,
                         (&r(a), &sides[a].path),
@@ -1052,10 +1408,18 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                     match row_type {
                         "angle" => {
                             let want = file_value("angle").unwrap_or(0.0);
-                            let flip = if (angle - want).abs() <= ANGULAR.sqrt() {
+                            let fits = |angle: f64| (angle - want).abs() <= ANGULAR.sqrt();
+                            let (straight, turned) =
+                                (fits(angle), fits(std::f64::consts::PI - angle));
+                            if straight && turned {
+                                choice = Some(
+                                    "the file's angle holds both ways round where it places the \
+                                     occurrences",
+                                );
+                            }
+                            let flip = if straight {
                                 false
-                            } else if (std::f64::consts::PI - angle - want).abs() <= ANGULAR.sqrt()
-                            {
+                            } else if turned {
                                 true
                             } else {
                                 return Err(format!(
@@ -1146,6 +1510,12 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                                 // smaller than it).
                                 let (same, opposite) =
                                     ((measured - want).abs(), (measured + want).abs());
+                                if want != 0.0 && same <= tol && opposite <= tol {
+                                    choice = Some(
+                                        "its offset holds in either sense where the file places \
+                                         the occurrences",
+                                    );
+                                }
                                 if same <= tol && same <= opposite {
                                     if want != 0.0 {
                                         def.insert("offset".into(), v);
@@ -1161,7 +1531,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                             }
                         }
                     }
-                    Ok(def)
+                    Ok((def, choice))
                 };
                 // An occurrence of the row the file records no placement for
                 // at the item (the item moved it without the file keeping
@@ -1214,8 +1584,10 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 // its end too, the same way (mitcad#4233: `add_held` may
                 // then let a set's solve leave an occurrence elsewhere
                 // until a captured position places it).
-                at_end = measured(At::End).is_ok_and(|end| end == more);
+                at_end = measured(At::End).is_ok_and(|(end, _)| end == more.0);
+                let (more, choice) = more;
                 def.extend(more);
+                unread.extend(choice.map(str::to_owned));
             }
             _ => {
                 return Err(format!(
@@ -1228,6 +1600,11 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 ));
             }
         }
+        if !flex.is_empty() {
+            unread.push(
+                "it holds only with a part moved inside a component of another document".to_owned(),
+            );
+        }
         Ok((
             component,
             Row {
@@ -1236,6 +1613,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 inserted,
                 at_end,
                 flex,
+                unread,
             },
         ))
     }
@@ -1788,6 +2166,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         kind: Kind,
         frame: &Transform,
         point: Option<Vec3>,
+        entity: Option<&Value>,
     ) -> Result<Reference, String> {
         let with_path = |geometry: Value| {
             let mut v = json!({"geometry": geometry});
@@ -1803,26 +2182,71 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 origin: with_path(g),
                 fixed: false,
                 inserted: true,
+                file: Err(
+                    "it is on a component of another document that is not here (fixed geometry \
+                     with the file's frame)"
+                        .to_owned(),
+                ),
             });
         }
+        // The face or edge the file's own reference names (mitcad#4985).
+        let file = file_geometry(self, side.end, entity);
         // Exactly where the file's frame is, else within the import's
         // geometric tolerance (mitcad#4256: a mirrored component's faces
         // 3.5e-6 mm and 3e-7 rad from the file's frames, the noise of the
-        // placements the mirror is seen through).
-        let found = self
-            .geometry_for(side.end, kind, frame, point, false)
-            .into_iter()
-            .next()
-            .or_else(|| {
-                self.geometry_for(side.end, kind, frame, point, true)
-                    .into_iter()
-                    .next()
+        // placements the mirror is seen through). The file's own face or
+        // edge where it is among them, else the one nearest the file's
+        // point.
+        // Where the names fit several faces (mitcad#5238), the one of them
+        // that gives the frame; with several that do, none.
+        let files: &[Value] = file.as_deref().unwrap_or_default();
+        let exact = self.geometry_for(side.end, kind, frame, point, false);
+        let mut several = None;
+        let mut own = one_giving_frame(files, &exact).unwrap_or_else(|n| {
+            several = Some(n);
+            None
+        });
+        let mut found = exact.into_iter().next();
+        if found.is_none() || (file.is_ok() && own.is_none() && several.is_none()) {
+            let widened = self.geometry_for(side.end, kind, frame, point, true);
+            if own.is_none() && several.is_none() {
+                own = one_giving_frame(files, &widened).unwrap_or_else(|n| {
+                    several = Some(n);
+                    None
+                });
+            }
+            found = found.or_else(|| widened.into_iter().next());
+        }
+        if let Some(g) = own {
+            return Ok(Reference {
+                origin: with_path(g),
+                fixed: false,
+                inserted: false,
+                file: Ok(()),
             });
+        }
         match found {
             Some(g) => Ok(Reference {
                 origin: with_path(g),
                 fixed: false,
                 inserted: false,
+                file: Err(match file {
+                    Ok(_) if several.is_some() => format!(
+                        "{} faces the file's names fit give its {} where the file's frame is",
+                        several.unwrap_or_default(),
+                        kind.as_str()
+                    ),
+                    Ok(_) => format!(
+                        "the {} the file names does not give its {} where the file's frame is",
+                        if entity.is_some_and(|e| e["kind"] == "edge") {
+                            "edge"
+                        } else {
+                            "face"
+                        },
+                        kind.as_str()
+                    ),
+                    Err(why) => why,
+                }),
             }),
             None => {
                 let g = fixed(kind, frame)
@@ -1837,6 +2261,11 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                     origin: with_path(g),
                     fixed: !inserted,
                     inserted,
+                    file: Err(format!(
+                        "nothing of the side's bodies gives its {} where the file's frame is \
+                         (fixed geometry with the frame)",
+                        kind.as_str()
+                    )),
                 })
             }
         }
@@ -2272,4 +2701,145 @@ fn why_short(why: &str) -> String {
         .replace("side two's", "a side's")
         .replace("side one ", "a side ")
         .replace("side two ", "a side ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row with what keeps it from being read.
+    fn row(unread: &[&str]) -> Row {
+        Row {
+            def: json!({"type": "align"}),
+            fixed: 0,
+            inserted: 0,
+            at_end: true,
+            flex: Vec::new(),
+            unread: unread.iter().map(|w| (*w).to_owned()).collect(),
+        }
+    }
+
+    /// The provenance rule of a relationship's set (mitcad#4985): read
+    /// where every row of the item came in on the file's own faces and
+    /// edges, with the flips and senses the file's placements settle, and
+    /// no occurrence was made flexible for it; else inferred with why, each
+    /// reason under its row's number.
+    #[test]
+    fn a_set_is_read_where_its_rows_are_the_files_own() {
+        // Two rows, both on the file's own references (the reported
+        // relationships: two circle edges, two cylinders' axes).
+        let rows = [(0, row(&[])), (1, row(&[]))];
+        let kept: Vec<&(usize, Row)> = rows.iter().collect();
+        assert_eq!(
+            set_provenance(2, &kept, false),
+            (InputProvenance::Read, Vec::new())
+        );
+        // A side found by its frame alone: inferred, with what the file
+        // lacks, under the row's number.
+        let lacking = "side one's circle found by its frame: the file's edge is not found in the \
+                       history the file keeps";
+        let rows = [(0, row(&[])), (1, row(&[lacking]))];
+        let kept: Vec<&(usize, Row)> = rows.iter().collect();
+        assert_eq!(
+            set_provenance(2, &kept, false),
+            (InputProvenance::Inferred, vec![format!("row 2: {lacking}")])
+        );
+        // An offset that holds in either sense: a choice, inferred.
+        let open = "its offset holds in either sense where the file places the occurrences";
+        let rows = [(0, row(&[open]))];
+        let kept: Vec<&(usize, Row)> = rows.iter().collect();
+        assert_eq!(set_provenance(1, &kept, false).0, InputProvenance::Inferred);
+        // A row of the item left out, or an occurrence made flexible for
+        // the set: inferred, though the rows that came in are the file's.
+        let rows = [(0, row(&[]))];
+        let kept: Vec<&(usize, Row)> = rows.iter().collect();
+        assert_eq!(
+            set_provenance(2, &kept, false),
+            (
+                InputProvenance::Inferred,
+                vec!["1 of its 2 rows left out".to_owned()]
+            )
+        );
+        let (provenance, why) = set_provenance(1, &kept, true);
+        assert_eq!(provenance, InputProvenance::Inferred);
+        assert_eq!(why.len(), 1, "{why:?}");
+        assert!(why[0].contains("made flexible"), "{why:?}");
+    }
+
+    /// A side whose names fit several faces (mitcad#5238): the one face of
+    /// them that gives the row's frame is the side's; none of them, or
+    /// several, leave the side to its frame alone. A side the names fit
+    /// one face of is that face where it gives the frame, as before.
+    #[test]
+    fn of_the_faces_a_sides_names_fit_the_one_giving_the_frame_is_taken() {
+        let face = |b: u32, f: &str| json!({"body": format!("b{b}"), "face": f});
+        let named = [face(1, "F3"), face(1, "F9")];
+        // The frame's faces, the nearest to the file's point first.
+        let giving = [face(1, "F2"), face(1, "F9")];
+        assert_eq!(one_giving_frame(&named, &giving), Ok(Some(face(1, "F9"))));
+        assert_eq!(one_giving_frame(&named, &[face(1, "F2")]), Ok(None));
+        assert_eq!(
+            one_giving_frame(&named, &[face(1, "F9"), face(1, "F3")]),
+            Err(2)
+        );
+        assert_eq!(
+            one_giving_frame(&[face(2, "F1")], &[face(2, "F1")]),
+            Ok(Some(face(2, "F1")))
+        );
+        assert_eq!(one_giving_frame(&[], &giving), Ok(None));
+    }
+
+    /// Which document a side's face is looked up in (mitcad#5238): the
+    /// decoder gives every reference a document GUID, so a side is on a
+    /// component of another document only where its GUID is one of the
+    /// documents the design places components of (their `document_guid`
+    /// or a GUID before their URN, in any case); the design's own face
+    /// keeps the reason of the design's histories. A face of another
+    /// document says whether that document's file was here to look into.
+    #[test]
+    fn a_side_is_on_another_document_only_by_its_documents_guid() {
+        let documents: Vec<mitcad_dump::ExternalDocument> = serde_json::from_value(json!([
+            {"key": "00000000000000a1", "urn": "urn:a?version=2", "version": 2,
+             "guids": ["11111111-1111-1111-1111-111111111111",
+                       "22222222-2222-2222-2222-222222222222"],
+             "document_guid": "33333333-3333-3333-3333-333333333333"}
+        ]))
+        .expect("external documents");
+        assert!(of_other_document(
+            &documents,
+            "33333333-3333-3333-3333-333333333333"
+        ));
+        assert!(of_other_document(
+            &documents,
+            "22222222-2222-2222-2222-222222222222"
+        ));
+        assert!(!of_other_document(
+            &documents,
+            "33333333-3333-3333-3333-33333333333a"
+        ));
+        assert!(of_other_document(
+            &documents,
+            "11111111-1111-1111-1111-111111111111"
+                .to_uppercase()
+                .as_str()
+        ));
+        // The design's own face: a GUID of none of them.
+        assert!(!of_other_document(
+            &documents,
+            "44444444-4444-4444-4444-444444444444"
+        ));
+        assert!(!of_other_document(
+            &[],
+            "33333333-3333-3333-3333-333333333333"
+        ));
+        assert_eq!(
+            unplaced("face", None),
+            "the file's face is not found in the history the file keeps"
+        );
+        assert!(unplaced("face", Some(true)).contains("not found in that document's history"));
+        assert!(unplaced("edge", Some(false)).contains("which is in the document's own file"));
+        for other in [None, Some(true), Some(false)] {
+            assert!(unplaced("edge", other).starts_with("the file's edge "));
+        }
+    }
 }

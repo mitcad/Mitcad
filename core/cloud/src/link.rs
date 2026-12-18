@@ -35,7 +35,7 @@
 //! [`MAX_LINK`] bytes. A new form is one more row of [`FORMS`] and one
 //! more [`Link`] variant.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "MitCad Cloud:
+//! The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud:
 //! links"): `link_parse` (no network), `link_target` (what the link opens
 //! and its title and author, read from the service before the app asks),
 //! `link_file` (no network: a design of a working copy by its file id) and

@@ -39,6 +39,14 @@ if [ -z "$design" ]; then
   echo "FAIL: no design in the reported folder" >&2
   exit 1
 fi
+# Fillet6's two edges named so that they hold before and after port patch
+# 5107 (mitcad#5107), as tools/ui-fillet-chain-remark-test.sh says.
+if ! sed -e 's/)#0#1|F2:side(c21\[c24+c29,c22+c25\])}/)|F2:side(c21[c24+c29,c22+c25])}#1/' \
+  -e 's/)#0#0|F2:side(c21\[c24+c29,c22+c25\])}/)|F2:side(c21[c24+c29,c22+c25])}#0/' "$design" > "$UI_OUT/design.mitcad" ||
+  ! cp "$UI_OUT/design.mitcad" "$design"; then
+  echo "FAIL: the copy's Fillet6 could not be renamed" >&2
+  exit 1
+fi
 MITCAD_TEST_INPUT=$here/ui-scripts/fillet-chain-remark.mitcad-ui ui_run_app fillet-chain-remark \
   --ui=qt --no-mcp --no-recovery --open "$design"
 ui_expect_log 'Preview Fillet: ok, remark: ' 'the panel points the short chain out'

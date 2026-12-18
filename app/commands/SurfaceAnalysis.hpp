@@ -3,7 +3,7 @@
 
 // Surface quality analyses (mitcad#2517, app/COMMANDS.md "Zebra",
 // "Curvature Map", "Isocurve Analysis", "Environment Map"): the analyses'
-// definitions, the model's `surface_analysis` query (commands.md, "Surface
+// definitions, the model's `surface_analysis` query (reference/construction-measure.md, "Surface
 // quality analyses") and its answer in words, in the log's line and as what
 // the view draws over the faces (the Print Analysis overlay's surface part,
 // PrintAnalysis.hpp). Plain Qt: the commands (InspectCommands.cpp), the
@@ -42,7 +42,7 @@ QString surfaceAnalysisIcon(const QString& type);
 QString surfaceAnalysisTitle(const QString& type);
 QString surfaceAnalysisKind(const QString& type);
 
-// The definitions (commands.md, "Analyses"): the bodies analysed whole and
+// The definitions (reference/construction-measure.md, "Analyses"): the bodies analysed whole and
 // faces of other bodies (face references), with each type's settings. A
 // limit or an image left out is none.
 QJsonObject zebraAnalysisDef(const QJsonArray& bodies, const QJsonArray& faces, const QJsonValue& direction,

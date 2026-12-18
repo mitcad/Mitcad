@@ -385,6 +385,12 @@ pub struct DocState {
     /// warning's text as it was then. Not shown as a warning while the
     /// feature builds with that very text (`document/acknowledged_warnings.rs`).
     pub(crate) acknowledged_warnings: BTreeMap<FeatureUid, String>,
+    /// An importer's stand-ins (base features with an import note that
+    /// replace bodies) an edit before them rebuilt a replaced body of
+    /// (mitcad#5379): they still put the file's bodies in its place, so they
+    /// warn that the change does not show
+    /// (`document/import_notes.rs`). Not saved.
+    pub(crate) masking_stand_ins: BTreeSet<FeatureUid>,
     /// Flat Patterns of sheet-metal bodies (mitcad#208), by body.
     pub flat_patterns: BTreeMap<BodyUid, crate::sheet::flat::FlatPatternDef>,
     /// The distance (mm) within which the features' joins still fuse
@@ -562,6 +568,7 @@ impl Default for DocState {
             hybrid_assembly: false,
             import_notes: BTreeMap::new(),
             acknowledged_warnings: BTreeMap::new(),
+            masking_stand_ins: BTreeSet::new(),
             flat_patterns: BTreeMap::new(),
             join_tolerance: None,
             library_sources: Default::default(),
@@ -816,6 +823,12 @@ impl DocState {
         // A table pattern's variables take their parameters' own units
         // (mitcad#2691).
         part_units.extend(crate::features::table_pattern::variable_units(
+            &self.parameters,
+            def,
+        ));
+        // A pattern's parameter steps take their parameters' units
+        // (mitcad#5440).
+        part_units.extend(crate::features::pattern_steps::step_units(
             &self.parameters,
             def,
         ));
@@ -1769,6 +1782,7 @@ impl DocState {
             .retain(|uid, _| !removed.contains(uid));
         self.datum_screen_sizes.retain(|uid| !removed.contains(uid));
         self.import_notes.retain(|uid, _| !removed.contains(uid));
+        self.masking_stand_ins.retain(|uid| !removed.contains(uid));
         self.acknowledged_warnings
             .retain(|uid, _| !removed.contains(uid));
         self.release_components(removed);
@@ -1960,6 +1974,11 @@ pub(crate) fn check_components(
     // Sketch profiles of another component, through the occurrence they
     // were picked at (mitcad#3553): the feature stays in its component.
     linked.extend(entry.def.profile_links());
+    // Curves of other components a Pipe, a Sweep or a Loft runs along,
+    // through the occurrence they were picked at (mitcad#5438).
+    if let Some(links) = entry.def.path_links() {
+        linked.extend(links.iter().map(|(u, l)| (*u, l)));
+    }
     for uid in entry.def.info().references().features {
         let Some(other) = index.find(features, uid) else {
             continue;
@@ -2369,6 +2388,17 @@ pub struct Document<K: Kernel> {
     /// [`Document::set_project_policy`]): an enforced one holds the root's
     /// policy. Runtime context only.
     project_policy: Option<crate::project_policy::ProjectPolicy>,
+    /// The root's policy when the design came under its project's design
+    /// policy (mitcad#5176): undo and redo may take the root back to it.
+    /// Runtime context only.
+    project_origin: Option<crate::policy::Policy>,
+    /// The movement level of the window the design is open in (mitcad#5279,
+    /// [`Document::set_movement_level`]): kept moves of components beyond it
+    /// are refused, as beyond their owner's policy. Runtime context only.
+    movement_level: crate::policy::Movement,
+    /// A pose by a Move's preview runs (mitcad#5279, `pose_by_move`): the
+    /// preview is no kept move. Runtime context only.
+    movement_exempt: bool,
     /// The component BUILD places parts in while a timber frame drives the
     /// fasteners of its own component (mitcad#522). Runtime context only.
     build_host_override: Option<ComponentUid>,
@@ -2527,6 +2557,9 @@ impl<K: Kernel> Document<K> {
             policy_checks: false,
             policy_suspended: false,
             project_policy: None,
+            project_origin: None,
+            movement_level: crate::policy::Movement::Free,
+            movement_exempt: false,
             build_host_override: None,
             sketch_answers: Default::default(),
             cam_holes_found: Default::default(),
@@ -2839,6 +2872,8 @@ impl<K: Kernel> Document<K> {
         // Who is joined now, and the joined occurrences whose Assembly Pose
         // is off where they are built (mitcad#3494).
         assembly_poses::settle_poses(&mut self.state.assembly, &mut result);
+        // Stand-ins that mask an edit before them say so (mitcad#5379).
+        import_notes::show_masking(&self.state.masking_stand_ins, &mut result);
         self.result = result;
         self.recomputes += 1;
         // Which edge places the evaluated features need (mitcad#4547).
@@ -3161,6 +3196,9 @@ impl<K: Kernel> Document<K> {
             policy_checks: false,
             policy_suspended: self.policy_suspended,
             project_policy: self.project_policy.clone(),
+            project_origin: self.project_origin,
+            movement_level: self.movement_level,
+            movement_exempt: false,
             build_host_override: None,
             sketch_answers: Default::default(),
             cam_holes_found: Default::default(),
@@ -4081,8 +4119,12 @@ impl<K: Kernel> Document<K> {
         }
         // An edited definition that builds clears its import note
         // (mitcad#170).
-        if let Some(result) = &result {
+        if let Some(result) = &mut result {
             next.settle_import_notes(&self.state, result);
+            // A stand-in that masks the edit warns before acknowledgements
+            // are settled, so that an acknowledged one stays so
+            // (mitcad#5379).
+            import_notes::show_masking(&next.masking_stand_ins, result);
             // An acknowledged warning lapses when the feature's warning
             // changes or it fails (mitcad#1935).
             next.settle_acknowledged_warnings(result);
@@ -6310,6 +6352,19 @@ impl<K: Kernel> Document<K> {
         self.step(false)
     }
 
+    /// [`Self::try_undo`] whose step is dropped rather than kept for redo
+    /// (mitcad#5186): an action taken back as if it had not been made (the
+    /// Browser's eye swipe cancelled with Esc). The redo steps there before
+    /// stay; a cancelled or refused undo changes neither stack.
+    pub fn try_undo_dropping(&mut self) -> Result<Option<String>, ModelError> {
+        let label = self.step(true)?;
+        if label.is_some() {
+            // `step` put the state it replaced on the redo stack, last.
+            self.redo.pop();
+        }
+        Ok(label)
+    }
+
     /// Takes the last undo (or redo) step: computes its state, then makes
     /// it the state and the current state a step on the other stack.
     fn step(&mut self, back: bool) -> Result<Option<String>, ModelError> {
@@ -6326,6 +6381,14 @@ impl<K: Kernel> Document<K> {
             let from = if back { &mut self.undo } else { &mut self.redo };
             from.push(step);
             return Ok(None);
+        }
+        // The project's enforced design policy holds the root on this route
+        // too (mitcad#5176): a step that would loosen it is refused, and the
+        // design and both stacks stay as they are.
+        if let Some(message) = self.project_history_refusal(&step.state, back) {
+            let from = if back { &mut self.undo } else { &mut self.redo };
+            from.push(step);
+            return Err(invalid(message));
         }
         // A step that changes nothing evaluation reads (a rename, an
         // activation, an empty component made, mitcad#3631) keeps the
@@ -6355,7 +6418,12 @@ impl<K: Kernel> Document<K> {
         let current = self.restore(step);
         match result {
             Some(result) => self.set_result(result),
-            None => self.keep_result_for_step(&current.state.assembly),
+            None => {
+                self.keep_result_for_step(&current.state.assembly);
+                // The restored state's stand-ins that mask an edit
+                // (mitcad#5379).
+                import_notes::show_masking(&self.state.masking_stand_ins, &mut self.result);
+            }
         }
         if back {
             self.redo.push(current);
@@ -7782,6 +7850,19 @@ mod shared_copies;
 // Why such a copy copies a component (mitcad#4979).
 pub use shared_copies::SharingBlocker;
 
+// Optimize Design: the resources nothing in the design uses, their sizes
+// in the file and their removal in one undo step (mitcad#5143).
+mod unused_resources;
+pub use unused_resources::{RemovedResources, ResourceKind, ResourceRef, UnusedResource};
+
 // The results a sketch edit rolls back, held until the timeline rolls
 // forward again (mitcad#4952, GitHub mitcad/Mitcad#1676).
 mod held_results;
+
+// Movement levels of components (mitcad#5279): the window's level and the
+// design policy's `movement`, which the commands that move components keep.
+mod movement;
+
+// Paths of a Pipe, a Sweep or a Loft along curves of another component
+// frozen when the component is saved as a design (mitcad#5438).
+mod path_links;

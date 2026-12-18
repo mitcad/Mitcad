@@ -2,7 +2,7 @@
 // The Rules page of the Configurations window (ConfigurationsDialog.hpp):
 // the rule block editor of mitcad#808 (app/configurations/RulesPage.hpp)
 // on the window's design. The page reads and writes through the JSON
-// queries and commands of the model (commands.md, "Configurations:
+// queries and commands of the model (reference/parameters.md, "Configurations:
 // options, rows and rules"); the table itself goes through the
 // configurations' JSON adapter (ConfigurationsData.hpp), so that what the
 // page does not edit (the options, the rows) goes back as it was.

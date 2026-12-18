@@ -43,9 +43,15 @@ CefRefPtr<CefRequestContext> tutorialRequestContext();
 void pumpSoon();
 
 // The views and browsers alive, for the shutdown: a view drops its browser
-// before CEF ends, and CEF ends once every browser has closed.
+// before CEF ends, and CEF ends once every browser has closed, those still
+// being made too (browserCreating(true) before CEF is asked, false when it
+// refused, browserCreated in OnAfterCreated; mitcad#5139). A tutorial's browser leaves its private
+// request context behind: its connections are closed, then it is let go in
+// a task of its own (never from within the context's own reply), at the
+// latest after 5 s.
 void addView(CefView* view);
 void removeView(CefView* view);
+void browserCreating(bool asked);
 void browserCreated(CefRefPtr<CefBrowser> browser);
 void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial);
 

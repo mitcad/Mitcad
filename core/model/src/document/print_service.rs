@@ -12,7 +12,7 @@
 //! passes through: a nested occurrence), or when a placed part of such a
 //! source made it. The design's own bodies and the other components stay
 //! printable. The user's own export and Send to Slicer are not affected;
-//! the `print_service_check` query (`commands.md`, "Print service check")
+//! the `print_service_check` query (`reference/printing.md`, "Print service check")
 //! answers which bodies a future cloud print service may take.
 
 use super::Document;

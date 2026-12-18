@@ -31,7 +31,8 @@
 #     in the root's Bodies folder and a placed component: a press on pin 1's
 #     eye dragged to pin 4's hides the four, one press logged, the selection
 #     unchanged, one undo step (Hide Bodies); rows of mixed states all end
-#     hidden; Esc during a swipe (up) takes every row back; rows dimmed by
+#     hidden; Esc during a swipe (up) takes every row back, and Redo then
+#     changes no row (mitcad#5186); rows dimmed by
 #     Isolate and rows hidden with the component above them are left as
 #     they are.
 #   - A long list (mitcad#318): a pick in the view scrolls the tree to its
@@ -502,6 +503,15 @@ ui_expect_new "$PINS" "every pin shown again"
 ui_sync
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Eye swipe $P 4: hidden" && ui_fail "the cancelled swipe still ended"
 echo "ok   the release after Esc changes nothing"
+# Redo right after the Esc (mitcad#5186): the swipe's steps were dropped,
+# not kept for Redo, so no row changes (before, Redo hid pin 4 again).
+ui_mark
+ui_step "redo (Ctrl+Y)"                  ui_key ctrl+y
+ui_sync
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Redo: ." && ui_fail "Redo after Esc redid a step of the cancelled swipe"
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Bodies shown: " | grep -qvxF -- "$PINS" &&
+  ui_fail "Redo after Esc changed a row's visibility"
+echo "ok   Redo after Esc changes no row"
 
 # Rows dimmed by Isolate are left as they are.
 ui_mark

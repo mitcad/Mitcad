@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Sheet parts by material and process (mitcad#1939; commands.md "Sheet
+// Sheet parts by material and process (mitcad#1939; reference/sheet-metal.md "Sheet
 // process profiles", app/COMMANDS.md "Sheet process profiles"): the process
 // profile's command filter and the commands of laser sheet and board.
 #include "SheetProcess.hpp"

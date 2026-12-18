@@ -25,7 +25,7 @@
 //! place only when all of it is written. Beside it `.mitcad-cloud-course.json`
 //! ([`COURSE_MARK`]) records the service, the course, its version and hash.
 //!
-//! The JSON commands (`core/model-api/src/commands.md`, "MitCad Cloud:
+//! The JSON commands (`core/model-api/src/reference/documents.md`, "MitCad Cloud:
 //! tutorial courses"): `tutorial_courses` (the installed courses and their
 //! lessons, no network), `tutorial_course_install` (a course installed or
 //! brought up to date) and `tutorial_courses_update` (Help › Tutorials ›

@@ -31,7 +31,7 @@
     "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "cut", "participants": ["F3.b0"]}},
   {"expect": {"feature": "Sweep2", "status": "error", "error_contains": "does not cut into any participant body"}},
 
-  {"comment": "Lofts: end conditions along a centre line, rails with a point section and a section with a hole paired with one without are not supported; a rail must meet every section (Plane1 F5, Sketch3 F6, Loft1 F7)."},
+  {"comment": "Lofts: end conditions along a centre line and rails with a point section are not supported; a rail must meet every section; a section with a hole paired with one without lofts the outer outlines with a warning (Plane1 F5, Sketch3 F6, Loft1 F7)."},
   {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "yz", "distance": 30}}},
   {"cmd": "sketch.create", "plane": "F5"},
   {"cmd": "sketch.add_circle", "sketch": "F6", "center": [0, 0], "diameter": 20},
@@ -48,11 +48,19 @@
     {"type": "profile", "sketch": "F2", "region": "r{c3}"}, {"type": "profile", "sketch": "F6", "region": "r{c1}"}],
     "rails": [{"sketch": "F1", "curves": ["c1"]}], "operation": "new_body"}},
   {"expect": {"feature": "Loft1", "status": "error", "error_contains": "rail 1 misses section 1 by 2 mm"}},
-  {"comment": "The 10 mm circle round the 4 mm one is a ring with a hole; a hollow loft (mitcad#3207) needs one in every section, and the 20 mm circle has none. Two rings loft at the end of this script."},
+  {"comment": "The 10 mm circle round the 4 mm one is a ring with a hole; a hollow loft (mitcad#3207) needs one in every section, and the 20 mm circle has none. The hole is left out with a warning naming the ring's section (mitcad#5245): the solid through the outer outlines, the frustum pi 30 / 3 (5^2 + 5 * 10 + 10^2), its side and two caps; as a surface, its side alone. Then Loft1 is suppressed, so that the features below meet no body of it. Two rings loft at the end of this script."},
   {"cmd": "edit_feature", "uid": "F7", "def": {"type": "loft", "sections": [
     {"type": "profile", "sketch": "F2", "region": "r{c1}"}, {"type": "profile", "sketch": "F6", "region": "r{c1}"}],
     "operation": "new_body"}},
-  {"expect": {"feature": "Loft1", "status": "error", "error_contains": "section 2: unsupported: the section has no hole, and a hollow loft needs one in every section"}},
+  {"expect": {"feature": "Loft1", "status": "warning", "error_contains": "section 1: the hole is not lofted: a hollow loft needs a hole in every section"}},
+  {"expect": {"feature": "Loft1", "body": "F7.b0", "volume": 5497.787143782138, "tolerance": 1e-4, "faces": 3, "has_face": "F7:side(c1)", "no_face": "F7:side(c3)"}},
+  {"cmd": "edit_feature", "uid": "F7", "def": {"type": "loft", "sections": [
+    {"type": "profile", "sketch": "F2", "region": "r{c1}"}, {"type": "profile", "sketch": "F6", "region": "r{c1}"}],
+    "surface": true, "operation": "new_body"}},
+  {"expect": {"feature": "Loft1", "status": "warning", "error_contains": "section 1: the hole is not lofted: a hollow loft needs a hole in every section"}},
+  {"expect": {"feature": "Loft1", "body": "F7.b0", "faces": 1, "has_face": "F7:side(c1)", "no_face": "F7:side(c3)"}},
+  {"cmd": "suppress_feature", "uid": "F7", "suppressed": true},
+  {"expect": {"feature": "Loft1", "status": "suppressed"}},
 
   {"comment": "Coils whose turns overlap or whose section reaches the axis (Coil1, F8)."},
   {"cmd": "add_feature", "def": {"type": "coil", "plane": "xy", "center": [0, 100], "diameter": 40,
@@ -124,12 +132,13 @@
   {"expect": {"body": "F18.b0", "has_face": "F18:side(c9[c12,c10])"}},
   {"expect": {"body": "F18.b0", "has_face": "F18:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}},
   {"expect": {"body": "F18.b0", "has_face": "F18:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}},
-  {"comment": "The square ring paired with the filled 20 mm square at the top (c9..c12) is refused in words; the two rings again build."},
+  {"comment": "The square ring paired with the filled 20 mm square at the top (c9..c12) lofts the outer outlines (mitcad#5245), the ring's hole left out with a warning naming section 1: the square frustum 30 / 3 (40^2 + 20^2 + 40 * 20), four sides and two caps, no side of the hole; the two rings again build."},
   {"cmd": "edit_feature", "uid": "F18", "def": {"type": "loft", "sections": [
     {"type": "profile", "sketch": "F16", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"},
     {"type": "profile", "sketch": "F17", "region": "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c9]}"}],
     "tangent_edges": "merge", "operation": "new_body"}},
-  {"expect": {"feature": "Loft3", "status": "error", "error_contains": "section 2: unsupported: the section has no hole, and a hollow loft needs one in every section"}},
+  {"expect": {"feature": "Loft3", "status": "warning", "error_contains": "section 1: the hole is not lofted: a hollow loft needs a hole in every section"}},
+  {"expect": {"body": "F18.b0", "volume": 28000, "tolerance": 1e-6, "faces": 6, "has_face": "F18:side(c1[c4,c2])", "no_face": "F18:side(c9[c12,c10])"}},
   {"cmd": "edit_feature", "uid": "F18", "def": {"type": "loft", "sections": [
     {"type": "profile", "sketch": "F16", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"},
     {"type": "profile", "sketch": "F17", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],

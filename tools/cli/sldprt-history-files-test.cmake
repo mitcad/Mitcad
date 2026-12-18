@@ -134,8 +134,10 @@ cmake_minimum_required(VERSION 3.24)
 # Each output also lists the replay's items, its line of outcomes and a
 # row per item with its type, and each report's replay is a full one
 # (`replay_result` matching: no stored body stands in for a replayed one,
-# mitcad#3429). Skipped when the variable is not set or a
-# part is not found.
+# mitcad#3429). A failing part's output ends with the reader's trace
+# lines of the regions and contours its extrusions list (imported again
+# with MITCAD_IMPORT_TRACE; mitcad#5200). Skipped when the variable is not
+# set or a part is not found.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DRUNNER=<mitcad_run_parallel>]
 #       -P sldprt-history-files-test.cmake
@@ -305,6 +307,19 @@ set(row_366c0464 "CirPattern2 +CircularPatternFeature +parametric")
 set(row_08fdb75a "LPattern5 +RectangularPatternFeature +parametric")
 set(row_8e2936f1 "CirPattern1 +CircularPatternFeature +parametric")
 
+# The reader's trace lines of the regions and contours each extrusion's
+# chooser lists (mitcad#5199, mitcad#5200) for part `part`, imported again
+# with MITCAD_IMPORT_TRACE, into `var`: a failing part's output shows what
+# was read and whether it was taken.
+function(listed_trace part var)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
+                          "${CLI}" import-sldprt "${part}" --check
+                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(REGEX MATCHALL "sldprt: [^\n]*it lists[^\n]*" lines "${err}")
+  string(REPLACE ";" "\n" lines "${lines}")
+  set(${var} "listed regions and contours read (trace):\n${lines}\n" PARENT_SCOPE)
+endfunction()
+
 # Imports part `part` (content id `id`) and checks it; writes "ok" or what
 # failed to <WORK>/<id>.result.
 function(check_part id part)
@@ -317,7 +332,8 @@ function(check_part id part)
   string(FIND "${out}" "${shown}" at)
   string(FIND "${out}" "${replayed}" replay_at)
   if(NOT status EQUAL 0 OR at EQUAL -1 OR replay_at EQUAL -1)
-    file(WRITE "${result_file}" "${id}: expected \"${shown}\" and \"${replayed}\" (exit ${status}):\n${out}\n")
+    listed_trace("${part}" trace)
+    file(WRITE "${result_file}" "${id}: expected \"${shown}\" and \"${replayed}\" (exit ${status}):\n${out}\n${trace}")
     return()
   endif()
   if(NOT out MATCHES "timeline items: [0-9]+ parametric" OR NOT out MATCHES "${row_${id}}")
@@ -332,7 +348,8 @@ function(check_part id part)
     string(JSON result ERROR_VARIABLE json_error GET "${json}" history replay replay_result)
   endif()
   if(NOT result STREQUAL "matching")
-    file(WRITE "${result_file}" "${id}: the report's replay is not a full one (replay_result \"${result}\")\n")
+    listed_trace("${part}" trace)
+    file(WRITE "${result_file}" "${id}: the report's replay is not a full one (replay_result \"${result}\")\n${trace}")
     return()
   endif()
   if(NOT reported STREQUAL "-")

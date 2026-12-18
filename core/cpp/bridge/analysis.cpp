@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <map>
@@ -34,6 +35,12 @@
 #include <BRepGProp_Face.hxx>
 #include <IntCurvesFace_Intersector.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Circ.hxx>
+#include <ElCLib.hxx>
+#include <ElSLib.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Vec.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRep_Builder.hxx>
 #include <Poly_Triangulation.hxx>
@@ -47,6 +54,7 @@
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
@@ -1228,7 +1236,8 @@ AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path
 
 AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& b,
                                            std::size_t samples, double fuzzy, double seconds,
-                                           double booleans_above, double b_sliver_width) {
+                                           double booleans_above, double b_sliver_width,
+                                           double resolution) {
   return guarded("comparison", [&] {
     const std::vector<TopoDS_Shape> mine = occt(a);
     const std::vector<TopoDS_Shape> theirs = occt(b);
@@ -1241,6 +1250,8 @@ AnalysisComparison analysis_compare_shapes(const ShapeList& a, const ShapeList& 
     options.seconds = seconds;
     options.booleans_above = booleans_above;
     options.b_sliver_width = b_sliver_width;
+    // (A point within it of the other side is measured there, mitcad#5394.)
+    options.resolution = resolution > 0.0 ? resolution : 0.0;
     const analysis::Comparison c = analysis::compare(compound(mine), compound(theirs), options);
     AnalysisComparison result{};
     result.volume_a = c.volume_a;
@@ -1648,17 +1659,268 @@ KeptSolid& kept_solid(const TopoDS_Shape& solid) {
   return kept.back();
 }
 
-// A face of a shape whose segment crossings are looked for, with its box and
-// its intersector (set up when a segment first reaches the box), kept for
-// the next calls on the same shape (mitcad#2929): an import's replay finds
-// the crossings of segments over a sketch's regions with the same stored
-// bodies item after item, and setting a face up was the most of the time on
-// faces with many holes.
+// A plane face's boundary for the segment crossings (mitcad#5048): where a
+// line meets the face's plane, inside the face, outside it, or near its
+// boundary (TopAbs_ON), which is left to OCCT's face intersector.
+//
+// OCCT's intersector classifies the point where a line meets a face with a
+// classifier of the face's wires, which gives up on a wire it cannot walk
+// as one chain (a wire through one vertex twice, as a boolean leaves where
+// two of a sketch's outlines touch) and then classifies every point with
+// the exact face classifier, against every edge of the face; and on a face
+// whose edges' tolerances differ it sets that classifier up anew for a
+// point outside. On the floor a cut left around a sketch's lettering,
+// hundreds of holes, either took milliseconds a point: a region check's
+// 15 495 lines through that one body took 138 s, and its cut's item ran
+// out of time before its definitions were evaluated. These pieces are set
+// up once per face and do not need the wires as chains: the boundary is
+// every edge's curve in the plane, in pieces within a known distance of the
+// curve, each edge's ends at its vertices (so the pieces close wherever the
+// edges meet), and a point is inside where a ray from it crosses the pieces
+// an odd number of times. A point within the face's largest tolerance and
+// the pieces' distance from their curves of a piece is near the boundary:
+// the intersector, at the same tolerances, settles it as before.
+class PlaneBoundary {
+ public:
+  // The boundary of `face` and its plane (`plane`); none for a face that is
+  // no plane or whose boundary cannot be read so (an edge without a curve or
+  // a vertex, or no edges).
+  static std::unique_ptr<PlaneBoundary> make(const TopoDS_Face& face, gp_Pln& plane) {
+    try {
+      const BRepAdaptor_Surface surface(face);
+      if (surface.GetType() != GeomAbs_Plane) {
+        return nullptr;
+      }
+      plane = surface.Plane();
+      std::unique_ptr<PlaneBoundary> out(new PlaneBoundary());
+      // The face's largest tolerance (as the intersector's wider band).
+      double widest = BRep_Tool::Tolerance(face);
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        widest = std::max(widest, BRep_Tool::Tolerance(edge));
+        TopoDS_Vertex first;
+        TopoDS_Vertex last;
+        TopExp::Vertices(edge, first, last);
+        if (first.IsNull() || last.IsNull()) {
+          return nullptr;
+        }
+        widest = std::max({widest, BRep_Tool::Tolerance(first), BRep_Tool::Tolerance(last)});
+        if (BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        // An internal or external edge is no boundary between the face and
+        // its outside: it does not count in the ray's crossings, but a point
+        // near it is still left to the intersector.
+        const bool counts = edge.Orientation() == TopAbs_FORWARD || edge.Orientation() == TopAbs_REVERSED;
+        if (!out->add_edge(edge, plane, uv(plane, BRep_Tool::Pnt(first)), uv(plane, BRep_Tool::Pnt(last)), counts)) {
+          return nullptr;
+        }
+      }
+      if (out->pieces_.empty()) {
+        return nullptr;
+      }
+      for (Piece& p : out->pieces_) {
+        p.band += widest + kMargin;
+        out->widest_band_ = std::max(out->widest_band_, p.band);
+      }
+      out->index();
+      return out;
+    } catch (const Standard_Failure&) {
+      // A face whose boundary OCCT cannot evaluate: the intersector alone.
+      return nullptr;
+    }
+  }
+
+  // Where (u, v) in the plane's parameters lies: inside or outside the
+  // face, or near its boundary (TopAbs_ON).
+  TopAbs_State classify(double u, double v) const {
+    if (u < umin_ - widest_band_ || u > umax_ + widest_band_ || v < vmin_ - widest_band_ ||
+        v > vmax_ + widest_band_) {
+      return TopAbs_OUT;
+    }
+    const std::size_t row = row_of(v);
+    bool inside = false;
+    for (std::uint32_t k = first_[row]; k < first_[row + 1]; ++k) {
+      const Piece& p = pieces_[rows_[k]];
+      if (distance(p, u, v) <= p.band) {
+        return TopAbs_ON;
+      }
+      // A ray from the point towards +u: each piece it crosses (one end
+      // above the point's v, the other not) changes the side.
+      if (p.counts && ((p.v1 > v) != (p.v2 > v))) {
+        const double at = p.u1 + (v - p.v1) * (p.u2 - p.u1) / (p.v2 - p.v1);
+        if (at > u) {
+          inside = !inside;
+        }
+      }
+    }
+    return inside ? TopAbs_IN : TopAbs_OUT;
+  }
+
+ private:
+  struct Piece {
+    double u1;
+    double v1;
+    double u2;
+    double v2;
+    bool counts;
+    // Within this of the piece a point is near the boundary: the piece's
+    // distance from its curve, the face's largest tolerance and kMargin.
+    double band;
+  };
+
+  // How far an arc's pieces may lie from it (mm), and beyond the face's
+  // tolerances and the pieces' distance from their curves what is near the
+  // boundary.
+  static constexpr double kDeflection = 1e-3;
+  static constexpr double kMargin = 1e-6;
+  // The most pieces of one edge.
+  static constexpr int kMostPieces = 4096;
+
+  PlaneBoundary() = default;
+
+  static gp_Pnt2d uv(const gp_Pln& plane, const gp_Pnt& p) {
+    double u = 0.0;
+    double v = 0.0;
+    ElSLib::Parameters(plane, p, u, v);
+    return gp_Pnt2d(u, v);
+  }
+
+  static double distance(const Piece& p, double u, double v) {
+    const double du = p.u2 - p.u1;
+    const double dv = p.v2 - p.v1;
+    const double length2 = du * du + dv * dv;
+    double t = 0.0;
+    if (length2 > 0.0) {
+      t = std::clamp(((u - p.u1) * du + (v - p.v1) * dv) / length2, 0.0, 1.0);
+    }
+    return std::hypot(u - (p.u1 + t * du), v - (p.v1 + t * dv));
+  }
+
+  // The edge's curve in pieces, from its first vertex (`from`) to its last
+  // (`to`), each with its distance from the curve as its band. False where
+  // the edge has no curve.
+  bool add_edge(const TopoDS_Edge& edge, const gp_Pln& plane, const gp_Pnt2d& from, const gp_Pnt2d& to, bool counts) {
+    if (!BRep_Tool::IsGeometric(edge)) {
+      return false;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double f = curve.FirstParameter();
+    const double l = curve.LastParameter();
+    if (!(l > f) || !std::isfinite(f) || !std::isfinite(l)) {
+      return false;
+    }
+    int count = 1;
+    if (curve.GetType() == GeomAbs_Circle) {
+      const double r = curve.Circle().Radius();
+      const double step = r > kDeflection ? 2.0 * std::acos(1.0 - kDeflection / r) : 1.0;
+      count = static_cast<int>(std::ceil((l - f) / step));
+    } else if (curve.GetType() != GeomAbs_Line) {
+      count = 64;
+    }
+    count = std::clamp(count, 1, kMostPieces);
+    std::vector<gp_Pnt2d> points;
+    points.reserve(static_cast<std::size_t>(count) + 1);
+    points.push_back(from);
+    for (int k = 1; k < count; ++k) {
+      points.push_back(uv(plane, curve.Value(f + (l - f) * k / count)));
+    }
+    points.push_back(to);
+    // Each piece's distance from the curve, measured at its quarters (the
+    // most of an arc's is at its middle), with half again for what lies
+    // between; the ends' too (a vertex within its tolerance of the curve),
+    // on the edge's every piece.
+    const double ends = std::max(from.Distance(uv(plane, curve.Value(f))), to.Distance(uv(plane, curve.Value(l))));
+    for (int k = 0; k < count; ++k) {
+      const gp_Pnt2d& a = points[static_cast<std::size_t>(k)];
+      const gp_Pnt2d& b = points[static_cast<std::size_t>(k) + 1];
+      Piece piece{a.X(), a.Y(), b.X(), b.Y(), counts, ends};
+      if (curve.GetType() != GeomAbs_Line) {
+        for (const double s : {0.25, 0.5, 0.75}) {
+          const gp_Pnt2d on = uv(plane, curve.Value(f + (l - f) * (k + s) / count));
+          piece.band = std::max(piece.band, 1.5 * distance(piece, on.X(), on.Y()));
+        }
+      }
+      umin_ = std::min({umin_, a.X(), b.X()});
+      umax_ = std::max({umax_, a.X(), b.X()});
+      vmin_ = std::min({vmin_, a.Y(), b.Y()});
+      vmax_ = std::max({vmax_, a.Y(), b.Y()});
+      pieces_.push_back(piece);
+    }
+    return true;
+  }
+
+  std::size_t row_of(double v) const {
+    const double at = std::floor((v - base_) / height_);
+    if (!(at > 0.0)) {
+      return 0;
+    }
+    return std::min(static_cast<std::size_t>(at), rows_count_ - 1);
+  }
+
+  // The pieces in rows across v, each in every row its v (within the band)
+  // reaches, so a point's row holds every piece near it and every piece its
+  // ray crosses.
+  void index() {
+    rows_count_ = std::clamp<std::size_t>(pieces_.size() / 4, 1, 4096);
+    base_ = vmin_ - widest_band_;
+    height_ = std::max((vmax_ + widest_band_ - base_) / static_cast<double>(rows_count_), 1e-9);
+    std::vector<std::uint32_t> counts(rows_count_ + 1, 0);
+    const auto span = [&](const Piece& p) {
+      return std::make_pair(row_of(std::min(p.v1, p.v2) - p.band), row_of(std::max(p.v1, p.v2) + p.band));
+    };
+    for (const Piece& p : pieces_) {
+      const auto [lo, hi] = span(p);
+      for (std::size_t r = lo; r <= hi; ++r) {
+        ++counts[r + 1];
+      }
+    }
+    first_.assign(rows_count_ + 1, 0);
+    for (std::size_t r = 0; r < rows_count_; ++r) {
+      first_[r + 1] = first_[r] + counts[r + 1];
+    }
+    rows_.assign(first_[rows_count_], 0);
+    std::vector<std::uint32_t> next(first_.begin(), first_.end() - 1);
+    for (std::size_t i = 0; i < pieces_.size(); ++i) {
+      const auto [lo, hi] = span(pieces_[i]);
+      for (std::size_t r = lo; r <= hi; ++r) {
+        rows_[next[r]++] = static_cast<std::uint32_t>(i);
+      }
+    }
+  }
+
+  std::vector<Piece> pieces_;
+  // The largest piece's band.
+  double widest_band_ = 0.0;
+  double umin_ = std::numeric_limits<double>::infinity();
+  double umax_ = -std::numeric_limits<double>::infinity();
+  double vmin_ = std::numeric_limits<double>::infinity();
+  double vmax_ = -std::numeric_limits<double>::infinity();
+  std::size_t rows_count_ = 1;
+  double base_ = 0.0;
+  double height_ = 1.0;
+  // The rows' pieces: row r's at rows_[first_[r]] up to rows_[first_[r + 1]].
+  std::vector<std::uint32_t> first_;
+  std::vector<std::uint32_t> rows_;
+};
+
+// A face of a shape whose segment crossings are looked for, with its box,
+// its plane's boundary (a plane face's, set up when a segment first reaches
+// the box) and its intersector (when a crossing is first left to it), kept
+// for the next calls on the same shape (mitcad#2929): an import's replay
+// finds the crossings of segments over a sketch's regions with the same
+// stored bodies item after item, and setting a face up was the most of the
+// time on faces with many holes.
 struct KeptFace {
   TopoDS_Face face;
   Bnd_Box box;
+  bool set_up = false;
   std::unique_ptr<IntCurvesFace_Intersector> intersector;
   std::unique_ptr<BRepGProp_Face> oriented;
+  // A plane face's plane and boundary (PlaneBoundary, mitcad#5048); none on
+  // other faces.
+  gp_Pln plane;
+  std::unique_ptr<PlaneBoundary> boundary;
 };
 
 struct KeptFaces {
@@ -1711,6 +1973,28 @@ KeptFaces& kept_faces(const TopoDS_Shape& shape) {
   }
   kept.push_back(std::move(fresh));
   return *kept.back();
+}
+
+// The segment crossings' intersector tolerance.
+constexpr double kCrossingTolerance = 1e-7;
+
+// Where a segment's `line` of `length` mm meets `plane`: its parameter
+// along the line (`w`, mm) and the point's in the plane (`u`, `v`). False
+// where the line runs along the plane or nearly so, or meets it within a
+// micrometre of the segment's ends or beyond them: the intersector settles
+// those.
+bool meets_plane(const gp_Pln& plane, const gp_Lin& line, double length, double& w, double& u, double& v) {
+  const gp_Dir& normal = plane.Axis().Direction();
+  const double along = normal.Dot(line.Direction());
+  if (std::abs(along) < 1e-6) {
+    return false;
+  }
+  w = gp_Vec(line.Location(), plane.Location()).Dot(gp_Vec(normal)) / along;
+  if (!(w > 1e-3) || !(w < length - 1e-3)) {
+    return false;
+  }
+  ElSLib::Parameters(plane, ElCLib::Value(w, line), u, v);
+  return true;
 }
 
 }  // namespace
@@ -1883,9 +2167,36 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
         if (face.box.IsOut(segment.reach) || face.box.IsOut(segment.line)) {
           continue;
         }
-        if (!face.intersector) {
-          face.intersector = std::make_unique<IntCurvesFace_Intersector>(face.face, 1e-7);
+        if (!face.set_up) {
+          face.set_up = true;
           face.oriented = std::make_unique<BRepGProp_Face>(face.face);
+          face.boundary = PlaneBoundary::make(face.face, face.plane);
+        }
+        // A line through a plane face away from its boundary: a crossing
+        // where the face's boundary has the point inside, none where outside,
+        // without OCCT's classifier of the face's wires (PlaneBoundary,
+        // mitcad#5048). Near the boundary the intersector settles it.
+        double w = 0.0;
+        double u = 0.0;
+        double v = 0.0;
+        if (face.boundary && meets_plane(face.plane, segment.line, segment.length, w, u, v)) {
+          const TopAbs_State state = face.boundary->classify(u, v);
+          if (state == TopAbs_OUT) {
+            continue;
+          }
+          if (state == TopAbs_IN) {
+            gp_Pnt point;
+            gp_Vec normal;
+            face.oriented->Normal(u, v, point, normal);
+            const double along = normal.Dot(gp_Vec(segment.line.Direction()));
+            if (std::abs(along) > 1e-9 * normal.Magnitude()) {
+              found[s].emplace_back(w / segment.length, along < 0.0 ? -1.0 : 1.0);
+            }
+            continue;
+          }
+        }
+        if (!face.intersector) {
+          face.intersector = std::make_unique<IntCurvesFace_Intersector>(face.face, kCrossingTolerance);
         }
         face.intersector->Perform(segment.line, -1e-9, segment.length + 1e-9);
         if (!face.intersector->IsDone()) {

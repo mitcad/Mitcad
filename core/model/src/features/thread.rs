@@ -59,7 +59,11 @@
 //! A straight metric thread, modelled or cosmetic, may have an undercut
 //! at its ends (mitcad#3137, [`undercut`]): a groove from the public
 //! tables (ISO 4755 for an external thread, IS 1369-3's forms for a
-//! tapped hole's recess), cut into the geometry after the thread.
+//! tapped hole's recess), cut into the geometry after the thread. A
+//! modelled thread's grooves run into it (mitcad#5242,
+//! [`undercut::UndercutGrooves`]): `run_in` for a thread made or edited by
+//! a command, `flat` (as cut before) for one in a design file written
+//! before, settled with `ends` ([`ThreadDef::settle_ends`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -781,9 +785,16 @@ impl<P> ThreadDef<P> {
     /// Gives a modelled thread without `ends` `ends`: `run_out` for a
     /// command (a thread made or edited from now on), `flat` for a design
     /// file written before mitcad#1300, whose threads were cut so.
+    /// Its undercut's `grooves` too (mitcad#5242): `run_in` with
+    /// `run_out`, `flat` with `flat` (a design file written before it).
     pub(crate) fn settle_ends(&mut self, ends: ThreadEnds) {
         if self.modeled && self.ends.is_none() {
             self.ends = Some(ends);
+        }
+        if self.modeled
+            && let Some(undercut) = &mut self.undercut
+        {
+            undercut.settle_grooves(undercut::UndercutGrooves::settled(ends));
         }
     }
 
@@ -1847,6 +1858,9 @@ impl ThreadDef {
                     radius: size.radius,
                     angle: size.angle,
                     ends: vec![ends; faces.len()],
+                    // (Its grooves as cut before, mitcad#5242.)
+                    flat_ends: self.modeled
+                        && self.undercut.as_ref().is_some_and(|u| u.flat_grooves()),
                 }),
                 // Rounded crests and roots (mitcad#4160), a custom
                 // thread's by its basis (mitcad#4503).

@@ -46,13 +46,19 @@ void removeFiles(const QString& directory, const QString& session) {
 
 } // namespace
 
-QString fileDigest(QByteArrayView data) {
-  quint64 hash = 0xcbf29ce484222325ULL;
+void FileDigester::add(QByteArrayView data) {
   for (const char byte : data) {
-    hash ^= static_cast<unsigned char>(byte);
-    hash *= 0x100000001b3ULL;
+    m_hash ^= static_cast<unsigned char>(byte);
+    m_hash *= 0x100000001b3ULL;
   }
-  return QStringLiteral("%1").arg(hash, 16, 16, QLatin1Char('0'));
+}
+
+QString FileDigester::digest() const { return QStringLiteral("%1").arg(m_hash, 16, 16, QLatin1Char('0')); }
+
+QString fileDigest(QByteArrayView data) {
+  FileDigester digester;
+  digester.add(data);
+  return digester.digest();
 }
 
 bool validAutosaveDesign(const QString& session, const QString& design, int version) {

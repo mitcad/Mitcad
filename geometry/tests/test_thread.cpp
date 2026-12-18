@@ -10,7 +10,8 @@
 // into a countersink and along the chamfers of a partial thread's ends
 // inside its face (mitcad#1300); the 55-degree Whitworth and ISO 7-1
 // profile, straight and tapered (mitcad#3606), and the Whitworth profile
-// with its crests and roots rounded (mitcad#4160).
+// with its crests and roots rounded (mitcad#4160); the grooves running
+// into a thread undercut and short of its corner (mitcad#5242).
 
 #include <algorithm>
 #include <array>
@@ -31,6 +32,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -44,6 +46,7 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <OSD_Chronometer.hxx>
@@ -2589,6 +2592,197 @@ void test_thread_undercuts() {
   CHECK(refused(*block, tapped));
 }
 
+// The lowest and the highest Z of the faces of `shape` named `name`
+// (mitcad#5242); false where it has none.
+bool z_span(const Shape& shape, const std::string& name, double& low, double& high) {
+  Bnd_Box box;
+  for (const int i : shape.find_faces(name)) {
+    BRepBndLib::AddOptimal(shape.face(i), box, false, false);
+  }
+  if (box.IsVoid()) {
+    return false;
+  }
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  box.Get(x0, y0, low, x1, y1, high);
+  return true;
+}
+
+// How many of the faces of `shape` named `name` are planes square to the Z
+// axis (mitcad#5242): a groove's flat end.
+int flat_ends_named(const Shape& shape, const std::string& name) {
+  int count = 0;
+  for (const int i : shape.find_faces(name)) {
+    const BRepAdaptor_Surface surface(shape.face(i));
+    if (surface.GetType() == GeomAbs_Plane &&
+        surface.Plane().Axis().Direction().IsParallel(gp_Dir(0.0, 0.0, 1.0), 1e-6)) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// Whether the point at radius `r` and height `z` lies in the body at every
+// tenth of a turn's 36 angles (whole), or in none of the grooves there.
+bool whole_ring(const Shape& shape, double r, double z) {
+  for (int k = 0; k < 36; ++k) {
+    if (!inside(shape, polar(r, 10.0 * k, z))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void test_thread_undercuts_take_the_grooves() {
+  // (mitcad#5242) A modelled thread's grooves meet its undercut: past an
+  // end inside the face they run into the transition, a tenth of a pitch
+  // past where it reaches the root, with no flat wall left at the
+  // thread's end; they never reach the corner's radius or the shoulder or
+  // floor beyond it. `undercut_flat_ends` keeps them as cut before.
+  //
+  // The M6x1 screw of test_thread_undercuts: a 6 mm shank (z 0 … 20)
+  // under a 12 mm head, the root at radius 2.459, ISO 4755's groove (3
+  // wide, 4.4 across, r 0.6) at an end.
+  const ShapePtr head = extrude("F1", {circle(1, 0, 0, 6)}, -6, 0);
+  const ShapePtr shank = extrude("F2", {circle(2, 0, 0, 3)}, 0, 20);
+  const BooleanResult joined = boolean(BooleanOp::Join, {head.get()}, *shank);
+  CHECK(joined.pieces.size() == 1);
+  const ShapePtr screw = joined.pieces.at(0).shape;
+  const Diameters m6 = basic(6, 1.0);
+  const std::string thread_faces = "F3:thread(F2:side(c2))";
+  const bool up = face_cylinder(*screw, "F2:side(c2)").axis.Direction().Z() > 0.0;
+  double low = 0.0;
+  double high = 0.0;
+
+  // The reporter's first case: a thread 10 long from the top (z 10 … 20),
+  // the groove past its end (z 7 … 10; the transition from the crest at z
+  // 10 reaches the root at z 9.062).
+  ThreadSpec partial = spec_of("F3", "F2:side(c2)", 1.0, m6);
+  partial.full_length = false;
+  partial.length = 10;
+  partial.offset = 0;
+  partial.high_end = up;
+  set_undercut(partial, 3.0, 4.4, 0.6, up, !up);
+  const ShapePtr runs_in = modeled_thread(*screw, partial);
+  CHECK(BRepCheck_Analyzer(runs_in->occt()).IsValid());
+  CHECK(!runs_in->find_faces(thread_faces).empty());
+  ThreadSpec partial_flat = partial;
+  partial_flat.undercut_flat_ends = true;
+  const ShapePtr stops = modeled_thread(*screw, partial_flat);
+  CHECK(BRepCheck_Analyzer(stops->occt()).IsValid());
+  // 0.2 below the thread's end, between the root and the transition (at
+  // radius 2.885 there): cut by the grooves now, whole all round before
+  // (the flat wall the report shows).
+  CHECK(!whole_ring(*runs_in, 2.7, 9.8));
+  CHECK(whole_ring(*stops, 2.7, 9.8));
+  // No groove ends flat: the free top runs out, the other end into the
+  // transition.
+  CHECK(flat_ends_named(*runs_in, thread_faces) == 0);
+  // The grooves take at most the ring between the root and the
+  // transition over its 0.938 along the axis (4.21 mm3), about half of it.
+  CHECK(volume(*stops) - volume(*runs_in) > 0.3);
+  CHECK(volume(*stops) - volume(*runs_in) < 4.3);
+  // The groove's bottom and corner as the undercut cuts them.
+  CHECK(!inside(*runs_in, polar(2.21, 0, 8.0)));
+  CHECK(whole_ring(*runs_in, 2.19, 8.0));
+  CHECK(whole_ring(*runs_in, 2.5, 7.05));
+
+  // The reporter's second case: the thread over the whole shank up to the
+  // head, the groove the shank's last 3 (z 0 … 3), its corner's arc
+  // (centre z 0.6, radius 2.8) at radius 2.56 at z 0.05, above the root:
+  // whole now, the grooves ending before the arc; cut by them before.
+  ThreadSpec whole = spec_of("F3", "F2:side(c2)", 1.0, m6);
+  set_undercut(whole, 3.0, 4.4, 0.6, up, !up);
+  const ShapePtr shouldered = modeled_thread(*screw, whole);
+  CHECK(BRepCheck_Analyzer(shouldered->occt()).IsValid());
+  ThreadSpec whole_flat = whole;
+  whole_flat.undercut_flat_ends = true;
+  const ShapePtr into_corner = modeled_thread(*screw, whole_flat);
+  CHECK(whole_ring(*shouldered, 2.5, 0.05));
+  CHECK(!whole_ring(*into_corner, 2.5, 0.05));
+  CHECK(whole_ring(*shouldered, 2.9, -0.01));
+  // No face of the thread below where the transition reaches the root
+  // (z 2.062): none in the corner (z 0 … 0.6).
+  CHECK(z_span(*shouldered, thread_faces, low, high));
+  CHECK(low > 1.5);
+  CHECK(z_span(*into_corner, thread_faces, low, high));
+  CHECK(low < 0.6);
+  // Only the corner's grooves differ (about 0.24 mm3 of ring).
+  CHECK(volume(*shouldered) - volume(*into_corner) > 1e-3);
+  CHECK(volume(*shouldered) - volume(*into_corner) < 0.5);
+
+  // Both ends of a thread inside the face: an M6x1 thread 8 long on a rod
+  // (z 6 … 14), a groove past each end (z 3 … 6 and 14 … 17). Both run
+  // in; the corners at z 3 and 17 stay whole.
+  const ShapePtr rod = extrude("F2", {circle(1, 0, 0, 3)}, 0, 20);
+  ThreadSpec middle = spec_of("F3", "F2:side(c1)", 1.0, m6);
+  middle.full_length = false;
+  middle.length = 8;
+  middle.offset = 6;
+  set_undercut(middle, 3.0, 4.4, 0.6, true, true);
+  const ShapePtr both = modeled_thread(*rod, middle);
+  CHECK(BRepCheck_Analyzer(both->occt()).IsValid());
+  CHECK(!whole_ring(*both, 2.7, 5.8));
+  CHECK(!whole_ring(*both, 2.7, 14.2));
+  CHECK(whole_ring(*both, 2.5, 3.05));
+  CHECK(whole_ring(*both, 2.5, 16.95));
+  CHECK(flat_ends_named(*both, "F3:thread(F2:side(c1))") == 0);
+
+  // A tapped hole (the M10x1.5 bore of test_thread_undercuts, z 0 … 20
+  // in a plate, the root at radius 5): a thread 10 deep from the mouth
+  // with form D's recess past it (z 10 … 15.6, 10.5 across, r 0.8). The
+  // transition from the bore at z 10 reaches the root at z 11.41.
+  const Diameters m10 = basic(10, 1.5);
+  const double bore = m10.minor / 2.0;
+  const ShapePtr plate = extrude("F2", {rectangle(1, -15, -15, 30, 30)}, 0, 25);
+  const ShapePtr drill = extrude("F3", {circle(5, 0, 0, bore)}, -1, 20);
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {plate.get()}, *drill);
+  CHECK(drilled.pieces.size() == 1);
+  const ShapePtr block = drilled.pieces.at(0).shape;
+  const std::string hole_thread = "F4:thread(F3:side(c5))";
+  const bool bore_up = face_cylinder(*block, "F3:side(c5)").axis.Direction().Z() > 0.0;
+  ThreadSpec tapped = spec_of("F4", "F3:side(c5)", 1.5, m10);
+  tapped.full_length = false;
+  tapped.length = 10;
+  tapped.offset = 0;
+  tapped.high_end = !bore_up;
+  set_undercut(tapped, 5.6, 10.5, 0.8, !bore_up, bore_up);
+  const ShapePtr nut = modeled_thread(*block, tapped);
+  CHECK(BRepCheck_Analyzer(nut->occt()).IsValid());
+  ThreadSpec tapped_flat = tapped;
+  tapped_flat.undercut_flat_ends = true;
+  const ShapePtr nut_flat = modeled_thread(*block, tapped_flat);
+  // 0.2 past the thread's end, between the transition (radius 4.30) and
+  // the root: cut now, whole before.
+  CHECK(!whole_ring(*nut, 4.7, 10.2));
+  CHECK(whole_ring(*nut_flat, 4.7, 10.2));
+  CHECK(flat_ends_named(*nut, hole_thread) == 0);
+  CHECK(volume(*nut_flat) - volume(*nut) > 0.3);
+  // The recess's far end and corner as before.
+  CHECK(!inside(*nut, polar(4.3, 0, 15.59)));
+  CHECK(whole_ring(*nut, 4.3, 15.61));
+
+  // The thread over the whole wall down to the floor (z 20), form C's
+  // recess the wall's last 7.8 (z 12.2 … 20), its corner's arc (centre z
+  // 19.2, radius 4.45) at radius 4.837 at z 19.9: the ring out to the root
+  // there whole now, the grooves ending before the arc; cut before.
+  ThreadSpec full = spec_of("F4", "F3:side(c5)", 1.5, m10);
+  set_undercut(full, 7.8, 10.5, 0.8, !bore_up, bore_up);
+  const ShapePtr floored = modeled_thread(*block, full);
+  CHECK(BRepCheck_Analyzer(floored->occt()).IsValid());
+  ThreadSpec full_flat = full;
+  full_flat.undercut_flat_ends = true;
+  const ShapePtr floored_flat = modeled_thread(*block, full_flat);
+  CHECK(whole_ring(*floored, 4.93, 19.9));
+  CHECK(!whole_ring(*floored_flat, 4.93, 19.9));
+  CHECK(whole_ring(*floored, 4.0, 20.01));
+  CHECK(z_span(*floored, hole_thread, low, high));
+  CHECK(high < 19.0);
+  CHECK(volume(*floored) - volume(*floored_flat) > 1e-3);
+}
+
 } // namespace
 
 // The suite's parts thread.1-thread.3 (test_main.cpp), each a ctest of its
@@ -2617,6 +2811,7 @@ void thread_tests_2() {
   guarded("test_thread_faces_close_together_in_order", test_thread_faces_close_together_in_order);
   guarded("test_multi_start_threads", test_multi_start_threads);
   guarded("test_thread_under_a_serrated_head", test_thread_under_a_serrated_head);
+  guarded("test_thread_undercuts_take_the_grooves", test_thread_undercuts_take_the_grooves);
 }
 
 void thread_tests_3() {

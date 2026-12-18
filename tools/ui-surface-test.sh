@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands app/framework/CommandSession.cpp
 # The SURFACE group (mitcad#455) through the real UI, with the bodies the
-# model reports (commands.md, "Surface modelling"):
+# model reports (reference/sweeps-surfaces.md, "Surface modelling"):
 #   - Surface Extrude: a 60 x 40 rectangle's profile (instead of the newest
 #     one) and an open L of two lines beside it (Chain Selection), 10 mm:
 #     two surface bodies, no volume; edited, its panel loads it.

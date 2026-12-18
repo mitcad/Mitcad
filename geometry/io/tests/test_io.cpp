@@ -9,6 +9,7 @@
 #include "mitcad/io/mesh_store.hpp"
 
 #include "../../tests/step_null_face_bound.hpp"
+#include "../src/step_names.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -670,6 +671,8 @@ std::vector<std::string> names_read_from_raw_bytes(const std::string& path,
 void test_step_name_code_pages(const std::string& dir) {
   // Names written as raw bytes (mitcad#1002). Each string literal below is
   // split where a hexadecimal escape would take the next character in.
+  // No language: the environment's would decide ties (mitcad#5274).
+  mitcad::io::set_step_name_language("");
 
   // GBK, UTF-8 and ASCII in one file: the UTF-8 name is read as UTF-8, the
   // one that is not UTF-8 as GBK, the first code page that decodes it.
@@ -697,8 +700,10 @@ void test_step_name_code_pages(const std::string& dir) {
     CHECK(shift_jis[1] == "\xE9\x83\xA8\xE5\x93\x81\xE8\xA1\xA8");
   }
 
-  // CP1252: GBK decodes only the second name and Shift-JIS only the first,
-  // CP1252 both, so it decodes the most.
+  // CP1252: GBK decodes neither name (the first's second byte is a digit,
+  // the second puts a character between two letters) and Shift-JIS only
+  // the first; CP1252 and CP1250 decode both with one letter foreign to
+  // their languages (Ø to German, Ř to German), and CP1252 is the earlier.
   const std::vector<std::string> cp1252 = names_read_from_raw_bytes(
       dir + "/names-cp1252.step", {"\xD8" "20 Rohr", "Gr\xF6\xDF" "e"});
   CHECK(cp1252.size() == 2);
@@ -706,6 +711,135 @@ void test_step_name_code_pages(const std::string& dir) {
     CHECK(cp1252[0] == "\xC3\x98" "20 Rohr");
     CHECK(cp1252[1] == "Gr\xC3\xB6\xC3\x9F" "e");
   }
+}
+
+// A STEP text with one product per name (raw bytes), recoded for
+// `language` (mitcad#5274).
+std::string recoded_names(const std::vector<std::string>& names, const std::string& language,
+                          mitcad::io::detail::StepNameRecoding& recoding) {
+  std::string text = "ISO-10303-21;\nHEADER;\nFILE_NAME('names.step','',(''),(''),'','','');\nENDSEC;\nDATA;\n";
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    text += "#" + std::to_string(i + 1) + "=PRODUCT('" + names[i] + "','',$,());\n";
+  }
+  text += "ENDSEC;\nEND-ISO-10303-21;\n";
+  recoding = mitcad::io::detail::recode_step_names(text, language);
+  return text;
+}
+
+bool contains(const std::string& text, const std::string& part) {
+  return text.find(part) != std::string::npos;
+}
+
+void test_step_name_recoding() {
+  // The code page of names written as raw bytes (mitcad#5274), chosen by
+  // recode_step_names with and without the user's language. Each string
+  // literal below is split where a hexadecimal escape would take the next
+  // character in.
+  using mitcad::io::detail::describe;
+  mitcad::io::detail::StepNameRecoding recoding;
+
+  // Hungarian names in CP1250 (Zsámoly, Lépcső, Fűrész): GBK and
+  // Shift-JIS put a character between two letters; CP1252 reads á, é, õ and
+  // û, letters of no one of its languages, CP1250 Hungarian ones; with any
+  // language or none.
+  const std::vector<std::string> hungarian{"Zs\xE1" "moly", "L\xE9" "pcs\xF5", "F\xFB" "r\xE9" "sz"};
+  for (const char* language : {"", "hu_HU.UTF-8", "hu-HU", "de_DE.UTF-8", "zh_CN"}) {
+    const std::string text = recoded_names(hungarian, language, recoding);
+    CHECK(recoding.code_page == "CP1250");
+    CHECK(recoding.decoded == 3);
+    CHECK(contains(text, "'Zs\\X2\\00E1\\X0\\moly'"));
+    CHECK(contains(text, "'L\\X2\\00E9\\X0\\pcs\\X2\\0151\\X0\\'"));
+    CHECK(contains(text, "'F\\X2\\0171\\X0\\r\\X2\\00E9\\X0\\sz'"));
+    CHECK(describe(recoding) == "STEP names: CP1250 (3 of 4 names not ASCII)");
+  }
+
+  // A name both pages read as one language's ("Tõr", Portuguese, or "Tőr",
+  // Hungarian): the earlier page, unless the language names the other.
+  recoded_names({"T\xF5" "r"}, "", recoding);
+  CHECK(recoding.code_page == "CP1252");
+  for (const char* language : {"hu", "hu_HU.ISO-8859-2", "sr-Latn-RS", "sr_RS@latin", "pl_PL"}) {
+    const std::string text = recoded_names({"T\xF5" "r"}, language, recoding);
+    CHECK(recoding.code_page == "CP1250");
+    CHECK(contains(text, "'T\\X2\\0151\\X0\\r'"));
+  }
+
+  // Polish in ISO 8859-2 (Śląsk): CP1252 and CP1250 put a symbol between
+  // two letters ("¦l±sk").
+  {
+    const std::string text = recoded_names({"\xA6" "l\xB1" "sk"}, "", recoding);
+    CHECK(recoding.code_page == "ISO-8859-2");
+    CHECK(contains(text, "'\\X2\\015A\\X0\\l\\X2\\0105\\X0\\sk'"));
+  }
+
+  // Russian in CP1251 (Деталь) with the language.
+  {
+    const std::string text = recoded_names({"\xC4\xE5\xF2\xE0\xEB\xFC"}, "ru_RU.UTF-8", recoding);
+    CHECK(recoding.code_page == "CP1251");
+    CHECK(contains(text, "'\\X2\\0414043504420430043B044C\\X0\\'"));
+  }
+
+  // A Chinese name in GBK, whatever the language: no single-byte page
+  // reads it without symbols among letters.
+  for (const char* language : {"", "hu_HU", "de_DE", "zh_CN", "ja_JP"}) {
+    const std::string text = recoded_names({"\xB4\xF3\xCD\xB7\xB5\xE6\xC6\xAC" "-1.5"}, language, recoding);
+    CHECK(recoding.code_page == "GBK");
+    CHECK(contains(text, "'\\X2\\5927593457AB7247\\X0\\-1.5'"));
+  }
+
+  // Japanese names in Shift-JIS (half-width katakana before a hyphen is no
+  // GBK), whatever the language.
+  for (const char* language : {"", "hu_HU", "de_DE", "ja_JP"}) {
+    const std::string text =
+        recoded_names({"\xC5\xAF\xC4" "-M6", "\x95\x94\x95\x69\x95\x5C"}, language, recoding);
+    CHECK(recoding.code_page == "Shift-JIS");
+    CHECK(recoding.decoded == 2);
+    CHECK(contains(text, "'\\X2\\FF85FF6FFF84\\X0\\-M6'"));
+    CHECK(contains(text, "'\\X2\\90E854C18868\\X0\\'"));
+  }
+
+  // German names in CP1252 without a language or with a Western one.
+  for (const char* language : {"", "de_DE.UTF-8", "en-US"}) {
+    const std::string text = recoded_names({"\xD8" "20 Rohr", "Gr\xF6\xDF" "e"}, language, recoding);
+    CHECK(recoding.code_page == "CP1252");
+    CHECK(contains(text, "'\\X2\\00D8\\X0\\20 Rohr'"));
+    CHECK(contains(text, "'Gr\\X2\\00F600DF\\X0\\e'"));
+  }
+
+  // Files in UTF-8 and in STEP's escapes are kept as they are.
+  for (const char* language : {"", "hu_HU"}) {
+    std::string original = recoded_names({"Gr\xC3\xB6\xC3\x9F" "e"}, "", recoding);
+    const std::string utf8 = recoded_names({"Gr\xC3\xB6\xC3\x9F" "e"}, language, recoding);
+    CHECK(utf8 == original);
+    CHECK(recoding.code_page == "UTF-8");
+    CHECK(recoding.utf8 == 1);
+    CHECK(recoding.decoded == 0);
+    CHECK(describe(recoding) == "STEP names: UTF-8 (1 of 2 names not ASCII)");
+
+    original = recoded_names({"Gr\\X2\\00F600DF\\X0\\e", "\\S\\D"}, "", recoding);
+    const std::string escaped = recoded_names({"Gr\\X2\\00F600DF\\X0\\e", "\\S\\D"}, language, recoding);
+    CHECK(escaped == original);
+    CHECK(contains(escaped, "'Gr\\X2\\00F600DF\\X0\\e'"));
+    CHECK(recoding.code_page == "UTF-8");
+    CHECK(recoding.not_ascii == 0);
+    CHECK(recoding.decoded == 0);
+  }
+}
+
+void test_step_name_central_european(const std::string& dir) {
+  // A file of Hungarian names in CP1250 (mitcad#5274) reads them right
+  // with the Hungarian language and without a language.
+  for (const char* language : {"", "hu_HU.UTF-8"}) {
+    mitcad::io::set_step_name_language(language);
+    const std::vector<std::string> names = names_read_from_raw_bytes(
+        dir + "/names-cp1250.step", {"Zs\xE1" "moly", "L\xE9" "pcs\xF5", "F\xFB" "r\xE9" "sz"});
+    CHECK(names.size() == 3);
+    if (names.size() == 3) {
+      CHECK(names[0] == "Zs\xC3\xA1" "moly");
+      CHECK(names[1] == "L\xC3\xA9" "pcs\xC5\x91");
+      CHECK(names[2] == "F\xC5\xB1" "r\xC3\xA9" "sz");
+    }
+  }
+  mitcad::io::set_step_name_language("");
 }
 
 void test_step_null_face_bound(const std::string& dir) {
@@ -4190,6 +4324,8 @@ const IoCase kIoCases[] = {
     {"mesh_reuse", [](const std::string&) { test_kept_face_meets_its_edges(); }},
     {"mesh_reuse", [](const std::string&) { test_restore_meets_meshed_faces(); }},
     {"mesh_reuse", [](const std::string&) { test_joined_fins_meet_base(); }},
+    {"step", [](const std::string&) { test_step_name_recoding(); }},
+    {"step", [](const std::string& dir) { test_step_name_central_european(dir); }},
 };
 
 } // namespace

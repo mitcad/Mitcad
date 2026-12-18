@@ -1010,14 +1010,23 @@ pub fn parse_constraint(seg: &Segment, o: &Object) -> Option<ConstraintRaw> {
     }
     let tail_start = attributes_end(d, p);
     // A text's path constraint keeps 132 bytes per character before the
-    // sketch (mitcad#1177): the sketch reference follows them.
+    // sketch (mitcad#1177): the sketch reference follows them. Where that
+    // part does not read, the sketch is looked for in the whole record, so
+    // that a longer text keeps its path (mitcad#5379: ten characters put
+    // the sketch 1 393 bytes on).
+    let text_path_record = seg.guid_of(o.id) == Some(TEXT_PATH_CONSTRAINT);
     let from = tail_start
-        .filter(|_| seg.guid_of(o.id) == Some(TEXT_PATH_CONSTRAINT))
+        .filter(|_| text_path_record)
         .and_then(|s| text_path_part(seg, d, s))
         .map_or(p, |part| part.end);
     // (A pattern constraint of newer writers keeps its values before the
     // sketch: over 200 bytes.)
-    for q in from..d.len().min(from + 1000) {
+    let window = if text_path_record {
+        d.len()
+    } else {
+        d.len().min(from + 1000)
+    };
+    for q in from..window {
         let Some(r) = seg.ref_at(d, q) else { continue };
         if seg.guid_of(r.id) != Some(SKETCH) {
             continue;
@@ -1140,9 +1149,12 @@ pub fn angular_measurement(seg: &Segment, o: &Object) -> Option<AngularMeasureme
 }
 
 /// The part of a text's path constraint ([`TEXT_PATH_CONSTRAINT`],
-/// mitcad#1177) between its root part and its sketch reference: `[u8 1]
-/// ref text | u32 n | n × (u32 16 | f64 m[16])` (the `u8 1` from class
-/// version 1). Each `m` is a row-major 4×4 matrix, a planar rigid
+/// mitcad#1177) between its root part and its sketch reference: `[u8 b]
+/// ref text | u32 n | n × (u32 16 | f64 m[16])`, the byte `b` (from class
+/// version 1) 1 or 0: 1 in the drill index below, 0 in a reported jig's two
+/// labels along straight lines (mitcad#5379, both above their paths; what
+/// it says is not known, the order of the matrices gives the side). Each
+/// `m` is a row-major 4×4 matrix, a planar rigid
 /// placement of one character in the sketch (cm): its first column the
 /// character's baseline direction, its second the character's up, its
 /// translation the character's pen moved up to the font's ascender line
@@ -1167,8 +1179,11 @@ fn text_path_part(seg: &Segment, d: &[u8], at: usize) -> Option<TextPathRaw> {
         seg.ref_at(d, q)
             .filter(|r| seg.guid_of(r.id) == Some(SKETCH_TEXT))
     };
-    let text =
-        is_text(at).or_else(|| (d.get(at) == Some(&1)).then(|| is_text(at + 1)).flatten())?;
+    let text = is_text(at).or_else(|| {
+        matches!(d.get(at), Some(0 | 1))
+            .then(|| is_text(at + 1))
+            .flatten()
+    })?;
     let n = u32_at(d, text.end)? as usize;
     let mut q = text.end + 4;
     let mut characters = Vec::with_capacity(n.min(10_000));
@@ -1649,7 +1664,7 @@ pub fn parse_text(seg: &Segment, o: &Object) -> Option<TextRaw> {
 /// text's own constraint (`TextBoxConstraint`, `TextPathConstraint`); so do
 /// the side of the path a text lies on (`isAbovePath`, from the order of
 /// its characters' placements) and where a whole circle as its path starts
-/// (`_f3d.pathStart`).
+/// (`_f3d.pathStart`) and whether it turns clockwise (`_f3d.pathClockwise`).
 pub fn text_value(
     seg: &Segment,
     text: u64,
@@ -1746,8 +1761,11 @@ pub fn text_value(
         value["position"] = json!([m[3], m[7], 0.0]);
         value["angle"] = json!(m[4].atan2(m[0]));
     }
-    if let Some(a) = path_start {
+    if let Some((a, clockwise)) = path_start {
         value["_f3d"]["pathStart"] = json!(a);
+        if clockwise {
+            value["_f3d"]["pathClockwise"] = json!(true);
+        }
     }
     value
 }
@@ -1771,11 +1789,16 @@ fn above_path(placed: &TextPathRaw, text: &str) -> Option<bool> {
 /// Where a whole circle starts as a text's path: opposite its reference
 /// direction (its parameter runs from -π to π about that direction), as an
 /// angle about the sketch normal from the sketch x axis (radians). The
-/// drill index's text ends there to 1e-6° (mitcad#1177). `None` for an arc
-/// and for a circle turning the other way about the sketch normal.
-fn circle_path_start(a: &ArcGeom) -> Option<f64> {
+/// drill index's text ends there to 1e-6° (mitcad#1177). With it, whether
+/// the circle turns clockwise about the sketch normal (its own normal
+/// against the sketch's). A text runs a whole circle from that start
+/// against the circle's turning, on its left (mitcad#5104: a text above a
+/// circle turning counter-clockwise lies outside it, reading clockwise).
+/// `None` for an arc.
+fn circle_path_start(a: &ArcGeom) -> Option<(f64, bool)> {
     let [x, y, _] = a.ref_dir;
-    (a.is_circle() && a.normal[2] > 0.0 && x.hypot(y) > 1e-9).then(|| (-y).atan2(-x))
+    (a.is_circle() && a.normal[2].abs() > 1e-9 && x.hypot(y) > 1e-9)
+        .then(|| ((-y).atan2(-x), a.normal[2] < 0.0))
 }
 
 /// Type of a constraint mask (section 10.3).

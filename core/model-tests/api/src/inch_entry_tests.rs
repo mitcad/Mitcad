@@ -71,7 +71,7 @@ fn typed_lengths_in_an_inch_design_are_inches() {
     let typed = query(&doc, json!({"query": "evaluate", "expression": "0.875"}));
     assert!((typed["value"].as_f64().unwrap() - 22.225).abs() < 1e-9);
     assert_eq!(typed["text"], "0.875 in");
-    // JSON numbers are millimetres in every design (commands.md, Values):
+    // JSON numbers are millimetres in every design (reference/core.md, Values):
     // 0.875 as a number is 0.875 mm, written in inches.
     command(
         &mut doc,

@@ -169,3 +169,39 @@ mod revision_table_5159_tests;
 // Fractional inches, alternate units and architectural scales on drawings
 // (mitcad#5022).
 mod fractional_inches_5022_tests;
+
+// A shaded view paints the nearest face at each point: a counterbore
+// beside a fillet, a block under a slab (mitcad#5141).
+mod shaded_order_5141_tests;
+
+// Drawing notes and texts fill in the sheet's and the drawing's values a
+// title block field takes, and empty properties as it shows them
+// (mitcad#5145).
+mod note_sheet_values_5145_tests;
+// Export Face as DXF's Outline: the body along a flat face or the face
+// alone (mitcad#5281).
+mod face_dxf_outline_5281_tests;
+
+// Hidden Edges and Tangent Edges per body in a view (mitcad#5158).
+mod body_edges_5158_tests;
+
+// A drawn rectangle edited as one by its corners, a drawn circle by its
+// grips (mitcad#5357).
+mod drawn_rectangle_5357_tests;
+
+// A shaded isometric view of a hub on a plate with a bush inside it and
+// two ribs, bodies that touch, shows no specks (mitcad#5377).
+mod shaded_assembly_5377_tests;
+
+// Parameters in the design's number formats: grouped by the Thousands
+// separator, an area's decimals in notes, a Length property written as
+// one parameter reference (mitcad#5434).
+mod parameter_formats_5434_tests;
+
+// A drawing table's header row at the bottom, growing upward, and its
+// headers' Bold, Italic and Underline (mitcad#5247).
+mod table_header_5247_tests;
+
+// A drawing table whose title is cleared draws none and keeps its grid
+// where it was; `null` brings its own title back (mitcad#5427).
+mod table_title_5427_tests;

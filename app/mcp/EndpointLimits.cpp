@@ -55,6 +55,8 @@ int pendingToClose(const std::vector<quint64>& pendingSince, const std::vector<q
 
 bool clientSlotFree(int authenticated, int most) { return authenticated < most; }
 
+bool clientAdmitted(int counted, bool ownChat, int most) { return ownChat || clientSlotFree(counted, most); }
+
 bool sameToken(const QString& given, const QString& expected) {
   const QByteArray a = QCryptographicHash::hash(given.toUtf8(), QCryptographicHash::Sha256);
   const QByteArray b = QCryptographicHash::hash(expected.toUtf8(), QCryptographicHash::Sha256);

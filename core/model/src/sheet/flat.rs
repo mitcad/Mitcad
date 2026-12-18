@@ -42,7 +42,8 @@ pub struct FlatPatternDef {
     pub stationary: PanelId,
     #[serde(default)]
     pub x_axis: FlatXAxis,
-    /// The material side the 2D drawing looks at; `back` mirrors it.
+    /// The material side the 2D drawing looks at, from outside the sheet
+    /// ([`Self::seen_side`]); the other side mirrors it.
     #[serde(default = "front")]
     pub reference_side: SheetReferenceSide,
     /// The view shows the developed solid in place of the folded body
@@ -55,6 +56,48 @@ pub struct FlatPatternDef {
     /// ([`super::bend_order::numbered`]). Not part of the evaluation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bend_order: Vec<BendId>,
+    /// The frame looks at the blank from the side `reference_side` names
+    /// (mitcad#4967): from outside the sheet at that material surface,
+    /// whichever way the fixed panel's material lies from its front. False
+    /// for a Flat Pattern saved before it, which keeps the frame it had
+    /// (the fixed panel's front frame, on the back surface with its x axis
+    /// reversed for `back`): a panel whose material lies along its front
+    /// frame's normal, as a Face's does, was seen from its other side.
+    /// Editing the Flat Pattern ([`Self::keeps_frame`]) sets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_side: bool,
+}
+
+impl FlatPatternDef {
+    /// Whether a `set_flat_pattern` that gives these settings keeps the
+    /// item's frame (mitcad#4967): only one that changes none of them (a
+    /// display choice, Show Flat Pattern). Any other edit gives the frame
+    /// that looks from the Seen From side ([`Self::seen_side`]).
+    pub fn keeps_frame(
+        stationary: Option<PanelId>,
+        x_axis: Option<FlatXAxis>,
+        reference_side: Option<SheetReferenceSide>,
+    ) -> bool {
+        stationary.is_none() && x_axis.is_none() && reference_side.is_none()
+    }
+}
+
+/// Whether a Flat Pattern's drawing mirrors its fixed panel's chart
+/// (mitcad#4967): its frame's x axis reversed, so that the frame looks at
+/// the blank from the side `def` names. The side's surface is seen from
+/// outside the sheet: the front from against the material direction
+/// (`front_to_back_sign` along the front frame's normal), the back from
+/// along it. A Flat Pattern saved before (`seen_side` false) mirrors for
+/// the back only, as it always did.
+fn mirrors_chart(def: &FlatPatternDef, parity: MaterialParity) -> bool {
+    let back = def.reference_side == SheetReferenceSide::Back;
+    if !def.seen_side {
+        return back;
+    }
+    // The eye along the front frame's normal: the front's for a material
+    // lying against the normal, the back's for one lying along it.
+    let eye_along_normal = back == (parity == MaterialParity::Positive);
+    !eye_along_normal
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -136,8 +179,9 @@ pub struct FlatPattern<S> {
     pub sheet_version: String,
     pub def: FlatPatternDef,
     pub thickness: f64,
-    /// The flat 2D frame in the body's coordinates: the fixed panel's
-    /// reference surface.
+    /// The flat 2D frame in the body's coordinates: on the fixed panel's
+    /// surface the pattern is seen from, its normal towards the eye (outside
+    /// the sheet, mitcad#4967; [`FlatPatternDef::seen_side`]).
     pub frame: SketchFrame,
     /// Closed outer contours, each followed by its holes, in flat coordinates.
     pub regions: Vec<MaterialRegion>,
@@ -460,10 +504,17 @@ pub(crate) fn evaluate<K: Kernel>(
         x_axis: [-1.0, 0.0],
         y_axis: [0.0, 1.0],
     };
-    let view = |map: Isometry2| match def.reference_side {
-        SheetReferenceSide::Front => map,
-        SheetReferenceSide::Back => then(map, mirror),
+    // Seen from the side the settings name (mitcad#4967): the fixed
+    // panel's chart mirrored where its front frame looks from the other
+    // side.
+    let parity = match &fixed_embedding {
+        SheetEmbedding::Plane {
+            front_to_back_sign, ..
+        } => *front_to_back_sign,
+        _ => MaterialParity::Positive,
     };
+    let mirrored = mirrors_chart(def, parity);
+    let view = |map: Isometry2| if mirrored { then(map, mirror) } else { map };
     let mut domains = Vec::new();
     for patch in &developed.charts {
         // One plane and one front side: anything else is not a flat pattern.
@@ -558,9 +609,10 @@ pub(crate) fn evaluate<K: Kernel>(
     for region in &outline {
         area += region_area(region).map_err(invalid)?;
     }
-    let regions = match def.reference_side {
-        SheetReferenceSide::Front => outline,
-        SheetReferenceSide::Back => super::folded::mapped_regions(&outline, mirror),
+    let regions = if mirrored {
+        super::folded::mapped_regions(&outline, mirror)
+    } else {
+        outline
     };
     // Each Tear's slit as one cut line (mitcad#4052).
     let tears = super::flat_tears::tears(&regions);
@@ -721,6 +773,51 @@ pub(crate) fn evaluate<K: Kernel>(
             });
             slot += 1;
         }
+        // Along a path (mitcad#5243): each arc of the path rolls the whole
+        // section, a bend across the blank from its one edge to the other
+        // at the roll's start and end: its inside radius the section's
+        // least distance from the arc's axis, its K-factor the neutral
+        // radius's place across the section; its inside the side the
+        // section faces the axis with in the middle of the blank.
+        let width = rolled.width();
+        let down = |x: f64| FlatLine {
+            start: map.point([x, 0.0]),
+            end: map.point([x, width]),
+        };
+        let back = rolled.back_normal(width / 2.0).unwrap_or([0.0, 0.0]);
+        for run in rolled.path.iter().filter(|r| r.turn != 0.0) {
+            let depth = run.outside - run.inside;
+            // The axis lies to the path's left (+a) on a left turn: the
+            // front faces it where the back turns away from it.
+            let inside_front = back[0] * run.turn.signum() < 0.0;
+            bends.push(FlatBend {
+                bend: BendId {
+                    feature: panel.feature,
+                    slot,
+                },
+                angle: if inside_front {
+                    -run.turn.abs()
+                } else {
+                    run.turn.abs()
+                },
+                radius: run.inside,
+                k_factor: if depth > 0.0 {
+                    (run.neutral_radius - run.inside) / depth
+                } else {
+                    0.0
+                },
+                allowance: run.to - run.from,
+                direction: if inside_front == (def.reference_side == SheetReferenceSide::Front) {
+                    "up"
+                } else {
+                    "down"
+                },
+                centerlines: vec![down((run.from + run.to) / 2.0)],
+                tangents: vec![down(run.from), down(run.to)],
+                slits: Vec::new(),
+            });
+            slot += 1;
+        }
     }
     // Beads as forms on the flat blank (mitcad#2645).
     let mut beads = Vec::new();
@@ -875,18 +972,25 @@ pub(crate) fn evaluate<K: Kernel>(
     else {
         unreachable!("checked by the development");
     };
-    let frame = match def.reference_side {
-        SheetReferenceSide::Front => front_frame,
+    // On the surface seen, its x axis reversed where the chart is mirrored
+    // (mitcad#4967): its normal towards the eye.
+    let origin = match def.reference_side {
+        SheetReferenceSide::Front => front_frame.origin,
         SheetReferenceSide::Back => {
             let back = front_frame
                 .normal()
                 .map(|n| n * front_to_back_sign.sign() * thickness);
-            SketchFrame {
-                origin: std::array::from_fn(|i| front_frame.origin[i] + back[i]),
-                x_axis: front_frame.x_axis.map(|v| -v),
-                y_axis: front_frame.y_axis,
-            }
+            std::array::from_fn(|i| front_frame.origin[i] + back[i])
         }
+    };
+    let frame = SketchFrame {
+        origin,
+        x_axis: if mirrored {
+            front_frame.x_axis.map(|v| -v)
+        } else {
+            front_frame.x_axis
+        },
+        y_axis: front_frame.y_axis,
     };
     Ok(FlatPattern {
         body,

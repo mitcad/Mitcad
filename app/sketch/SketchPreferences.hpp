@@ -4,7 +4,7 @@
 // The Sketch page of Preferences (mitcad#860): "Scale the sketch to its
 // first dimension", on by default. While it is on, a sketch action's
 // `sketch.add_dimension` asks the model for the first-dimension rule
-// (`scale_sketch`, commands.md "Scaling a sketch"): the first driving
+// (`scale_sketch`, reference/sketch-geometry.md "Scaling a sketch"): the first driving
 // dimension of a sketch drawn out of proportion scales the whole sketch to
 // it, in the same undo step.
 
@@ -202,6 +202,9 @@ signals:
   // saveShowCenterPoints changed it, or an import or Restore Defaults set
   // it (mitcad#4705): every window's view draws the centres as it says.
   void centerPointsChanged(bool on);
+  // saveDarkValueFields changed it, or an import or Restore Defaults set
+  // it (mitcad#5162): every open sketch restyles its value fields.
+  void darkValueFieldsChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -281,6 +284,20 @@ void saveLinkProjectionsByDefault(bool on);
 bool showSketchAxes();
 void saveShowSketchAxes(bool on);
 
+// The Sketch Palette's Show dimensions and Show constraints (mitcad#5365,
+// GitHub mitcad/Mitcad#1718, settings "sketch/showDimensions" and
+// "sketch/showConstraints"), both on when nothing is saved: as they were
+// last set, in any window and at the next start. Every path that changes
+// them saves them (SketchController::setShowDimensions and
+// setShowConstraints, which tell the other windows): the palette's boxes,
+// Hide/Show Constraints and Dimensions (A) and a double-click on a shown
+// dimension outside sketch mode. Not in Preferences, not in Export
+// Settings, as Show axes.
+bool showSketchDimensions();
+void saveShowSketchDimensions(bool on);
+bool showSketchConstraints();
+void saveShowSketchConstraints(bool on);
+
 // "Keep the selection after a constraint" (mitcad#4537, the setting and
 // what it does in KeepSelection.hpp): saves it; a change tells every
 // Sketch Palette and Preferences (SketchPreferenceNotifier::
@@ -309,5 +326,34 @@ HintPauseKey hintPauseKeyOf(const QString& id);
 Qt::KeyboardModifiers hintPauseKeys(HintPauseKey choice);
 // Whether `modifiers` hold a key that pauses the alignment hints now.
 bool pausesAlignmentHints(Qt::KeyboardModifiers modifiers);
+
+// "Dark value fields on a dark view" (mitcad#5162, GitHub
+// mitcad/Mitcad#1695, settings "sketch/darkValueFields"), off by default:
+// while it is on and the view's background is dark, the value fields a
+// sketch shows over the view (a drawing tool's fields and their name
+// labels, the dimension value editor, its R/Ø switch) take the colour
+// roles' dark values (SketchFieldStyle.hpp); on a light background, and
+// while it is off, they are light as before. Saving it tells every open
+// sketch (SketchPreferenceNotifier::darkValueFieldsChanged).
+bool darkValueFields();
+void saveDarkValueFields(bool on);
+
+} // namespace mitcad::sketch
+
+// "Value field width" (mitcad#5161, GitHub mitcad/Mitcad#1694, settings
+// "sketch/valueFieldCharacters"): the characters a drawing tool's numeric
+// value field makes room for when it starts (SketchController::setFields,
+// valueFieldWidth() in SketchFieldStyle.hpp); a longer value or expression
+// still widens it and it shrinks back (mitcad#1724). Not saved by default:
+// the fields are as wide as they always were. Read when a tool starts, so a
+// change applies to the next tool.
+namespace mitcad::sketch {
+
+// The saved count, kMinValueFieldCharacters or more; 0 when none is saved.
+int valueFieldCharacters();
+// Saves `characters`; at `defaultCharacters` or more (what the default
+// width holds, valueFieldDefaultCharacters()) it takes the setting away.
+void saveValueFieldCharacters(int characters, int defaultCharacters);
+void resetValueFieldCharacters();
 
 } // namespace mitcad::sketch

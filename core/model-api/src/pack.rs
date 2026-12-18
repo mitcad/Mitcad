@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Export Drawing Pack (mitcad#3493; `commands.md`, "Export Drawing
+//! Export Drawing Pack (mitcad#3493; `reference/import-export.md`, "Export Drawing
 //! Pack"): the deliverables of several designs of a project written into
 //! one folder in one run, each file named after its item with the pack's
 //! prefix and date and time before it.

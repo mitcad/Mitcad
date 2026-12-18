@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# The usability review's pictures of the design's own windows (mitcad#2866),
+# the input script of tools/ui-gridfinity-review-look.sh, on the Gridfinity
+# Baseplate as the look's library built it (published options Width, Depth
+# and Holes in the group Gridfinity, its rows as presets). The main window
+# and the dialogs are resized to REVIEW_MAIN_W x REVIEW_MAIN_H and
+# REVIEW_DIALOG_W x REVIEW_DIALOG_H; the pictures go to REVIEW_SHOTS, named
+# with REVIEW_VARIANT (<layout>-<width>-<theme>). Nothing is changed.
+#   1. The Configuration panel with the design's form.
+#   2. Edit Parameters: the User Parameters tab (where it opens), then the
+#      Form tab.
+#   3. Form Properties of Width (its row's context menu); closed, and Edit
+#      Parameters closed.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
+wait-idle
+key F6
+wait-idle
+
+# 1. The Configuration panel with the form.
+wait-log '^Configuration panel: shown$' 60
+wait-log '^Configuration bar form: shown$' 60
+wait-log '^Configuration form: ' 60
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/configuration-panel-${REVIEW_VARIANT}.png'
+
+# 2. Edit Parameters: the User Parameters tab, then the Form tab.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$' 30
+focus-dialog '^Parameters$'
+wait-log '^Parameters tab Form at ' 30
+wait-idle
+dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-${REVIEW_VARIANT}.png'
+mark
+dialog-click-logged '^Parameters tab Form at '
+wait-log '^Parameters tab shown: Form$' 30
+wait-log '^Parameter form: ' 30
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-form-${REVIEW_VARIANT}.png'
+
+# 3. Form Properties of Width.
+mark
+dialog-click-logged '^Parameters tab User Parameters at '
+wait-log '^Parameters tab shown: User Parameters$' 30
+wait-idle
+click-parameter Width 0
+focus-widget parametersTable
+key shift+F10
+popup 'Form Properties…'
+focus-dialog '^Form Properties of Width$'
+wait-log '^Form properties of Width opened$' 30
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/form-properties-${REVIEW_VARIANT}.png'
+key Escape
+focus-dialog '^Parameters$'
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

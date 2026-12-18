@@ -21,6 +21,17 @@
 //     Wait cursor at idle: none set
 // - For tests (MITCAD_TEST_WAIT_CURSOR=1): an override cursor set and left
 //   as a stray one would be, "Wait cursor left on for a test: <job>".
+// - A busy step longer than one job (mitcad#5211: an open, from the file
+//   chosen until the design is shown, its UI-thread part after the job
+//   included) holds a guard over the whole step; the guards of the step's
+//   parts join it (Nesting::Join: nothing set or logged while another
+//   guard holds). A modal window shown while a guard holds (the progress
+//   dialog of a job inside the step, a question) gets the arrow over it,
+//   as it takes clicks:
+//     Wait cursor yields to a dialog: <class> (depth N)
+//     Wait cursor back after a dialog (depth N)
+//   when it shows and when it hides or goes; the wait cursor is back over
+//   the window then, until the guard ends.
 
 #include <QString>
 
@@ -28,7 +39,12 @@ namespace mitcad {
 
 class WaitCursor {
 public:
-  explicit WaitCursor(const QString& label);
+  // Own: a cursor of its own, logged, released by release() or at the
+  // end (a job's wait). Join: part of a longer busy step whose guard holds
+  // already: nothing of its own then, else as Own.
+  enum class Nesting { Own, Join };
+
+  explicit WaitCursor(const QString& label, Nesting nesting = Nesting::Own);
   ~WaitCursor();
   WaitCursor(const WaitCursor&) = delete;
   WaitCursor& operator=(const WaitCursor&) = delete;
@@ -39,6 +55,9 @@ public:
 
   // The guards holding a cursor now.
   static int depth();
+  // The modal windows that have the arrow over them now (shown while a
+  // guard held).
+  static int dialogsOver();
   // The idle check, on the GUI thread when no job runs: with no guard
   // holding a cursor, clears every override cursor left (and logs it);
   // a held mouse button, a modal dialog or a popup leave it to the next

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Shop drawings of the wooden parts (mitcad#2604, step 5;
-//! `commands.md`, "Shop drawings of the wooden parts"): `add_shop_drawings`
+//! `reference/drawing-views.md`, "Shop drawings"): `add_shop_drawings`
 //! makes a drawing with a sheet per part, one undo step.
 //!
 //! The parts are the bodies given, else every BUILD panel's bodies,

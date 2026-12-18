@@ -43,6 +43,7 @@ Entry points:
 | `appearances.rs` | The file's appearances and physical materials on the replayed bodies and faces ([*Appearances and materials*](f3d-appearances.md#appearances-and-materials) below, mitcad#228). |
 | `scaffold.rs` | What the imports share (mitcad#583): the rewriting of the `$k` placeholders in a candidate's definitions (a placeholder is a whole `$k`, or `$k` followed by `:` or `.`; `$12` is the thirteenth feature, never the second followed by a 2), the core of a candidate (its definitions; the `.f3d` and FreeCAD candidates add their own fields) and the end of an import (notes on the timeline, one undo step; used by the FreeCAD and `.solidcraft` imports). |
 | `unchanged.rs` | Extrusions that changed nothing in the file and the earlier extrusion whose tool holds theirs, for a later mirror of them (mitcad#2711, [*Items that failed in the file*](f3d-history.md) in the history). |
+| `failed_dressups.rs` | Fillets and chamfers that failed in the file, skipped without evaluating their definitions, which cannot leave the bodies as they were (mitcad#5288, [*Items that failed in the file*](f3d-history.md) in the history). |
 
 ## Crashes
 
@@ -152,7 +153,7 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   tolerance below holds.
 - Asymmetric fillets (G2 ones too), setback
   corners, and chamfers with miter or blend corners are translated, but
-  MitCad builds them by its own rules (`commands.md`, `fillet`,
+  MitCad builds them by its own rules (`reference/dress-ups.md`, `fillet`,
   `chamfer`), so they match the history within the looser conventions
   tolerance (a match is kept with a warning). Which face takes which
   offset of an asymmetric fillet is the set's flip (decoded from the
@@ -309,7 +310,7 @@ sketch whose sizes hold a line tangent to an arc by a double root solves
 only to micrometres there, and lifted such a circle off its line, joining
 the two regions it parts. Inactive ones keep their parameters and carry
 `inactive_reason` "not met in the imported file"; the sketch view draws
-them pink and offers Activate (commands.md, *Inactive constraints and
+them pink and offers Activate (reference/sketch-constraints.md, *Inactive constraints and
 dimensions*). Patterns and offsets the file's positions do not keep cannot
 be inactive: they are left out. The note names each inactive one (`1
 constraint inactive, not met in the file: coincident k7 (p3 on c5)`), and
@@ -366,7 +367,7 @@ degrees about X), with Reorient Design (`mitcad-import-replay`'s
 `upright`). That is a rewrite of the definitions, not a move: the design
 stays parametric, sketches go onto the turned origin planes with their
 frames, and coordinates, exports and views all agree on Z up. It is part
-of the import's undo step and is reported as `upright` (commands.md,
+of the import's undo step and is reported as `upright` (reference/import-export.md,
 *The design's length unit and up direction*). Where Reorient Design
 refuses (a feature that would fail turned, a body that would not be where
 the turn takes it) the design stays as modelled, with a warning. The
@@ -521,7 +522,7 @@ distance to a face above (`import-replay/src/face_dimensions.rs`): a
 sketch's plane, or, for a construction plane, to the plane's guide line on
 the sketch's plane: a linked Intersect of the plane (`{"datum": "yz"}` or
 `{"datum": "F5"}`, as [construction planes as sketch
-references](../../model-api/src/commands-3.md#construction-planes-axes-and-points-as-sketch-references-mitcad3238) make it), which follows the
+references](../../model-api/src/reference/construction-measure.md#construction-planes-axes-and-points-as-sketch-references) make it), which follows the
 plane when it moves. The line's distance to a face may also be to a
 construction plane now.
 
@@ -556,7 +557,7 @@ sketch partial; a size change then let the rectangle move freely, its
 region split on the projected outline, and the rounding after the cut lost
 its edges. A horizontal or vertical distance whose value is negative now
 comes in signed (`"signed": true`, `b - a` is the value itself, see
-`commands.md`), its points ordered so that the file's points meet it
+`reference/README.md`), its points ordered so that the file's points meet it
 (`import-replay/src/sketch.rs`, `axis_distance`); one whose value is not
 negative keeps the plain form.
 
@@ -569,7 +570,7 @@ its cut found nothing and the chamfer after it lost its edges. A linked
 curve that no edge made a projection of now becomes a linked projection of
 an earlier sketch's curve (`{"source": {"sketch": "F15", "curve": "c34"}}`,
 [Projecting another sketch's curves and
-points](../../model-api/src/commands-2.md#projecting-another-sketchs-curves-and-points))
+points](../../model-api/src/reference/sketch-projections.md#projecting-another-sketchs-curves-and-points))
 when the curve and its points lie where that curve projects (within 1e-6
 mm) and it is the only such curve of the sketches of its component before
 it, their own curves before their reference and construction ones
@@ -808,7 +809,7 @@ sketch: <n> of its points off its plane where the file has them".
 A plane through two of its lines then takes the lines in space. An
 extrusion whose decoded loops (`_f3d_profile_loops`) are curves of such a
 sketch that leave its plane takes them as a profile of curves
-(`profile_curves`, commands.md "A 3D sketch's loop in a plane of its
+(`profile_curves`, reference/sketch-3d.md "A 3D sketch's loop in a plane of its
 own"), which lies in the loops' own plane and goes along its normal
 (`off_plane_profiles`). Where the end of one of the loop's lines lies
 inside another (the top line's ends on the rising lines), the cut line
@@ -842,7 +843,7 @@ import read or guessed them only in part:
   start, 0 its end) and whether their directions agree there. The decoder
   gives them as the constraint's `_f3d.tangency`; the replay makes the
   point where both named ends are (one point, or two within the
-  import's 0.01 mm) the `tangent`'s or `smooth`'s `at` (commands.md,
+  import's 0.01 mm) the `tangent`'s or `smooth`'s `at` (reference/README.md,
   mitcad#783), so that where the curves meet at more than one point the
   tangent holds at the file's. Named ends that are apart, a whole circle
   and a tangency of the shared class (no bytes) keep the relation as

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Wood Joint (mitcad#2604; commands.md and app/COMMANDS.md, "Wood Joint"):
+// Wood Joint (mitcad#2604; reference/build.md and app/COMMANDS.md, "Wood Joint"):
 // the Build tab's woodworking joint between two parts, in the Connect
 // group, chosen by its Type. Every type but Mortise and Tenon and Dogbone
 // adds a `wood_joint` feature; those two add the features of their own

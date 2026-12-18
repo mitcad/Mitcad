@@ -14,8 +14,14 @@
 #      after each (Windows' session 0, where the Windows UI tests run, does
 #      not maximize the window: no resize there).
 #   3. The view answers: Top turns the camera.
-# The wrappers check the lines' samples: a resize keeps the view's samples
-# on every platform (Windows too since mitcad#2874).
+#   4. The empty view orbits and pans after the resizes, each navigation
+#      logged with its frames' timing ("View navigation timing: orbit, <n>
+#      frame(s) in <s> s, <r> fps, longest frame ... ms, slowest draw ...
+#      ms, at WxH with S sample(s)", view/NavigationTiming.hpp): the
+#      ticket's pan and orbit timing, which the wrappers print.
+# The wrappers check the lines' samples: a resize keeps the samples the
+# view chose (its "Viewport MSAA" line: none on Windows' Intel driver,
+# mitcad#2874, four elsewhere by default).
 # Run by tools/ui-view-resize-redraw-test.sh (Linux),
 # tools/ui-windows-view-resize-redraw-test.ps1 (Windows) and
 # tools/ui-macos-view-resize-redraw-test.sh (macOS), in both layouts.
@@ -62,4 +68,19 @@ capture-view-orientation before
 command view.top
 wait-idle
 expect-view-orientation ${before} changed
+
+# 4. An orbit and a pan of the empty view, each timed as it ends (Middle
+#    pan, the default on Windows and Linux, set for macOS too).
+view-navigation middle-pan
+expect-log '^View navigation: middle-pan$' 20
+mark
+drag 40 50 60 55 middle shift
+wait-log '^View navigation timing: orbit, [0-9]+ frame\(s\) in [0-9.]+ s, [0-9.]+ fps, longest frame [0-9.]+ ms, slowest draw [0-9.]+ ms, at [0-9]+x[0-9]+ with [0-9]+ sample\(s\)$' 30
+wait-log '^View navigation: [0-9]+ frame\(s\)' 30
+wait-idle
+mark
+drag 60 55 40 50 middle
+wait-log '^View navigation timing: pan, [0-9]+ frame\(s\) in [0-9.]+ s, [0-9.]+ fps, longest frame [0-9.]+ ms, slowest draw [0-9.]+ ms, at [0-9]+x[0-9]+ with [0-9]+ sample\(s\)$' 30
+wait-log '^View navigation: [0-9]+ frame\(s\)' 30
+wait-idle
 expect-never '^View resize: .*not the view.s size|^3D view: drawn at |OCCT view event failed|TestDriver: FAIL'

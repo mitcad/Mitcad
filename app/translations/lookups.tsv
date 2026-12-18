@@ -5547,7 +5547,7 @@ mitcad::CommandPanel	List the target bodies		-
 mitcad::CommandPanel	Move down		-
 mitcad::CommandPanel	Move up		-
 mitcad::CommandPanel	OK		-
-mitcad::CommandPanel	Remove		-
+mitcad::CommandPanel	Remove highlighted row from selection		-
 mitcad::CommandPanel	Remove this row		-
 mitcad::CommandPanel	Selecting…		-
 mitcad::CommandPanel	Selecting… (%1)		-

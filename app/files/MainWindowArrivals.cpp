@@ -282,15 +282,17 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
   // From Idle with nothing waiting, and in a read-only window (whose
   // Insert Component says why): at once.
   if (windowReadOnly() || (gate == ArrivalGate::Now && m_arrivals.isEmpty() && !modelBusy())) {
-    insertDroppedDesign(given.paths.first(), given.drop);
+    insertDroppedDesigns(given.paths, given.drop);
     return;
   }
   // Insert Component asks how to insert it: it waits for an inspection
-  // too, as designs of other formats do.
+  // too, as designs of other formats do. Several designs dropped together
+  // (mitcad#5418) wait as one.
   Arrival arrival = given;
   arrival.waitedFor = gate != ArrivalGate::Now ? arrivalWaitsFor() : QString();
   m_arrivals.append(arrival);
-  const QString file = QFileInfo(arrival.paths.first()).fileName();
+  const QStringList names = fileNames(arrival.paths);
+  const QString list = names.join(QStringLiteral(", "));
   if (arrival.waitedFor.isEmpty()) {
     if (modelBusy()) {
       whenIdle(this, [this] { scheduleArrivals(); });
@@ -299,8 +301,9 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
     }
     return;
   }
-  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled").arg(file, arrival.waitedFor);
-  showHint(tr("%1 comes in when %2 is finished or canceled.").arg(file, arrival.waitedFor));
+  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled").arg(list, arrival.waitedFor);
+  showHint(names.size() == 1 ? tr("%1 comes in when %2 is finished or canceled.").arg(list, arrival.waitedFor)
+                             : tr("%1 come in when %2 is finished or canceled.").arg(list, arrival.waitedFor));
 }
 
 // ---------------------------------------------------------------------------
@@ -348,7 +351,7 @@ void MainWindow::bringIn(const Arrival& arrival, ArrivalGate gate) {
   }
   if (arrival.project) {
     // Never beside an inspection (insertsBeside: a design waits).
-    insertDroppedDesign(arrival.paths.first(), arrival.drop);
+    insertDroppedDesigns(arrival.paths, arrival.drop);
     return;
   }
   if (gate == ArrivalGate::Beside) {

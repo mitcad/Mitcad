@@ -67,6 +67,13 @@ void noteMessage(const char* message, std::size_t length);
 // system says where it ran (mitcad#4344). Not set: no line.
 void setDisplay(const char* display);
 
+// The web browser component's state as Help › Send Feedback's diagnostics
+// read it (browserdiag, mitcad#5139: CEF's version, how WebGL is drawn, the
+// GPU's and the pages' last errors), on one line, written as the report's
+// "browser:" line, so that a crash inside the browser's runtime says what
+// the browser was doing. Set again whenever the state changes; empty: no line.
+void setBrowser(const char* state);
+
 // For tests (MITCAD_TEST_CRASH, ReportCenter.hpp): whether the variable
 // names `where` ("app", "app-exception", "model-worker", "import-worker",
 // "render-worker").

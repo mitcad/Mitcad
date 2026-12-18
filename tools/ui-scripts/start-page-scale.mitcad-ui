@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# The Start page at a display scale other than 100 % (mitcad#2975, GitHub
+# mitcad/Mitcad#979: on Windows at 125 % the welcome area stayed white),
+# with a new user's settings and the two recent designs of
+# start-page-open-fixture.mitcad-ui, in any interface language:
+#   1. At launch: the page shown over the view ("Start page geometry"),
+#      painted and presented after the window was shown, and again on a
+#      repaint of the whole window.
+#   2. open-a's card clicked at launch: open-a opened, the page gone; seen
+#      from the top, without the layout grid and zoomed out about the
+#      block's top, the view draws the block (its top differs in brightness
+#      from the background beside it).
+#   3. Home: the page shown again, painted and presented on a repaint of
+#      the whole window.
+#   4. The window made smaller: the page painted and presented on a repaint
+#      of the whole window, and New Design still answers a click.
+# Run by tools/ui-start-page-scale-test.sh (Linux) and
+# tools/ui-windows-start-page-scale-test.ps1 (Windows) at 100 %, 125 % and
+# 150 % (QT_SCALE_FACTOR), Floating and Docked, with MITCAD_START_PAGE=1;
+# they check the paint check lines and the page's geometry at the run's
+# scale.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page geometry: ' 10
+expect-ever '^Start page card open-a\.mitcad at ' 10
+expect-ever '^Start page action (New Design|Neue Konstruktion) at ' 10
+expect-ever '^Paint check after the window was shown: ' 30
+wait-idle
+
+# 1. A repaint of the whole window at launch.
+sleep 300
+mark
+window-repaint
+wait-log '^Paint check after a repaint of the whole window: ' 30
+
+# 2. open-a's card: the design and its view.
+sleep 300
+mark
+click-logged '^Start page card open-a\.mitcad at '
+expect-log '^Start page chosen: open open-a\.mitcad$'
+wait-log '^Opened .*open-a\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-widget-property startPage visible false
+mark
+command view.grid
+wait-log '^Layout grid off$'
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 ' 30
+command view.fit
+wait-idle
+# Zoomed out about the block's top (40 x 30 mm, at z 20): a point 6 mm
+# beyond its far edge is in the view whatever the window's shape.
+wheel-view-point 0,0,20 -8
+wait-idle
+capture-view-point-tint drawn 0,0,20 8,21,20
+expect-less 8 ${drawn}
+
+# 3. Home: the page again.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page geometry: ' 10
+wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
+wait-idle
+sleep 300
+mark
+window-repaint
+wait-log '^Paint check after a repaint of the whole window: ' 30
+
+# 4. The window at the driver's smallest size (820 x 520): the page drawn,
+# New Design answers.
+mark
+window-resize 820 520
+wait-idle
+sleep 500
+mark
+window-repaint
+wait-log '^Paint check after a repaint of the whole window: ' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page action (New Design|Neue Konstruktion) at '
+expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
+wait-log '^New design in mm$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QIcon>
 #include <QImage>
 #include <QMessageBox>
@@ -43,6 +44,7 @@
 #include "files/BoardModelFolders.hpp"
 #include "files/OwnDesignPresets.hpp"
 #include "files/F3dImport.hpp"
+#include "files/FileWorker.hpp"
 #include "files/FileOpenFilter.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/Application.hpp"
@@ -54,6 +56,8 @@
 #include "framework/HangWatchdog.hpp"
 #include "framework/RibbonLabels.hpp"
 #include "framework/SessionLog.hpp"
+#include "framework/SessionEnd.hpp"
+#include "framework/ScreenChanges.hpp"
 #include "framework/ShutdownSteps.hpp"
 #include "framework/DesktopEntry.hpp"
 #include "framework/Diagnostics.hpp"
@@ -64,6 +68,7 @@
 #include "framework/GraphicsStart.hpp"
 #endif
 #include "framework/InterfaceSize.hpp"
+#include "framework/OutsideProgram.hpp"
 #include "framework/UiSizes.hpp"
 #include "framework/StartupPreferences.hpp"
 #include "framework/IconSizeStyle.hpp"
@@ -76,6 +81,7 @@
 #include "framework/Theme.hpp"
 #include "framework/TypedTextLog.hpp"
 #include "mitcad/geometry/guard.hpp"
+#include "mitcad/io/step.hpp"
 #include "mitcad_bridge/lib.h"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/LiveServer.hpp"
@@ -84,6 +90,7 @@
 #include "platform/MacChrome.hpp"
 #include "platform/MacTestApplication.hpp"
 #include "platform/PresentDiagnostics.hpp"
+#include "platform/WindowsFullScreen.hpp"
 #include "platform/WindowsTheme.hpp"
 #include "print/MaterialProperties.hpp"
 #include "sketch/SketchPreferences.hpp"
@@ -162,12 +169,14 @@ int runApplication(int argc, char* argv[]) {
   const QDir previewData(QDir::home().filePath(QStringLiteral("Library/Application Support/") +
                                              mitcad::storedApplicationName()));
   if (!qEnvironmentVariableIsSet("MITCAD_LIBRARIES_DIR")) {
-    qputenv("MITCAD_LIBRARIES_DIR", QFile::encodeName(previewData.filePath(QStringLiteral("libraries"))));
+    mitcad::setOwnVariable("MITCAD_LIBRARIES_DIR",
+                           QFile::encodeName(previewData.filePath(QStringLiteral("libraries"))));
   }
   if (!qEnvironmentVariableIsSet("MITCAD_PRINT_LIBRARY_DIR")) {
-    qputenv("MITCAD_PRINT_LIBRARY_DIR", QFile::encodeName(previewData.filePath(QStringLiteral("print-library"))));
+    mitcad::setOwnVariable("MITCAD_PRINT_LIBRARY_DIR",
+                           QFile::encodeName(previewData.filePath(QStringLiteral("print-library"))));
   }
-  qputenv("MITCAD_NO_UPDATE_CHECK", "1");
+  mitcad::setOwnVariable("MITCAD_NO_UPDATE_CHECK", "1");
 #endif
   // Crash reports (mitcad#62), in the application and its import worker.
   const bool importWorker = mitcad::isImportWorker(argc, argv);
@@ -225,7 +234,7 @@ int runApplication(int argc, char* argv[]) {
   // would get its dark or light scheme from, is not there and Qt's own
   // falls back to light: the desktop portal's theme follows the scheme.
   if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME") && !qEnvironmentVariableIsEmpty("APPIMAGE")) {
-    qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+    mitcad::setOwnVariable("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
   }
 #endif
 #ifdef _WIN32
@@ -333,6 +342,10 @@ int runApplication(int argc, char* argv[]) {
     KeptWindowsEnd& operator=(const KeptWindowsEnd&) = delete;
     ~KeptWindowsEnd() {
       if (status) {
+        // The owner files of the designs just closed are removed on a
+        // worker (mitcad#5170), which the application object's end waits
+        // for; a kept run never gets there.
+        mitcad::FileWorker::finishLocks(5000);
         mitcad::endWithKeptDocumentWindows(*status);
       }
     }
@@ -659,6 +672,10 @@ int runApplication(int argc, char* argv[]) {
   // The interface language (mitcad#1460): its catalogues installed before
   // any window or command definition takes its texts.
   mitcad::startInterfaceLanguage(parser.value(languageOption));
+  // Names written as raw bytes of a legacy code page in STEP files
+  // (mitcad#5274): the code page of the system's language is tried first
+  // (on Linux the environment's says UTF-8 and nothing of the language).
+  mitcad::io::set_step_name_language(QLocale::system().bcp47Name().toStdString());
 #ifdef Q_OS_MACOS
   const QString installing = mitcad::macUpdateInProgress(mitcad::UpdateSource::fromEnvironment().currentVersion);
   if (!installing.isEmpty()) {
@@ -787,6 +804,12 @@ int runApplication(int argc, char* argv[]) {
   // Windows 10's dark app mode (mitcad#1282): Qt's own style with a dark palette
   // while it is dark, before the first window; nothing elsewhere.
   mitcad::win::followAppColorScheme();
+  // Windows: the drop-down menus, Command Search and the other pop-ups shown
+  // over a full-screen window too (mitcad#4097, platform/WindowsFullScreen),
+  // set before the first window; nothing elsewhere.
+  if (const QString popups = mitcad::win::showPopupsOverFullScreen(); !popups.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Full screen pop-ups: %1").arg(popups);
+  }
   // Preferences' Theme (mitcad#1330): System, Light or Dark, before the
   // first window too; after Windows 10's path, which reacts first to the
   // scheme it asks for.
@@ -925,6 +948,18 @@ int runApplication(int argc, char* argv[]) {
                             .arg(mitcad::savedComponentColors().describe());
   mitcad::WindowManager manager(nativeUiRequested);
   mitcad::DocumentFrame::install(manager);
+  // The end of the user's session asks nothing (mitcad#5442): every
+  // window's recovery copy is written, and kept once the session ends.
+  mitcad::session_end::install([](bool ending) {
+    // The manager ends before the application: none then.
+    if (const mitcad::WindowManager* windows = mitcad::WindowManager::instance()) {
+      for (mitcad::MainWindow* each : windows->windows()) {
+        each->writeRecoveryCopy(ending);
+      }
+    }
+  });
+  // Open dialogs and windows follow the screens' changes (mitcad#5442).
+  mitcad::followScreenChanges();
   mitcad::MainWindow* ownedWindow = nullptr;
   try {
     ownedWindow = manager.createWindow(parser.isSet(demoOption));
@@ -975,7 +1010,12 @@ int runApplication(int argc, char* argv[]) {
         // Invert Visibility and the quick selection filters (mitcad#3857):
         // no key; the user binds them.
         {"view.invert_visibility", ""},                       {"view.selection_filter_unrestricted", ""},
-        {"view.selection_filter_only_faces", ""},             {"view.selection_filter_only_bodies", ""}};
+        {"view.selection_filter_only_faces", ""},             {"view.selection_filter_only_bodies", ""},
+        // Select Parent and Select Child (mitcad#5212): no key; the user
+        // binds them, Ctrl+Shift+wheel runs them in the 3D view.
+        {"view.select_parent", ""},                           {"view.select_child", ""},
+        // Quick Snapshot (mitcad#5432): Ctrl+Alt+E (Cmd+Option+E).
+        {"view.quick_snapshot", "Ctrl+Alt+E"}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);

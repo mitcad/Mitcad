@@ -1095,6 +1095,8 @@ fn follow_references(
         };
         // Sketch profiles of other components (mitcad#3553, mitcad#3585).
         let changes = changes || !f.def.profile_links().is_empty();
+        // Curves of other components a path runs along (mitcad#5438).
+        let changes = changes || f.def.path_links().is_some_and(|l| !l.is_empty());
         if !changes {
             continue;
         }
@@ -1318,6 +1320,13 @@ fn follow_references(
         for slot in def.profile_slots_mut() {
             if let Some(link) = slot.link {
                 follow(link, &BTreeSet::from([*slot.sketch]), own);
+            }
+        }
+        // The curves of other components a path runs along (mitcad#5438),
+        // as a construction plane's datums.
+        if let Some(links) = def.path_links_mut() {
+            for (feature, link) in links {
+                follow(link, &BTreeSet::from([*feature]), own);
             }
         }
         if def != f.def {

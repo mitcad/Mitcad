@@ -286,7 +286,9 @@ std::optional<TopoDS_Shape> added_by_rounding(const GrooveEnd& end, const gp_Ax2
   }
   BRepFilletAPI_MakeFillet rounding(*extended);
   rounding.Add(radius, circle);
-  rounding.Build();
+  // (In the cancel request's range: a cancel stops the build inside,
+  // mitcad#5210.)
+  build(rounding);
   if (!rounding.IsDone()) {
     trace("extended body: the kernel's rounding of radius %.9g failed (stripe status %d)", radius,
           rounding.NbContours() > 0 ? static_cast<int>(rounding.StripeStatus(1)) : -1);

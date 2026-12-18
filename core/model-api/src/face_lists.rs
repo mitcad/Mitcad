@@ -3,7 +3,7 @@
 //! type and area, each edge's name, curve type and length; with
 //! `"geometry": true` also each item's geometry and `bbox`, and with a
 //! filter, `offset` or `limit` the matching items in a page with their
-//! total count, for bodies of hundreds of faces. See commands.md "Faces
+//! total count, for bodies of hundreds of faces. See reference/core.md "Faces
 //! and edges with geometry".
 
 use serde::Deserialize;

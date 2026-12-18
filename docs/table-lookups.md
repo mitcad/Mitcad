@@ -240,7 +240,7 @@ already works during sketch and feature edits:
   then column names after `Screws.`, and the function catalogue lists
   XLOOKUP, MATCH and INDEX with their signature help.
 
-## Commands and queries (for commands.md)
+## Commands and queries (for reference/parameters.md)
 
 | | Fields | Result |
 |---|---|---|
@@ -320,7 +320,7 @@ For two keys, use a combined key column (`M5x16`) and
    - Dependencies, atomic re-evaluation on a table edit, renames and
      refused deletes. Undo, `diff`, copies between documents; the
      `parameters`, `evaluate` and `formula_help` fields.
-   - commands.md gets a section of its own.
+   - reference/parameters.md gets a section of its own.
    - Done when: model tests cover a table edit that changes a used value
      (only the features using it recompute) and one that changes none
      (nothing recomputes); an edit that would make a parameter fail is

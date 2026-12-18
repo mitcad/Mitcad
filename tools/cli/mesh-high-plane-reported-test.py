@@ -39,11 +39,13 @@ import sys
 import xml.etree.ElementTree as ElementTree
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "04166658"  # the reporter's archive
 DESIGN = "07b79776"  # the design in it
 FOLDER = "github-977"
 SKIP = "mesh high plane reported: skipped"
-TIMEOUT = 900
+TIMEOUT = test_time_scale.limit(900)
 
 BODY = "F371.b0"
 # The presets' deviations (core/model-base exchange.rs, RefinementPreset).

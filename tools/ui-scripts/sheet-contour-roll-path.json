@@ -1,0 +1,21 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Contour Roll along a path through the panel (mitcad#5270, after mitcad#5243; tools/ui-sheet-contour-roll-path-test.sh), the geometry of cli.sheet_contour_roll_path: rules F1 (t 2, bend radius 3, K 0.5). Profile sketch F2 on YZ (sketch u along -Z, v along +Y): the inside of a U, c5 from (-15, 0) to (-15, -20), the web c6 to (15, -20), c7 back to (15, 0). Path sketch F3 on XY: the line c3 from the origin to (100, 0), the quarter arc c6 to the left of radius 200 about (100, 200) to (300, 200), the line c8 to (300, 300). The blank is 17 + 24 + 17 + 2 (2 pi) = 70.566 wide; along it 100 + 100 + the arc at its neutral radius: 214.718 with the K-factor (537.279), 200 + 0.85 x 22 = 218.7 with Section K-Factor 0.85 (543.533), 211 with 0.5 (531.438). The body is 75829.748 mm3 whatever the method."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.5},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"add_feature","def":{"type":"sketch","plane":"yz","entities":[
+    {"id":"p1","type":"point","at":[-15,0]},{"id":"p2","type":"point","at":[-15,-20]},
+    {"id":"p3","type":"point","at":[15,-20]},{"id":"p4","type":"point","at":[15,0]},
+    {"id":"c5","type":"line","start":"p1","end":"p2"},
+    {"id":"c6","type":"line","start":"p2","end":"p3"},
+    {"id":"c7","type":"line","start":"p3","end":"p4"}]}},
+  {"cmd":"add_feature","def":{"type":"sketch","plane":"xy","entities":[
+    {"id":"p1","type":"point","at":[0,0]},{"id":"p2","type":"point","at":[100,0]},
+    {"id":"c3","type":"line","start":"p1","end":"p2"},
+    {"id":"p4","type":"point","at":[100,200]},{"id":"p5","type":"point","at":[300,200]},
+    {"id":"c6","type":"arc","center":"p4","start":"p2","end":"p5"},
+    {"id":"p7","type":"point","at":[300,300]},
+    {"id":"c8","type":"line","start":"p5","end":"p7"}]}},
+  {"comment":"The Home view looks along +X at the profile's plane, the U in the view's middle and 100 mm of the model in the view's height, so that its three lines lie well clear of the floating panel and the cards along the view's edges; the path is seen edge on there (a point and a line straight up from the U's open side)."},
+  {"cmd":"add_named_view","name":"Home","eye":[-200,-10,0],"target":[0,-10,0],"up":[0,1,0],"height":100},
+  {"expect":{"bodies":0}}
+]

@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Fillet on a gear's end face (mitcad#5452, MitCad Cloud report #2086): a spur gear of module 1.5 and 34 teeth (tip diameter 54 mm, tip land about 1.12 mm), 10 mm wide, its end face picked whole (every edge of the face: tips, flanks, root fillets and roots), rounded 1 mm. The rounds of a tooth's two flanks overlap across its tip, which is narrower than twice the radius. Gear1's end face (Fillet1), then Gear2's start face (Fillet2) on a second gear beside it: the same shape, the same volume (tools/cli/ctests/gear-end-face-fillet.cmake)."},
+  {"comment": "Gear1 F1: the gear, 10 mm wide on XY from z = 0. Tooth 1 is centred on +x, its tip at x = 27; with 34 teeth the y axis passes through a space, so the box's y extent is the tip corners' of the teeth beside it, 26.9308 mm."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "module": 1.5, "teeth": 34,
+    "face_width": 10, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:end"}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [-27, -26.930787, 0], "max": [27, 26.930787, 10]}, "tolerance": 1e-3}},
+  {"expect": {"body": "F1.b0", "keep": "gear"}},
+
+  {"comment": "Fillet1 F2: Gear1's end face (z = 10) picked whole, 1 mm."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "sets": [
+    {"faces": ["F1:end"], "size": {"type": "constant", "radius": 1}}]}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [-27, -26.930787, 0], "max": [27, 26.930787, 10]}, "tolerance": 1e-3}},
+  {"expect": {"body": "F1.b0", "keep": "end_rounded"}},
+
+  {"comment": "Gear2 F3 beside it and Fillet2 F4 on its start face (z = 0): the mirror image of Fillet1's body, its volume the same."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "center": [100, 0], "module": 1.5,
+    "teeth": 34, "face_width": 10, "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F3.b0", "volume_kept": "gear"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F3.b0", "sets": [
+    {"faces": ["F3:start"], "size": {"type": "constant", "radius": 1}}]}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"body": "F3.b0", "volume_kept": "end_rounded", "tolerance": 1e-6}}
+]

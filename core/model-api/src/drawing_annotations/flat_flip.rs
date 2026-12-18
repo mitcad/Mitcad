@@ -43,13 +43,18 @@
 //! details' circles, their breaks (by quarter turns only: another turn is
 //! refused in words), their annotations (turned as a view turned in its
 //! plane turns them, then moved), what is drawn in them and their local
-//! sections. Views projected or cut from a Flat Pattern view keep theirs.
-//! The new fixed panel's frame may see the other side of its own chart
-//! than the old one's did: the blank is then laid mirrored in the view (a
-//! Face's hole above a Flange's bend line before, below it after), and the
-//! view carries what it keeps mirrored as a Flip mirrors it, then turned
-//! and moved; breaks turn over on the view's y axis first, annotations go
-//! by [`annotate::mirrored_with_view`] with their picks found again where
+//! sections. A Flat Pattern view has no views projected or cut from it
+//! (the drawing's check refuses them, mitcad#2280): its details are all
+//! that share its coordinates.
+//!
+//! The frame of a Flat Pattern saved before mitcad#4967 saw a panel whose
+//! material lies along its front frame's normal (a Face's) from the back;
+//! any edit of it (`set_flat_pattern` with more than Show) gives it the
+//! frame seen from its Seen From side ([`FlatPatternDef::keeps_frame`]),
+//! which lays the blank mirrored in its views. A view then carries what it
+//! keeps mirrored as a Flip mirrors it, then turned and moved; breaks turn
+//! over on the view's y axis first, annotations go by
+//! [`annotate::mirrored_with_view`] with their picks found again where
 //! they are.
 
 use mitcad_model::Document;
@@ -81,12 +86,14 @@ fn seen_on<K: Kernel>(
     annotation: &ViewAnnotation,
 ) -> Option<Vec<Seen>> {
     let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
-    annotation
+    let seen = annotation
         .picks
         .iter()
         .map(|p| doc.resolve_found(view, p).map(|f| shown_seen(points, &f)))
         .collect::<Result<Vec<_>, _>>()
-        .ok()
+        .ok()?;
+    // Its reference edge after its picks (mitcad#5429).
+    super::with_reference(doc, view, annotation, seen).ok()
 }
 
 fn mirrored(m: [[f64; 2]; 2], p: P2) -> P2 {
@@ -437,7 +444,10 @@ pub(crate) trait FlatFlipOps<K: Kernel> {
     /// From change in the same command gives ([`FlatFlipOps::seen_from_turns`],
     /// `side` the Seen From afterwards): they are carried on from there,
     /// and are among those given back. Refused in words where a view's
-    /// breaks cannot follow.
+    /// breaks cannot follow. A change that gives a Flat Pattern saved
+    /// before mitcad#4967 the frame seen from its Seen From side
+    /// ([`FlatPatternDef::seen_side`]) lays the blank mirrored, which the
+    /// views follow too, the fixed panel kept or not.
     fn fixed_panel_moves(
         &self,
         body: BodyUid,
@@ -641,7 +651,16 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
         if let Some(x) = x_axis {
             now.x_axis = x;
         }
-        if now.stationary == was.stationary && now.x_axis == was.x_axis {
+        // An edit gives a Flat Pattern saved before mitcad#4967 the frame
+        // seen from its Seen From side, as `set_flat_pattern` does: the
+        // blank laid mirrored where its fixed panel was seen from its back.
+        if !FlatPatternDef::keeps_frame(stationary, x_axis, side) {
+            now.seen_side = true;
+        }
+        if now.stationary == was.stationary
+            && now.x_axis == was.x_axis
+            && now.seen_side == was.seen_side
+        {
             return Ok(turned);
         }
         let side = side.unwrap_or(was.reference_side);
@@ -725,3 +744,10 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
 #[cfg(test)]
 #[path = "flat_flip_move_4827_tests.rs"]
 mod move_tests;
+
+// The frame seen from the Seen From side, a Flat Pattern saved before it
+// given that frame by an edit, and no views projected or cut from a Flat
+// Pattern view (mitcad#4967).
+#[cfg(test)]
+#[path = "flat_flip_views_4967_tests.rs"]
+mod frame_tests;

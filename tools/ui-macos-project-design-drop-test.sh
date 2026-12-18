@@ -9,11 +9,13 @@
 # input script tools/ui-scripts/project-design-drop.mitcad-ui, once in the
 # Floating layout (project Shop) and once in the Docked one (project Lab).
 # mitcad-cli makes each Local project with assembly.mitcad (a 20 mm cube),
-# bracket.mitcad (a block) and back.mitcad (linking assembly.mitcad); the
-# app opens assembly.mitcad. The script drags bracket.mitcad onto the cube's
-# top face (Linked, at the face's point, one undo step), again while
-# Extrude is open (it waits, then Copy), and back.mitcad and assembly.mitcad
-# (refused).
+# bracket.mitcad and washer.mitcad (blocks) and back.mitcad (linking
+# assembly.mitcad); the app opens assembly.mitcad. The script drags
+# bracket.mitcad onto the cube's top face (Linked, at the face's point, one
+# undo step), again while Extrude is open (it waits, then Copy), back.mitcad
+# and assembly.mitcad (refused), and washer.mitcad and bracket.mitcad
+# selected and dropped together (mitcad#5418: one question, one undo step,
+# side by side, rows folded).
 # Usage: tools/ui-macos-project-design-drop-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -36,6 +38,7 @@ make_project() {
   {
     "$cli" run "$here/ui-scripts/project-design-drop-assembly.json" --save "$dir/assembly.mitcad" &&
       "$cli" run "$here/ui-scripts/project-design-drop-part.json" --save "$dir/bracket.mitcad" &&
+      "$cli" run "$here/ui-scripts/project-design-drop-part.json" --save "$dir/washer.mitcad" &&
       (cd "$dir" && "$cli" run "$here/ui-scripts/project-design-drop-back.json" --save "$dir/back.mitcad") &&
       "$cli" project create "$dir" --author "$author"
   } >> "$UI_OUT/setup.log" 2>&1 ||

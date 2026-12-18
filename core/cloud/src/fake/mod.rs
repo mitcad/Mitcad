@@ -23,7 +23,9 @@
 //! (`world/activity.rs`, mitcad#2347). Tutorial courses with their
 //! packages, hidden ones refused (`world/tutorials.rs`, mitcad#2401). The
 //! links' hand-overs to the web page, without a sign-in
-//! (`world/handoffs.rs`, mitcad#2460).
+//! (`world/handoffs.rs`, mitcad#2460). A publication's MitCad files
+//! opened without an account or a fork (`world/community_open.rs`,
+//! mitcad#2983).
 
 mod http;
 mod world;
@@ -175,6 +177,7 @@ fn reason(status: u16) -> &'static str {
         404 => "Not Found",
         405 => "Method Not Allowed",
         409 => "Conflict",
+        410 => "Gone",
         413 => "Content Too Large",
         423 => "Locked",
         503 => "Service Unavailable",

@@ -23,7 +23,7 @@
 
 namespace mitcad {
 
-// The definition (commands.md, "Analyses"): {"type": "curvature_comb",
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "curvature_comb",
 // "curves" (sketch curves and edges as the query takes them, with their
 // occurrences), "teeth", "size", "limit" (mm, only when more than 0)}.
 QJsonObject curvatureCombAnalysisDef(const QJsonArray& curves, const CurvatureCombSettings& settings, double limit);

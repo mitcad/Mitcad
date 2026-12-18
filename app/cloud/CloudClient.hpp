@@ -2,7 +2,7 @@
 #pragma once
 
 // MitCad Cloud projects in the application (mitcad#1957): the core's
-// commands (core/cloud, commands.md "MitCad Cloud") run here or on a
+// commands (core/cloud, reference/documents.md "MitCad Cloud") run here or on a
 // thread of their own, the service's address, the working copies' folder
 // and the failures in words.
 //

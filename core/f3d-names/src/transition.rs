@@ -9,8 +9,11 @@
 //! surfaces of the faces before: the rounding a fillet made, the bevel a
 //! chamfer made. A face of the item's state **maps** to the face before it
 //! that is the same entity on the same surface, else to the one face before
-//! it on its surface. The **supports** of a treatment face are the faces
-//! beside it (across its edges) that map to a face before it; every edge
+//! it on its surface; a face made again on a surface several faces before
+//! share (the pieces of a split face) maps to the one piece no face of the
+//! item's state keeps, or to the one of those that touched every face
+//! beside it (mitcad#5287). The **supports** of a treatment face are the
+//! faces beside it (across its edges) that map to a face before it; every edge
 //! before the item that two supports of one treatment face share and that
 //! the item's state no longer has is an edge the treatment replaced, unless
 //! its two faces still meet in a new edge of the item's state (an edge the
@@ -161,6 +164,8 @@ struct Step<'t> {
     after_edges: Vec<Vec<usize>>,
     /// [`Step::faces_met_again`], once per step.
     met_again: HashSet<(usize, usize)>,
+    /// [`Step::maps_to`] of each face of the item's state, once per step.
+    mapped: Vec<Option<usize>>,
 }
 
 impl<'t> Step<'t> {
@@ -182,7 +187,9 @@ impl<'t> Step<'t> {
             after_edge_entities: after.edges.iter().map(|(e, _)| *e).collect(),
             after_edges: face_edges(after),
             met_again: HashSet::new(),
+            mapped: Vec::new(),
         };
+        step.mapped = step.map_faces();
         step.met_again = step.faces_met_again();
         step
     }
@@ -194,19 +201,84 @@ impl<'t> Step<'t> {
             .is_some_and(|s| !self.owners.contains_key(&s))
     }
 
-    /// The face before the item that a face of its state maps to.
+    /// The face before the item that a face of its state maps to
+    /// ([`Step::map_faces`]).
     fn maps_to(&self, face: usize) -> Option<usize> {
+        self.mapped.get(face).copied().flatten()
+    }
+
+    /// The face before the item that a face of its state is the same
+    /// entity of, on the same surface.
+    fn same_entity(&self, face: usize) -> Option<usize> {
         let (entity, surface) = self.after.faces[face];
         let surface = surface?;
-        if let Some(&b) = self.face_of_entity.get(&entity)
-            && self.before.faces[b].1 == Some(surface)
-        {
-            return Some(b);
-        }
-        match self.owners.get(&surface).map(Vec::as_slice) {
-            Some([b]) => Some(*b),
-            _ => None,
-        }
+        let b = *self.face_of_entity.get(&entity)?;
+        (self.before.faces[b].1 == Some(surface)).then_some(b)
+    }
+
+    /// The face before the item that each face of its state maps to: the
+    /// same entity on the same surface, else the one face before it on its
+    /// surface. (mitcad#5287) A face the step made again as a new entity on
+    /// a surface several faces before share (the pieces of a face an
+    /// earlier cut split) maps to the one of those pieces that no face of
+    /// the item's state is the same entity of; where several are left, to
+    /// the one of them that touched, before the item, every face before
+    /// that the faces beside it map to by entity or by a surface of one
+    /// face (and none where that does not single one out).
+    fn map_faces(&self) -> Vec<Option<usize>> {
+        let after = self.after;
+        let simple: Vec<Option<usize>> = (0..after.faces.len())
+            .map(|f| {
+                let surface = after.faces[f].1?;
+                self.same_entity(f)
+                    .or_else(|| match self.owners.get(&surface).map(Vec::as_slice) {
+                        Some([b]) => Some(*b),
+                        _ => None,
+                    })
+            })
+            .collect();
+        let kept: HashSet<usize> = (0..after.faces.len())
+            .filter_map(|f| self.same_entity(f))
+            .collect();
+        let touched = |b: usize, n: usize| {
+            self.before_edges[b]
+                .iter()
+                .any(|&e| self.before.edges[e].1.contains(&n))
+        };
+        (0..after.faces.len())
+            .map(|f| {
+                if simple[f].is_some() {
+                    return simple[f];
+                }
+                let pieces = self.owners.get(&after.faces[f].1?)?;
+                let left: Vec<usize> = pieces
+                    .iter()
+                    .copied()
+                    .filter(|b| !kept.contains(b))
+                    .collect();
+                if let [b] = left.as_slice() {
+                    return Some(*b);
+                }
+                let beside: BTreeSet<usize> = self.after_edges[f]
+                    .iter()
+                    .flat_map(|&e| after.edges[e].1.iter().copied())
+                    .filter(|&n| n != f)
+                    .filter_map(|n| simple[n])
+                    .filter(|b| !pieces.contains(b))
+                    .collect();
+                if beside.is_empty() {
+                    return None;
+                }
+                let mut fit = left
+                    .iter()
+                    .copied()
+                    .filter(|&b| beside.iter().all(|&n| touched(b, n)));
+                match (fit.next(), fit.next()) {
+                    (Some(b), None) => Some(b),
+                    _ => None,
+                }
+            })
+            .collect()
     }
 
     /// The supports of a treatment face: (the face before, the face of the
@@ -476,11 +548,117 @@ pub fn full_round_edges(
 
 /// For each face of the item's state, the face before the item it maps
 /// to: the same entity on the same surface, else the one face before it on
-/// its surface (mitcad#4386, the prefix references of an edge recipe that
-/// name a face the item made again).
+/// its surface, else the piece of a split face it was made again from
+/// (mitcad#5287); for mitcad#4386, the prefix
+/// references of an edge recipe that name a face the item made again.
 pub fn mapped_faces(before: &Topology, after: &Topology) -> Vec<Option<usize>> {
     let step = Step::new(before, after);
     (0..after.faces.len()).map(|f| step.maps_to(f)).collect()
+}
+
+/// A face on a new surface that replaced no edge although two faces or
+/// more before the item support it ([`Census::no_shared_deleted`]): what
+/// the proof saw, for the import's trace (mitcad#5287: a design's fillet
+/// of three arcs, each rounding with its supports but no shared deleted
+/// edge).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Untreated {
+    /// The face in the item's state and its entity.
+    pub face: usize,
+    pub entity: usize,
+    /// The faces of the item's state across its edges.
+    pub beside: Vec<Beside>,
+    /// The edges before the item between two of its supports.
+    pub between: Vec<Between>,
+}
+
+/// A face of the item's state beside an [`Untreated`] face.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beside {
+    pub face: usize,
+    pub entity: usize,
+    pub surface: Option<usize>,
+    /// On a surface no face before the item has (not a support).
+    pub new_surface: bool,
+    /// The face before the item it maps to (a support).
+    pub maps_to: Option<usize>,
+    /// The face before the item of the same entity, if any.
+    pub entity_before: Option<usize>,
+    /// How many faces before the item lie on its surface.
+    pub surface_owners: usize,
+}
+
+/// An edge before the item between two supports of an [`Untreated`] face.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Between {
+    /// Index into the state before and its entity.
+    pub edge: usize,
+    pub entity: usize,
+    pub faces: Vec<usize>,
+    /// The item's state still has its entity.
+    pub kept: bool,
+    /// Its two faces meet again in a new edge of the item's state.
+    pub met_again: bool,
+}
+
+/// The faces of a step that [`treatments_counted`] counts as
+/// [`Census::no_shared_deleted`], each with what it saw ([`Untreated`]).
+pub fn untreated(before: &Topology, after: &Topology) -> Vec<Untreated> {
+    let step = Step::new(before, after);
+    let mut out = Vec::new();
+    for face in 0..after.faces.len() {
+        if !step.is_treatment(face) {
+            continue;
+        }
+        let mut faces: Vec<usize> = step.supports(face).iter().map(|s| s.0).collect();
+        faces.sort_unstable();
+        faces.dedup();
+        if faces.len() < 2 || !step.shared_deleted(&faces).is_empty() {
+            continue;
+        }
+        let mut seen = HashSet::new();
+        let beside = step.after_edges[face]
+            .iter()
+            .flat_map(|&e| after.edges[e].1.iter().copied())
+            .filter(|&n| n != face && seen.insert(n))
+            .map(|n| {
+                let (entity, surface) = after.faces[n];
+                Beside {
+                    face: n,
+                    entity,
+                    surface,
+                    new_surface: step.is_treatment(n),
+                    maps_to: step.maps_to(n),
+                    entity_before: step.face_of_entity.get(&entity).copied(),
+                    surface_owners: surface
+                        .and_then(|s| step.owners.get(&s))
+                        .map_or(0, Vec::len),
+                }
+            })
+            .collect();
+        let between = before
+            .edges
+            .iter()
+            .enumerate()
+            .filter_map(|(e, (entity, f))| match f.as_slice() {
+                [a, b] if a != b && faces.contains(a) && faces.contains(b) => Some(Between {
+                    edge: e,
+                    entity: *entity,
+                    faces: f.clone(),
+                    kept: step.after_edge_entities.contains(entity),
+                    met_again: step.met_again.contains(&(*a.min(b), *a.max(b))),
+                }),
+                _ => None,
+            })
+            .collect();
+        out.push(Untreated {
+            face,
+            entity: after.faces[face].0,
+            beside,
+            between,
+        });
+    }
+    out
 }
 
 /// A blob's state's topology for the proof ([`Topology`]).
@@ -853,6 +1031,60 @@ mod tests {
         assert_eq!((census.new_faces, census.no_shared_deleted), (1, 1));
     }
 
+    /// (mitcad#5287) A new face counted as sharing no deleted edge says
+    /// what the proof saw: the faces beside it, the faces before they map
+    /// to, and the edges between its supports, kept or met again.
+    #[test]
+    fn a_new_face_without_a_shared_deleted_edge_says_what_it_saw() {
+        let (before, after) = block_edge();
+        // A treatment: nothing to say.
+        assert!(untreated(&before, &after).is_empty());
+        // The edge between top and front kept.
+        let mut kept = after.clone();
+        kept.edges.push((20, vec![0, 1]));
+        let u = untreated(&before, &kept);
+        assert_eq!(u.len(), 1, "{u:?}");
+        assert_eq!((u[0].face, u[0].entity), (4, 14));
+        let beside: Vec<(usize, Option<usize>, bool)> = u[0]
+            .beside
+            .iter()
+            .map(|b| (b.face, b.maps_to, b.new_surface))
+            .collect();
+        assert_eq!(
+            beside,
+            [
+                (0, Some(0), false),
+                (1, Some(1), false),
+                (2, Some(2), false),
+                (3, Some(3), false)
+            ]
+        );
+        assert!(u[0].beside.iter().all(|b| b.surface_owners == 1));
+        let first = &u[0].between[0];
+        assert_eq!((first.edge, first.entity), (0, 20));
+        assert!(first.kept && !first.met_again);
+        // The top made again as a new entity on a surface two faces before
+        // share, the other made again too and both touching the faces
+        // beside the top (an edge 29 between the end and the other end):
+        // the top maps to none and supports nothing.
+        let mut shared = before.clone();
+        shared.faces[2].1 = Some(110);
+        shared.edges.push((29, vec![2, 3]));
+        let mut renamed = after.clone();
+        renamed.faces[0] = (30, Some(110));
+        renamed.faces[2] = (32, Some(110));
+        // (The rounding's supports are then the front and the end 13,
+        // which share only an edge the step kept.)
+        let u = untreated(&shared, &renamed);
+        assert_eq!(u.len(), 1, "{u:?}");
+        let top = u[0].beside.iter().find(|b| b.face == 0).expect("the top");
+        assert_eq!(
+            (top.maps_to, top.entity_before, top.surface_owners),
+            (None, None, 2)
+        );
+        assert!(u[0].between.iter().all(|b| b.kept));
+    }
+
     #[test]
     fn a_free_form_rounding_takes_the_pieces_of_one_chain_between_its_supports() {
         // (mitcad#4691) The edge between top and front in two pieces (20
@@ -938,6 +1170,53 @@ mod tests {
         let t = treatments(&before, &after, &g, false);
         assert_eq!(t.len(), 1, "{t:?}");
         assert_eq!(t[0].carrier.blend_radius(), Some(1.5));
+    }
+
+    /// (mitcad#5287) A rounding of a circular edge between a face an earlier
+    /// cut split in three pieces on one surface and a face beside it: the
+    /// step made the rounded piece again as a new entity. It maps to the
+    /// one piece no face of the item's state keeps, or, where several are
+    /// left, to the one that touched every face beside it before; so the
+    /// rounding replaced the edge its supports shared. Where the pieces
+    /// left all touched them, it maps to none and no edge is proven.
+    #[test]
+    fn a_face_made_again_on_a_surface_of_several_pieces_maps_to_its_piece() {
+        let (mut before, mut after) = block_edge();
+        // The top's other two pieces (entities 40 and 41), kept.
+        before.faces.push((40, Some(110)));
+        before.faces.push((41, Some(110)));
+        after.faces.push((40, Some(110)));
+        after.faces.push((41, Some(110)));
+        // The top made again (entity 30).
+        after.faces[0] = (30, Some(110));
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Torus {
+                center: [0.0; 3],
+                axis: [0.0, 0.0, 1.0],
+                minor: 1.5,
+            },
+        );
+        // A circular edge round the z axis, here at its point on x.
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        assert_eq!(mapped_faces(&before, &after)[0], Some(0));
+        let t = treatments(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].edges, [0]);
+        // The other two pieces gone too: the top touched both ends, which
+        // the top's state has beside it; the others touched neither.
+        after.faces.truncate(5);
+        assert_eq!(mapped_faces(&before, &after)[0], Some(0));
+        let t = treatments(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].edges, [0]);
+        // A piece gone that touched both ends as well: nothing tells the
+        // top's piece, and no edge is proven.
+        before.edges.push((50, vec![4, 2]));
+        before.edges.push((51, vec![4, 3]));
+        assert_eq!(mapped_faces(&before, &after)[0], None);
+        assert!(treatments(&before, &after, &g, false).is_empty());
     }
 
     #[test]

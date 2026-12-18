@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Nest Parts (mitcad#3362, commands.md, "Nest Parts"): parts of the
+//! Nest Parts (mitcad#3362, reference/manufacturing.md, "Nest Parts"): parts of the
 //! design laid out on stock sheets for a CNC router, a milling setup per
 //! sheet, and the job's PDF with a page per sheet.
 //!

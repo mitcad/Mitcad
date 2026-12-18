@@ -129,6 +129,39 @@ fn de_boor(degree: usize, flat: &[f64], cw: &[[f64; 4]], t: f64) -> [f64; 4] {
     d[p]
 }
 
+/// The span [`de_boor`] evaluates `n` points of degree `p` (`p` already
+/// limited to `n - 1`) in at `t`: `flat[k] <= t < flat[k + 1]`, limited to
+/// the valid spans (mitcad#5341).
+fn span(p: usize, n: usize, flat: &[f64], t: f64) -> usize {
+    let mut k = p;
+    while k < n - 1 && flat[k + 1] <= t {
+        k += 1;
+    }
+    k
+}
+
+/// [`de_boor`] of the `n` homogeneous points `point(i)` evaluated from the
+/// `p + 1` points of the span at `t` only (mitcad#5341): the same
+/// arithmetic on the same points, so the same value, without making every
+/// point homogeneous at each evaluation (the converter's checks of the
+/// offsets made from their definition evaluate approximations of
+/// thousands of points hundreds of times).
+fn de_boor_span(
+    degree: usize,
+    flat: &[f64],
+    n: usize,
+    t: f64,
+    point: impl Fn(usize) -> [f64; 4],
+) -> [f64; 4] {
+    if n == 0 {
+        return [0.0; 4];
+    }
+    let p = degree.min(n - 1);
+    let k = span(p, n, flat, t);
+    let cw: Vec<[f64; 4]> = (k - p..=k).map(point).collect();
+    de_boor(p, &flat[k - p..], &cw, t)
+}
+
 impl BSplineCurve {
     pub fn is_valid(&self) -> bool {
         self.knots.len() == self.mults.len()
@@ -155,16 +188,11 @@ impl BSplineCurve {
         } else {
             t
         };
-        let cw: Vec<[f64; 4]> = self
-            .poles
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                let w = self.weights.as_ref().map_or(1.0, |w| w[i]);
-                [p[0] * w, p[1] * w, p[2] * w, w]
-            })
-            .collect();
-        let h = de_boor(self.degree, &flat, &cw, t);
+        let h = de_boor_span(self.degree, &flat, self.poles.len(), t, |i| {
+            let p = self.poles[i];
+            let w = self.weights.as_ref().map_or(1.0, |w| w[i]);
+            [p[0] * w, p[1] * w, p[2] * w, w]
+        });
         [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
     }
 }
@@ -218,19 +246,21 @@ impl BSplineSurface {
     pub fn eval(&self, u: f64, v: f64) -> P3 {
         let fu = full_knots(&self.u_knots, &self.u_mults);
         let fv = full_knots(&self.v_knots, &self.v_mults);
-        let mut col = Vec::with_capacity(self.nu);
-        for iu in 0..self.nu {
-            let row: Vec<[f64; 4]> = (0..self.nv)
-                .map(|iv| {
+        // Each row in v, then the rows' points in u: only the rows of the
+        // span at u, each from its points of the span at v (mitcad#5341;
+        // the same value as every row from every point).
+        let h = if self.nv == 0 {
+            [0.0; 4]
+        } else {
+            de_boor_span(self.u_degree, &fu, self.nu, u, |iu| {
+                de_boor_span(self.v_degree, &fv, self.nv, v, |iv| {
                     let i = iu * self.nv + iv;
                     let p = self.poles[i];
                     let w = self.weights.as_ref().map_or(1.0, |w| w[i]);
                     [p[0] * w, p[1] * w, p[2] * w, w]
                 })
-                .collect();
-            col.push(de_boor(self.v_degree, &fv, &row, v));
-        }
-        let h = de_boor(self.u_degree, &fu, &col, u);
+            })
+        };
         [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
     }
 
@@ -1345,5 +1375,121 @@ mod tests {
             minor: 1.0,
         };
         assert!(torus.distance([6.0, 0.0, 0.0]).unwrap() < 1e-12);
+    }
+
+    /// A curve's homogeneous point `i`, as the evaluation before
+    /// mitcad#5341 made them all.
+    fn homogeneous(poles: &[P3], weights: Option<&Vec<f64>>, i: usize) -> [f64; 4] {
+        let p = poles[i];
+        let w = weights.map_or(1.0, |w| w[i]);
+        [p[0] * w, p[1] * w, p[2] * w, w]
+    }
+
+    /// A B-spline curve evaluated as before mitcad#5341: every point made
+    /// homogeneous, de Boor over all of them.
+    fn curve_as_before(c: &BSplineCurve, t: f64) -> P3 {
+        let flat = full_knots(&c.knots, &c.mults);
+        let (a, b) = (flat[c.degree], flat[flat.len() - 1 - c.degree]);
+        let t = if c.periodic && b > a && !(a..=b).contains(&t) {
+            a + (t - a).rem_euclid(b - a)
+        } else {
+            t
+        };
+        let cw: Vec<[f64; 4]> = (0..c.poles.len())
+            .map(|i| homogeneous(&c.poles, c.weights.as_ref(), i))
+            .collect();
+        let h = de_boor(c.degree, &flat, &cw, t);
+        [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
+    }
+
+    /// A B-spline surface evaluated as before mitcad#5341: every row in v,
+    /// then all rows in u.
+    fn surface_as_before(s: &BSplineSurface, u: f64, v: f64) -> P3 {
+        let fu = full_knots(&s.u_knots, &s.u_mults);
+        let fv = full_knots(&s.v_knots, &s.v_mults);
+        let col: Vec<[f64; 4]> = (0..s.nu)
+            .map(|iu| {
+                let row: Vec<[f64; 4]> = (0..s.nv)
+                    .map(|iv| homogeneous(&s.poles, s.weights.as_ref(), iu * s.nv + iv))
+                    .collect();
+                de_boor(s.v_degree, &fv, &row, v)
+            })
+            .collect();
+        let h = de_boor(s.u_degree, &fu, &col, u);
+        [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
+    }
+
+    /// mitcad#5341: the evaluation from the points of the span alone gives
+    /// the very same values as from all points, bit for bit, at knots,
+    /// between them, at and past the ends, polynomial, rational and
+    /// periodic.
+    #[test]
+    fn span_evaluation_is_the_full_evaluation() {
+        let wave = |i: usize, j: usize| {
+            let (x, y) = (i as f64, j as f64);
+            [x * 1.5, y * 0.75 - 2.0, (0.7 * x).sin() + (0.3 * y).cos()]
+        };
+        let curve = |degree: usize, knots: Vec<f64>, rational: bool, periodic: bool| {
+            let mut mults = vec![1; knots.len()];
+            mults[0] = degree + 1;
+            *mults.last_mut().unwrap() = degree + 1;
+            let n = mults.iter().sum::<usize>() - degree - 1;
+            BSplineCurve {
+                degree,
+                knots,
+                mults,
+                poles: (0..n).map(|i| wave(i, 3)).collect(),
+                weights: rational.then(|| (0..n).map(|i| 1.0 + 0.25 * (i % 3) as f64).collect()),
+                periodic,
+            }
+        };
+        let params = [
+            -0.75, 0.0, 0.1, 0.5, 1.0, 1.25, 2.0, 2.5, 3.0, 3.999, 4.0, 4.5, 9.0,
+        ];
+        let curves = [
+            curve(3, vec![0.0, 1.0, 2.0, 2.5, 3.0, 4.0], false, false),
+            curve(2, vec![0.0, 1.0, 1.25, 2.0, 3.0, 4.0], true, false),
+            curve(3, vec![0.0, 0.5, 1.0, 2.0, 3.0, 4.0], true, true),
+            curve(1, vec![0.0, 4.0], false, false),
+        ];
+        for c in &curves {
+            for &t in &params {
+                let (now, before) = (c.eval(t), curve_as_before(c, t));
+                assert_eq!(now.map(f64::to_bits), before.map(f64::to_bits), "t {t}");
+            }
+        }
+        let surface = |rational: bool| {
+            let (nu, nv) = (7, 9);
+            BSplineSurface {
+                u_degree: 3,
+                v_degree: 2,
+                u_knots: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+                u_mults: vec![4, 1, 1, 1, 4],
+                v_knots: vec![0.0, 0.5, 1.0, 2.0, 2.5, 3.0, 3.5, 4.0],
+                v_mults: vec![3, 1, 1, 1, 1, 1, 1, 3],
+                nu,
+                nv,
+                poles: (0..nu * nv).map(|k| wave(k / nv, k % nv)).collect(),
+                weights: rational
+                    .then(|| (0..nu * nv).map(|k| 1.0 + 0.125 * (k % 5) as f64).collect()),
+                u_periodic: false,
+                v_periodic: false,
+                u_closed: false,
+                v_closed: false,
+            }
+        };
+        for s in [surface(false), surface(true)] {
+            assert!(s.is_valid());
+            for &u in &params {
+                for &v in &params {
+                    let (now, before) = (s.eval(u, v), surface_as_before(&s, u, v));
+                    assert_eq!(
+                        now.map(f64::to_bits),
+                        before.map(f64::to_bits),
+                        "u {u} v {v}"
+                    );
+                }
+            }
+        }
     }
 }

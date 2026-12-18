@@ -2,7 +2,7 @@
 // Feedback and error reports through MitCad Cloud (mitcad#1961): the
 // ReportCenter's part for a signed-in user (ReportCenter.hpp): the
 // policy's preselection, Send with progress, reports that wait, Help › My
-// Reports. The core's commands are commands.md's "MitCad Cloud: feedback".
+// Reports. The core's commands are reference/documents.md's "MitCad Cloud: feedback".
 // Without an account (mitcad-cloud#36): the first send's sentence and the
 // identity's registration, its notices, Open in MitCad Cloud ("MitCad
 // Cloud: the app as an identity").
@@ -59,8 +59,7 @@ void ReportCenter::setCloud(CloudHooks hooks) { m_cloud = std::move(hooks); }
 
 QString ReportCenter::cloudAccount() const { return m_cloud.account ? m_cloud.account() : QString(); }
 
-// MitCad Cloud off (mitcad#2322): no route to it, no policy, no known
-// issue, no notices and no reports that waited sent.
+// The route for a signed-in account or the app's registered identity.
 bool ReportCenter::cloudOn() const {
   return cloudEnabled() && m_cloud.run && m_cloud.service && !cloudAccount().isEmpty();
 }
@@ -86,39 +85,59 @@ QString ReportCenter::outboxFolder() {
   return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/reports/outbox");
 }
 
-void ReportCenter::loadCloudPolicy() {
-  if (!cloudOn() || m_cloudPolicyWaiting) {
+void ReportCenter::resetCloudPolicy() {
+  ++m_cloudPolicyRequest;
+  m_cloudPolicy = QJsonObject();
+  m_cloudPolicyWaiting = false;
+  m_cloudPolicyAsked = false;
+  m_cloudPolicyWithoutAccount = false;
+}
+
+void ReportCenter::loadCloudPolicy(bool withoutAccount) {
+  const bool available = withoutAccount ? cloudAvailable() && m_cloud.run && m_cloud.service : cloudOn();
+  if (!available || m_cloudPolicyWaiting) {
     return;
   }
   m_cloudPolicyWaiting = true;
   m_cloudPolicyAsked = true;
+  m_cloudPolicyWithoutAccount = withoutAccount;
+  const quint64 request = ++m_cloudPolicyRequest;
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("feedback_policy")},
+                      {QStringLiteral("service"), m_cloud.service()}};
+  if (withoutAccount) {
+    command.insert(QStringLiteral("without_account"), true);
+  }
   QPointer<ReportCenter> self(this);
-  m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_policy")}, {QStringLiteral("service"), m_cloud.service()}},
-              [self](const QJsonObject& answer) {
-                if (self.isNull()) {
-                  return;
-                }
-                self->m_cloudPolicyWaiting = false;
-                if (answer.value(QStringLiteral("error")).isObject()) {
-                  qInfo().noquote() << QStringLiteral("Cloud feedback policy: not read (%1); Community's preselection")
-                                           .arg(cloudErrorClass(answer));
-                } else {
-                  self->m_cloudPolicy = answer.value(QStringLiteral("policy")).toObject();
-                  const QString organisation =
-                      self->m_cloudPolicy.value(QStringLiteral("organisation_name")).toString();
-                  qInfo().noquote() << QStringLiteral("Cloud feedback policy: %1%2")
-                                           .arg(organisation.isEmpty() ? QStringLiteral("community") : organisation,
-                                                self->m_cloudPolicy.value(QStringLiteral("forced_private")).toBool()
-                                                    ? QStringLiteral(", forced private")
-                                                    : QString());
-                }
-                emit self->cloudPolicyReady();
-              });
+  m_cloud.run(command, [self, request, withoutAccount](const QJsonObject& answer) {
+    if (self.isNull() || request != self->m_cloudPolicyRequest) {
+      return;
+    }
+    self->m_cloudPolicyWaiting = false;
+    if (answer.value(QStringLiteral("error")).isObject()) {
+      qInfo().noquote() << QStringLiteral("Cloud feedback policy: not read (%1); using the default report limit")
+                               .arg(cloudErrorClass(answer));
+    } else {
+      self->m_cloudPolicy = answer.value(QStringLiteral("policy")).toObject();
+      const QString organisation = self->m_cloudPolicy.value(QStringLiteral("organisation_name")).toString();
+      if (withoutAccount) {
+        qInfo().noquote() << QStringLiteral("Cloud feedback policy: community (without an account)");
+      } else {
+        const bool forcedPrivate = self->m_cloudPolicy.value(QStringLiteral("forced_private")).toBool();
+        qInfo().noquote() << QStringLiteral("Cloud feedback policy: %1%2")
+                                 .arg(organisation.isEmpty() ? QStringLiteral("community") : organisation,
+                                      forcedPrivate ? QStringLiteral(", forced private") : QString());
+      }
+    }
+    emit self->cloudPolicyReady();
+  });
 }
 
-QJsonObject ReportCenter::cloudPolicy() {
+QJsonObject ReportCenter::cloudPolicy(bool withoutAccount) {
+  if (m_cloudPolicyAsked && m_cloudPolicyWithoutAccount != withoutAccount) {
+    resetCloudPolicy();
+  }
   if (!m_cloudPolicyAsked) {
-    loadCloudPolicy();
+    loadCloudPolicy(withoutAccount);
   }
   if (m_cloudPolicyWaiting) {
     QEventLoop loop;
@@ -126,14 +145,12 @@ QJsonObject ReportCenter::cloudPolicy() {
     connect(this, &ReportCenter::cloudPolicyReady, &loop, &QEventLoop::quit);
     loop.exec();
   }
-  return m_cloudPolicy;
+  return m_cloudPolicyWithoutAccount == withoutAccount ? m_cloudPolicy : QJsonObject();
 }
 
 report::CloudPreview ReportCenter::cloudPreview(const QStringList& files) {
   if (!cloudOn()) {
-    // Without an account (mitcad-cloud#36): nothing is asked before the
-    // first Send; no organisation, so Community's preselection.
-    m_cloudPolicy = QJsonObject();
+    // Before registration, the public policy supplies Community's limit.
     report::CloudPreview cloud;
     cloud.withoutAccount = true;
     cloud.serviceNote = cloudServiceNote(m_cloud.service());
@@ -141,12 +158,14 @@ report::CloudPreview ReportCenter::cloudPreview(const QStringList& files) {
                              {QStringLiteral("screenshot"), false}, {QStringLiteral("logs"), false},
                              {QStringLiteral("design"), false},     {QStringLiteral("files"), false}};
     cloud.files = files;
-    qInfo().noquote() << QStringLiteral("Cloud feedback policy: community (without an account)");
+    cloud.applyPolicyLimit(cloudPolicy(true));
     return cloud;
   }
-  // A new report asks again: the user may have joined an organisation.
-  m_cloudPolicyAsked = false;
-  m_cloudPolicy = QJsonObject();
+  // Ask again unless the signed-in policy is still being fetched.
+  // The user may have joined an organisation since opening the form.
+  if (!m_cloudPolicyWaiting) {
+    resetCloudPolicy();
+  }
   const QJsonObject policy = cloudPolicy();
   report::CloudPreview cloud;
   cloud.account = cloudAccount();
@@ -156,10 +175,7 @@ report::CloudPreview ReportCenter::cloudPreview(const QStringList& files) {
   for (auto it = defaults.begin(); it != defaults.end(); ++it) {
     cloud.publicByDefault.insert(it.key(), it.value().toString() == QLatin1String("public"));
   }
-  const qint64 limit = policy.value(QStringLiteral("max_report_bytes")).toInteger();
-  if (limit > 0) {
-    cloud.maxBytes = limit;
-  }
+  cloud.applyPolicyLimit(policy);
   cloud.files = files;
   cloud.serviceNote = cloudServiceNote(m_cloud.service());
   return cloud;
@@ -176,11 +192,10 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
     if (!registerForReport(owner)) {
       return;
     }
-    // The identity just registered may read the policy (mitcad#5149): the
-    // limit MitCad Cloud states then holds at Send, not the default the
-    // preview had while nothing could be asked.
-    m_cloudPolicyAsked = false;
-    m_cloudPolicy = QJsonObject();
+    // Read the policy again for the newly registered identity.
+    cloudPolicy();
+  } else if (m_cloudPolicyWithoutAccount) {
+    // The account may have changed while the public preview was open.
     cloudPolicy();
   }
   {

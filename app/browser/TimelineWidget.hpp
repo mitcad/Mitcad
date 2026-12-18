@@ -240,7 +240,41 @@ public:
   void goToMatch(int index);
   void showSearchMenu(const QPoint& globalPosition);
 
+  // A sketch's work steps above the timeline (mitcad#5214, Preferences ›
+  // Display › Sketch steps: Above the timeline; MainWindowSketchSteps.cpp).
+  // The feature sketch mode edits: its cell (a folded group's or a mount's
+  // cell standing for it) drawn as a selected one and its History list row
+  // selected, brought into sight; empty: none. Logged "Timeline edited
+  // mark: Sketch2" and "Timeline edited mark: none" when it changes.
+  void setEditedFeature(const QString& uid);
+  QString editedFeature() const { return m_editedFeature; }
+  // For reading only (while a sketch is edited with its steps above): the
+  // pointer's hover, the tooltips and the wheel work, a press, a
+  // double-click, a release, a key and a context menu on the strip or the
+  // History list are not taken (no feature edited or selected, no marker or
+  // feature dragged, nothing renamed or deleted), and the playback buttons
+  // are disabled. Logged "Timeline read-only: on" and "... off", and
+  // "Timeline read-only: click not taken" for each press it refuses.
+  void setReadOnly(bool readOnly);
+  bool isReadOnly() const { return m_readOnly; }
+  // Where a feature's cell (or the folded group's or mount's cell standing
+  // for it) or its History list row is, in global coordinates, when it is
+  // in sight; an empty rectangle otherwise.
+  QRect featureAnchor(const QString& uid) const;
+
 signals:
+  // The pointer rests on a 2D sketch's cell or History list row (as a
+  // tooltip comes): `sketch` its uid, `anchor` the cell or row in global
+  // coordinates (mitcad#5214). The tooltip shows as before.
+  void sketchStepsRequested(const QString& sketch, const QRect& anchor);
+  // The pointer left that sketch's cell or row.
+  void sketchHoverLeft();
+  // The timeline's selection changed (a click, the Browser's rows, the
+  // view), in timeline order (mitcad#5214).
+  void selectedFeaturesChanged(const QStringList& uids);
+  // The cells or rows moved in the panel (scrolled), so that what is
+  // placed by them follows (mitcad#5214).
+  void cellsMoved();
   void filterChanged();
   // Preview only: leaves the selection and history marker untouched.
   void featuresHovered(const QStringList& uids);
@@ -485,6 +519,25 @@ private:
   // yet (empty: none), and Undo's or Redo's while it refreshes.
   QString m_followCause;
   QString m_markerMoveCause;
+
+  // A sketch's work steps above the timeline (mitcad#5214): whether item i
+  // is a 2D sketch's own cell (not a folded group's or a mount's), the
+  // selection told when it changed (selectedFeaturesChanged), the refusal
+  // of the gestures that change something while read-only, the edited
+  // sketch and the selection last told.
+  bool itemIsStepsSketch(int i) const;
+  void noteSelection();
+  bool readOnlyEvent(QObject* watched, QEvent* event);
+  QString m_editedFeature;
+  bool m_readOnly = false;
+  QStringList m_noticedSelection;
+  // The pointer resting on a 2D sketch's cell or row: sketchStepsRequested
+  // once it has rested there for a tooltip's wait, whether or not the
+  // window is active (Qt's tooltip event comes only in an active window);
+  // an empty uid when the pointer is on anything else.
+  void restOnSketch(const QString& uid);
+  QTimer* m_sketchRest = nullptr;
+  QString m_sketchRestUid;
 };
 
 } // namespace mitcad

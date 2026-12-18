@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The hub of an application's live updates: its connections, one per
 //! broker, user and prefix, shared by the projects on them; the JSON
-//! commands (`core/model-api/src/commands.md`, "Live updates"); and the
+//! commands (`core/model-api/src/reference/documents.md`, "Live updates"); and the
 //! events of every connection in one queue.
 //!
 //! A [`LiveHub`] is `Sync`: the application runs the commands on its UI
@@ -286,7 +286,7 @@ impl LiveHub {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Runs a JSON command (commands.md, "Live updates"); answers in JSON.
+    /// Runs a JSON command (reference/documents.md, "Live updates"); answers in JSON.
     pub fn command(&self, json: &str) -> Result<String, LiveError> {
         let command: Value =
             serde_json::from_str(json).map_err(|e| invalid(format!("not a JSON command: {e}")))?;

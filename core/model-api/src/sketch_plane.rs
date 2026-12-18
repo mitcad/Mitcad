@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! `sketch.redefine_plane` (mitcad#787, Redefine Sketch Plane): a sketch
 //! moved to another plane or planar face and placed there by an offset, a
-//! move, a rotation and a flip; see `commands.md`, "Redefine Sketch Plane".
+//! move, a rotation and a flip; see `reference/sketch-geometry.md`, "Redefine Sketch Plane".
 //! The model does the change ([`Document::redefine_sketch_plane`]); here a
 //! sketch on a new plane is also stood upright, as Create Sketch's are, in
 //! the same undo step.

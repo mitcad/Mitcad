@@ -19,21 +19,31 @@
 # and its 32 edges are read. Extrude16 (item 79) and Extrude33 (item 123)
 # take their profiles as decoded and read (mitcad#4920): a circle whose
 # every piece the profile lists is taken whole, and a gap a deleted line
-# left is closed along the line drawn again in its place.
+# left is closed along the line drawn again in its place. Extrude27 (item
+# 110) too (mitcad#4983): its band between two arcs lost the outer arc,
+# which was drawn again under a new id, and the gap is closed by that arc's
+# piece (not a chord), selecting the band's two regions.
 #
-# Imported with mitcad-cli import-f3d: 137 of 142 items parametric, 4
-# skipped, Extrude8 and Fillet17 verified against the file's history with
-# their inputs read; 95 items' inputs read, 1 inferred (Extrude27), none
-# unknown. C-Pattern12 (item 137, a ring pattern of a hole and
-# the bevel of its rim, two copies across a rib under the plate) still
-# falls back, for the cause mitcad#5040 found on the file's own state 466
-# (mitcad#5077): the fifth copy's bevel (element 4) of the rim's arcs on
-# both pieces of the underside (both found since mitcad#4896) is wider
-# than one of those pieces and cannot meet the rib's wall beyond it. The
-# test asks for that cause; where C-Pattern12 is otherwise, it prints its
-# lines of the import trace (MITCAD_IMPORT_TRACE: each definition tried and
-# why it failed, its retry on the file's state). Skipped when the design
-# is not there.
+# C-Pattern12 (item 137) repeats a hole with its rim's chamfer six times
+# round the plate; two copies land across a rib under the plate, the rim
+# two short arcs beyond the rib's walls, and on one of them the copy's seam
+# splits the arc in two edges. The chamfer is ended on the walls' planes
+# (band_wall_ends, mitcad#4896), the two edges taken as the one edge the
+# cut of the band joins them into (mitcad#5077).
+#
+# Imported with mitcad-cli import-f3d: 138 of 142 items parametric, 4
+# skipped (component inserts and a pattern of occurrences, nothing to
+# build), Extrude8, Fillet17 and C-Pattern12 verified against the file's
+# history, Extrude8's and Fillet17's inputs read; 97 items' inputs read
+# (C-Pattern12's among them since mitcad#5077, Extrude27's since
+# mitcad#4983), none inferred or unknown. Where C-Pattern12 is otherwise,
+# the test prints its lines of the import trace (MITCAD_IMPORT_TRACE: each
+# definition tried and why it failed, its retry on the file's state).
+# C-Pattern11 (item 94) still comes in only through its retry on the
+# file's state before it (mitcad#4911): its lines of the import trace and
+# of the pattern trace (MITCAD_PATTERN_TRACE) are printed on every run, and
+# the test fails while the retry is needed, so that the check's log keeps
+# them. Skipped when the design is not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-cusp-profile-rounding-chain-test.cmake
 
@@ -57,6 +67,11 @@ foreach(folder IN LISTS folders)
   file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
   list(SORT files)
   foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized; mitcad#5201.)
+    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
     file(SIZE "${f}" size)
     # (Only files of the design's size are hashed.)
     if(NOT size EQUAL bytes)
@@ -84,10 +99,39 @@ endif()
 # the wall clock)" tell the import's own time from a busy machine's.
 set(trace "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.trace")
 set(report "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.json")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 "${CLI}" import-f3d "${design}"
-                        --report "${report}"
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_PATTERN_TRACE=1
+                        "${CLI}" import-f3d "${design}" --report "${report}"
   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${trace}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.txt" "${out}")
+# C-Pattern11 (item 94, mitcad#4911): a circular pattern of two joining
+# extrusions (Extrude20 and item 93's) with their extents computed again at
+# each copy. On the replay's own state it fails with "no copy of ... reaches
+# a body" and comes in only through its retry on the file's state before it
+# (Base7), although the two states differ only in how one cylinder face is
+# split. Its lines of the import trace and of the pattern trace
+# (MITCAD_PATTERN_TRACE, core/model/src/features/pattern.rs: each place's
+# definition and extents, each copy built again at its place with its box,
+# volume and faces, the participant bodies, the copies kept as near them
+# and whether the join reached a body) are printed whether the test passes
+# or not, so that the check's log shows where the two tries part.
+file(STRINGS "${trace}" pattern11 ENCODING UTF-8
+     REGEX "^(import: \\[[0-9.]+\\] |pattern-trace: )C-Pattern11[:;, ]" LIMIT_COUNT 300)
+list(LENGTH pattern11 pattern11_lines)
+message("${label}: C-Pattern11 in the import and pattern traces (${pattern11_lines} lines):")
+foreach(line IN LISTS pattern11)
+  string(SUBSTRING "${line}" 0 1200 line)
+  message("  ${line}")
+endforeach()
+# (No pattern trace line under that name: the first ones, which show the
+# names the replay gives the patterns.)
+if(NOT pattern11 MATCHES "pattern-trace: ")
+  file(STRINGS "${trace}" first ENCODING UTF-8 REGEX "^pattern-trace: " LIMIT_COUNT 40)
+  message("${label}: no pattern trace line of C-Pattern11; the first pattern trace lines:")
+  foreach(line IN LISTS first)
+    string(SUBSTRING "${line}" 0 400 line)
+    message("  ${line}")
+  endforeach()
+endif()
 if(NOT code EQUAL 0)
   # The end of the trace, where the import stopped.
   file(SIZE "${trace}" trace_size)
@@ -99,7 +143,7 @@ if(NOT code EQUAL 0)
   message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}\n  the trace's end:\n${trace_end}")
 endif()
 set(failed "")
-if(NOT out MATCHES "142 timeline items: 137 parametric, 0 partial, 1 fallback, 4 skipped")
+if(NOT out MATCHES "142 timeline items: 138 parametric, 0 partial, 0 fallback, 4 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
   string(APPEND failed "\n  the summary: ${summary}")
 endif()
@@ -113,20 +157,16 @@ if(NOT chain MATCHES "Fillet17"
   string(APPEND failed "\n  Fillet17: ${chain}")
 endif()
 # C-Pattern12 (item 137): the hole, another extrusion and the rim's bevel
-# repeated round the ring. It falls back for the cause found on the file's
-# own state (mitcad#5040, mitcad#5077): the definition with all three
-# features fails at the bevel of element 4, and so does its retry on state
-# 466. When mitcad#5077 makes it parametric, this asks for it verified
-# against the file's state after it and the summary for 138 parametric.
-# Where it is otherwise, its lines of the import trace say which definition
-# failed first and how, and what its retry on the file's state gave.
-string(REGEX MATCH "\n +137 [^\n]*" pattern "${out}")
-string(STRIP "${pattern}" pattern)
-file(STRINGS "${trace}" retried ENCODING UTF-8
-     REGEX "^import: \\[[0-9.]+\\] C-Pattern12: not from state 466: Chamfer6 at element 4: chamfer failed")
-if(NOT pattern MATCHES "C-Pattern12" OR NOT pattern MATCHES " fallback +-> F[0-9]+: " OR retried STREQUAL "")
-  string(SUBSTRING "${pattern}" 0 400 pattern)
-  string(APPEND failed "\n  C-Pattern12: ${pattern}")
+# repeated six times round the ring, verified against the file's history
+# (mitcad#5077). Where it is otherwise, its lines of the import trace say
+# which definition failed first and how, and what its retry on the file's
+# state gave.
+string(REGEX MATCH "\n +137 [^\n]*" copies "${out}")
+string(STRIP "${copies}" copies)
+if(NOT copies MATCHES "C-Pattern12"
+   OR NOT copies MATCHES "CircularPatternFeature +parametric +-> F[0-9]+ \\(verified\\)")
+  string(SUBSTRING "${copies}" 0 400 copies)
+  string(APPEND failed "\n  C-Pattern12: ${copies}")
   file(STRINGS "${trace}" traced ENCODING UTF-8 REGEX "^import: \\[[0-9.]+\\] C-Pattern12[:;, ]" LIMIT_COUNT 60)
   # (Joined by line breaks as written; a ';' inside a line breaks it too.)
   string(REPLACE ";" "\n    " traced "${traced}")
@@ -146,8 +186,10 @@ endif()
 # notches, which the file cut into 103 pieces and the sketch's curves cut
 # into 180: taken whole, the notches are no longer material. Extrude33's
 # bottom line was drawn again under a new id: the gap it left is closed
-# along that line, exactly. Only Extrude27 is left inferred.
-foreach(row IN ITEMS "79;Extrude16" "123;Extrude33")
+# along that line, exactly. Extrude27 (item 110, mitcad#4983): the gap its
+# deleted arc of radius 85 left is closed by that arc drawn again (its
+# piece 2 of 3 between the two lines), exactly.
+foreach(row IN ITEMS "79;Extrude16" "110;Extrude27" "123;Extrude33")
   list(GET row 0 at)
   list(GET row 1 name)
   string(REGEX MATCH "\n +${at} [^\n]*" line "${out}")
@@ -158,9 +200,22 @@ foreach(row IN ITEMS "79;Extrude16" "123;Extrude33")
     string(APPEND failed "\n  ${name}: ${line}")
   endif()
 endforeach()
-if(NOT out MATCHES "modeling inputs: 95 read, 1 inferred, 0 unknown")
+if(NOT out MATCHES "modeling inputs: 97 read, 0 inferred, 0 unknown")
   string(REGEX MATCH "modeling inputs: [^\n]*" inputs "${out}")
   string(APPEND failed "\n  the inputs: ${inputs}")
+endif()
+# C-Pattern11 (item 94, mitcad#4911): wanted on the replay's own state,
+# without a base feature that brings the file's bodies in before it. While
+# that retry is needed the test fails, so that the check keeps its output
+# with C-Pattern11's lines of the import and pattern traces (printed above).
+set(report_text "")
+if(EXISTS "${report}")
+  file(READ "${report}" report_text)
+endif()
+string(FIND "${out}${report_text}" "brings the bodies to the file's state before C-Pattern11" retry_at)
+if(NOT retry_at EQUAL -1)
+  string(APPEND failed "\n  C-Pattern11: comes in only through the retry on the file's state before it"
+                       " (its ${pattern11_lines} lines of the import and pattern traces are printed above)")
 endif()
 if(NOT failed STREQUAL "")
   # What explains it: the items that are not parametric (the occurrences

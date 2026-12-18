@@ -738,17 +738,67 @@ pub(super) fn bends_by_panel(
     sides
 }
 
+/// How a hole's axis, `depth` deep from its start (None: through all),
+/// passes a panel parallel to the one it starts on (mitcad#5234).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PanelCrossing {
+    /// The panel's material lies behind the start or past the depth.
+    Missed,
+    /// The axis goes through the panel's whole thickness within the depth.
+    Through,
+    /// The hole starts or ends inside the panel's thickness: no domain cut.
+    Partly,
+}
+
+/// How the axis at `origin` along `direction` passes the material of the
+/// panel whose front lies at `front` with `normal` into its material,
+/// `thickness` thick, when the axis is along that normal (`None` when it is
+/// not: the hole crosses the panel at a slant, which no domain cut makes).
+pub(crate) fn panel_crossing(
+    origin: [f64; 3],
+    direction: [f64; 3],
+    front: [f64; 3],
+    normal: [f64; 3],
+    thickness: f64,
+    depth: Option<f64>,
+) -> Option<PanelCrossing> {
+    let along = dot(direction, normal);
+    if along.abs() < 1.0 - 1e-9 {
+        return None;
+    }
+    let q = dot(sub(origin, front), normal);
+    let (a, b) = (-q / along, (thickness - q) / along);
+    let (near, far) = (a.min(b), a.max(b));
+    let depth = depth.unwrap_or(f64::INFINITY);
+    Some(if far <= TOLERANCE || near >= depth - TOLERANCE {
+        PanelCrossing::Missed
+    } else if near >= -TOLERANCE && far <= depth + TOLERANCE {
+        PanelCrossing::Through
+    } else {
+        PanelCrossing::Partly
+    })
+}
+
 /// A simple hole through a sheet as a cut of its material domain
 /// (mitcad#211): when `body` is a valid sheet and every axis starts on the
 /// front or back surface of one planar panel, normal to it and into the
 /// material, as deep as the sheet at least (`depth` None: through all),
 /// its circles are removed from the panel's plane as `sheet_cut` removes
 /// regions, so the body stays a sheet whose later features use its
-/// domains. `None` where it does not apply (the hole is then an ordinary
-/// cut, which leaves the body's sheet meaning invalid).
+/// domains. A hole deeper than the sheet goes on through the panels
+/// parallel to it that its axes pass within its depth (mitcad#5234: a
+/// bracket's holes drilled from one side wall through the opposite one):
+/// their circles are removed from those panels too, numbered after the
+/// first panel's. Where such a hole reaches other material (a bend, a
+/// panel at a slant, a panel it ends inside), which the volume it removes
+/// tells against the hole's tool, it does not apply. `None` where it does
+/// not apply (the hole is then an ordinary cut, which leaves the body's
+/// sheet meaning invalid).
 pub(crate) fn hole_cut<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
+    shape: &K::Shape,
+    tool: &K::Shape,
     positions: &[crate::kernel::Axis],
     diameter: f64,
     depth: Option<f64>,
@@ -779,33 +829,46 @@ pub(crate) fn hole_cut<K: Kernel>(
                 || ((q - thickness).abs() <= 1e-6 && into < -1.0 + 1e-9)
         });
         if on {
-            found = Some((id, frame));
+            found = Some((id, frame, n));
             break;
         }
     }
-    let Some((panel, frame)) = found else {
+    let Some((panel, frame, n)) = found else {
         return Ok(None);
     };
-    let mut tools = Vec::new();
-    for (k, a) in positions.iter().enumerate() {
-        let o = sub(a.origin, frame.origin);
-        let center = [dot(o, frame.x_axis), dot(o, frame.y_axis)];
-        tools.push(MaterialRegion::from_legacy(&SheetRegion {
-            loops: vec![SheetLoop {
-                segments: vec![SheetSegment {
-                    id: SheetCurveId::Generated {
-                        feature: ctx.uid,
-                        slot: k as u32,
-                    },
-                    geometry: SegmentGeometry::Circle {
-                        center,
-                        radius: diameter / 2.0,
-                        start: 0.0,
-                    },
+    // The circles of the holes at `which` on a panel whose front frame has
+    // `origin` and axes `x` and `y`, their curves numbered from `first`.
+    let feature = ctx.uid;
+    let circles = |origin: [f64; 3],
+                   x: [f64; 3],
+                   y: [f64; 3],
+                   which: &[usize],
+                   first: usize|
+     -> Result<Vec<MaterialRegion>, String> {
+        let mut tools = Vec::new();
+        for &k in which {
+            let o = sub(positions[k].origin, origin);
+            let center = [dot(o, x), dot(o, y)];
+            tools.push(MaterialRegion::from_legacy(&SheetRegion {
+                loops: vec![SheetLoop {
+                    segments: vec![SheetSegment {
+                        id: SheetCurveId::Generated {
+                            feature,
+                            slot: (first + k) as u32,
+                        },
+                        geometry: SegmentGeometry::Circle {
+                            center,
+                            radius: diameter / 2.0,
+                            start: 0.0,
+                        },
+                    }],
                 }],
-            }],
-        })?);
-    }
+            })?);
+        }
+        Ok(tools)
+    };
+    let all: Vec<usize> = (0..positions.len()).collect();
+    let tools = circles(frame.origin, frame.x_axis, frame.y_axis, &all, 0)?;
     // A hole the sheet's domains cannot take (one reaching a bend) is an
     // ordinary cut, as before.
     let Ok(outcome) = developed_cut(ctx, &state, thickness, panel, &[], &tools, "the hole") else {
@@ -814,7 +877,123 @@ pub(crate) fn hole_cut<K: Kernel>(
     if !outcome.used_tools {
         return Ok(None);
     }
-    Ok(publish_pieces(ctx, outcome.state, &rules, None).ok())
+    let mut next = outcome.state;
+    // A hole deeper than the sheet: the panels parallel to the first that
+    // its axes go through (mitcad#5234), each plane once (one cut takes
+    // every chart in its plane), the first panel's plane already cut.
+    let deeper = depth.is_none_or(|d| d > thickness + TOLERANCE);
+    if deeper {
+        let slab = |origin: [f64; 3], normal: [f64; 3]| {
+            let q = dot(sub(origin, frame.origin), n);
+            let far = q + thickness * dot(normal, n);
+            (q.min(far), q.max(far))
+        };
+        let mut cut_slabs = vec![(0.0, thickness)];
+        let mut further = 0;
+        for patch in &state.charts {
+            let SheetDomainRef::Panel(id) = patch.domain else {
+                continue;
+            };
+            let Ok((other, parity)) = plane(patch) else {
+                continue;
+            };
+            let normal = other.normal().map(|c| c * parity.sign());
+            if dot(normal, n).abs() < 1.0 - 1e-9 {
+                continue;
+            }
+            let (low, high) = slab(other.origin, normal);
+            if cut_slabs
+                .iter()
+                .any(|(l, h)| low < h - TOLERANCE && high > l + TOLERANCE)
+            {
+                continue;
+            }
+            let mut through = Vec::new();
+            for (k, a) in positions.iter().enumerate() {
+                // A hole ending inside the panel's thickness is no domain
+                // cut: where it reaches the panel's material, the volumes
+                // below tell, and it is an ordinary cut.
+                if panel_crossing(
+                    a.origin,
+                    a.direction,
+                    other.origin,
+                    normal,
+                    thickness,
+                    depth,
+                ) == Some(PanelCrossing::Through)
+                {
+                    through.push(k);
+                }
+            }
+            if through.is_empty() {
+                continue;
+            }
+            further += 1;
+            let tools = circles(
+                other.origin,
+                other.x_axis,
+                other.y_axis,
+                &through,
+                further * positions.len(),
+            )?;
+            let Ok(outcome) = developed_cut(ctx, &next, thickness, id, &[], &tools, "the hole")
+            else {
+                return Ok(None);
+            };
+            if outcome.used_tools {
+                next = outcome.state;
+            }
+            cut_slabs.push((low, high));
+        }
+    }
+    let Ok(output) = publish_pieces(ctx, next, &rules, None) else {
+        return Ok(None);
+    };
+    // What a deeper hole removes is what its tool takes from the body:
+    // where it is less, the hole reached material no panel's cut took (a
+    // bend, a panel at a slant) and is an ordinary cut. A kernel that
+    // measures no volumes takes the domain cut as it is.
+    if deeper && removes_less(ctx, shape, tool, &output, diameter, thickness) == Ok(true) {
+        return Ok(None);
+    }
+    Ok(Some(output))
+}
+
+/// Whether `output` removes less from `shape` than the hole's `tool` takes
+/// from it, by more than a hundredth of one hole through the sheet
+/// (mitcad#5234).
+fn removes_less<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    tool: &K::Shape,
+    output: &FeatureOutput<K::Shape>,
+    diameter: f64,
+    thickness: f64,
+) -> Result<bool, String> {
+    let volume = |s: &K::Shape| -> Result<f64, String> {
+        Ok(ctx
+            .kernel
+            .mass_properties(s)
+            .map_err(|e| e.to_string())?
+            .volume)
+    };
+    let before = volume(shape)?;
+    let mut after = 0.0;
+    for change in &output.changes {
+        if let BodyChange::Set(_, s) = change {
+            after += volume(s)?;
+        }
+    }
+    let common = ctx
+        .kernel
+        .boolean(crate::kernel::BooleanOp::Intersect, &[shape], tool)
+        .map_err(|e| e.to_string())?;
+    let mut taken = 0.0;
+    for piece in &common.pieces {
+        taken += volume(&piece.shape)?;
+    }
+    let least = 0.01 * std::f64::consts::PI * (diameter / 2.0).powi(2) * thickness;
+    Ok(taken - (before - after) > least)
 }
 
 pub(crate) fn cut<K: Kernel>(
@@ -1486,3 +1665,48 @@ mod straight_range_tests;
 #[cfg(test)]
 #[path = "cut_parallel_4772_tests.rs"]
 mod parallel_tests;
+
+#[cfg(test)]
+mod hole_through_panels_tests {
+    //! A hole drilled from one side wall of a bracket on through the
+    //! opposite one (mitcad#5234): the walls 1.2 thick, the first from
+    //! x = 68.8 to 70, the hole starting at x = 70 along -x.
+    use super::{PanelCrossing, panel_crossing};
+
+    const START: [f64; 3] = [70.0, 100.8, 12.8];
+    const ALONG: [f64; 3] = [-1.0, 0.0, 0.0];
+
+    /// The opposite wall, from x = -70 to -68.8 (its front at -70, its
+    /// material along +x), or one at `front` with `normal`.
+    fn crossing(front: [f64; 3], normal: [f64; 3], depth: Option<f64>) -> Option<PanelCrossing> {
+        panel_crossing(START, ALONG, front, normal, 1.2, depth)
+    }
+
+    #[test]
+    fn a_hole_deep_enough_goes_through_the_opposite_wall() {
+        let wall = [-70.0, 0.0, 0.0];
+        let x = [1.0, 0.0, 0.0];
+        assert_eq!(crossing(wall, x, Some(155.0)), Some(PanelCrossing::Through));
+        assert_eq!(crossing(wall, x, None), Some(PanelCrossing::Through));
+        // Its front taken from the other side gives the same material.
+        assert_eq!(
+            crossing([-68.8, 0.0, 0.0], [-1.0, 0.0, 0.0], Some(155.0)),
+            Some(PanelCrossing::Through)
+        );
+        // Ending inside the wall's thickness, or short of it.
+        assert_eq!(crossing(wall, x, Some(139.4)), Some(PanelCrossing::Partly));
+        assert_eq!(crossing(wall, x, Some(100.0)), Some(PanelCrossing::Missed));
+        // A wall behind the start.
+        assert_eq!(
+            crossing([80.0, 0.0, 0.0], x, None),
+            Some(PanelCrossing::Missed)
+        );
+        // A panel the axis crosses at a slant is no domain cut.
+        let slant = [
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ];
+        assert_eq!(crossing(wall, slant, None), None);
+    }
+}

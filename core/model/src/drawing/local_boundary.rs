@@ -519,6 +519,7 @@ mod tests {
             to,
             pen: SketchPen::default(),
             refs: Vec::new(),
+            rectangle: None,
         }
     }
 

@@ -14,7 +14,7 @@ import-iam assembly.iam [--save out.mitcad] [--report report.json]
 [--locate saved=file]... [--history [--no-verify] [--no-fallback]
 [--no-compare] [--time-limit S]] [--json]` (`import-ipt` takes an `.iam`
 too), the `import_iam` command
-([commands.md](../../model-api/src/commands.md#iam-import)) and File › Open
+([reference/import-export.md](../../model-api/src/reference/import-export.md#iam-import)) and File › Open
 or Import in the application (the import process, as for parts).
 
 - Each part file comes in once, its stored bodies as base features (with

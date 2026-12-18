@@ -46,7 +46,7 @@ namespace mitcad {
 
 // An exact entity of the design a step outlines and waits for (mitcad#3254):
 // a pick's identity as Selection.hpp's SelectionItem has it and the model
-// refers to it (core/model-api/src/commands.md "References to geometry").
+// refers to it (core/model-api/src/reference/core.md "References to geometry").
 // Its kind (a pick kind's name: sketch_curve, sketch_point, profile, face,
 // edge, vertex, body), its owner (a sketch's uid or a body's; as a step
 // gives it, also the sketch's or the body's name as the Browser shows it,

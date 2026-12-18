@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -19,6 +20,7 @@
 
 class QAction;
 class QButtonGroup;
+class QCheckBox;
 class QComboBox;
 class QHBoxLayout;
 class QLabel;
@@ -77,10 +79,13 @@ class RenderMode;
 //     at the left; the chosen shot's camera at the right; the Frame group's
 //     Save Shot, Update Shot to View and Look Through.
 //   4 Output: the shots to render at the left (the view or a shot: what
-//     Render renders); Render Image's settings at the right
+//     Render renders; then the standard views; each shot and view with a
+//     check box for Render All Shots, and under them the 2 × 2 image's box,
+//     mitcad#5432); Render Image's settings at the right
 //     (RenderImagePanel, Ready to render first); the Output group's Check
-//     Now and Render All Shots (each shot after the other): Render renders
-//     the chosen shot (or the view).
+//     Now and Render All Shots (each checked row after the other, going on
+//     when the workspace is left): Render renders the chosen shot (or the
+//     view).
 //
 // Every change is a model command and an undo step; the design's geometry
 // is never changed here. The places it logs are in the main window's
@@ -128,8 +133,9 @@ public:
   QString leftTitle() const;
   QString rightTitle() const;
 
-  // Opened with the Render tab, closed when it goes: a running render
-  // stopped at the close, Paint and Pick Up off, the live view resumed.
+  // Opened with the Render tab, closed when it goes: a running single
+  // render stopped at the close (Render All Shots goes on, mitcad#5432),
+  // Paint and Pick Up off, the live view resumed.
   // Logged "Render workspace opened|closed".
   void setOpen(bool open);
   bool isOpen() const { return m_open; }
@@ -298,6 +304,12 @@ private:
   // Output: the shots to render, the image's settings.
   QWidget* m_outputPanel = nullptr;
   QListWidget* m_outputShots = nullptr;
+  // Render All Shots' rows (mitcad#5432): the shots unchecked (every other
+  // one is checked), the standard views checked (by key), and the 2×2
+  // image's box under the list.
+  QSet<QString> m_uncheckedShots;
+  QSet<QString> m_checkedViews;
+  QCheckBox* m_outputSheet = nullptr;
   QWidget* m_outputSettings = nullptr;
   RenderImagePanel* m_output = nullptr;
   QLabel* m_findings = nullptr;

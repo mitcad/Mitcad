@@ -9,6 +9,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -17,7 +18,17 @@
 #include <QString>
 #include <QtGlobal>
 
+#include <BRep_Tool.hxx>
+#include <BVH_BinaryTree.hxx>
+#include <BVH_Triangulation.hxx>
+#include <Graphic3d_Camera.hxx>
+#include <Graphic3d_ClipPlane.hxx>
 #include <Graphic3d_SequenceOfHClipPlane.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Trsf.hxx>
 #include <Select3D_SensitiveEntity.hxx>
 #include <SelectBasics_PickResult.hxx>
 #include <SelectMgr_FrustumBuilder.hxx>
@@ -65,6 +76,53 @@ int dimensionOf(const TopoDS_Shape& shape) {
 // at most this part of the other's distance from the cursor.
 constexpr double kNearerEdge = 0.5;
 
+// How far in front of an edge's or vertex's point a face must lie on its
+// line of sight to hide it (mitcad#5209), in mm: the view's occlusion
+// tolerance (OcctViewer's kOcclusionTolerance), plus the face mesh's own
+// deviation from its surface along that line.
+constexpr double kHiddenDepth = 0.01;
+// The least cosine of the angle between a face's triangle and the line of
+// sight that the mesh's deviation is divided by: a grazing face's mesh
+// may lie far along the line from its surface.
+constexpr double kLeastFacing = 0.1;
+// The most triangles whose bounding volume trees the pick selector keeps
+// between picks (EdgeFirstSelector::treeOf()); past it, the next pick
+// starts the cache again.
+constexpr int kTreeTriangles = 1000000;
+
+// Whether the line from `from` along `along`, for parameters 0 to `reach`,
+// passes through the box (with a hair of slack for rounding).
+bool lineMeetsBox(const gp_Pnt& from, const gp_Vec& along, const BVH_Vec3d& low, const BVH_Vec3d& high,
+                  const double reach) {
+  constexpr double kSlack = 1.0e-6;
+  const double origin[3] = {from.X(), from.Y(), from.Z()};
+  const double direction[3] = {along.X(), along.Y(), along.Z()};
+  const double lows[3] = {low.x() - kSlack, low.y() - kSlack, low.z() - kSlack};
+  const double highs[3] = {high.x() + kSlack, high.y() + kSlack, high.z() + kSlack};
+  double enter = 0.0;
+  double leave = reach;
+  for (int axis = 0; axis < 3; ++axis) {
+    if (std::abs(direction[axis]) <= 1.0e-300) {
+      if (origin[axis] < lows[axis] || origin[axis] > highs[axis]) {
+        return false;
+      }
+      continue;
+    }
+    // (Not `near` and `far`, which Windows headers define away.)
+    double first = (lows[axis] - origin[axis]) / direction[axis];
+    double last = (highs[axis] - origin[axis]) / direction[axis];
+    if (first > last) {
+      std::swap(first, last);
+    }
+    enter = std::max(enter, first);
+    leave = std::min(leave, last);
+    if (enter > leave) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool bounds(const TopoDS_Shape& part, const TopoDS_Shape& whole) {
   for (TopExp_Explorer explorer(whole, part.ShapeType()); explorer.More(); explorer.Next()) {
     if (explorer.Current().IsSame(part)) {
@@ -98,6 +156,13 @@ public:
     m_prioritized = false;
     m_movedAhead = false;
     m_movedFirst = false;
+    m_occludersFound = false;
+    m_occluders.clear();
+    m_hiddenHits.clear();
+    if (m_treeTriangles > kTreeTriangles) {
+      m_trees.clear();
+      m_treeTriangles = 0;
+    }
     // Only a click or the hover has one item to choose; a window takes all.
     // (With nothing picked, the indexes are left over from the last pick.)
     if (mystored.Extent() < 2 ||
@@ -105,6 +170,7 @@ public:
       return;
     }
     facesBeforeTheirBody();
+    hiddenBehindSurface();
     nearestOnRayFirst();
     coveredFirst();
     yieldingBehind();
@@ -148,8 +214,344 @@ public:
     m_firstPassed = std::move(passed);
   }
   bool movedFirst() const { return m_movedFirst; }
+  // setPickOccluders().
+  void setOccluders(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> hides) {
+    m_hides = std::move(hides);
+  }
 
 private:
+  // A triangulation's triangles in a bounding volume tree (treeOf()), so
+  // that a line meets the few near it, not all of a face's thousands.
+  struct MeshTree {
+    occ::handle<Poly_Triangulation> mesh; // kept, so that its address stays its own
+    int nodes = 0;
+    int triangles = 0;
+    occ::handle<BVH_Triangulation<double, 3>> set; // its triangles, in the tree's order
+    occ::handle<BVH_Tree<double, 3>> tree;
+  };
+
+  // A face the view draws opaque, found under the cursor (occluders()):
+  // its triangles as the view draws them.
+  struct Occluder {
+    occ::handle<Poly_Triangulation> mesh;
+    occ::handle<BVH_Triangulation<double, 3>> set;
+    occ::handle<BVH_Tree<double, 3>> tree;              // of `set`, in its own coordinates
+    gp_Trsf toWorld;                                    // its object's placement and its own location
+    occ::handle<Graphic3d_SequenceOfHClipPlane> planes; // its object's own section planes
+    const SelectMgr_SelectableObject* source = nullptr; // its body (source()), which it does not hide
+  };
+
+  // A body's face, edge or vertex hidden behind a surface after the first
+  // surface under the cursor that hides (setPickOccluders, mitcad#5209):
+  // an opaque body's face, or a whole body by its faces. OCCT ranks hits within both
+  // their depth tolerances of each other by their selection priority, an
+  // edge before a face, and a tolerance is the entity's pick width in
+  // model units (its sensitivity times the size of a pixel there): zoomed
+  // out, a pixel covers millimetres, and the edge of a stiffener behind a
+  // 5 mm plate came before the plate's face under the cursor and was
+  // picked through it; in perspective the stiffener's side face came
+  // first. Here each body's face, edge or vertex before the first surface
+  // that hides and is not hidden itself, in that surface's layer, is
+  // looked at along the line of sight through its own picked point
+  // (hiddenFromEye()): one another body's face found under the cursor
+  // hides goes right after that first surface, in its order; the others
+  // keep their place. A body's own parts behind its faces keep OCCT's
+  // order and the rules below (a thin sheet's far side face is picked
+  // through its top face where both its edges are in reach). Edges in
+  // other layers (drawn over the bodies) are not looked at; nor are sketch
+  // curves and points, which later rules order.
+  void hiddenBehindSurface() const {
+    if (!m_hides) {
+      return;
+    }
+    std::vector<int> order;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
+      order.push_back(myIndexes(rank));
+    }
+    // The first surface that hides and is in sight itself (a see-through
+    // plane or profile in front keeps its place, and the planes' rules
+    // still order it; a face of the body behind, found within the depth
+    // tolerances, is hidden like its edges).
+    const auto surface = std::find_if(order.begin(), order.end(), [this](const int index) {
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      return surfaceHit(mystored.FindFromIndex(index)) && ownedShape(owner) != nullptr && m_hides(owner) &&
+             !hiddenHit(index);
+    });
+    if (surface == order.begin() || surface == order.end()) {
+      return;
+    }
+    const int layer = mystored.FindFromIndex(*surface).ZLayerPosition;
+    std::vector<int> kept;
+    std::vector<int> hidden;
+    for (auto it = order.begin(); it != surface; ++it) {
+      const bool behind = mystored.FindFromIndex(*it).ZLayerPosition == layer && hiddenHit(*it);
+      (behind ? hidden : kept).push_back(*it);
+    }
+    if (hidden.empty()) {
+      return;
+    }
+    int rank = myIndexes.Lower();
+    for (const int index : kept) {
+      myIndexes(rank++) = index;
+    }
+    myIndexes(rank++) = *surface;
+    for (const int index : hidden) {
+      myIndexes(rank++) = index;
+    }
+  }
+
+  // Whether the hit is a body's face, edge or vertex that another body's
+  // face under the cursor hides (hiddenFromEye() at its picked point), told once for each
+  // pick. A face counts too: zoomed out, the side face of a stiffener
+  // behind a plate is within both depth tolerances of the plate's face,
+  // and OCCT may rank it first (seen in perspective).
+  bool hiddenHit(const int index) const {
+    if (const auto known = m_hiddenHits.find(index); known != m_hiddenHits.end()) {
+      return known->second;
+    }
+    const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+    const TopoDS_Shape* shape = ownedShape(owner);
+    const int dimension = shape != nullptr ? dimensionOf(*shape) : -1;
+    const bool hidden = dimension >= 0 && hiddenFromEye(mystored.FindFromIndex(index).Point, source(owner));
+    m_hiddenHits.emplace(index, hidden);
+    return hidden;
+  }
+
+  // The faces that may hide an edge from the eye: those of the surfaces
+  // found under the cursor whose owners hide (setPickOccluders), with a
+  // triangulation (the faces the view draws). An owner of a whole body
+  // brings all its faces. Made once for each pick, when first needed; the
+  // faces' trees (treeOf()) are kept between picks.
+  const std::vector<Occluder>& occluders() const {
+    if (m_occludersFound) {
+      return m_occluders;
+    }
+    m_occludersFound = true;
+    if (!m_hides) {
+      return m_occluders;
+    }
+    std::vector<const SelectMgr_SelectableObject*> whole; // objects with all their faces in
+    std::vector<std::pair<const SelectMgr_SelectableObject*, TopoDS_Shape>> faces;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      if (shape == nullptr || !owner->HasSelectable() || !surfaceHit(mystored.FindFromIndex(index)) ||
+          !m_hides(owner)) {
+        continue;
+      }
+      const occ::handle<SelectMgr_SelectableObject>& object = owner->Selectable();
+      if (std::find(whole.begin(), whole.end(), object.get()) != whole.end()) {
+        continue;
+      }
+      const bool oneFace = shape->ShapeType() == TopAbs_FACE;
+      if (oneFace) {
+        if (std::any_of(faces.begin(), faces.end(), [&](const auto& known) {
+              return known.first == object.get() && known.second.IsSame(*shape);
+            })) {
+          continue;
+        }
+        faces.emplace_back(object.get(), *shape);
+      } else {
+        whole.push_back(object.get());
+      }
+      const gp_Trsf placement = object->Transformation();
+      for (TopExp_Explorer explorer(*shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
+        TopLoc_Location location;
+        const occ::handle<Poly_Triangulation>& mesh =
+            BRep_Tool::Triangulation(TopoDS::Face(explorer.Current()), location);
+        if (mesh.IsNull() || mesh->NbTriangles() == 0) {
+          continue;
+        }
+        const MeshTree& tree = treeOf(mesh);
+        if (tree.tree.IsNull() || tree.tree->Length() == 0) {
+          continue;
+        }
+        Occluder occluder;
+        occluder.mesh = mesh;
+        occluder.set = tree.set;
+        occluder.tree = tree.tree;
+        occluder.toWorld = placement * location.Transformation();
+        occluder.planes = object->ClipPlanes();
+        occluder.source = source(owner);
+        m_occluders.push_back(std::move(occluder));
+      }
+    }
+    return m_occluders;
+  }
+
+  // The triangulation's triangles in a bounding volume tree, made once and
+  // kept between picks (a list of pick places makes thousands of picks over
+  // the same faces), as long as the mesh has the same nodes and triangles.
+  const MeshTree& treeOf(const occ::handle<Poly_Triangulation>& mesh) const {
+    const auto known = m_trees.find(mesh.get());
+    if (known != m_trees.end() && known->second.nodes == mesh->NbNodes() &&
+        known->second.triangles == mesh->NbTriangles()) {
+      return known->second;
+    }
+    MeshTree made;
+    made.mesh = mesh;
+    made.nodes = mesh->NbNodes();
+    made.triangles = mesh->NbTriangles();
+    made.set = new BVH_Triangulation<double, 3>();
+    BVH::Array<double, 3>::Reserve(made.set->Vertices, made.nodes);
+    for (int node = 1; node <= made.nodes; ++node) {
+      const gp_Pnt at = mesh->Node(node);
+      BVH::Array<double, 3>::Append(made.set->Vertices, BVH_Vec3d(at.X(), at.Y(), at.Z()));
+    }
+    BVH::Array<int, 4>::Reserve(made.set->Elements, made.triangles);
+    for (int triangle = 1; triangle <= made.triangles; ++triangle) {
+      int n1 = 0;
+      int n2 = 0;
+      int n3 = 0;
+      mesh->Triangle(triangle).Get(n1, n2, n3);
+      if (n1 < 1 || n2 < 1 || n3 < 1 || n1 > made.nodes || n2 > made.nodes || n3 > made.nodes) {
+        continue;
+      }
+      BVH::Array<int, 4>::Append(made.set->Elements, BVH_Vec4i(n1 - 1, n2 - 1, n3 - 1, 0));
+    }
+    made.set->MarkDirty();
+    made.tree = made.set->BVH();
+    m_treeTriangles += made.triangles;
+    MeshTree& kept = m_trees[mesh.get()];
+    kept = std::move(made);
+    return kept;
+  }
+
+  // Whether a face of occluders() lies on the line of sight through the
+  // point (towards the eye: along the view in an orthographic view, to the
+  // eye in a perspective one) nearer the eye than the point by more than
+  // kHiddenDepth and its mesh's deviation from its surface along that
+  // line, where no section plane cuts it away. The line is exact, not a
+  // pixel's square around it, so that whether an edge is hidden does not
+  // depend on the zoom: an edge on a face, on a face it touches or on the
+  // outline it bounds is not hidden by it; one a few millimetres behind it
+  // is, at any zoom. The line meets only the triangles of the tree's boxes
+  // it passes through, so a pick costs a few dozen triangle tests, not
+  // every triangle of the faces under the cursor for each edge.
+  // Only another body's faces hide (`own` is the point's body, source()):
+  // a body's own faces in front of its far side are left to the rules
+  // below (a thin sheet's far side face, which the narrow-face rule picks
+  // where its edges are both in reach, mitcad#29).
+  bool hiddenFromEye(const gp_Pnt& point, const SelectMgr_SelectableObject* own) const {
+    const std::vector<Occluder>& faces = occluders();
+    if (std::all_of(faces.begin(), faces.end(), [own](const Occluder& face) { return face.source == own; })) {
+      return false;
+    }
+    gp_Vec toEye = gp_Vec(mySelectingVolumeMgr.GetViewRayDirection()).Reversed();
+    double reach = std::numeric_limits<double>::infinity();
+    const occ::handle<Graphic3d_Camera>& camera = mySelectingVolumeMgr.Camera();
+    if (!camera.IsNull() && !camera->IsOrthographic()) {
+      toEye = gp_Vec(point, camera->Eye());
+      reach = toEye.Magnitude();
+      if (reach <= kHiddenDepth) {
+        return false;
+      }
+      toEye /= reach;
+    }
+    // The line's parameter is the distance in world units (toEye is a unit
+    // vector there), also in a face's own coordinates.
+    std::vector<int> nodes;
+    for (const Occluder& face : faces) {
+      if (face.source == own) {
+        continue;
+      }
+      const gp_Trsf toLocal = face.toWorld.Inverted();
+      const gp_Pnt from = point.Transformed(toLocal);
+      const gp_Vec along = toEye.Transformed(toLocal);
+      if (along.Magnitude() <= 1.0e-12) {
+        continue;
+      }
+      const double deviation = 2.0 * face.mesh->Deflection();
+      const BVH_Tree<double, 3>& tree = *face.tree;
+      const auto corner = [&face](const int node) {
+        const BVH_Vec3d& at = BVH::Array<double, 3>::Value(face.set->Vertices, node);
+        return gp_Pnt(at.x(), at.y(), at.z());
+      };
+      nodes.assign(1, 0);
+      while (!nodes.empty()) {
+        const int node = nodes.back();
+        nodes.pop_back();
+        if (!lineMeetsBox(from, along, tree.MinPoint(node), tree.MaxPoint(node), reach)) {
+          continue;
+        }
+        if (!tree.IsOuter(node)) {
+          nodes.push_back(tree.Child<0>(node));
+          nodes.push_back(tree.Child<1>(node));
+          continue;
+        }
+        for (int element = tree.BegPrimitive(node); element <= tree.EndPrimitive(node); ++element) {
+          const BVH_Vec4i& triangle = BVH::Array<int, 4>::Value(face.set->Elements, element);
+          double at = 0.0;
+          double facing = 0.0;
+          if (!lineHitsTriangle(from, along, corner(triangle.x()), corner(triangle.y()), corner(triangle.z()), at,
+                                facing)) {
+            continue;
+          }
+          const gp_Pnt hit = from.Translated(along * at).Transformed(face.toWorld);
+          const double distance = point.Distance(hit);
+          if (distance <= kHiddenDepth + deviation / std::max(facing, kLeastFacing) || distance >= reach ||
+              clippedAway(hit, face.planes)) {
+            continue;
+          }
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Where the line from `from` along `along` passes through the triangle
+  // a, b, c beyond `from` (Moeller and Trumbore): its parameter `at` and
+  // the cosine of the angle between the line and the triangle's normal.
+  static bool lineHitsTriangle(const gp_Pnt& from, const gp_Vec& along, const gp_Pnt& a, const gp_Pnt& b,
+                               const gp_Pnt& c, double& at, double& facing) {
+    constexpr double kOnBorder = 1.0e-9; // a hair beyond the triangle's sides counts
+    const gp_Vec ab(a, b);
+    const gp_Vec ac(a, c);
+    const gp_Vec normal = ab.Crossed(ac);
+    const double area = normal.Magnitude();
+    const double length = along.Magnitude();
+    if (!(area > 0.0) || !(length > 0.0)) {
+      return false;
+    }
+    const gp_Vec p = along.Crossed(ac);
+    const double det = ab.Dot(p);
+    if (std::abs(det) <= 1.0e-12 * area * length) {
+      return false; // along the triangle's plane
+    }
+    const gp_Vec ap(a, from);
+    const double u = ap.Dot(p) / det;
+    if (u < -kOnBorder || u > 1.0 + kOnBorder) {
+      return false;
+    }
+    const gp_Vec q = ap.Crossed(ab);
+    const double v = along.Dot(q) / det;
+    if (v < -kOnBorder || u + v > 1.0 + kOnBorder) {
+      return false;
+    }
+    at = ac.Dot(q) / det;
+    facing = std::abs(normal.Dot(along)) / (area * length);
+    return at > 0.0;
+  }
+
+  // Whether a section's plane (the object's own, and the view's unless the
+  // object's override them) cuts the point away.
+  bool clippedAway(const gp_Pnt& point, const occ::handle<Graphic3d_SequenceOfHClipPlane>& own) const {
+    const NCollection_Vec4<double> at(point.X(), point.Y(), point.Z(), 1.0);
+    const auto outside = [&at](const occ::handle<Graphic3d_SequenceOfHClipPlane>& planes) {
+      for (Graphic3d_SequenceOfHClipPlane::Iterator it(planes); it.More(); it.Next()) {
+        const occ::handle<Graphic3d_ClipPlane>& plane = it.Value();
+        if (!plane.IsNull() && plane->IsOn() && plane->ProbePoint(at) == Graphic3d_ClipState_Out) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const bool overridden = !own.IsNull() && own->ToOverrideGlobal();
+    return outside(own) || (!overridden && outside(mySelectingVolumeMgr.ViewClipping()));
+  }
+
   // The width in device pixels of the square around the cursor in which
   // nearestOnRayFirst() tries the surfaces again: a pixel on each side.
   static constexpr int kRayWidth = 2;
@@ -730,6 +1132,15 @@ private:
   mutable bool m_prioritized = false;
   mutable bool m_movedAhead = false;
   mutable bool m_movedFirst = false;
+  // setPickOccluders(), and what one pick found of them (occluders(),
+  // hiddenHit()).
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_hides;
+  mutable bool m_occludersFound = false;
+  mutable std::vector<Occluder> m_occluders;
+  mutable std::map<int, bool> m_hiddenHits;
+  // treeOf()'s trees, kept between picks up to kTreeTriangles triangles.
+  mutable std::map<const Poly_Triangulation*, MeshTree> m_trees;
+  mutable long long m_treeTriangles = 0;
 
   // Whether an edge or vertex picked with a face lies on the face's surface
   // where the face was hit (within both pick widths), not behind it: the
@@ -832,6 +1243,13 @@ void setPickSketchFirst(const occ::handle<AIS_InteractiveContext>& context, Pick
 bool pickSketchFirst(const occ::handle<AIS_InteractiveContext>& context) {
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   return !selector.IsNull() && selector->movedFirst();
+}
+
+void setPickOccluders(const occ::handle<AIS_InteractiveContext>& context, PickPreference hides) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setOccluders(std::move(hides));
+  }
 }
 
 } // namespace mitcad

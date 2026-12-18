@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
 
-use crate::COMMANDS_REFERENCE;
+use crate::REFERENCE_FILES;
 
 /// The line under a heading of the reference that hides its section from
 /// agents (mitcad#1509): it is about how the code works inside, not the
@@ -196,6 +196,8 @@ struct Heading {
     line: usize,
     /// The line after its section, subsections included.
     end: usize,
+    /// The topic file it is in (`core.md`, mitcad#5291).
+    file: &'static str,
 }
 
 struct Reference {
@@ -327,7 +329,7 @@ struct ItemEntry {
 /// The whole reference, as the developers' document has it.
 fn reference() -> &'static Reference {
     static PARSED: OnceLock<Reference> = OnceLock::new();
-    PARSED.get_or_init(|| Reference::parse(COMMANDS_REFERENCE))
+    PARSED.get_or_init(|| Reference::parse(REFERENCE_FILES))
 }
 
 /// The reference as the agents of a vocabulary see it (mitcad#1509),
@@ -594,8 +596,18 @@ fn excerpt(line: &str, wanted: &str) -> String {
 }
 
 impl Reference {
-    fn parse(text: &str) -> Self {
-        let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    /// The reference of files read one after another, each its name and
+    /// text (mitcad#5291).
+    fn parse(files: &[(&'static str, &str)]) -> Self {
+        let mut lines: Vec<String> = Vec::new();
+        // The file of each line.
+        let mut file_of: Vec<&'static str> = Vec::new();
+        for &(file, text) in files {
+            for line in text.lines() {
+                lines.push(line.to_owned());
+                file_of.push(file);
+            }
+        }
         let mut code = Vec::with_capacity(lines.len());
         let mut headings = Vec::new();
         let mut fenced = false;
@@ -618,6 +630,7 @@ impl Reference {
                     title,
                     line: i,
                     end: lines.len(),
+                    file: file_of[i],
                 });
             }
         }
@@ -694,6 +707,7 @@ impl Reference {
                         full: heading.full.clone(),
                         line: lines.len(),
                         end: 0,
+                        file: heading.file,
                     });
                     lines.push(format!("{} {title}", "#".repeat(heading.level)));
                     code.push(false);
@@ -835,13 +849,23 @@ impl Reference {
         Vec::new()
     }
 
-    /// The section of a feature type: the heading that lists it, else the
-    /// section of the first example definition of that type.
+    /// The section of a feature type: the heading that lists it (one under
+    /// `Feature definitions` first: the topic files keep that section's
+    /// subsections in their topics, which can come after another section
+    /// that lists the type, mitcad#5291), else the section of the first
+    /// example definition of that type.
     fn feature_section(&self, name: &str) -> Option<&Heading> {
         let wanted = normal(name);
+        let lists = |heading: &&Heading| listed(&heading.title).contains(&wanted);
+        let defined = |heading: &&Heading| {
+            self.path(heading.line)
+                .starts_with("Feature definitions > ")
+        };
         if let Some(heading) = self
             .sections()
-            .find(|heading| listed(&heading.title).contains(&wanted))
+            .filter(lists)
+            .find(defined)
+            .or_else(|| self.sections().find(lists))
         {
             return Some(heading);
         }
@@ -960,11 +984,34 @@ impl Reference {
         }
     }
 
-    /// The blocks that name a query or a command, in order.
+    /// The blocks that name a query or a command, in order. One that no
+    /// block names in backticks or in a code example: the prose blocks
+    /// with an inline example of it (`` `{"query": "sketch_loop", …}` ``,
+    /// mitcad#5406).
     fn naming(&self, kind: &str, name: &str) -> Vec<usize> {
-        (0..self.blocks.len())
+        let named: Vec<usize> = (0..self.blocks.len())
             .filter(|&k| self.block_names(&self.blocks[k], kind, name))
+            .collect();
+        if !named.is_empty() {
+            return named;
+        }
+        (0..self.blocks.len())
+            .filter(|&k| self.block_shows(&self.blocks[k], kind, name))
             .collect()
+    }
+
+    /// Whether a prose block shows a query or a command in an inline
+    /// example, as its key's value (`"query": "sketch_loop"`).
+    fn block_shows(&self, block: &Block, kind: &str, name: &str) -> bool {
+        if block.kind == BlockKind::Code {
+            return false;
+        }
+        let key = Self::key(kind);
+        let spaced = format!("\"{key}\": \"{name}\"");
+        let tight = format!("\"{key}\":\"{name}\"");
+        self.lines[block.lines.clone()]
+            .iter()
+            .any(|line| line.contains(&spaced) || line.contains(&tight))
     }
 
     /// The innermost heading of a block, by its index.
@@ -1373,7 +1420,7 @@ fn shorten(item: &str) -> String {
 
 /// Text without its parenthesized issue numbers: `(mitcad#714)`,
 /// `(mitcad#547; mitcad#539)`.
-fn without_issue_numbers(text: &str) -> String {
+pub(crate) fn without_issue_numbers(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('(') {
@@ -1851,14 +1898,16 @@ pub(crate) fn explain_refusal(arguments: &Value, value: &mut Value, vocabulary: 
 
 /// A section: its level, its heading as shown and in full (with its issue
 /// numbers, which the reference's own links use), the path of the
-/// sections it is in (`Commands > Timeline and parameters`) and its own
-/// text, up to its first subsection.
+/// sections it is in (`Commands > Timeline and parameters`), its own
+/// text, up to its first subsection, and the topic file it is in
+/// (mitcad#5291).
 pub(crate) struct SectionSource {
     pub(crate) level: usize,
     pub(crate) title: String,
     pub(crate) full: String,
     pub(crate) path: String,
     pub(crate) own: String,
+    pub(crate) file: &'static str,
 }
 
 /// The sections in order, without the document's title.
@@ -1875,6 +1924,7 @@ pub(crate) fn section_sources(vocabulary: &Vocabulary) -> Vec<SectionSource> {
             full: heading.full.clone(),
             path: reference.path(heading.line),
             own: reference.lines[heading.line + 1..reference.own_end(i)].join("\n"),
+            file: heading.file,
         })
         .collect()
 }
@@ -2015,3 +2065,11 @@ pub(crate) fn feature_source(vocabulary: &Vocabulary, name: &str) -> Option<Feat
         example: reference.example(heading, name),
     })
 }
+
+#[cfg(test)]
+#[path = "reference_entries_tests.rs"]
+mod entries_tests;
+
+#[cfg(test)]
+#[path = "reference_tickets_tests.rs"]
+mod tickets_tests;

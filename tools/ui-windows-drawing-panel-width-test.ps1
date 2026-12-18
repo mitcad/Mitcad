@@ -5,9 +5,11 @@
 # how the input is posted), as tools/ui-drawing-panel-width-test.sh does on
 # Linux, on Plate (a 40 x 30 x 5 body) placed twice, with a drawing whose
 # base view draws both, that mitcad-cli makes:
-#   1. Floating, the test's own settings: the panel is 230 px wide; the base
-#      view's Shows spans it under its heading, and Update from Model's whole
-#      text fits its button.
+#   1. Floating, the test's own settings: the panel is 230 px wide, or as
+#      wide as the Shows names need when that is more (mitcad#5377: in
+#      session 0's 1024x768 desktop the page's scroll bar takes 17 px of
+#      it); the base view's Shows spans it under its heading, and Update
+#      from Model's whole text fits its button.
 #   2. The panel's edge dragged toward the sheet: the panel and Shows are
 #      wider by the same amount, and the width is remembered.
 #   3. Close Drawing, the drawing opened again: the panel keeps its width.
@@ -86,6 +88,32 @@ function Wait-Width([string]$What, [int]$Width, [string]$Why) {
     Start-Sleep -Milliseconds 200
   } while ($clock.ElapsedMilliseconds -lt 10000)
   Ui-Fail "${Why}: $What is $got px wide, not $Width"
+}
+
+# Wait-Narrowest: until the panel is at its narrowest, 230 px or, when the
+# Shows names need more (mitcad#5377), the width it was widened to for
+# them, which is what they need; that width is returned.
+function Wait-Narrowest {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    $expected = 230
+    $needs = $null
+    foreach ($line in @(Ui-NewLines)) {
+      $match = [regex]::Match($line, '^Drawing panel widened to (\d+) for the Shows names [(]chosen 230[)]$')
+      if ($match.Success) { $expected = [int]$match.Groups[1].Value }
+      $match = [regex]::Match($line, '^Drawing view 1 Shows names need a panel (\d+) px wide$')
+      if ($match.Success) { $needs = [int]$match.Groups[1].Value }
+    }
+    $got = Last-Width 'Drawing panel'
+    if ($got -eq $expected -and ($expected -eq 230 -or $expected -eq $needs)) {
+      Write-Host "ok   the panel at its narrowest at first (Drawing panel width $expected)"
+      return $expected
+    }
+    # Only the width goes to the caller.
+    Ui-Sync | Out-Null
+    Start-Sleep -Milliseconds 200
+  } while ($clock.ElapsedMilliseconds -lt 10000)
+  Ui-Fail "the panel at its narrowest at first: Drawing panel is $got px wide, not $expected (the Shows names need $needs)"
 }
 
 # Remembered: the width of the last "Drawing panel width N remembered" line
@@ -180,7 +208,7 @@ Ui-ExpectLog 'plates.mitcad' 'the design opened'
 Drawings-In-Sight
 Open-Drawing
 Select-View
-Wait-Width 'Drawing panel' 230 'the panel at its narrowest at first'
+$narrowest = Wait-Narrowest
 $shows = Last-Width 'Drawing panel drawingViewShows'
 if ($null -eq $shows) { Ui-Fail 'the Shows list''s width was not logged' }
 # In session 0's 1024x768 desktop the panel's page is a few pixels higher
@@ -195,7 +223,7 @@ if (@(Ui-NewLines | Where-Object { $_.StartsWith('Drawing panel page bar at ') }
     Ui-Fail "Shows is $shows px wide, Update from Model $update px: not across the scrolled page"
   }
 }
-if ($shows -lt $across) { Ui-Fail "Shows is $shows px wide in a 230 px panel: not across the panel" }
+if ($shows -lt $across) { Ui-Fail "Shows is $shows px wide in a $narrowest px panel: not across the panel" }
 Write-Host "ok   Shows spans the panel ($shows px)"
 Button-Fits 'at the narrowest panel'
 
@@ -206,7 +234,7 @@ $wide = Remembered
 if ($null -eq $wide -or $wide -lt 340) { Ui-Fail "the panel is $wide px wide after the drag" }
 Write-Host "ok   the panel is $wide px wide"
 Wait-Width 'Drawing panel' $wide 'the panel laid out at its new width'
-Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - 230) 'Shows wider by the same amount'
+Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - $narrowest) 'Shows wider by the same amount'
 Button-Fits 'in the wider panel'
 
 Write-Host '--- 3. The drawing opened again: the width kept'
@@ -214,7 +242,7 @@ Close-Drawing
 Open-Drawing
 Select-View
 Wait-Width 'Drawing panel' $wide 'the panel keeps its width'
-Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - 230) 'Shows keeps its width'
+Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - $narrowest) 'Shows keeps its width'
 
 Write-Host '--- 4. Docked, at the next start: the width again, and wider still'
 Ui-StartApp 'drawing-panel-width-docked' @('--open', $design)
@@ -224,13 +252,13 @@ Open-Drawing
 Ui-ExpectLog "Drawing panel width $wide (remembered)" 'the width read from the settings'
 Select-View
 Wait-Width 'Drawing panel' $wide 'the panel has its width again'
-Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - 230) 'Shows has its width again'
+Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - $narrowest) 'Shows has its width again'
 Ui-Mark
 Ui-Step 'drag the panel''s edge to the left' { Drag-Edge -60 }
 $wider = Remembered
 if ($null -eq $wider -or $wider -lt ($wide + 40)) { Ui-Fail "the docked panel is $wider px wide (was $wide)" }
 Write-Host "ok   the docked panel is $wider px wide (was $wide)"
-Wait-Width 'Drawing panel drawingViewShows' ($shows + $wider - 230) 'Shows wider by the same amount, docked'
+Wait-Width 'Drawing panel drawingViewShows' ($shows + $wider - $narrowest) 'Shows wider by the same amount, docked'
 
 if (Ui-LogLines | Where-Object { $_.Contains('Drawing command refused') }) { Ui-Fail 'a drawing command was refused' }
 Ui-Finish 'UI Windows drawing panel width test'

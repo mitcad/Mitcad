@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A base view of a sheet-metal body's Flat Pattern (mitcad#2280,
-//! [`Subject::FlatPattern`]; commands.md, "Flat Pattern views").
+//! [`Subject::FlatPattern`]; reference/drawing-views.md, "Flat Pattern views").
 //!
 //! The view shows the body's developed blank (its Flat Pattern with the
 //! body's own settings, `Document::developed_flat_pattern`, as the cut

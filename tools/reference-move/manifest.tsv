@@ -1,0 +1,2767 @@
+source	occurrence	level	topic	by	heading
+commands.md	1	1	core	script	MitCad document API
+commands.md	1	2	core	sonnet	Identities and names
+commands.md	1	3	core	sonnet	Faces, edges and vertices a sketch change renamed
+commands.md	1	3	core	sonnet	A sketch's face split or joined by an earlier edit
+commands.md	1	3	core	sonnet	A face sketch keeps its place when the face tilts
+commands.md	1	3	core	sonnet	Suggestions for an edge that is not found
+commands.md	1	2	core	sonnet	Values
+commands.md	1	3	core	sonnet	Formulas in the style of spreadsheets
+commands.md	1	2	core	script	References to geometry
+commands.md	1	3	core	script	Paths
+commands.md	1	2	core	script	Feature definitions
+commands.md	1	3	sketch-geometry	script	sketch
+commands.md	1	3	solid-features	script	extrude
+commands.md	1	3	solid-features	script	Assembly scope for Extrude Cut
+commands.md	1	4	solid-features	script	Mirrors and patterns of a scoped cut (mitcad#2126)
+commands.md	1	4	solid-features	script	A direction of its own (mitcad#539)
+commands.md	1	3	sketch-projections	sonnet	Profile selections
+commands.md	1	3	sketch-projections	sonnet	Profile references after a sketch change
+commands.md	1	3	solid-features	script	revolve
+commands.md	1	3	holes-machine-elements	script	hole
+commands.md	1	3	holes-machine-elements	script	thread
+commands.md	1	4	holes-machine-elements	script	A modelled thread's end pieces
+commands.md	1	4	holes-machine-elements	script	Custom and multi-start threads, modelled trapezoidal threads
+commands.md	1	4	holes-machine-elements	script	A thread's fit to its face: warnings
+commands.md	1	4	holes-machine-elements	script	Fitting the face to the thread (mitcad#1632)
+commands.md	1	3	dress-ups	script	fillet
+commands.md	1	3	dress-ups	script	chamfer
+commands.md	1	3	face-features	script	Face features: shell, draft, offset_face, delete_face, replace_face, split_body, split_face
+commands.md	1	4	face-features	script	Shell: faces with their own thickness (mitcad#2443)
+commands.md	1	4	face-features	script	Shell: a face's own wall exactly as thick as the body is deep (mitcad#2698)
+commands.md	1	4	face-features	script	Keeping only some pieces (`keep`, mitcad#2504)
+commands.md	1	3	solid-features	sonnet	remove_body
+commands.md	1	3	sweeps-surfaces	script	sweep
+commands.md	1	4	sweeps-surfaces	script	A fixed binormal (mitcad#397)
+commands.md	1	4	sweeps-surfaces	script	A Frenet or auxiliary frame (mitcad#539)
+commands.md	1	4	sweeps-surfaces	script	A body face as the profile (mitcad#543)
+commands.md	1	4	sweeps-surfaces	script	A profile that passes through itself (mitcad#1697)
+commands.md	1	4	sweeps-surfaces	script	Fixed curves of a surface sweep (mitcad#548)
+commands.md	1	3	sweeps-surfaces	script	loft
+commands.md	1	4	sweeps-surfaces	script	Rails of chains, and where a rail cannot be followed (mitcad#2373)
+commands.md	1	3	sweeps-surfaces	script	pipe
+commands.md	1	3	sweeps-surfaces	script	coil
+commands.md	1	3	sweeps-surfaces	script	helix
+commands.md	1	3	sweeps-surfaces	script	rib, web
+commands.md	1	3	sweeps-surfaces	script	emboss
+commands.md	1	3	solid-features	script	Patterns
+commands.md	1	4	solid-features	script	Fillets and chamfers among the features
+commands.md	1	4	solid-features	script	Optimized: copying the faces
+commands.md	1	4	solid-features	script	Identical copies built once (mitcad#2694)
+commands.md	1	4	solid-features	script	Copies of a grid named by their cells
+commands.md	1	3	solid-features	script	pattern_at_points
+commands.md	1	3	solid-features	script	mirror
+commands.md	1	3	solid-features	script	combine
+commands.md	1	3	solid-features	script	move, align, scale
+commands.md	1	3	solid-features	sonnet	box, cylinder, cone, sphere, torus
+commands.md	1	3	solid-features	sonnet	bounding_solid
+commands.md	1	3	construction-measure	sonnet	construction_plane, construction_axis, construction_point
+commands.md	1	3	solid-features	sonnet	base
+commands.md	1	3	assemblies	script	Component features
+commands.md	1	3	import-export	sonnet	Mesh bodies in surface operations
+commands.md	1	3	solid-features	script	Body ids of a split's pieces
+commands.md	1	3	solid-features	script	The extended tool of a split or trim (mitcad#712)
+commands.md	1	2	core	script	Commands
+commands.md	1	3	core	script	Timeline and parameters
+commands.md	1	4	core	script	Recompute All (mitcad#1982)
+commands.md	1	4	core	script	Suppressing with the dependents (mitcad#2314)
+commands.md	1	4	core	script	Feature names are not unique (mitcad#1107)
+commands.md	1	3	documents	script	Undo, revisions and the saved state
+commands.md	1	3	app-and-agents	script	Visibility and display
+commands.md	1	4	app-and-agents	script	Transparent bodies and occurrences (mitcad#1093)
+commands.md	1	4	app-and-agents	script	Display size of construction planes and axes (mitcad#1748)
+commands.md	1	4	app-and-agents	script	Acknowledged warnings (mitcad#1935)
+commands.md	1	4	app-and-agents	script	A sketch that stays shown when a feature uses it (mitcad#2393)
+commands.md	1	3	app-and-agents	script	Named views
+commands.md	1	3	construction-measure	script	Analyses
+commands.md	1	4	construction-measure	script	A section through a pick (mitcad#1769)
+commands.md	1	3	app-and-agents	script	Appearances
+commands.md	1	3	app-and-agents	script	Appearances of faces
+commands.md	1	3	app-and-agents	script	Textures
+commands.md	1	3	app-and-agents	script	Texture map sets
+commands.md	1	3	app-and-agents	script	Built-in wood and panel textures
+commands.md	1	3	app-and-agents	script	Render settings
+commands.md	1	3	app-and-agents	script	Render lights
+commands.md	1	3	app-and-agents	script	Render output
+commands.md	1	3	app-and-agents	script	Render shots
+commands.md	1	2	core	script	Queries
+commands.md	1	3	core	sonnet	Faces and edges with geometry
+commands.md	1	3	construction-measure	script	Analysis queries
+commands.md	1	3	construction-measure	script	Section Analysis of many bodies (mitcad#438)
+commands.md	1	3	construction-measure	script	Section Analysis off the UI thread (mitcad#438)
+commands.md	1	3	construction-measure	script	Section Analysis over a feature preview (mitcad#943)
+commands.md	1	3	construction-measure	script	Section Analysis past every body (mitcad#824)
+commands.md	1	3	construction-measure	sonnet	Physical Properties' extent (mitcad#1095)
+commands.md	1	2	core	sonnet	Preview
+commands.md	1	2	core	sonnet	Scripts
+commands.md	1	3	core	sonnet	Scripts from the timeline (mitcad#2245)
+commands.md	1	2	sketch-geometry	script	Sketch commands
+commands.md	1	3	sketch-projections	script	Clean Up Projections
+commands.md	1	3	sketch-projections	script	Clean Up Stale Projections
+commands.md	1	3	sketch-projections	script	Project Again
+commands.md	1	3	solid-features	script	A source edge merged or split
+commands.md	1	3	sketch-geometry	sonnet	Points that become one
+commands.md	1	3	sketch-geometry	script	Convert to Unlinked Sketch Geometry
+commands.md	1	3	sketch-projections	sonnet	The face's outline in a sketch on a face
+commands.md	1	3	sketch-constraints	script	A constraint that replaces one it makes redundant
+commands.md	1	3	sketch-constraints	script	A constraint only checked
+commands.md	1	3	sketch-constraints	sonnet	Symmetry of circles with fixed radii
+commands.md	1	3	sketch-geometry	script	Rounded corners of offsets and partly implied constraints
+commands.md	1	3	sketch-constraints	script	Conflicting constraints
+commands.md	1	3	sketch-geometry	script	An upright sketch frame
+commands.md	1	3	sketch-projections	sonnet	Projected outlines and their offsets
+commands.md	1	3	sketch-projections	script	Projecting a curved face
+commands.md	1	3	sketch-geometry	script	Insert Point on a spline
+commands.md	1	3	sketch-geometry	script	Remove Point on a spline
+commands.md	1	3	sketch-geometry	script	Tangent handles of fit point splines
+commands.md	1	3	sketch-geometry	sonnet	Dragging a selection
+commands.md	1	3	sketch-constraints	script	Placed dimension values follow translated geometry
+commands.md	1	3	sketch-geometry	script	Rotating sketch geometry
+commands.md	1	3	sketch-geometry	sonnet	Holding moved geometry where it was dropped
+commands.md	1	3	sketch-geometry	script	Moving and copying texts
+commands.md	1	3	sketch-geometry	script	Scaling a sketch
+commands.md	1	3	sketch-geometry	script	Sketches on cylindrical and conical faces
+commands.md	1	2	assemblies	script	Components and occurrences
+commands.md	1	3	assemblies	script	Component commands and queries
+commands.md	1	2	linked-designs	script	Saving a component as a design
+commands.md	1	2	assemblies	script	Joints
+commands.md	1	3	assemblies	script	Kinds and frames
+commands.md	2	3	assemblies	script	Feature definitions
+commands.md	1	3	assemblies	script	What recompute does
+commands.md	1	3	assemblies	script	Commands and queries
+commands.md	1	3	assemblies	script	Animate Joint's frames (mitcad#1701)
+commands.md	1	3	assemblies	script	Flexible subassemblies (mitcad#1793)
+commands.md	1	3	assemblies	script	Placements kept rigid
+commands.md	1	3	assemblies	script	What each side is on
+commands.md	1	3	assemblies	script	The component that holds the picks (mitcad#1856)
+commands.md	1	3	assemblies	script	Paths through an occurrence given a copy of its component (mitcad#2705)
+commands.md	1	2	assemblies	script	Assembly constraints
+commands.md	1	2	import-export	sonnet	Import and export
+commands.md	1	3	import-export	sonnet	Files
+commands.md	1	3	import-export	sonnet	Construction geometry in a sketch's DXF (mitcad#1445)
+commands.md	1	3	import-export	sonnet	Points in a sketch's DXF (mitcad#1963)
+commands.md	1	3	import-export	sonnet	The length unit of DXF exports (mitcad#1408)
+commands.md	1	3	import-export	sonnet	STEP assemblies as components (mitcad#1274)
+commands.md	1	3	import-export	sonnet	Imports into a component of their own (mitcad#1629)
+commands.md	1	3	import-export	sonnet	Design files of other formats as components (mitcad#1894)
+commands.md	1	3	import-export	sonnet	Coordinates and placements of exports
+commands.md	1	3	import-export	sonnet	STEP files of the component tree (mitcad#1915)
+commands.md	1	3	import-export	sonnet	3MF
+commands.md	1	3	import-export	sonnet	USDZ
+commands.md	1	3	import-export	sonnet	Animated USDZ
+commands.md	1	3	import-export	sonnet	DXF into sketches
+commands.md	1	3	import-export	sonnet	SVG into sketches
+commands.md	1	3	import-export	sonnet	Point files into sketches
+commands.md	1	3	import-export	sonnet	Base features from shapes
+commands.md	1	3	import-export	sonnet	.f3d import with the timeline
+commands.md	1	4	import-export	sonnet	The design's length unit and up direction (mitcad#1937)
+commands.md	1	4	import-export	sonnet	Appearances and materials of the file (mitcad#228)
+commands.md	1	4	import-export	sonnet	Components of other documents
+commands.md	1	4	import-export	sonnet	Deviating results kept at import (mitcad#379)
+commands.md	1	4	import-export	sonnet	From the dump IR
+commands.md	1	3	import-export	sonnet	FreeCAD import (.FCStd)
+commands.md	1	3	import-export	sonnet	.ipt import
+commands.md	1	3	import-export	sonnet	.iam import
+commands.md	1	3	import-export	sonnet	Missing files of an .iam import
+commands.md	1	3	import-export	sonnet	IFC import
+commands.md	1	3	import-export	sonnet	.rvt import
+commands.md	1	3	import-export	sonnet	.solidcraft import
+commands.md	1	3	import-export	sonnet	.dwg import
+commands.md	1	3	import-export	sonnet	.3dm import
+commands.md	1	3	import-export	sonnet	glTF import
+commands.md	1	3	import-export	sonnet	.serp import
+commands.md	1	3	import-export	sonnet	3MF import
+commands.md	1	3	import-export	sonnet	The import's outcomes on the timeline
+commands.md	1	3	import-export	sonnet	Mesh refinement
+commands.md	1	3	import-export	sonnet	Mesh files in a unit with a longest edge
+commands.md	1	3	import-export	sonnet	Faces coloured on their own in STEP and IGES files (mitcad#2313)
+commands.md	1	3	import-export	sonnet	Bodies coloured in STEP and IGES files as their appearances (mitcad#2423)
+commands.md	1	3	import-export	sonnet	Faces coloured on their own in 3MF files (mitcad#2385)
+commands.md	1	2	holes-machine-elements	script	Taper threads' dimensions; a thread's dimension in a section on the real kernel (mitcad#4653)
+commands.md	1	2	sketch-projections	sonnet	The face's outline as construction geometry (mitcad#4700)
+commands.md	1	2	drawing-views	sonnet	A linked design's shaded view without its edges in DXF and DWG (mitcad#4720)
+commands.md	1	2	drawing-annotations	sonnet	Thread Symbols: each drawing view's own (mitcad#4690)
+commands.md	1	2	sketch-3d	script	Convert to 3D Sketch with dimensions from a midpoint (mitcad#4724)
+commands.md	1	2	drawing-views	script	Snap to Grid: labels, letters, Line, Arc, Break and Detail View (mitcad#4635)
+commands.md	1	2	import-export	script	Insert DXF: splines the geometry kernel builds (mitcad#4682)
+commands.md	1	2	face-features	script	Draft from a parting line (mitcad#4618)
+commands.md	1	2	face-features	script	Shell: the refusal says what stopped the cavity where a corner's part was already left solid (mitcad#4550)
+commands.md	1	2	linked-designs	sonnet	Mount Component: a shaft into a hole (mitcad#4605)
+commands.md	1	3	linked-designs	sonnet	`build_mount_shaft`
+commands.md	1	3	linked-designs	sonnet	`build_mount_shaft_preview` (query)
+commands.md	1	2	sketch-3d	sonnet	Curve on Face over several faces through copies, moves, saves and replacements (mitcad#4725)
+commands.md	1	2	sketch-constraints	sonnet	Constraints and dimensions on control polygon segments (mitcad#4706)
+commands.md	1	2	face-features	script	Shell following a thread on a body wider than the thread (mitcad#4769)
+commands.md	1	2	parameters	sonnet	Move to User Parameters: a model parameter of a feature or a sketch (mitcad#4788)
+commands.md	1	3	parameters	sonnet	`move_to_user_parameters`
+commands.md	1	2	drawing-views	sonnet	A Flat Pattern view turned to its other side (mitcad#4781)
+commands.md	1	2	drawing-views	script	Breaks in line with the parent (mitcad#4712)
+commands.md	1	2	sweeps-surfaces	script	Knurls (mitcad#4614)
+commands.md	1	2	drawing-annotations	sonnet	A thread's lines and Edit Line's pens; a drawing's Line Widths (mitcad#4683)
+commands.md	1	2	sweeps-surfaces	script	A network meeting faces along its outer curves (mitcad#4571)
+commands.md	1	2	holes-machine-elements	sonnet	A hole's placement sketch (mitcad#4777)
+commands.md	1	2	dress-ups	sonnet	A tangent fillet set's tangency weight (mitcad#4862)
+commands.md	1	2	face-features	script	Shell: a hole closed by a small part's foot is filled once the part is left solid (mitcad#4820)
+commands.md	1	2	drawing-annotations	script	Re-attach for every annotation on a view (mitcad#4574)
+commands.md	1	2	face-features	script	Draft from a parting line: both sides, Tangent Chain with faces, the import's pull (mitcad#4819)
+commands.md	1	2	sketch-geometry	script	Sketch splines the geometry kernel cannot build (mitcad#4817)
+commands.md	1	2	import-export	script	Import reports: each item's time (mitcad#4796)
+commands.md	1	2	parameters	script	Property value formats (mitcad#4791)
+commands.md	1	2	sheet-metal	script	Sheet Cut from a sketch parallel to its face, on one face or two (mitcad#4772)
+commands.md	1	2	core	script	Several queries from one mitcad-cli run (mitcad#4858)
+commands.md	1	2	solid-features	script	A rim's piece repeated by every pattern, with the real kernel (mitcad#4808)
+commands.md	1	2	parameters	sonnet	Which components have options (mitcad#2865)
+commands.md	1	2	holes-machine-elements	script	A modelled thread's faces whole (mitcad#4833)
+commands.md	1	2	face-features	script	Shell, Rounded: a boss narrower than twice the wall near a rim (mitcad#4579)
+commands.md	1	2	drawing-views	sonnet	What is drawn in a Flat Pattern view follows its blank (mitcad#4827)
+commands.md	1	2	face-features	script	Shell: a test runs the refusal for the small parts left solid (mitcad#4884)
+commands.md	1	2	solid-features	script	Copies that share the components below them (mitcad#4905)
+commands.md	1	2	holes-machine-elements	sonnet	A hole's number of holes (mitcad#4873)
+commands.md	1	2	sweeps-surfaces	script	Fill a Loop through curve features (mitcad#4714)
+commands.md	1	2	manufacturing	script	Router Edge at inside corners: the bit's turn in the cut (mitcad#4949)
+commands.md	1	2	sketch-3d	sonnet	Mirror and patterns in a 3D sketch (mitcad#4707)
+commands.md	1	2	core	sonnet	A project's design policy and own presets (mitcad#4973)
+commands.md	1	2	holes-machine-elements	script	A hole's rim chamfer repeated on a copy across a rib (mitcad#4896)
+commands.md	1	2	drawing-views	script	Drawing picks kept between picks (mitcad#4888)
+commands.md	1	2	dress-ups	script	Weighted tangent roundings that meet one another (mitcad#4894)
+commands.md	1	2	core	sonnet	The slow tests' steps in every check, and a taper's failure explained once (mitcad#4915)
+commands.md	1	2	drawing-annotations	sonnet	A drawn line on a hole's axis, its end handles, angles, and dimensions to it (mitcad#5003)
+commands.md	1	2	assemblies	sonnet	Free Move's Pivot: the middle, a component's origin or a point (mitcad#4926)
+commands.md	1	2	face-features	script	Shell, Rounded, of a notched prism with a side of extrusion (mitcad#4260)
+commands.md	1	2	construction-measure	sonnet	An assembly's Volume, Area and Mass as totals of its components (mitcad#4789)
+commands.md	1	2	solid-features	script	Why a copy copies a component (mitcad#4979)
+commands.md	1	2	sheet-metal	sonnet	A tab through a slot (mitcad#5004)
+commands.md	1	2	drawing-annotations	sonnet	Fractional inches, alternate units and architectural scales on drawings (mitcad#5022)
+commands.md	1	2	solid-features	script	Patterns and mirrors of parallel-sketch Sheet Cuts across bends (mitcad#4914)
+commands.md	1	2	sketch-3d	script	A 3D sketch's patterns: Reorient Design, deleted copies, arcs ending at one point (mitcad#5038)
+commands.md	1	2	linked-designs	sonnet	A linked design's part frames and study keys of flexible occurrences (mitcad#4955)
+commands.md	1	2	drawing-views	sonnet	Dense inserted drawings and long outline names (mitcad#4966)
+commands.md	1	2	solid-features	script	Body edges as the profile of Extrude and Revolve (mitcad#5020)
+commands.md	1	2	solid-features	script	Envelope: the Box shape (mitcad#5019)
+commands.md	1	2	solid-features	script	A failed taper's explanation and a glued join's overlap check side by side (mitcad#5043)
+commands.md	1	2	import-export	script	Import reports: the definitions' part of an item's time (mitcad#5048)
+commands.md	1	2	dress-ups	script	Weighted tangent roundings by the rolling ball's ways (mitcad#5074)
+commands.md	1	2	sketch-3d	script	Projected Curve: sketch curves projected onto faces (mitcad#4962)
+commands.md	1	2	dress-ups	script	Chamfer: the other corner types built for the error only where they can differ (mitcad#4875)
+commands.md	1	2	manufacturing	script	The two copper sides of a board built side by side; a failed taper's parts traced (mitcad#5043)
+commands.md	1	2	parameters	script	Properties in drawings' notes and texts (mitcad#5049)
+commands.md	1	2	app-and-agents	sonnet	Optimize Design: unused resources (mitcad#5143)
+commands.md	1	3	app-and-agents	sonnet	`unused_resources`
+commands.md	1	3	app-and-agents	sonnet	`remove_unused_resources`
+commands.md	1	2	holes-machine-elements	script	Modelled threads' whole faces switched for comparisons (mitcad#4964)
+commands.md	1	2	sketch-geometry	sonnet	A sketch edit's rolled-back results held (mitcad#4952)
+commands.md	1	2	linked-designs	sonnet	A part cut to length offers its length at every library version (mitcad#4462)
+commands.md	1	2	dress-ups	script	Weighted roundings re-cut from a rolling ball with walked faces (mitcad#5133)
+commands.md	1	2	solid-features	script	Joins in a wall's plane beside another wall (mitcad#5114)
+commands.md	1	2	printing	sonnet	Support Regions (mitcad#4406)
+commands.md	1	2	manufacturing	sonnet	A setup's chosen program units (mitcad#5152)
+commands.md	1	2	construction-measure	script	A comparison cut short measures both sides and every face (mitcad#4992)
+commands.md	1	2	drawing-annotations	script	A revision table in Edit Title Block (mitcad#5159)
+commands.md	1	2	drawing-views	script	Drawing picks asked again, and a build a cancel stopped (mitcad#5041)
+commands.md	1	2	linked-designs	sonnet	A design with components cut to length offers its length too (mitcad#5168)
+commands.md	1	2	sweeps-surfaces	script	Wrap Body (mitcad#5024)
+commands.md	1	2	solid-features	script	Mirror of Components about the centre of the contents (mitcad#5135)
+commands.md	1	2	sweeps-surfaces	script	A free-form face's silhouettes traced without hiding (mitcad#5041)
+commands.md	1	3	sweeps-surfaces	script	A pick asked again: what the view draws kept by lookup
+commands.md	1	2	sweeps-surfaces	script	Sweep Taper Angle along corners and its refusals (mitcad#4681)
+commands.md	1	2	drawing-views	script	Shaded drawing views show the nearest face (mitcad#5141)
+commands.md	1	2	app-and-agents	script	Faces coloured on their own as a slicer's filament painting (mitcad#4348)
+commands.md	1	2	sheet-metal	script	A Flat Pattern seen from the side Seen From names (mitcad#4967)
+commands.md	1	2	drawing-views	script	Auxiliary views (mitcad#5184)
+commands.md	1	2	sweeps-surfaces	sonnet	Surface extrusions, revolutions and lofts of curve features (mitcad#5021)
+commands.md	1	2	sheet-metal	sonnet	What a Join gives up to stay sheet metal (mitcad#5177)
+commands.md	1	2	solid-features	script	A copy's rim across a rib with its seam on one arc (mitcad#5077)
+commands.md	1	2	manufacturing	script	A holed profile's taper and its resolved taper side by side (mitcad#5043)
+commands.md	1	2	drawing-annotations	script	Re-attach: a dimension's type from its picks, another view (mitcad#5246)
+commands.md	1	2	drawing-views	script	An auxiliary view of a Flat Pattern view (mitcad#5235)
+commands.md	1	2	sketch-geometry	script	Text on a path across the curve (mitcad#5231)
+commands.md	1	2	holes-machine-elements	script	What whole thread faces cost, in the designs test's own trace (mitcad#5000)
+commands.md	1	2	holes-machine-elements	script	A modelled thread's grooves run into its undercut (mitcad#5242)
+commands.md	1	2	sheet-metal	sonnet	Contour Roll along a path (mitcad#5243)
+commands.md	1	2	dress-ups	script	Fillet and Chamfer across a jog where a chain breaks (mitcad#5169)
+commands.md	1	2	sketch-geometry	script	Text on a path extruded, box corners checked by axis (mitcad#5260)
+commands.md	1	2	drawing-views	script	Drawing picks: the first hover at a busy corner (mitcad#5262)
+commands.md	1	2	sketch-geometry	hand	Linked Convert to Curve and Edit Convert to Curve (mitcad#4153)
+commands.md	1	2	face-features	script	Shell where an edge turns back (mitcad#5269)
+commands.md	1	2	import-export	script	STEP names in Central European and other single-byte code pages (mitcad#5274)
+commands.md	1	2	import-export	hand	Stored bodies' builds: step times in the reports, one check (mitcad#5286)
+commands.md	1	2	dress-ups	hand	Weighted tangent roundings of the valleys where tubes meet (mitcad#5074)
+commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their own (mitcad#4325)
+commands.md	1	2	sketch-constraints	hand	Auto Constrain holds every fit point tangent (mitcad#4728)
+commands.md	1	2	import-export	hand	Export Face as DXF: This face only (mitcad#5281)
+commands.md	1	2	face-features	hand	Shell: bodies with a slit hole, moved after the shell
+commands.md	1	2	drawing-views	hand	Hidden and tangent edges per body in drawing views (mitcad#5158)
+commands.md	1	3	drawing-views	hand	Shaded views and per-body edges
+commands.md	1	2	drawing-annotations	hand	Drawn rectangles edited as one (mitcad#5357)
+commands-3.md	1	2	sheet-metal	script	Convert to Sheet Metal across formed bends (mitcad#2962)
+commands-3.md	1	2	build	script	Casework
+commands-3.md	1	2	solid-features	script	Patterns of faces whose openings lie on a curved face (mitcad#3002)
+commands-3.md	1	2	face-features	script	Shell: sharp walls where four planar faces meet at a corner (mitcad#2952)
+commands-3.md	1	2	linked-designs	script	One part of a library design inserted alone (mitcad#2947)
+commands-3.md	1	2	manufacturing	script	CAM: a setup without a machine gives its error (mitcad#2891)
+commands-3.md	1	2	manufacturing	script	Copper and silkscreen of a board, kept whole (mitcad#3006)
+commands-3.md	1	2	sketch-projections	script	Projections of a part of an edge (mitcad#2921)
+commands-3.md	1	2	solid-features	script	A Join of bodies that do not touch (mitcad#2986)
+commands-3.md	1	2	manufacturing	script	CAM: the next tool selected ahead of its change (mitcad#3014)
+commands-3.md	1	2	manufacturing	script	CAM: Duplicate an operation (mitcad#3019)
+commands-3.md	1	2	sketch-geometry	sonnet	Trim, Extend and Break start from the sketch as shown (mitcad#2788)
+commands-3.md	1	2	manufacturing	script	CAM: ramp down the contour (mitcad#3017)
+commands-3.md	1	2	manufacturing	sonnet	A Contour's outlines each on its own side (mitcad#3018)
+commands-3.md	1	2	manufacturing	sonnet	Auto Bottom of a contour on picked edges (mitcad#3015)
+commands-3.md	1	2	manufacturing	script	CAM: Post Process of some of a setup's operations (mitcad#2806)
+commands-3.md	1	2	manufacturing	script	Circuit boards: zone fills with holes, and a layer that cannot be built (mitcad#3009)
+commands-3.md	1	2	manufacturing	script	CAM: the chain of an edge, Select Chain (mitcad#3013)
+commands-3.md	1	2	sketch-geometry	script	Extend to Meet starts from the sketch as shown (mitcad#3042)
+commands-3.md	1	2	holes-machine-elements	script	Inch clearance holes (mitcad#3034)
+commands-3.md	1	2	face-features	script	Draft: free-form sides, roundings in the chain, cut-outs it runs into and apexes (mitcad#2971, mitcad#2982)
+commands-3.md	1	2	face-features	script	Draft: features near the drafted faces, roundings in pieces (mitcad#3080)
+commands-3.md	1	2	holes-machine-elements	script	Inch clearance holes over 1 in (mitcad#3078)
+commands-3.md	1	2	manufacturing	sonnet	A Contour's leads and extension checked against the part (mitcad#3079)
+commands-3.md	1	2	manufacturing	sonnet	Board texts and curves, Board Options (mitcad#2847)
+commands-3.md	1	2	assemblies	script	Contact-checked drags that stay responsive (mitcad#3048)
+commands-3.md	1	2	solid-features	script	An Extrude cut's walls in sheet metal (mitcad#3088)
+commands-3.md	1	2	solid-features	script	Where a pattern's elements are (mitcad#3050)
+commands-3.md	1	2	drawing-annotations	script	ASME hole callouts on a short shoulder (mitcad#3099)
+commands-3.md	1	2	construction-measure	sonnet	Measure: a toroidal face's ring (mitcad#3101)
+commands-3.md	1	2	solid-features	sonnet	New bodies take their source's material and appearance (mitcad#3103)
+commands-3.md	1	2	dress-ups	script	A fillet's ball rolling past a narrow strip onto a face further on (mitcad#3106)
+commands-3.md	1	2	manufacturing	script	Board knockout texts, text boxes, project variables (mitcad#3141)
+commands-3.md	1	2	linked-designs	script	Faces of a linked design followed when it is read again (mitcad#3087)
+commands-3.md	1	2	sweeps-surfaces	script	Surface Loft of curves through rails (mitcad#3051)
+commands-3.md	1	2	manufacturing	script	Circuit boards: 3D model folders for variables (mitcad#3110)
+commands-3.md	1	2	manufacturing	script	Kerf Cuts
+commands-3.md	1	2	sketch-geometry	script	Blend Curve between sketch curve ends (mitcad#3116)
+commands-3.md	1	2	import-export	script	Faceted solid: common mesh faults accepted, refusals in words (mitcad#3085)
+commands-3.md	1	2	sheet-metal	script	Bend tables and unfold equations (mitcad#3122)
+commands-3.md	1	3	sheet-metal	script	`sheet_bend_table` query
+commands-3.md	1	3	sheet-metal	script	In the application
+commands-3.md	1	2	solid-features	script	Copies of patterned features take their source's material (mitcad#3158)
+commands-3.md	1	2	assemblies	script	A component's chosen color (mitcad#3134)
+commands-3.md	1	2	sheet-metal	sonnet	Contour Roll (mitcad#3126)
+commands-3.md	1	2	face-features	script	Draft: closed hollows, features at a seam, features over a rounded rim (mitcad#3115)
+commands-3.md	1	2	drawing-views	sonnet	Section hatching per body (mitcad#3135)
+commands-3.md	1	2	import-export	sonnet	Faceted solid: faces that do not close, refused in words (mitcad#3166)
+commands-3.md	1	2	app-and-agents	sonnet	Surrounding bodies (mitcad#3114)
+commands-3.md	1	2	sketch-geometry	script	Sketch conflict messages as whole messages (mitcad#3159)
+commands-3.md	1	2	sheet-metal	sonnet	Extend and Joins that stay sheet (mitcad#3117)
+commands-3.md	1	2	sketch-geometry	script	Blend Curve from the ends of model edges (mitcad#3118)
+commands-3.md	1	2	sheet-metal	script	Punch
+commands-3.md	1	2	sheet-metal	script	Sheet Parts options: picked flange sizes, corner shapes, double bend shapes, chamfer by angle (mitcad#3125)
+commands-3.md	1	2	core	script	A preview's answer from mitcad-cli run (mitcad#3152)
+commands-3.md	1	2	sweeps-surfaces	script	Surface Loft of closed sections at an angle, Keep (mitcad#3154)
+commands-3.md	1	2	linked-designs	script	Linked boards read again: the layers left out (mitcad#3161)
+commands-3.md	1	2	dress-ups	script	A chamfer running into a boss or pin standing in its band (mitcad#3164)
+commands-3.md	1	2	construction-measure	script	Check geometry (mitcad#3113)
+commands-3.md	1	2	sketch-constraints	sonnet	Radius and diameter switched in place (mitcad#3213)
+commands-3.md	1	2	parameters	script	Where Used of a parameter (mitcad#3112)
+commands-3.md	1	2	holes-machine-elements	script	Thread depth and fade (mitcad#3136)
+commands-3.md	1	2	holes-machine-elements	script	Thread undercuts from public tables (mitcad#3137)
+commands-3.md	1	2	import-export	sonnet	Export of the visible bodies (mitcad#3191)
+commands-3.md	1	2	sketch-projections	script	Deleting a projected point a curve uses
+commands-3.md	1	2	sheet-metal	script	Contour Flange on an edge (mitcad#3127)
+commands-3.md	1	2	sheet-metal	script	Bend Order (mitcad#3124)
+commands-3.md	1	2	sheet-metal	script	Face options: thickness side and Bend Edges (mitcad#3128)
+commands-3.md	1	2	sketch-geometry	script	An outward offset of the automatic face outline bounds a band (mitcad#3184)
+commands-3.md	1	2	holes-machine-elements	script	Threads query: a thread ends at its undercut (mitcad#3309)
+commands-3.md	1	2	sheet-metal	script	Corner Seam and Rip (mitcad#3123)
+commands-3.md	1	2	drawing-views	script	Moving a drawing sheet (mitcad#3187)
+commands-3.md	1	2	drawing-annotations	script	Moving a note's or a balloon's arrow (mitcad#3186)
+commands-3.md	1	2	drawing-views	sonnet	The choices of a press held still on a view (mitcad#3190)
+commands-3.md	1	2	assemblies	script	A joint origin on a point aimed along a direction (mitcad#3185)
+commands-3.md	1	2	drawing-views	sonnet	Drawing picks on edges and faces stored as splines (mitcad#3178)
+commands-3.md	1	2	solid-features	script	A Combine Cut across the components of an assembly (mitcad#3176)
+commands-3.md	1	2	sketch-geometry	script	A sketch's origin on its plane (mitcad#3204)
+commands-3.md	1	2	drawing-annotations	script	Drawing annotation colors (mitcad#3188)
+commands-3.md	1	2	manufacturing	script	Board markings: solder mask artwork, artwork-only footprints, embedded fonts (mitcad#3192)
+commands-3.md	1	2	sketch-projections	sonnet	Portions of sketch curves and profiles assembled across sketches (mitcad#3212)
+commands-3.md	1	2	parameters	script	Decimals of physical properties (mitcad#3189)
+commands-3.md	1	2	solid-features	script	Separate pieces of a body, Split Body's Separate Pieces (mitcad#3208): keep_pieces
+commands-3.md	1	2	sketch-geometry	script	Sketch offsets to both sides: Two Sides and Symmetric (mitcad#3215)
+commands-3.md	1	2	import-export	sonnet	The replay's result: matching, replaced, differing or not replayed (mitcad#3318)
+commands-3.md	1	2	sheet-metal	sonnet	Contour Roll joined to a sheet's edge (mitcad#3216)
+commands-3.md	1	2	sketch-projections	sonnet	Reference Faces and Reference Edges (mitcad#3200)
+commands-3.md	1	2	sweeps-surfaces	script	A hollow loft through two rings (mitcad#3207)
+commands-3.md	1	2	solid-features	script	Two-sided rectangular patterns (mitcad#3209)
+commands-3.md	1	2	manufacturing	script	Circuit boards: stand-ins and parts left out of the BOM (mitcad#3193)
+commands-3.md	1	2	solid-features	sonnet	Profile offsets of a solid Extrude and Revolve (mitcad#3211)
+commands-3.md	1	2	sketch-constraints	script	A line's or an arc's midpoint as a constraint's point (mitcad#3356)
+commands-3.md	1	2	import-export	script	Mesh triangles picked one by one (mitcad#3366): the mesh_triangles query
+commands-3.md	1	2	solid-features	script	Rectangular patterns to an object (mitcad#3316)
+commands-3.md	1	2	sketch-geometry	script	Sketch Fillet at elliptical arcs (mitcad#3233)
+commands-3.md	1	2	parameters	script	Parameters by model location (mitcad#3255)
+commands-3.md	1	2	drawing-annotations	sonnet	Lines and arcs that follow their snaps, and Hatch (mitcad#3323)
+commands-3.md	1	2	app-and-agents	sonnet	A conversation saved with a design (mitcad#3289)
+commands-3.md	1	2	sketch-projections	sonnet	Reference Geometry collections (mitcad#3360)
+commands-3.md	1	2	sketch-constraints	sonnet	Arc sweep dimensions (mitcad#3389)
+commands-3.md	1	2	solid-features	script	A Combine Cut of Target Bodies picked one by one (mitcad#3230)
+commands-3.md	1	2	solid-features	sonnet	Coordinate System to Coordinate System; moved feature curves (mitcad#3223)
+commands-3.md	1	2	sketch-geometry	script	Edit Offset between One Side and a pair (mitcad#3374)
+commands-3.md	1	3	holes-machine-elements	script	A modelled thread whose face no longer fits its size (mitcad#3358)
+commands-3.md	1	2	sheet-metal	script	Contour Flange's options (mitcad#3317)
+commands-3.md	1	2	sheet-metal	script	Punch: forms of components and vertices as points (mitcad#3265)
+commands-3.md	1	2	app-and-agents	sonnet	Selectable bodies and sketches (mitcad#3244)
+commands-3.md	1	2	sketch-3d	sonnet	Drawn curves follow their shape (mitcad#3181)
+commands-3.md	1	2	sheet-metal	script	A double bend's Extend: faces of different spans (mitcad#3266)
+commands-3.md	1	2	import-export	script	Survey point clouds (mitcad#3363)
+commands-3.md	1	2	import-export	sonnet	Survey point clouds: large files, boundaries and cleanup (mitcad#3434)
+commands-3.md	1	2	dress-ups	script	Chamfers and roundings reaching a boss: curved faces, rounded feet (mitcad#3267)
+commands-3.md	1	2	manufacturing	sonnet	Pocket finishing, finishing stepdowns, floor stock and Stock Contours (GitHub #1109)
+commands-3.md	1	2	manufacturing	script	Adaptive Clearing's settings (GitHub #1110)
+commands-3.md	1	2	solid-features	sonnet	Move/Copy frames in other components, offset and angle (mitcad#3432)
+commands-3.md	1	2	sketch-constraints	sonnet	Symmetry about a center point (mitcad#3394)
+commands-3.md	1	2	face-features	script	Draft: a rim left in pieces by a feature taken away (mitcad#3227)
+commands-3.md	1	2	sketch-projections	sonnet	Reference Geometry: curves picked, a lone body's STEP part (mitcad#3441)
+commands-3.md	1	2	solid-features	sonnet	Components in the patterns and Mirror (mitcad#3111)
+commands-3.md	1	2	parameters	script	Property forms (mitcad#3247)
+commands-3.md	1	2	drawing-annotations	script	Annotations scoped to the shown bodies and the edited feature (mitcad#3248)
+commands-3.md	1	2	build	sonnet	Panelize's Sheet Parts (mitcad#3337)
+commands-3.md	1	2	assemblies	script	Rigid Groups hold in Flexible occurrences (mitcad#3272)
+commands-3.md	1	2	assemblies	script	Drags start where the components are shown (mitcad#3345)
+commands-3.md	1	2	solid-features	script	Where a path pattern's run starts and bends (mitcad#3419)
+commands-3.md	1	2	dress-ups	script	A rounding with an edge far off its faces refused (mitcad#3066)
+commands-3.md	1	2	assemblies	script	Joint directions through Replace Component and re-pointing (mitcad#3388)
+commands-3.md	1	2	linked-designs	script	Save as Component: a Move/Copy frame's own references stay parametric (mitcad#3450)
+commands-3.md	1	2	app-and-agents	script	Material targets (mitcad#3365)
+commands-3.md	1	2	construction-measure	script	Construction planes, axes and points as sketch references (mitcad#3238)
+commands-3.md	1	2	core	sonnet	Fractional inch display and input (mitcad#3252)
+commands-3.md	1	2	drawing-views	script	Drawing picks take only what the view draws (mitcad#3175)
+commands-3.md	1	2	sketch-constraints	sonnet	Symmetry about a center: imports, drags and 3D sketches (mitcad#3455)
+commands-3.md	1	2	face-features	script	Move Face and Offset Face through the regions the faces enclose (mitcad#3469)
+commands-3.md	1	2	dress-ups	sonnet	Fillet and Chamfer on sheet corners away from bends (mitcad#3456)
+commands-3.md	1	2	assemblies	script	Selectable of a whole occurrence (mitcad#3292)
+commands-3.md	1	2	sketch-geometry	sonnet	Mirror holds each point once (mitcad#3491)
+commands-3.md	1	2	import-export	script	Export Drawing Pack (mitcad#3493)
+commands-3.md	1	2	sketch-3d	sonnet	3D Equation Curve (mitcad#3222)
+commands-3.md	1	2	dress-ups	script	A refused rounding ends the operation at once (mitcad#3479)
+commands-3.md	1	2	sketch-projections	sonnet	Reference Geometry curves kept through Detach (mitcad#3475)
+commands-3.md	1	2	assemblies	script	The release check covers flexible occurrences (mitcad#3473)
+commands-3.md	1	2	drawing-views	script	Drawing center line ends, section letters and Drawing settings (mitcad#3466)
+commands-3.md	1	2	sweeps-surfaces	script	Perpendicular sweeps along paths that run straight at a point (mitcad#3489)
+commands-3.md	1	2	sheet-metal	script	Bend Order on a Flat Pattern shown in the view (mitcad#3379)
+commands-3.md	1	2	sheet-metal	sonnet	Sheet Walls of Hole and Revolve cuts (mitcad#3377)
+commands-3.md	1	2	manufacturing	script	Router Edge and router bits (mitcad#2604)
+commands-3.md	1	2	assemblies	sonnet	Center between two faces, held parallel (mitcad#3495)
+commands-3.md	1	2	sheet-metal	sonnet	Contour Flange along chains and loops of edges (mitcad#3380)
+commands-3.md	1	2	drawing-views	script	Local sections of drawing views (mitcad#3519)
+commands-3.md	1	2	sketch-projections	script	Project far from the sketch's origin (mitcad#3422)
+commands-3.md	1	2	sketch-geometry	sonnet	Sketch length decimal places (mitcad#3401)
+commands-3.md	1	2	sketch-projections	sonnet	Assembly projections and Freeze Projection (mitcad#3496)
+commands-3.md	1	2	sketch-projections	sonnet	Sketch profiles of another component (mitcad#3553)
+commands-3.md	1	2	sheet-metal	sonnet	Diagonal corners, corner rounds at an arc, sheet corners by where they run (mitcad#3520)
+commands-3.md	1	2	sketch-projections	script	Project far from the origin: the application's matching and the shared paths (mitcad#3555)
+commands-3.md	1	2	assemblies	sonnet	Center held parallel: shared turns and ambiguous pairs (mitcad#3530)
+commands-3.md	1	2	linked-designs	script	A mount frame of a one-component link that comes back whole (mitcad#3480)
+commands-3.md	1	2	sheet-metal	script	Face Bend Edges: partial-width bends and several bends in one feature (mitcad#3381)
+commands-3.md	1	2	sweeps-surfaces	script	Surface extrusions of curves as drawn (mitcad#3448)
+commands-3.md	1	2	drawing-views	script	Drawing picks: hidden and tangent lines only where the view draws them (mitcad#3499)
+commands-3.md	1	2	face-features	script	Draft: free-form rims, roundings across the drafted seam, a notch in a rounding's way (mitcad#3459)
+commands-3.md	1	2	sweeps-surfaces	script	Network curves of single edges (mitcad#3534)
+commands-3.md	1	2	dress-ups	script	Chamfer and Draft refusals that say what stopped them (mitcad#3385)
+commands-3.md	1	2	sheet-metal	script	Corner Seam over bends and Rip at a picked point (mitcad#3378)
+commands-3.md	1	2	sketch-3d	script	A self-crossing 3D Equation Curve refused as a path or a rail (mitcad#3513)
+commands-3.md	1	2	sketch-3d	sonnet	Path features far from the origin (mitcad#3563)
+commands-3.md	1	2	sheet-metal	sonnet	Lips at Diagonal corners, a bend relief beside a whole edge's end, an import's blocker in the Flat Pattern (mitcad#3560)
+commands-3.md	1	2	manufacturing	script	A board's outline sketch on its plane (mitcad#3162)
+commands-3.md	1	2	manufacturing	script	A board's packages as their own features (mitcad#3516)
+commands-3.md	1	2	sheet-metal	script	Face Bend Edges: a partial-width bend that starts at the sheet's edge (mitcad#3570)
+commands-3.md	1	2	drawing-annotations	sonnet	An ordinate's placing preview (mitcad#3566)
+commands-3.md	1	2	sketch-projections	sonnet	Assembly projections: vertices, names by geometry, cycles through other designs (mitcad#3557)
+commands-3.md	1	2	core	sonnet	The features that insert, move or join picks (mitcad#3536)
+commands-3.md	1	2	sketch-3d	script	A 3D Equation Curve through a Move or a projection, and a Pipe wider than its near pass (mitcad#3579)
+commands-3.md	1	2	core	sonnet	A query's answer from mitcad-cli run (mitcad#3511)
+commands-3.md	1	2	manufacturing	script	Router Edge milling (mitcad#2604)
+commands-3.md	1	2	sketch-geometry	script	Curve loops, sketch chains and the Intersection Curve far from the origin (mitcad#3581)
+commands-3.md	1	2	drawing-annotations	sonnet	Bill of Materials editing (mitcad#3538)
+commands-3.md	1	2	drawing-views	script	Local section boundaries (mitcad#3589)
+commands-3.md	1	2	sheet-metal	script	Unfold and Refold of a curved sheet panel (mitcad#3393)
+commands-3.md	1	2	sweeps-surfaces	script	The near pass along a part of the path, and a Sweep's profile (mitcad#3590)
+commands-3.md	1	2	solid-features	script	Designs without bodies linked for their sketches and construction geometry (mitcad#3537)
+commands-3.md	1	2	app-and-agents	script	A saved conversation kept outside the project (mitcad#3472)
+commands-3.md	1	2	core	sonnet	Design presets of new and closed designs (mitcad#3547)
+commands-3.md	1	2	documents	sonnet	Releases of designs (mitcad#3548)
+commands-3.md	1	2	app-and-agents	script	A saved conversation kept outside the project: MitCad Cloud and a restore (mitcad#3620)
+commands-3.md	1	2	drawing-views	sonnet	Linked sketched local-section boundaries (mitcad#3614)
+commands-3.md	1	3	drawing-views	sonnet	Draft: a time for taking features away (mitcad#3614)
+commands-3.md	1	3	drawing-views	sonnet	Draft: the design's rounding at a notch shorter than the radius (mitcad#3614)
+commands-3.md	1	2	construction-measure	script	Construction planes moved into a component placed differently (mitcad#3413)
+commands-3.md	1	2	import-export	sonnet	Saving an assembly as a single body (mitcad#3421)
+commands-3.md	1	2	solid-features	script	Square notches rounded with a variable radius on cylinders and hollowed bodies (mitcad#3500)
+commands-3.md	1	2	manufacturing	script	Router Edge's round inside corners, profiles drawn in a sketch and library bits (mitcad#2604)
+commands-3.md	1	2	build	script	A cabinet's drawers (mitcad#2604)
+commands-3.md	1	2	build	script	Panel joints' volumes on the geometry kernel (mitcad#2604)
+commands-3.md	1	2	construction-measure	script	Curvature comb: 3D sketch curves, tightest bends, a radius limit and a reading (mitcad#3636)
+commands-3.md	1	2	drawing-views	script	Drawing picks: a round face only where the view draws it (mitcad#3615)
+commands-3.md	1	2	sketch-geometry	script	One sketch dimension label per offset distance (mitcad#3468)
+commands-3.md	1	2	sketch-geometry	script	Sketches kept shown for construction features (mitcad#3414)
+commands-3.md	1	2	linked-designs	sonnet	Geometry links between components in the timeline (mitcad#3288)
+commands-3.md	1	2	build	script	BUILD: a connector's fasteners in its holes (mitcad#3653)
+commands-3.md	1	2	build	sonnet	Rough sizes and costs in the cut list (mitcad#2604)
+commands-3.md	1	2	drawing-annotations	sonnet	A drawing dimension's text on several lines (mitcad#3664)
+commands-3.md	1	2	drawing-annotations	script	Missing balloons of a parts list (mitcad#3646)
+commands-3.md	1	2	drawing-views	script	Out-of-date views (mitcad#3649)
+commands-3.md	1	2	assemblies	sonnet	An assembly's datums and patterns of components (mitcad#3657)
+commands-3.md	1	3	assemblies	sonnet	Release a copy from its pattern
+commands-3.md	1	3	assemblies	sonnet	Freeze a datum in place
+commands-3.md	1	3	assemblies	sonnet	Editing a sub-assembly of a linked design in place
+commands-3.md	1	3	assemblies	sonnet	Where repeats belong
+commands-3.md	1	2	sketch-projections	sonnet	Sketch profiles of other components through copies, moves, saves and replacements (mitcad#3585)
+commands-3.md	1	2	drawing-views	script	Renumbering a drawing's sheets (mitcad#3650)
+commands-3.md	1	2	drawing-views	script	Duplicating drawing sheets and copying sheet items (mitcad#3651)
+commands-3.md	1	2	drawing-views	script	Drawing views oriented in their component, and linked drawing views (mitcad#3661)
+commands-3.md	1	3	drawing-views	script	Orient In: a base view's frame
+commands-3.md	1	3	drawing-views	script	Linked drawing views
+commands-3.md	1	2	app-and-agents	sonnet	A sketch shown again hides with its next consumer (mitcad#3605)
+commands-3.md	1	2	holes-machine-elements	script	A moved hole of a linked design followed (mitcad#3600)
+commands-3.md	1	2	linked-designs	sonnet	A new linked subassembly starts Flexible (mitcad#3608)
+commands-3.md	1	2	assemblies	script	Joints keep a pattern's copies in line (mitcad#3594)
+commands-3.md	1	2	solid-features	script	Copies' looks and body names of a linked design (mitcad#3623)
+commands-3.md	1	2	assemblies	script	Assembly Pose (mitcad#3494)
+commands-3.md	1	2	sketch-geometry	sonnet	New-design sketch display: lengths and angles (mitcad#3618)
+commands-3.md	1	2	sketch-geometry	sonnet	Convert to Curve (mitcad#3633)
+commands-3.md	1	2	sketch-constraints	script	Constraints and dimensions on Fit Point Spline handles (mitcad#3619)
+commands-3.md	1	2	build	sonnet	A connector's side and slot: Flip and Slot (mitcad#3654)
+commands-3.md	1	2	face-features	script	Draft about a sloped plane: sides extruded off the pull direction (mitcad#3597)
+commands-3.md	1	2	solid-features	script	A mirror's images round only the edges they have by name (mitcad#3108)
+commands-3.md	1	2	sketch-projections	sonnet	The sketch's component in the profiles query (mitcad#3642)
+commands-3.md	1	2	manufacturing	script	Adaptive Clearing's Both Ways and the Ramp settings (GitHub #1254)
+commands-3.md	1	2	assemblies	script	Drags of an occurrence whose sketch lies on another component (mitcad#3596)
+commands-3.md	1	2	linked-designs	sonnet	Linked faces followed by their names in the design, Update Link's preview and Re-attach (mitcad#3643)
+commands-3.md	1	2	app-and-agents	script	Folder eyes of copied components and of imported designs (mitcad#2966)
+commands-3.md	1	2	dress-ups	script	The natural law of a variable fillet (mitcad#3687)
+commands-3.md	1	2	build	sonnet	Wood grain in the view and edge banding (mitcad#2604)
+commands-3.md	1	2	sketch-geometry	sonnet	Guided copies and size increments of sketch rectangular patterns (mitcad#3525)
+commands-3.md	1	2	core	sonnet	An edge gone because its faces no longer meet (mitcad#3673)
+commands-3.md	1	2	manufacturing	script	Nest Parts (mitcad#3362)
+commands-3.md	1	2	solid-features	sonnet	Thin Extrude of a body face or body edges (mitcad#3535)
+commands-3.md	1	2	sketch-3d	script	Curves on faces, offset curves and plane sections (mitcad#3532)
+commands-3.md	1	2	construction-measure	sonnet	Plane Along Path's path limits in its preview (mitcad#3529)
+commands-3.md	1	2	construction-measure	script	Measure's live readout: boundary length and the click (mitcad#3551)
+commands-3.md	1	2	assemblies	script	Positions of an assembly (mitcad#3395)
+commands-3.md	1	2	sweeps-surfaces	sonnet	Extend: a setback and To Object (mitcad#3666)
+commands-3.md	1	2	dress-ups	sonnet	Convex and concave dressups meeting in a sharp corner of a face (mitcad#3385)
+commands-3.md	1	2	sketch-geometry	script	A sketch's curves in an IGES file (mitcad#3540)
+commands-3.md	1	2	manufacturing	script	Simulate's moves and readouts in `cam_toolpaths` (mitcad#3629)
+commands-3.md	1	2	app-and-agents	script	Editing comments and replies (mitcad#3549)
+commands-3.md	1	2	linked-designs	script	The items of linked documents in the import report (mitcad#3690)
+commands-3.md	1	2	build	script	Casework's hinges and drawer slides (mitcad#2604)
+commands-3.md	1	2	drawing-views	script	Shop drawings of the wooden parts (mitcad#2604)
+commands-3.md	1	2	face-features	script	Shell of a body whose last changes are modelled threads (mitcad#3703)
+commands-3.md	1	2	solid-features	script	The body colours of STEP, IGES and OBJ exports (mitcad#3677)
+commands-3.md	1	2	drawing-annotations	sonnet	A side-on radius's or diameter's value dragged along its line (mitcad#3710)
+commands-3.md	1	2	face-features	script	A draft past a feature edge along the drafted face's seam (mitcad#3724)
+commands-3.md	1	2	holes-machine-elements	sonnet	Thin nuts and insertion slots to a face (mitcad#3668)
+commands-3.md	1	2	assemblies	sonnet	Pocket Insert (mitcad#3672)
+commands-3.md	1	2	construction-measure	script	Undefined curvature in the curvature comb (mitcad#3702)
+commands-3.md	1	2	core	sonnet	Discard History (mitcad#3720)
+commands-3.md	1	2	solid-features	script	Joins and cuts across the seam of a face of revolution (mitcad#3678)
+commands-3.md	1	2	manufacturing	script	Nest Parts: Router Edge milling on each copy, linked parts (mitcad#3698)
+commands-3.md	1	2	sketch-projections	script	Exact profile measures (mitcad#3714)
+commands-3.md	1	2	sheet-metal	script	A flange's sizes in the view (mitcad#3717)
+commands-3.md	1	2	sweeps-surfaces	sonnet	Thicken hides its surfaces (mitcad#3730)
+commands-3.md	1	2	face-features	script	Shell whose wall follows a modelled thread (mitcad#3733)
+commands-3.md	1	2	sheet-metal	script	Pieces of one edge beside a partial flange (mitcad#3726)
+commands-3.md	1	2	assemblies	sonnet	Constraint rows a later Move moves off (mitcad#3727)
+commands-3.md	1	2	sheet-metal	sonnet	The warning of a cut saved before Sheet Walls (mitcad#3729)
+commands-3.md	1	2	import-export	script	The same design, the same STEP file (mitcad#3747)
+commands-3.md	1	2	import-export	sonnet	The causes of a package's partial items in plain words (mitcad#3736)
+commands-3.md	1	2	sketch-geometry	script	Reported designs of four sheet, sketch and pattern fixes (mitcad#3748)
+commands-3.md	1	2	dress-ups	script	Fillet and Chamfer on a sheet rim ending at a bend line (mitcad#3743)
+commands-3.md	1	2	face-features	script	A draft past a hole beside a spline side's closing point (mitcad#3755)
+commands-3.md	1	2	assemblies	script	Positions with flexible occurrences (mitcad#3705)
+commands-3.md	1	2	dress-ups	script	Narrow-face and cusp refusals of Fillet in its own words (mitcad#3776)
+commands-3.md	1	2	dress-ups	script	A chamfer without a tangent chain ending at its edges beside a rounded rim (mitcad#3780)
+commands-3.md	1	2	dress-ups	script	A cancel stops the wedge's second fillet wherever it is (mitcad#3813)
+commands-3.md	1	2	face-features	sonnet	Delete face closed over by the faces around (mitcad#3795)
+commands-3.md	1	2	sweeps-surfaces	script	Surface Loft rails along open sections (mitcad#3822)
+commands-3.md	1	2	printing	sonnet	Printable Circle (mitcad#3791)
+commands-3.md	1	2	core	script	Several features in one preview (mitcad#3829)
+commands-3.md	1	2	dress-ups	script	A variable fillet that tapers to zero at its ends (mitcad#3798)
+commands-3.md	1	2	sketch-projections	script	Projection Link of projected geometry, and what a projection reused (mitcad#3836)
+commands-3.md	1	2	core	sonnet	Copied features keep their names (mitcad#3831)
+commands-3.md	1	2	linked-designs	script	Skeletons with bodies linked whole: names, ids, sketches (mitcad#3800)
+commands-3.md	1	2	sketch-geometry	script	Offset across a Coincident at a projected end (mitcad#3832)
+commands-3.md	1	2	solid-features	script	Split Body's pieces by the sides of its plane (mitcad#3846)
+commands-3.md	1	2	face-features	script	Offset Face lowering a face between walls (mitcad#3852)
+commands-3.md	1	2	dress-ups	script	A variable fillet's zero end without a start vertex (mitcad#3850)
+commands-3.md	1	2	sheet-metal	script	Formed bends with trimmed ends and return folds (mitcad#3830)
+commands-3.md	1	2	solid-features	script	Combine Join without lines across flat faces (mitcad#3825)
+commands-3.md	1	2	sketch-geometry	script	Offset's refusal at an inactive Coincident (mitcad#3873)
+commands-3.md	1	2	holes-machine-elements	script	Heat-set insert holes and Hole presets (mitcad#3865)
+commands-3.md	1	2	sketch-3d	sonnet	Composite Curve (mitcad#3866)
+commands-3.md	1	2	sketch-geometry	script	Perpendicular to a spline (mitcad#3902)
+commands-3.md	1	2	dress-ups	sonnet	An open fillet or chamfer refused as the cusp where its dressups meet (mitcad#3817)
+commands-3.md	1	2	drawing-annotations	sonnet	Edge break symbols on drawing views
+commands-3.md	1	2	dress-ups	script	A chamfer past a notch's short side to the bevel of the notch's back (mitcad#3781)
+commands-3.md	1	2	assemblies	sonnet	An as-built slider along a picked line (mitcad#3856)
+commands-3.md	1	2	sketch-geometry	script	Circles tangent to derived offsets (mitcad#3847)
+commands-3.md	1	2	sheet-metal	script	One side where a flange's relief continues the outline (mitcad#3877)
+commands-3.md	1	2	linked-designs	script	A plain link that starts to bring a skeleton's sketches (mitcad#3874)
+commands-3.md	1	2	core	sonnet	Names by formulas (mitcad#3861)
+commands-3.md	1	2	sketch-geometry	script	The places of Offset's chain refusal (mitcad#3907)
+commands-3.md	1	2	drawing-views	script	A local section's depth picked on a view across it (mitcad#3854)
+commands-3.md	1	2	construction-measure	sonnet	Plane Along Path's Distance handle (mitcad#3895)
+commands-3.md	1	2	sheet-metal	script	Formed bends with holes inside them and ends off square (mitcad#3886)
+commands-3.md	1	2	construction-measure	sonnet	Symmetry Check (mitcad#3867)
+commands-3.md	1	2	assemblies	sonnet	An as-built slider's line is straight (mitcad#3914)
+commands-3.md	1	2	drawing-views	script	Pasting drawing items into another drawing or design (mitcad#3893)
+commands-3.md	1	2	face-features	script	Shell: a wall that is the body down to an opening (mitcad#3891)
+commands-3.md	1	2	sketch-geometry	script	Offset's Maintain Source Construction Mode (mitcad#3835)
+commands-3.md	1	2	sketch-constraints	sonnet	Tangent distance from a line that cuts the circle (mitcad#3901)
+commands-3.md	1	2	dress-ups	script	Setback distances per corner of a Fillet and a Chamfer (mitcad#3952)
+commands-3.md	1	2	dress-ups	script	A chamfer whose bevel consumes a short edge between converging edges (mitcad#3939)
+commands-3.md	1	2	dress-ups	script	A rounding past a wall that closes onto a corner rounding (mitcad#3936)
+commands-3.md	1	2	assemblies	script	`keep_source` for a pick of the assembly edited in place (mitcad#3928)
+commands-3.md	1	2	drawing-views	sonnet	Import Template…: a drawing template read from a file (mitcad#3855)
+commands-3.md	1	2	dress-ups	script	A rounding's end on smoothly joined swept faces (mitcad#3711)
+commands-3.md	1	2	sketch-geometry	sonnet	A sketch's own warnings in the sketch query (mitcad#3956)
+commands-3.md	1	2	sketch-geometry	script	Perpendicular to a spline at the picked place (mitcad#3946)
+commands-3.md	1	2	dress-ups	script	A rounding rolled over a rounded foot in its band (mitcad#3944)
+commands-3.md	1	2	dress-ups	script	A rounding over ribs that run on into the body (mitcad#3959)
+commands-3.md	1	2	sketch-constraints	sonnet	A full circle keeps its cap past the radius (mitcad#3971)
+commands-3.md	1	2	construction-measure	sonnet	Point at the Average of Points (mitcad#3969)
+commands-3.md	1	2	sketch-geometry	script	Sketch Chamfer at several corners at once (mitcad#3942)
+commands-3.md	1	2	linked-designs	script	Old plain links and chosen parts linked whole again take a skeleton's sketches (mitcad#3920)
+commands-3.md	1	2	drawing-views	sonnet	Offset and angled sections, section lines drawn again, arrows moved (mitcad#3954)
+commands-3.md	1	2	dress-ups	script	A chamfer whose consumed short edge lies beside a bevel starting off the face (mitcad#3965)
+commands-3.md	1	2	printing	sonnet	Split for the print bed at a plane (mitcad#3779)
+commands-3.md	1	2	dress-ups	script	G2 fillet cross-section of two quartic spans (mitcad#3878)
+commands-3.md	1	2	dress-ups	script	Fillet and Chamfer of a curved edge ending on a lower rim (mitcad#3941)
+commands-3.md	1	2	sketch-projections	sonnet	A curve touching another tangentially at a shared end (mitcad#3888)
+commands-3.md	1	2	linked-designs	script	Chosen parts of a design linked in a preset (mitcad#3958)
+commands-3.md	1	2	dress-ups	script	A chamfer whose consumed short edge's bevel meets a neighbour's only outside the face (mitcad#3983)
+commands-3.md	1	2	printing	script	Print Regions (mitcad#3837)
+commands-3.md	1	2	solid-features	sonnet	Extrude's Taper Edges (mitcad#3910)
+commands-3.md	1	2	linked-designs	script	Systems on mount frames and grid boards edge to edge (mitcad#3997)
+commands-3.md	1	2	construction-measure	script	Construction points offset from a face and at coordinates (mitcad#3953)
+commands-3.md	1	2	face-features	script	Shell: a rounding that closes up, and creases split on surfaces only (mitcad#3984)
+commands-3.md	1	2	dress-ups	sonnet	Strips beside a torus through its axis stay (mitcad#3973)
+commands-3.md	1	2	sketch-geometry	script	Offset's Constrain to Source and Geometry Type (mitcad#3860)
+commands-3.md	1	2	solid-features	script	Clone Body (mitcad#3834)
+commands-3.md	1	2	construction-measure	sonnet	Plane Lying Along Path and Plane Normal to Line (mitcad#3981)
+commands-3.md	1	2	drawing-views	script	Cross-sections beside section views (mitcad#3892)
+commands-3.md	1	2	face-features	script	Shell of threaded bodies: the stress shapes, undercuts and long threads (mitcad#3787)
+commands-3.md	1	2	import-export	script	The `.sc` import's offset outlines (mitcad#3985)
+commands-3.md	1	2	dress-ups	script	Chamfer's vertex form (mitcad#3943)
+commands-3.md	1	2	sketch-geometry	script	Sketch Rectangular Pattern's Distance Type (mitcad#3957)
+commands-3.md	1	2	solid-features	sonnet	Taper Edges of Thin Extrude and with a profile offset (mitcad#4001)
+commands-3.md	1	2	assemblies	script	The holder of a joint's picks in a linked design (mitcad#4005)
+commands-3.md	1	2	sketch-geometry	script	Hangul and other full-width text in drawing files (mitcad#4011)
+commands-3.md	1	2	assemblies	sonnet	Later solves leave rows moved off where the Move put them (mitcad#4006)
+commands-3.md	1	2	drawing-views	sonnet	Cross-sections along offset and angled lines, revolved ones narrow (mitcad#4013)
+commands-3.md	1	2	assemblies	script	Rigid groups on the parts of Flexible placements (mitcad#4009)
+commands-3.md	1	2	assemblies	script	Rigid groups across levels (mitcad#4012)
+commands-3.md	1	2	build	script	Cuts that keep a solid inside the tool, and thin walls along it (mitcad#4039)
+commands-3.md	1	2	face-features	script	Shell whose wall follows a thread over a part of its face (mitcad#4034)
+commands-3.md	1	2	solid-features	sonnet	Profile offset of a body face's extrusion (mitcad#3903)
+commands-3.md	1	2	dress-ups	script	Vertex chamfers among a pattern's features (mitcad#4022)
+commands-3.md	1	2	app-and-agents	script	Displacement maps and sets without a base colour image (mitcad#4093)
+commands-3.md	1	2	dress-ups	script	A chamfer ending where the face beside its edge narrows to nothing (mitcad#4087)
+commands-3.md	1	2	sketch-geometry	script	Sketch Chamfer and Fillet keep midpoints and equal lengths (mitcad#4086)
+commands-3.md	1	2	sketch-geometry	script	Blend Curve from open edges of surface bodies (mitcad#4096)
+commands-3.md	1	2	solid-features	script	Copy and Paste of bodies between designs (mitcad#4094)
+commands-3.md	1	2	sheet-metal	sonnet	Formed sheets with closed corners, hardware and countersinks (mitcad#4088)
+commands-3.md	1	2	assemblies	script	Joint drags that follow the pointer (mitcad#4053)
+commands-3.md	1	2	assemblies	script	Rigid groups across levels act as one (mitcad#4036)
+commands-3.md	1	2	sweeps-surfaces	script	A network of arcs and straight lines (mitcad#3898)
+commands-3.md	1	2	sketch-geometry	sonnet	Convert to Curve's options (mitcad#4133)
+commands-3.md	1	2	solid-features	script	Patterns of surface features: a surface body per copy (mitcad#4049)
+commands-3.md	1	2	holes-machine-elements	script	A cross hole's cut lines and round face on drawings (mitcad#4047)
+commands-3.md	1	2	drawing-annotations	sonnet	Dimension arrows inside or outside (mitcad#4120)
+commands-3.md	1	2	drawing-views	script	A drawing's Decimal Separator (mitcad#4118)
+commands-3.md	1	2	sketch-constraints	script	Where an edge extension's lines cross, as a dimension's point (mitcad#4117)
+commands-3.md	1	2	linked-designs	sonnet	Replace Component with a STEP, IGES or board file (mitcad#4113)
+commands-3.md	1	2	dress-ups	sonnet	Setback Corners refused by the geometry with nothing changed (mitcad#4000)
+commands-3.md	1	2	sweeps-surfaces	script	Network curves of curve features (mitcad#3909)
+commands-3.md	1	2	sketch-constraints	sonnet	Dragging an ellipse's rim (mitcad#3899)
+commands-3.md	1	2	linked-designs	script	Library textures: CC0 texture sets fetched for library looks (mitcad#4092)
+commands-3.md	1	2	drawing-views	script	Hidden edges in isometric views (mitcad#4116)
+commands-3.md	1	2	sweeps-surfaces	script	Points as a sweep's profiles (mitcad#4115)
+commands-3.md	1	2	sketch-geometry	script	A text font with Hangul in DXF and DWG files (mitcad#4020)
+commands-3.md	1	2	drawing-annotations	sonnet	Surface finish symbols on an edge's extension line, square to their edge and on the sheet (mitcad#4170)
+commands-3.md	1	2	drawing-annotations	script	A symbol's arrow on the outline clicked (mitcad#4109)
+commands-3.md	1	2	assemblies	script	Components inside a replaced board or design (mitcad#4154)
+commands-3.md	1	2	dress-ups	script	A chamfer of one of two tangent edges along a vanishing face (mitcad#4156)
+commands-3.md	1	2	solid-features	script	Patterns of a surface loft with the real kernel (mitcad#4151)
+commands-3.md	1	2	sketch-projections	script	Project and Blend Curve take open edges of surface bodies (mitcad#4138)
+commands-3.md	1	2	sketch-3d	script	Curve on Face: held ends (mitcad#4145)
+commands-3.md	1	2	sheet-metal	script	Tear bend relief, and Contour Flange's sizes in the view (mitcad#4052)
+commands-3.md	1	2	manufacturing	script	Tears on the cut sheet and in Flat Pattern views (mitcad#4188)
+commands-3.md	1	2	sheet-metal	script	A flange on edges that do not meet (mitcad#4051)
+commands-3.md	1	2	manufacturing	sonnet	2D Chamfer along a sloped edge chain (mitcad#4157)
+commands-3.md	1	2	construction-measure	sonnet	Point at Body Center of Mass (mitcad#4148)
+commands-3.md	1	2	dress-ups	script	Fillet and Chamfer of the arc between stacked offset cylinders at every size (mitcad#4108)
+commands-3.md	1	2	solid-features	sonnet	Profile offset whose grown hole reaches the outline (mitcad#4079)
+commands-3.md	1	2	drawing-views	script	Picks and drawings on components inside a replaced board or design (mitcad#4178)
+commands-3.md	1	2	construction-measure	script	Measure: a planar face's Outer and Inner boundary lengths (mitcad#4132)
+commands-3.md	1	2	import-export	script	Export Face as DXF of cylindrical and conical faces (mitcad#4131)
+commands-3.md	1	2	sketch-3d	sonnet	Curve Through Points (mitcad#4130)
+commands-3.md	1	2	sketch-3d	script	Curve on Face: ends at other components' curves (mitcad#4183)
+commands-3.md	1	2	holes-machine-elements	script	Fused nuts' mounting holes and the example panel (mitcad#4189)
+commands-3.md	1	2	sweeps-surfaces	sonnet	A loop over the edges of several bodies (mitcad#4146)
+commands-3.md	1	2	dress-ups	script	A small chamfer along edges that are not smooth enough (mitcad#4140)
+commands-3.md	1	2	solid-features	script	A Join names the bodies its union lost (mitcad#4219)
+commands-3.md	1	2	sweeps-surfaces	script	Patch and the corner patches keep their tangency at sharp turns (mitcad#4222)
+commands-3.md	1	2	drawing-annotations	sonnet	Center marks and centerlines in dashes fitted to their length (mitcad#4238)
+commands-3.md	1	2	face-features	script	Shell of a notched prism with a side of extrusion; a wall closed over an opening refused (mitcad#4257)
+commands-3.md	1	2	sketch-constraints	script	A new constraint moves the side its earlier constraints let move (mitcad#4245)
+commands-3.md	1	2	linked-designs	sonnet	Lines of linked designs read again in an edit (mitcad#4253)
+commands-3.md	1	2	assemblies	script	A design without components linked in a row says its row (mitcad#4254)
+commands-3.md	1	2	face-features	script	Delete face of a wall of a closed channel (mitcad#4226)
+commands-3.md	1	2	drawing-views	script	Snap to Grid on a drawing's sheets (mitcad#4137)
+commands-3.md	1	2	documents	sonnet	Save targets with a shared source: tests and a bound parameter in Save Component as Design (mitcad#2781)
+commands-3.md	1	2	sketch-geometry	sonnet	A projection's own point stays (mitcad#4128)
+commands-3.md	1	2	linked-designs	sonnet	A design without components linked in a row keeps its sketches (mitcad#4271)
+commands-3.md	1	2	drawing-annotations	sonnet	Snap to Grid: a new linear dimension's text on its view's grid (mitcad#4276)
+commands-3.md	1	2	face-features	script	Shell of a sweep past a tight arc's axis (mitcad#4048)
+commands-3.md	1	2	dress-ups	script	A rounding whose contact leaves its wall before the end is cut by the bottom (mitcad#4265)
+commands-3.md	1	2	dress-ups	script	A fillet carried on past its ends along the face it runs along (mitcad#4266)
+commands-3.md	1	2	manufacturing	script	CAM: Feed Height (LK4a)
+commands-3.md	1	2	drawing-views	script	Tangent Near and Tangent Far from a straight edge on drawing views (mitcad#4285)
+commands-3.md	1	2	sketch-3d	script	A 3D sketch's loop in a plane of its own (mitcad#4223)
+commands-3.md	1	2	sketch-geometry	sonnet	Trim and Extend keep a mirror's copy (mitcad#4239)
+commands-3.md	1	2	solid-features	script	A primitive on a face of another component's body (mitcad#4306)
+commands-3.md	1	2	sweeps-surfaces	sonnet	Surface Loft to a point from curves or edges; sketches on general cones and cylinders (mitcad#4290)
+commands-3.md	1	2	assemblies	script	A joint's X Offset and Y Offset (mitcad#4298)
+commands-3.md	1	2	face-features	script	Shell of a dome poking out through a slanted side (mitcad#4307)
+commands-3.md	1	2	import-export	sonnet	.sldprt and .sldasm import (mitcad#2929)
+commands-3.md	1	2	import-export	sonnet	.sldprt feature history (mitcad#2930)
+commands-3.md	1	2	import-export	sonnet	.sldasm mates as joints (mitcad#2930)
+commands-3.md	1	2	solid-features	script	A circular pattern's copies of features join their body (mitcad#2929)
+commands-3.md	1	2	dress-ups	script	A rounding rolled on past convex edges at the chain's end (mitcad#4314)
+commands-3.md	1	2	solid-features	script	Points inside and boundary distances on bodies with display meshes (mitcad#4310)
+commands-3.md	1	2	assemblies	sonnet	Center between faces across each other (mitcad#4256)
+commands-3.md	1	2	face-features	script	Shell of a prism with a side of extrusion notched through its whole height (mitcad#4259)
+commands-3.md	1	2	sketch-constraints	script	The ends of center marks and centerlines as a dimension's points (mitcad#4289)
+commands-3.md	1	2	drawing-views	sonnet	A fillet's cut in a section through its axis (mitcad#4324)
+commands-3.md	1	2	linked-designs	sonnet	Rivet nuts: library parts and the Hole's Rivet Nut (mitcad#4346)
+commands-3.md	1	2	documents	script	A design opened with its links as saved, and each step's answer of a script (mitcad#4331)
+commands-3.md	1	2	solid-features	sonnet	Profile offsets of small circles and crashes inside the offset (mitcad#4364)
+commands-3.md	1	2	solid-features	sonnet	Whole bodies of other components in an automatic cut scope (mitcad#4329)
+commands-3.md	1	2	drawing-annotations	script	Arrows that slide on a view from an angle (mitcad#4333)
+commands-3.md	1	2	manufacturing	script	CAM: a post of your own without a first move up, the first tool at its length offset's height (mitcad#4319)
+commands-3.md	1	2	sheet-metal	sonnet	Trim Walls to Bend corners; the `.f3d` round, tear and unmitred flange corners (mitcad#4385)
+commands-3.md	1	2	drawing-annotations	sonnet	Auto on the two outlines of a round face: its diameter (mitcad#4356)
+commands-3.md	1	2	sweeps-surfaces	script	Tapers, Emboss offsets and decals on general cones and cylinders (mitcad#4312)
+commands-3.md	1	2	sketch-geometry	script	Sketch text numbers as parameters (mitcad#4328)
+commands-3.md	1	2	sketch-geometry	script	Blend Curve from the ends of curve features (mitcad#4332)
+commands-3.md	1	2	drawing-views	script	A drawing's View Label Height (mitcad#4360)
+commands-3.md	1	2	app-and-agents	script	The appearances query with ids (mitcad#4367)
+commands-3.md	1	2	dress-ups	script	A rounding along an edge 0.00001 long (mitcad#4371)
+commands-3.md	1	2	assemblies	script	A pose changes no shape (mitcad#4340)
+commands-3.md	1	2	linked-designs	sonnet	The rows of chosen parts read once (mitcad#4336)
+commands-3.md	1	2	assemblies	sonnet	A new set moves only the parts on its own rows (mitcad#4315)
+commands-3.md	1	2	sketch-3d	script	Curve on Face's held ends in the preview (mitcad#4413)
+commands-3.md	1	2	drawing-views	script	Edges a detail view's circle cuts (mitcad#4411)
+commands-3.md	1	2	sketch-geometry	sonnet	QR code module size and corner as parameters (mitcad#4390)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component
+commands-3.md	1	2	sketch-projections	sonnet	A whole sketch text as one profile (mitcad#4339)
+commands-3.md	1	2	import-export	script	Mesh and CAD files over MCP (mitcad#4405)
+commands-3.md	1	2	drawing-views	script	A drawing angle's arc run on to its value (mitcad#4437)
+commands-3.md	1	2	sweeps-surfaces	script	Surface Loft's Reverse Edge Pairing and Tangent to Face (mitcad#4438)
+commands-3.md	1	2	face-features	script	Shell of a body kept inside a ball (mitcad#4426)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: Rivet nut holes (mitcad#4373)
+commands-3.md	1	2	dress-ups	script	A fillet ending where an earlier rounding rolled on past its end (mitcad#4353)
+commands-3.md	1	2	face-features	script	Offset Face past the edge of a narrowing face beside it (mitcad#4427)
+commands-3.md	1	2	face-features	script	Shell with a closed void of a flat plate notched on its top's edge (mitcad#4424)
+commands-3.md	1	2	face-features	script	Shell of a cylinder with a notch and a cross bore near its side (mitcad#4441)
+commands-3.md	1	2	face-features	script	Shell: a part whose inside wall does not meet the face it stands on left solid (mitcad#4369)
+commands-3.md	1	2	face-features	script	Shell of a body kept inside a ball: its notch, pads and bosses (mitcad#4445)
+commands-3.md	1	2	dress-ups	sonnet	A bevel across a whole strip above a rim (mitcad#4420)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: slot nut, set edit, Replace set up later (mitcad#4374)
+commands-3.md	1	2	face-features	script	Shell: small parts on a plate bounded by a long spline left solid (mitcad#4466)
+commands-3.md	1	2	solid-features	script	Patterns of faces that bound no pocket or boss say what to use (mitcad#4409)
+commands-3.md	1	2	dress-ups	sonnet	A bevel reaching exactly to a rim below a strip (mitcad#4440)
+commands-3.md	1	2	sketch-geometry	script	Where a sketch of a component placed several times was made (mitcad#4478)
+commands-3.md	1	2	sheet-metal	script	A Flange beside a Tear-relieved flange keeps the neighbour's bend whole (mitcad#4415)
+commands-3.md	1	2	face-features	script	Replace face carrying its tangent chain (mitcad#4429)
+commands-3.md	1	2	drawing-annotations	sonnet	Extension Line Gap and extension lines from a marked center (mitcad#4359)
+commands-3.md	1	2	sheet-metal	script	Bend reliefs beside a bend past its Tear slit: relieve-ends, Fold, Bend Edges (mitcad#4484)
+commands-3.md	1	2	face-features	script	Draft of an extruded side stored as a B-spline surface (mitcad#4457)
+commands-3.md	1	2	sketch-constraints	sonnet	Coincident of a point and a circle, an arc or an ellipse (mitcad#4497)
+commands-3.md	1	2	assemblies	script	Joints drawn in the view by their eyes (mitcad#4351)
+commands-3.md	1	2	holes-machine-elements	script	Custom threads with a basis, a designation and a class (mitcad#4503)
+commands-3.md	1	2	face-features	script	Rounded Shell of a dome poking out through a slanted side (mitcad#4311)
+commands-3.md	1	2	dress-ups	script	A fillet on a side cut along its seam (mitcad#4417)
+commands-3.md	1	2	face-features	script	Shell with a closed void of a notched spline plate drawn symmetric about the notch
+commands-3.md	1	2	dress-ups	script	Vertex tolerances as wide as a face of a tiny rounding or bevel (mitcad#4463)
+commands-3.md	1	2	face-features	script	Shell: a part at a corner whose inside walls have no corner to meet in left solid (mitcad#4467)
+commands-3.md	1	2	face-features	script	Shell, Rounded: what the geometry kernel cannot build fails in words (mitcad#4473)
+commands-3.md	1	2	sheet-metal	script	Formed bends whose ends are not straight, or split by a cut-out (mitcad#4514)
+commands-3.md	1	2	face-features	script	Rounded Shell outside along a concave edge that reaches the removed face (mitcad#4316)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: slots, hidden frames, the preview's move (mitcad#4533)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: a mount dissolved (mitcad#4578)
+commands-3.md	1	2	holes-machine-elements	sonnet	Thread libraries of one's own (mitcad#4520)
+commands-3.md	1	2	face-features	script	Shell: slit holes at 1000 mm, a split on a hole's floor, holes near a spline side
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: patterns, the features of a mount (mitcad#4374)
+commands-3.md	1	2	dress-ups	script	A rounding's short edge: the fillet's own, not one point (mitcad#4507)
+commands-3.md	1	2	solid-features	script	Extend Splitting Tool lengthens open sketch curves (mitcad#4509)
+commands-3.md	1	2	sketch-geometry	script	Deleting a derived offset's whole result (mitcad#4525)
+commands-3.md	1	2	face-features	script	Shell, Rounded: the wall ends at a round top crossed by a notch's back wall (mitcad#4483)
+commands-3.md	1	2	holes-machine-elements	script	A modelled thread's run-out ends short of a relief's floor (mitcad#4528)
+commands-3.md	1	2	face-features	script	Shell: a part beside a face narrower than a thousandth of a millimetre left solid (mitcad#4522)
+commands-3.md	1	2	face-features	script	Shell of a body with faces side by side on one plane (mitcad#4486)
+commands-3.md	1	2	face-features	script	Defeaturing and Draft of a body stored with every face as B-splines (mitcad#4479)
+commands-3.md	1	2	solid-features	script	Patterns of faces whose opening runs over two tangent faces (mitcad#4476)
+commands-3.md	1	2	assemblies	sonnet	A row holds as well as its solve has it (mitcad#4511)
+commands-3.md	1	2	drawing-annotations	sonnet	An angle's sector (mitcad#4500)
+commands-3.md	1	2	face-features	script	Shell, Rounded: holes narrower than the wall whose walls cross (mitcad#4517)
+commands-3.md	1	2	drawing-annotations	sonnet	Title block fields: align, label height, template properties (mitcad#4505)
+commands-3.md	1	2	face-features	script	Rounded Shell outside the whole mirrored reported design (mitcad#4384)
+commands-3.md	1	2	sweeps-surfaces	sonnet	Patterns and mirrors of a Patch or a Boundary Surface (mitcad#4557)
+commands-3.md	1	2	parameters	script	Property values that refer to other values, and linked designs' properties (mitcad#4504)
+commands-3.md	1	2	core	sonnet	Tied edges and where they were (mitcad#4547)
+commands-3.md	1	2	face-features	script	Shell, Rounded: faces narrower than the wall beside a rounded join (mitcad#4482)
+commands-3.md	1	2	holes-machine-elements	script	A thread's lines as a dimension's pick (mitcad#4573)
+commands-3.md	1	2	sketch-constraints	script	Auto Constrain and the tangent handles of fit point splines (mitcad#4567)
+commands-3.md	1	2	holes-machine-elements	script	A modelled thread's face within micrometres of its crest (mitcad#4529)
+commands-3.md	1	2	drawing-views	sonnet	Shaded views sent once, and a dragged balloon's preview (mitcad#4558)
+commands-3.md	1	2	solid-features	script	Combine › Cut with a pasted and turned cutter (mitcad#4589)
+commands-3.md	1	2	dress-ups	sonnet	A chamfer wider than a rounded corner on its chain (mitcad#4563)
+commands-3.md	1	2	drawing-annotations	sonnet	A balloon's drag preview as its drop (mitcad#4620)
+commands-3.md	1	2	drawing-views	script	A drawing's Paper Units (mitcad#4580)
+commands-3.md	1	2	assemblies	script	Free Move by values (mitcad#4583)
+commands-3.md	1	2	construction-measure	sonnet	Point Along Path reports its path limits (mitcad#4639)
+commands-3.md	1	2	construction-measure	sonnet	A construction plane's or axis's display size with its feature, and Keep Screen Size (mitcad#4634)
+commands-3.md	1	2	sheet-metal	script	Formed bends and panels split by a window, ends cut at a slant (mitcad#4602)
+commands-3.md	1	2	holes-machine-elements	script	A modelled thread cut just beyond its crest meshes closed (mitcad#4599)
+commands-3.md	1	2	sketch-constraints	script	Where two edges a view draws cross, as a dimension's point (mitcad#4626)
+commands-3.md	1	2	holes-machine-elements	script	A thread whose face does not fit it, in a drawing view (mitcad#4628)
+commands-3.md	1	2	sweeps-surfaces	script	Emboss onto several faces, New Body and New Component (mitcad#4633)
+commands-3.md	1	2	linked-designs	sonnet	Mount Component: the preview of a repeat (mitcad#4606)
+commands-3.md	1	2	sketch-constraints	sonnet	Tangent of a line and an ellipse (mitcad#4623)
+commands-3.md	1	2	drawing-views	sonnet	Shaded drawing views without their edges (mitcad#4621)
+commands-3.md	1	2	face-features	script	Draft of a swept body's ends (mitcad#4642)
+commands-3.md	1	2	sheet-metal	sonnet	Ends bevelled more than 5 degrees stay refused (mitcad#4668)
+commands-3.md	1	2	sketch-3d	script	Curve on Face across several faces (mitcad#4640)
+commands-3.md	1	2	sketch-geometry	script	Sketch dimensions from a line's or an arc's midpoint (mitcad#4587)
+commands-3.md	1	2	construction-measure	script	Measured Parameter (mitcad#4708)
+commands-3.md	1	2	sheet-metal	script	Straight sheet cut through all on both sides (mitcad#4697)
+commands-3.md	1	2	construction-measure	script	Measure: a curved face's Outer and Inner boundary lengths (mitcad#4688)
+commands-3.md	1	2	core	script	Saved explicit cut scopes read what they name (mitcad#4588)
+commands-3.md	1	2	face-features	script	Draft: a pull direction of its own, and fixed edges without a plane (mitcad#4619)
+commands-3.md	1	2	drawing-annotations	sonnet	Circles, rectangles and quadrant snaps drawn in a drawing (mitcad#4685)
+commands-3.md	1	2	solid-features	script	A rim's piece repeated on a copy's other pieces (mitcad#4715)
+commands-3.md	1	2	drawing-views	script	A Flat Pattern view's Flip (mitcad#4696)
+commands-3.md	1	2	drawing-annotations	sonnet	A drawing table's column widths, alignment, order and headers (mitcad#4704)
+commands-3.md	1	2	assemblies	script	Joints that work against each other through a rigid placement (mitcad#4701)
+commands-3.md	1	2	sheet-metal	script	Fold lines ending on relief notches (mitcad#4595)
+commands-3.md	1	2	sketch-projections	script	Project Sketch Again: a whole sketch projected brought up to date (mitcad#4678)
+commands-2.md	1	2	documents	script	Files and version history
+commands-2.md	1	3	documents	script	Design files
+commands-2.md	1	3	documents	script	Version history
+commands-2.md	1	3	documents	script	Comparison of versions
+commands-2.md	1	2	documents	script	Remote repositories
+commands-2.md	1	3	documents	script	Sync and conflicts
+commands-2.md	1	3	documents	script	Background sync
+commands-2.md	1	3	documents	script	Following a remote
+commands-2.md	1	2	documents	script	Projects
+commands-2.md	1	3	documents	script	Remove Project
+commands-2.md	1	3	documents	script	Part numbering
+commands-2.md	1	2	documents	sonnet	Folders and designs
+commands-2.md	1	3	documents	sonnet	Other files of a project
+commands-2.md	1	2	documents	script	Edit locks
+commands-2.md	1	2	documents	script	Live updates
+commands-2.md	1	3	documents	script	Topics and payloads
+commands-2.md	1	3	documents	script	Commands
+commands-2.md	1	3	documents	script	Events
+commands-2.md	1	3	documents	script	The project's id
+commands-2.md	1	2	linked-designs	sonnet	Component libraries
+commands-2.md	1	3	linked-designs	sonnet	Configuration tables
+commands-2.md	1	3	linked-designs	sonnet	Library parts
+commands-2.md	1	3	linked-designs	sonnet	Materials of inserted components (mitcad#1921)
+commands-2.md	1	3	linked-designs	sonnet	Library commands
+commands-2.md	1	3	linked-designs	sonnet	Removed sources and one clone per repository
+commands-2.md	1	3	linked-designs	sonnet	Standards and suppliers of library rows
+commands-2.md	1	3	linked-designs	sonnet	Suppliers' shops and product links
+commands-2.md	1	2	parameters	script	Configurations: options, rows and rules
+commands-2.md	1	3	parameters	script	The table
+commands-2.md	1	3	parameters	script	Open options of a closed table
+commands-2.md	1	3	parameters	script	Allowed values
+commands-2.md	1	3	parameters	script	Rules
+commands-2.md	1	3	parameters	script	The cascade
+commands-2.md	1	3	parameters	script	Commands and queries
+commands-2.md	1	2	parameters	sonnet	Options of inserted components
+commands-2.md	1	2	parameters	script	Configurations and tables
+commands-2.md	1	2	core	sonnet	Progress and cancellation
+commands-2.md	1	2	core	script	Caches
+commands-2.md	1	3	core	script	Result store
+commands-2.md	1	3	core	script	Warm opens: lazy restore and display meshes
+commands-2.md	1	3	core	script	Memory cache and diagnostics
+commands-2.md	1	2	sketch-projections	sonnet	Geometry of other components
+commands-2.md	1	3	sketch-projections	sonnet	derive
+commands-2.md	1	2	assemblies	script	Moving features into components
+commands-2.md	1	3	assemblies	script	Choosing an existing or new destination
+commands-2.md	1	2	assemblies	script	Moving an occurrence to another parent
+commands-2.md	1	2	sketch-projections	script	Autoselect profile groups
+commands-2.md	1	2	core	script	Adding to the API
+commands-2.md	1	2	sheet-metal	sonnet	Sheet rules and base Face
+commands-2.md	1	2	sheet-metal	script	Folded sheet features
+commands-2.md	1	3	sheet-metal	script	Walls of one sheet that meet (mitcad#1409)
+commands-2.md	1	3	sheet-metal	script	Corner joints of a closing flange (mitcad#1410)
+commands-2.md	1	3	sheet-metal	script	A flange's profile sketch (mitcad#1648)
+commands-2.md	1	3	sheet-metal	script	A flange along a straight run (mitcad#2117)
+commands-2.md	1	3	sheet-metal	script	A flange on several edges (mitcad#1872)
+commands-2.md	1	2	sheet-metal	script	Sheet Unfold, Refold and Flat Pattern
+commands-2.md	1	3	sheet-metal	script	Cut across bends
+commands-2.md	1	3	sheet-metal	script	Corner relief
+commands-2.md	1	3	sheet-metal	script	Corner relief at flange corners (mitcad#2342)
+commands-2.md	1	3	sheet-metal	script	A lip on the top edge of a wall (mitcad#2445)
+commands-2.md	1	3	sheet-metal	script	Flat Pattern
+commands-2.md	1	2	sheet-metal	script	Sheet-metal command UI and Flat Pattern DXF
+commands-2.md	1	3	sheet-metal	script	A Face with rules of its own
+commands-2.md	1	3	sheet-metal	script	Picks as semantic references
+commands-2.md	1	3	sheet-metal	script	The edges of stored corners (mitcad#1766)
+commands-2.md	1	3	sheet-metal	script	Sheet bodies for the browser
+commands-2.md	1	3	sheet-metal	script	Showing the Flat Pattern
+commands-2.md	1	3	sheet-metal	script	DXF export
+commands-2.md	1	3	sheet-metal	script	Bend table export
+commands-2.md	1	2	core	script	Design policy
+commands-2.md	1	2	sketch-constraints	sonnet	Equal spacing in sketches
+commands-2.md	1	2	core	sonnet	Classes of commands and queries
+commands-2.md	1	2	sketch-projections	sonnet	Body geometry in a sketch's plane
+commands-2.md	1	3	sketch-projections	sonnet	Out of the plane
+commands-2.md	1	3	sketch-projections	sonnet	Where the plane cuts the bodies (mitcad#2324)
+commands-2.md	1	2	sketch-constraints	sonnet	Angle dimensions
+commands-2.md	1	2	dress-ups	sonnet	Tangent chains
+commands-2.md	1	2	solid-features	script	Join tolerance of imported designs
+commands-2.md	1	2	solid-features	script	Cuts within the join tolerance of imported designs
+commands-2.md	1	2	solid-features	script	Joins that lose volume (mitcad#964)
+commands-2.md	1	2	solid-features	script	Combine's joins within the join tolerance; the .rvt import's tolerance
+commands-2.md	1	2	solid-features	sonnet	Extrude's automatic operation
+commands-2.md	1	2	build	script	BUILD: profile assemblies
+commands-2.md	1	3	build	script	Sources
+commands-2.md	1	3	build	script	derived_part
+commands-2.md	1	3	build	script	bound_length
+commands-2.md	1	3	build	script	Placement
+commands-2.md	2	3	build	script	Commands
+commands-2.md	1	3	build	script	Queries
+commands-2.md	1	3	build	script	Classes
+commands-2.md	1	3	build	script	Length to a face
+commands-2.md	1	3	build	script	Along sketch lines
+commands-2.md	1	3	build	script	Joint conditions
+commands-2.md	1	3	build	script	End caps
+commands-2.md	1	2	build	script	BUILD: timber construction
+commands-2.md	1	3	build	script	Library metadata the model reads
+commands-2.md	1	3	build	script	Face sides
+commands-2.md	1	3	build	script	Members by two points
+commands-2.md	1	3	build	script	Members along an edge (mitcad#1814)
+commands-2.md	1	3	build	script	edge_frame
+commands-2.md	1	3	build	script	Spacing sets
+commands-2.md	1	3	build	script	Wood fasteners
+commands-2.md	1	3	build	script	Brackets, hangers and post bases
+commands-2.md	1	3	build	script	Joinery
+commands-2.md	1	3	build	script	Sheets on a face
+commands-2.md	1	3	build	script	Lists
+commands-2.md	1	3	build	script	Profiled boards
+commands-2.md	1	3	build	script	Pickers
+commands-2.md	1	3	build	script	Frames of members (mitcad#485)
+commands-2.md	1	3	build	script	Resting, lying as the host, typed corners (mitcad#492)
+commands-2.md	2	3	build	script	Classes
+commands-2.md	1	2	sketch-projections	sonnet	Section curves in sketches
+commands-2.md	1	2	sketch-projections	script	Projecting another sketch's curves and points
+commands-2.md	1	2	core	script	Failed features in command results
+commands-2.md	1	2	core	script	Errors: message, places and detail
+commands-2.md	1	2	core	script	Errors
+commands-2.md	1	2	printing	script	Slicer keys in print values
+commands-2.md	1	2	core	script	Adding a feature in the middle of the timeline
+commands-2.md	1	2	sketch-constraints	script	Signed point dimensions
+commands-2.md	1	2	linked-designs	script	The library parts a design uses
+commands-2.md	1	2	assemblies	script	Motion studies and contact sets
+commands-2.md	1	2	sheet-metal	script	Contour Flange, Convert to Sheet Metal and Perforate
+commands-2.md	1	3	sheet-metal	script	Contour Flange
+commands-2.md	1	3	sheet-metal	script	Convert to Sheet Metal
+commands-2.md	1	4	sheet-metal	script	Cylindrical and conical faces (mitcad#2435)
+commands-2.md	1	4	sheet-metal	script	Approximate development by triangulation (mitcad#2442)
+commands-2.md	1	4	sheet-metal	script	Holes, faces cut out of their surfaces and fans in the triangulation (mitcad#2558)
+commands-2.md	1	4	sheet-metal	script	Edges meeting midway, and planes with cones in the triangulation (mitcad#2574)
+commands-2.md	1	4	sheet-metal	script	Fans in the CLI fixture, a square-to-round, and edges meeting inside a face (mitcad#2600)
+commands-2.md	1	4	sheet-metal	script	Mitred cuts and eccentric cones (mitcad#2491)
+commands-2.md	1	4	sheet-metal	script	One-body elbows and cones of several faces (mitcad#2559)
+commands-2.md	1	3	sheet-metal	script	Perforate
+commands-2.md	1	2	assemblies	script	Motion links
+commands-2.md	1	2	sweeps-surfaces	script	Boundary Fill
+commands-2.md	1	2	import-export	script	Convert Mesh
+commands-2.md	1	3	import-export	script	Faceted solid (mitcad#1082)
+commands-2.md	1	2	sweeps-surfaces	script	Patch, Stitch and Thicken
+commands-2.md	1	3	sweeps-surfaces	script	patch
+commands-2.md	1	3	sweeps-surfaces	script	stitch
+commands-2.md	1	3	sweeps-surfaces	script	thicken
+commands-2.md	1	2	sweeps-surfaces	script	Surface modelling
+commands-2.md	1	3	sweeps-surfaces	script	Surface extrude, revolve, sweep and loft
+commands-2.md	1	3	sweeps-surfaces	script	Free edges
+commands-2.md	1	3	sweeps-surfaces	script	offset_surface
+commands-2.md	1	3	sweeps-surfaces	script	ruled_surface
+commands-2.md	1	3	sweeps-surfaces	script	extend_surface
+commands-2.md	1	3	sweeps-surfaces	script	trim_surface
+commands-2.md	1	3	sweeps-surfaces	script	untrim_surface
+commands-2.md	1	3	sweeps-surfaces	script	unstitch
+commands-2.md	1	3	sweeps-surfaces	script	reverse_normal
+commands-2.md	1	3	sweeps-surfaces	script	Chains of edges
+commands-2.md	1	3	sweeps-surfaces	script	blend_surface
+commands-2.md	1	3	sweeps-surfaces	script	boundary_surface
+commands-2.md	1	3	sweeps-surfaces	script	match_surface
+commands-2.md	1	3	sweeps-surfaces	script	fair_surface
+commands-2.md	1	2	holes-machine-elements	sonnet	Plastic part features
+commands-2.md	1	3	holes-machine-elements	sonnet	plastic_rule
+commands-2.md	1	3	holes-machine-elements	sonnet	boss
+commands-2.md	1	3	holes-machine-elements	sonnet	lip, groove
+commands-2.md	1	3	holes-machine-elements	sonnet	snap_fit
+commands-2.md	1	3	holes-machine-elements	sonnet	rest
+commands-2.md	1	2	assemblies	sonnet	Body transfers
+commands-2.md	1	2	drawing-views	script	Drawings
+commands-2.md	1	2	holes-machine-elements	script	Gears
+commands-2.md	1	2	holes-machine-elements	script	Pulleys
+commands-2.md	1	2	build	script	BUILD: timber frames
+commands-2.md	1	2	build	script	BUILD: choosing and swapping fasteners
+commands-2.md	1	2	parameters	script	Properties
+commands-2.md	1	2	sketch-geometry	script	The sketch's axes and origin as entities
+commands-2.md	1	2	solid-features	script	Reorient Design
+commands-2.md	1	2	linked-designs	script	Mount frames
+commands-2.md	1	2	face-features	script	Move face
+commands-2.md	1	2	solid-features	script	Scale Pattern
+commands-2.md	1	2	printing	script	Printable bearings
+commands-2.md	1	2	holes-machine-elements	sonnet	Seats on shafts
+commands-2.md	1	2	printing	hand	Printed fit parameters
+commands-2.md	1	2	printing	script	Print analysis
+commands-2.md	1	2	app-and-agents	script	Materials
+commands-2.md	1	2	printing	script	Print settings key map
+commands-2.md	1	2	printing	sonnet	Print profiles
+commands-2.md	1	2	construction-measure	script	Measure in the design
+commands-2.md	1	2	construction-measure	sonnet	Selections by names and as entities
+commands-2.md	1	2	construction-measure	sonnet	Bounded face separation
+commands-2.md	1	2	construction-measure	script	Measure with axes
+commands-2.md	1	2	holes-machine-elements	sonnet	Placement by picked geometry
+commands-2.md	1	3	holes-machine-elements	sonnet	The `at` placement
+commands-2.md	1	3	holes-machine-elements	sonnet	Meshes and belts from placed parts
+commands-2.md	1	3	holes-machine-elements	sonnet	Gear Pair
+commands-2.md	1	3	holes-machine-elements	sonnet	Belt Drive
+commands-2.md	1	2	construction-measure	script	Measurement objects
+commands-2.md	1	2	drawing-annotations	script	Annotations
+commands-2.md	1	3	drawing-annotations	script	Datums and feature control frames
+commands-2.md	1	2	parameters	script	Parameter limits
+commands-2.md	1	2	parameters	script	Parameters as CSV
+commands-2.md	1	2	parameters	sonnet	Text parameters
+commands-2.md	1	2	parameters	sonnet	Formula assistance
+commands-2.md	1	2	printing	script	Purge volumes
+commands-2.md	1	2	core	sonnet	The reference in parts over MCP
+commands-2.md	1	2	drawing-views	script	Drawings in the design
+commands-2.md	1	2	drawing-annotations	script	Annotations on drawing views
+commands-2.md	1	2	drawing-annotations	script	Tables on drawing views
+commands-2.md	1	2	drawing-views	script	Drawing templates and revisions
+commands-2.md	1	2	drawing-views	script	Drawing defaults, sketches, patterns and turned views
+commands-2.md	1	2	sketch-constraints	sonnet	Inactive constraints and dimensions
+commands-2.md	1	2	printing	script	Print bed faces
+commands-2.md	1	2	import-export	script	Export by occurrences
+commands-2.md	1	2	printing	script	Print bed face chosen
+commands-2.md	1	2	printing	sonnet	Centered, dropped and oriented on the bed
+commands-2.md	1	2	sketch-geometry	sonnet	Copy and paste of sketch geometry
+commands-2.md	1	2	sketch-geometry	script	Redefine Sketch Plane
+commands-2.md	1	2	app-and-agents	script	Image references
+commands-2.md	1	2	core	sonnet	Bindings: values from expressions
+commands-2.md	1	2	parameters	sonnet	Tables
+commands-2.md	1	2	parameters	sonnet	Tables as CSV
+commands-2.md	1	2	core	script	Recompute workers
+commands-2.md	1	2	manufacturing	script	Cut sheets
+commands-2.md	1	2	sketch-geometry	sonnet	Rounded rectangles and fillets of several corners
+commands-2.md	1	2	sketch-geometry	sonnet	Fillets at corners of arcs
+commands-2.md	1	2	drawing-annotations	script	Annotations' look: text height, Auto colour and placement
+commands-2.md	1	2	holes-machine-elements	script	Clearance holes and recesses by screw size
+commands-2.md	1	2	drawing-annotations	sonnet	Hole callouts and the reference look
+commands-2.md	1	2	documents	script	Readers of files in the application's process
+commands-2.md	1	2	core	sonnet	Feature inputs
+commands-2.md	1	2	solid-features	script	Joins that touch only another component's body
+commands-2.md	1	2	manufacturing	sonnet	Dogbone
+commands-2.md	1	2	build	sonnet	Mortise and Tenon
+commands-2.md	1	2	sketch-constraints	script	Constraints a drawing tool adds automatically
+commands-2.md	1	2	core	sonnet	New designs in other units
+commands-2.md	1	2	parameters	sonnet	Filling a closed table
+commands-2.md	1	2	printing	sonnet	A filament's variants per printer and nozzle
+commands-2.md	1	2	core	sonnet	Notices
+commands-2.md	1	2	app-and-agents	script	Material and process notes
+commands-2.md	1	2	import-export	script	Export Face as DXF
+commands-2.md	1	2	printing	hand	Bodies that differ from their component
+commands-2.md	1	2	printing	sonnet	A filament's colour is its appearance
+commands-2.md	1	2	construction-measure	script	Center of Mass
+commands-2.md	1	2	parameters	script	Design properties
+commands-2.md	1	2	app-and-agents	script	Comments
+commands-2.md	1	2	documents	sonnet	Fields of a newer MitCad's design
+commands-2.md	1	2	manufacturing	script	A CAM section that cannot be read
+commands-2.md	1	2	drawing-annotations	script	Dimension spacing
+commands-2.md	1	2	drawing-annotations	script	Read-only BOM grouping (mitcad#1176)
+commands-2.md	1	2	printing	sonnet	A body's own print values from the Make tab
+commands-2.md	1	2	printing	script	Print plates
+commands-2.md	1	2	construction-measure	sonnet	How volumes and areas are computed (mitcad#1200)
+commands-2.md	1	2	app-and-agents	script	Material properties
+commands-2.md	1	2	core	sonnet	Auto Fix
+commands-2.md	1	2	solid-features	script	Envelope
+commands-2.md	1	3	solid-features	script	Linked components shown by their envelopes
+commands-2.md	1	2	drawing-annotations	sonnet	Dimensions chosen by their picks (mitcad#1272)
+commands-2.md	1	2	app-and-agents	sonnet	New designs from an agent: document_new
+commands-2.md	1	2	solid-features	script	Unions of many bodies and empty results (mitcad#1273)
+commands-2.md	1	2	solid-features	script	Near misses in a union of many, and cuts of bodies a micrometre apart (mitcad#1278)
+commands-2.md	1	2	assemblies	sonnet	Find Repeated Parts (mitcad#1277)
+commands-2.md	1	2	app-and-agents	sonnet	View › Show of the whole design (mitcad#1287)
+commands-2.md	1	2	assemblies	script	Ids of deleted features and occurrences after a reload (mitcad#1320)
+commands-2.md	1	2	drawing-views	script	Corners and centre lines on drawing views (mitcad#1338)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Control cages of imported Form bodies (mitcad#1365)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Forms from imported cages (mitcad#1757)
+commands-2.md	1	2	sketch-geometry	sonnet	Midpoint lines and normal arcs (mitcad#1393)
+commands-2.md	1	2	linked-designs	script	Linked designs read again while open (mitcad#1416)
+commands-2.md	1	2	drawing-views	script	The model's items in drawing views (mitcad#1406)
+commands-2.md	1	2	sketch-3d	script	Intersection Curve (mitcad#1405)
+commands-2.md	1	2	solid-features	script	Mirrors and patterns of sheet metal bodies (mitcad#1450)
+commands-2.md	1	2	printing	sonnet	Spacing beyond the brims
+commands-2.md	1	2	sketch-constraints	script	Tangent dimensions between circles
+commands-2.md	1	2	sketch-constraints	script	Tangent dimensions to the far side (mitcad#2451)
+commands-2.md	1	2	sketch-geometry	script	The closed loop of a sketch curve
+commands-2.md	1	2	drawing-views	sonnet	Line styles in drawing views (mitcad#1546)
+commands-2.md	1	2	sketch-3d	script	3D sketches: `spatial_sketch` and `sketch3d` (mitcad#1522)
+commands-2.md	1	3	sketch-3d	script	3D relations and dimensions (mitcad#1661)
+commands-2.md	1	3	sketch-3d	script	Linked references of 3D sketches (mitcad#1543)
+commands-2.md	1	3	sketch-3d	script	Points on faces of 3D sketches (mitcad#1549)
+commands-2.md	1	3	sketch-3d	script	Pipe and Sweep along 3D sketch curves (mitcad#1523)
+commands-2.md	1	3	sketch-3d	script	Fillet of 3D sketches (mitcad#1548)
+commands-2.md	1	3	sketch-3d	script	Plane-bound shapes of 3D sketches (mitcad#1550)
+commands-2.md	1	3	sketch-3d	script	Shapes and lines on a rotated plane of 3D sketches (mitcad#1661)
+commands-2.md	1	3	sketch-3d	script	Turning a planar sketch into a 3D sketch (mitcad#1544)
+commands-2.md	1	3	sketch-3d	script	Profile regions of 3D sketches (mitcad#1550)
+commands-2.md	1	3	sketch-3d	script	Turning a 3D sketch back into 2D (mitcad#1550)
+commands-2.md	1	3	sketch-3d	script	Curves of 3D sketches that grow walls and surfaces (mitcad#1550)
+commands-2.md	1	2	app-and-agents	script	Design review
+commands-2.md	1	2	core	script	Modeling hints in MCP command results
+commands-2.md	1	2	printing	sonnet	Narrow gaps between bodies printed in place
+commands-2.md	1	2	printing	script	Filament changes at print heights
+commands-2.md	1	3	printing	script	Filament changes at planes and faces
+commands-2.md	1	3	printing	script	A trial event (mitcad#1800)
+commands-2.md	1	2	drawing-views	sonnet	Pick marks as wide as their lines (mitcad#1618)
+commands-2.md	1	2	drawing-views	script	Drawing templates of one's own: sizes, images and the title block (mitcad#1625)
+commands-2.md	1	2	sketch-3d	sonnet	Copy and paste of 3D sketch geometry (mitcad#1661)
+commands-2.md	1	2	sketch-projections	sonnet	The key of a sketch's body geometry (mitcad#1646)
+commands-2.md	1	2	drawing-views	sonnet	A drawn line's own edge, the hovered body and the preview's value (mitcad#1691)
+commands-2.md	1	2	drawing-views	sonnet	A center pattern's bolt circle and center lines as picks (mitcad#1693)
+commands-2.md	1	2	dress-ups	script	A radius on a fillet seen from the side (mitcad#1694)
+commands-2.md	1	2	sketch-geometry	script	The order of a sketch's items
+commands-2.md	1	2	solid-features	script	The last feature of each body
+commands-2.md	1	2	assemblies	script	Flex (mitcad#1713)
+commands-2.md	1	3	assemblies	script	The `flex` feature
+commands-2.md	1	3	assemblies	script	Warnings, not failures
+commands-2.md	3	3	assemblies	script	Commands
+commands-2.md	2	3	assemblies	script	Queries
+commands-2.md	1	3	assemblies	script	End ports
+commands-2.md	1	3	assemblies	script	Flex types
+commands-2.md	1	3	assemblies	script	The kernel
+commands-2.md	1	2	assemblies	script	Gravity (mitcad#1713)
+commands-2.md	1	3	assemblies	script	The direction of gravity
+commands-2.md	4	3	assemblies	script	Commands
+commands-2.md	1	2	assemblies	script	Hanging cables (mitcad#1713)
+commands-2.md	1	2	manufacturing	script	CAM: setups, operations and machines
+commands-2.md	1	2	manufacturing	script	CAM: the holes of a setup's bodies (H1a)
+commands-2.md	1	2	manufacturing	script	CAM: Hole Selection on Drill (H1b)
+commands-2.md	1	2	manufacturing	script	CAM: Sort by Tool (PT3)
+commands-2.md	1	2	manufacturing	script	CAM: toolpath patterns (PT1)
+commands-2.md	1	2	manufacturing	script	CAM: stock simulation
+commands-2.md	1	2	manufacturing	script	CAM: 3-axis operations
+commands-2.md	1	2	parameters	script	A parameter's range tried on a copy
+commands-2.md	1	2	linked-designs	sonnet	Linked designs from outside the project (mitcad#1719)
+commands-2.md	1	2	sketch-geometry	script	The work steps of a sketch
+commands-2.md	1	2	app-and-agents	script	The eyes of a component's folders (mitcad#1771)
+commands-2.md	1	2	sketch-constraints	script	Show Dimensions of a sketch (mitcad#1772)
+commands-2.md	1	2	construction-measure	sonnet	Coordinate System (mitcad#1775)
+commands-2.md	1	2	sketch-3d	sonnet	Curve tools: Helix Curve, Intersection Curve of faces and bodies, Surface Helix (mitcad#1777)
+commands-2.md	1	2	sweeps-surfaces	script	Form: subdivision surfaces from a control cage: `form` and `form.*` (mitcad#1757)
+commands-2.md	1	2	app-and-agents	sonnet	The design packed for a report (mitcad#1795)
+commands-2.md	1	2	app-and-agents	script	Folders of the Bodies folder (mitcad#1802)
+commands-2.md	1	2	linked-designs	sonnet	Convert to Features (mitcad#1815)
+commands-2.md	1	2	solid-features	sonnet	Fill Cavity
+commands-2.md	1	2	face-features	script	Press Pull continued: `press_pull` and the `face_run` query (mitcad#1850)
+commands-2.md	1	2	app-and-agents	script	Line art of the design: model_render's SVG (mitcad#1736)
+commands-2.md	1	2	assemblies	script	Assembly paths
+commands-2.md	1	2	import-export	sonnet	Import reports: row statuses and the verdict (mitcad#1893)
+commands-2.md	1	2	core	sonnet	References between the entries of a command array (mitcad#1897)
+commands-2.md	1	2	core	sonnet	Point coordinates as expressions (mitcad#1897)
+commands-2.md	1	2	core	sonnet	Point coordinates as expressions in 3D sketches (mitcad#1912)
+commands-2.md	1	2	drawing-views	script	Curved outlines and extreme points on drawing views; labels moved (mitcad#1909)
+commands-2.md	1	2	drawing-annotations	sonnet	Bill of Materials kinds and the Sheet Metal list (mitcad#1980)
+commands-2.md	1	2	drawing-annotations	sonnet	BOM Structure and the Bill of Materials' views (mitcad#1985)
+commands-2.md	1	2	printing	script	Print jobs: geometry only or a print project
+commands-2.md	1	2	app-and-agents	sonnet	New content under hidden parents is shown (mitcad#1995)
+commands-2.md	1	2	sheet-metal	sonnet	Sheet process profiles (mitcad#1939)
+commands-2.md	1	3	sheet-metal	sonnet	Allowance methods
+commands-2.md	1	3	sheet-metal	sonnet	A fold's own allowance
+commands-2.md	1	3	sheet-metal	sonnet	Commands by profile
+commands-2.md	1	3	sheet-metal	sonnet	Output layers
+commands-2.md	1	3	sheet-metal	sonnet	Finger Joint
+commands-2.md	1	3	sheet-metal	sonnet	T-Nut Slot
+commands-2.md	1	3	sheet-metal	sonnet	Cut sheets: kerf compensation and nesting
+commands-2.md	1	3	sheet-metal	sonnet	Kerf bends (living hinges)
+commands-2.md	1	3	sheet-metal	sonnet	Flat Pack
+commands-2.md	1	3	sheet-metal	sonnet	Standard boxes
+commands-2.md	1	3	sheet-metal	sonnet	Die lines
+commands-2.md	1	3	sheet-metal	sonnet	Marks, profile layers and Flat Pack editing (mitcad#1939)
+commands-2.md	1	2	build	sonnet	Panelize
+commands-2.md	1	2	sketch-constraints	script	Auto Constrain of a sketch (mitcad#2019)
+commands-2.md	1	2	import-export	script	Mesh tools for reverse engineering
+commands-2.md	1	3	import-export	script	Decimate
+commands-2.md	1	3	import-export	script	Repair
+commands-2.md	1	3	import-export	script	Remove Region
+commands-2.md	1	3	import-export	script	Segment
+commands-2.md	1	3	import-export	script	Fit Surface
+commands-2.md	1	3	import-export	script	Mesh sections into sketches
+commands-2.md	1	3	import-export	script	The mesh_stats query
+commands-2.md	1	2	import-export	sonnet	Mesh tools: Smooth, Combine, Offset and Shell, Align, Plane Cut
+commands-2.md	1	3	import-export	sonnet	Smooth
+commands-2.md	1	3	import-export	sonnet	Combine
+commands-2.md	1	3	import-export	sonnet	Offset and Shell
+commands-2.md	1	3	import-export	sonnet	Align
+commands-2.md	1	3	import-export	sonnet	Plane Cut
+commands-2.md	1	2	manufacturing	script	CAM: turning on a lathe (mitcad#1869)
+commands-2.md	1	2	manufacturing	script	CAM: live tools on a lathe's C axis (mitcad#2067)
+commands-2.md	1	2	manufacturing	script	CAM: the Y axis, the B head and the sub-spindle (mitcad#2319)
+commands-2.md	1	2	build	script	BUILD: a part's automatic name (mitcad#2030)
+commands-2.md	1	2	drawing-views	script	Drawings: the dimensioning standard (mitcad#2047)
+commands-2.md	1	2	sketch-constraints	script	ASME callouts and short dimensions (mitcad#2621)
+-	1	2	sketch-constraints	hand	Adding constraints and dimensions to a sketch
+-	1	3	sketch-constraints	hand	Constraints a drawing tool adds automatically
+-	1	3	sketch-constraints	hand	Inactive constraints and dimensions
+-	1	2	sketch-constraints	hand	Kinds of sketch constraints
+-	1	3	sketch-constraints	hand	Coincident of a point and a circle, an arc or an ellipse
+-	1	3	sketch-constraints	hand	Tangent of a line and an ellipse
+-	1	3	sketch-constraints	hand	Symmetry about a center point
+-	1	3	sketch-constraints	hand	A line's or an arc's midpoint as a constraint's point
+-	1	3	sketch-constraints	hand	Constraints and dimensions on control polygon segments
+-	1	3	sketch-constraints	hand	Constraints and dimensions on Fit Point Spline handles
+-	1	2	sketch-constraints	hand	Kinds of sketch dimensions
+-	1	3	sketch-constraints	hand	Angle dimensions
+-	1	3	sketch-constraints	hand	Arc sweep dimensions
+-	1	3	sketch-constraints	hand	Signed point dimensions
+-	1	3	sketch-constraints	hand	Tangent dimensions between circles
+-	1	3	sketch-constraints	hand	Tangent dimensions to the far side
+-	1	3	sketch-constraints	hand	Tangent distance from a line that cuts the circle
+-	1	3	sketch-constraints	hand	A full circle keeps its cap past the radius
+-	1	3	sketch-constraints	hand	Radius and diameter switched in place
+-	1	2	sketch-constraints	hand	Auto Constrain of a sketch
+-	1	3	sketch-constraints	hand	Phase 1, relations
+-	1	3	sketch-constraints	hand	Phase 2, dimensions
+-	1	3	sketch-constraints	hand	Auto Constrain and fit point splines
+-	1	2	sketch-constraints	hand	Show Dimensions of a sketch
+-	1	2	sketch-geometry	hand	Dragging an ellipse's rim
+-	1	3	sketch-constraints	hand	Auto Constrain holds every fit point tangent
+commands-2.md	1	2	drawing-annotations	sonnet	ASME values past a line's end dragged from where they are (mitcad#2669)
+commands-2.md	1	2	drawing-annotations	sonnet	A drawing's own hole callouts (mitcad#2054)
+commands-2.md	1	2	app-and-agents	script	In-app tutorials (mitcad#2012)
+commands-2.md	1	2	sketch-geometry	script	Make Driven and Make Driving on a sketch dimension (mitcad#2055)
+commands-2.md	1	2	build	script	BUILD: drags and travel limits (mitcad#2088)
+commands-2.md	1	2	sketch-geometry	script	Blend Curve in a sketch (mitcad#2107)
+commands-2.md	1	2	sketch-geometry	script	Sketch blocks
+commands-2.md	1	2	assemblies	sonnet	Folders of a component's occurrences (mitcad#2103)
+commands-2.md	1	2	assemblies	script	The order of occurrences among their siblings (mitcad#2104)
+commands-2.md	1	2	assemblies	sonnet	Assembly cuts (mitcad#2131)
+commands-2.md	1	2	linked-designs	script	Linked parts of a design (mitcad#2130)
+commands-2.md	1	2	solid-features	script	A union holds every body it joins (mitcad#2053)
+commands-2.md	1	2	sketch-geometry	script	Texts in a sketch's DXF and Explode Text (mitcad#2163)
+commands-2.md	1	2	parameters	script	Parameter groups (mitcad#2180)
+commands-2.md	1	2	sketch-geometry	script	Extend to Meet in a sketch (mitcad#2178)
+commands-2.md	1	2	construction-measure	sonnet	Draft analysis
+commands-2.md	1	2	construction-measure	script	Selection sets
+commands-2.md	1	2	sketch-projections	sonnet	The outline set (mitcad#2194)
+commands-2.md	1	2	core	sonnet	Features that follow an operation change (mitcad#2185)
+commands-2.md	1	2	linked-designs	sonnet	A whole design linked with its components (mitcad#2209)
+commands-2.md	1	2	solid-features	script	A join of faces that touch themselves a period apart, and why a union fails (mitcad#2170)
+commands-2.md	1	2	sweeps-surfaces	sonnet	A loop through several sketches (mitcad#2198)
+commands-2.md	1	2	core	sonnet	Refused expressions in words (mitcad#2181)
+commands-2.md	1	2	build	script	BUILD: profiles in parallel (mitcad#2201)
+commands-2.md	1	2	printing	script	Print service check (mitcad#2214)
+commands-2.md	1	2	drawing-annotations	script	Group identical parts in the Bill of Materials' views (mitcad#2215)
+commands-2.md	1	2	build	sonnet	Cell Grid
+commands-2.md	1	2	sketch-geometry	script	A loop through several sketches: the face's edges on the curves (mitcad#2220)
+commands-2.md	1	2	sketch-geometry	script	Conic curves in a sketch (mitcad#2236)
+commands-2.md	1	2	sketch-geometry	script	Equation curves in a sketch (mitcad#2237)
+commands-2.md	1	3	sketch-geometry	script	Equation curve variables with a unit (mitcad#2264)
+commands-2.md	1	2	import-export	script	Point clouds
+commands-2.md	1	3	import-export	script	Point Cloud Deviation
+commands-2.md	1	2	import-export	script	Point cloud tools
+commands-2.md	2	3	import-export	script	Align
+commands-2.md	1	3	import-export	script	Filter
+commands-2.md	1	3	import-export	script	Reconstruct
+commands-2.md	1	2	app-and-agents	script	Decals (mitcad#2244)
+commands-2.md	1	2	documents	script	MitCad Cloud (mitcad#1957)
+commands-2.md	1	2	documents	script	MitCad Cloud: feedback (mitcad#1961)
+commands-2.md	1	2	documents	script	MitCad Cloud: the app as an identity (mitcad-cloud#36)
+commands-2.md	1	2	documents	script	MitCad Cloud: the community (mitcad#2335)
+commands-2.md	1	3	documents	script	Drafts and Insert from Community (mitcad#2360)
+commands-2.md	1	3	documents	script	Open from the Community (mitcad#2983)
+commands-2.md	1	2	documents	script	MitCad Cloud: spaces and reorganizing (mitcad#2336)
+commands-2.md	1	2	documents	script	MitCad Cloud: the activity (mitcad#2347)
+commands-2.md	1	2	documents	script	MitCad Cloud: the project card's details (mitcad#2387)
+commands-2.md	1	2	documents	script	MitCad Cloud: tags in the gallery, the trash and the service v0.7 (mitcad#2386)
+commands-2.md	1	2	documents	script	MitCad Cloud: links (mitcad#2403)
+commands-2.md	1	2	documents	script	MitCad Cloud: link hand-overs (mitcad#2460)
+commands-2.md	1	2	documents	script	MitCad Cloud: tutorial courses (mitcad#2401)
+commands-2.md	1	2	documents	script	MitCad Cloud: report kinds, the question and the vote limits (mitcad#2725)
+commands-2.md	1	2	build	script	BUILD: carriages that move together (mitcad#2274)
+commands-2.md	1	2	assemblies	script	Exploded views (mitcad#2113)
+commands-2.md	1	2	drawing-views	script	Flat Pattern views (mitcad#2280)
+commands-2.md	1	2	import-export	sonnet	URDF
+commands-2.md	1	2	import-export	script	DXF R2000 files for strict readers (mitcad#2315)
+commands-2.md	1	2	sweeps-surfaces	script	A network whose curves run on past their crossings (mitcad#2333)
+commands-2.md	1	2	linked-designs	sonnet	Edit in Place (mitcad#2321)
+commands-2.md	1	2	manufacturing	script	CAM: live tools on the sub-spindle (mitcad#2375)
+commands-2.md	1	2	manufacturing	script	CAM: the sub-spindle's body, its moving zones and a Z-only control (mitcad#2392)
+commands-2.md	1	2	drawing-annotations	script	Weld symbols on drawing views
+commands-2.md	1	2	app-and-agents	sonnet	Tutorial pages read the design (mitcad#2371)
+commands-2.md	1	2	manufacturing	script	CAM: the sub-spindle drawn in Simulate, the turret's body against it, its own profile (mitcad#2405)
+commands-2.md	1	2	manufacturing	script	CAM: the zones and the turret drawn in Simulate, the turret against the main chuck and the fixed zones (mitcad#2412)
+commands-2.md	1	2	manufacturing	script	CAM: LinuxCNC on a lathe (mitcad#2425)
+commands-2.md	1	2	solid-features	script	A join that does not reach as far as its bodies (mitcad#2384)
+commands-2.md	1	2	assemblies	script	A design of one component inserted as that component (mitcad#2429)
+commands-2.md	1	2	drawing-views	script	The drawing book (mitcad#2448)
+commands-2.md	1	2	construction-measure	script	Continuity analysis (mitcad#2521)
+commands-2.md	1	2	drawing-views	sonnet	A section limited to its line (mitcad#2479)
+commands-2.md	1	2	manufacturing	script	CAM: manual G-code in a lathe setup (mitcad#2506)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Guide curves of a loop (mitcad#2526)
+commands-2.md	1	2	manufacturing	script	CAM: Turn Finishing into undercuts (mitcad#2503)
+commands-2.md	1	2	manufacturing	script	CAM: a turning tool's insert and holder (mitcad#2502)
+commands-2.md	1	2	parameters	script	Parameters in drawings' texts (mitcad#2483)
+commands-2.md	1	2	solid-features	script	Extrude To Next
+commands-2.md	1	2	construction-measure	script	Minimum radius analysis
+commands-2.md	1	2	sketch-3d	sonnet	Isoparametric Curve (mitcad#2522)
+-	1	2	sketch-3d	hand	Feature definitions
+-	1	3	sketch-3d	hand	spatial_sketch
+-	1	4	sketch-3d	hand	Support, frame and values of a 3D sketch
+-	1	4	sketch-3d	hand	Curves, relations and dimensions of a 3D sketch
+-	1	4	sketch-3d	hand	Parameters, history and files of a 3D sketch
+-	1	4	sketch-3d	hand	A 3D sketch in the timeline and the browser
+-	1	4	sketch-3d	hand	Profile regions of a 3D sketch
+-	1	4	sketch-3d	hand	A 3D sketch's loop in a plane of its own
+-	1	4	sketch-3d	hand	Curves of a 3D sketch that grow walls and surfaces
+-	1	4	sketch-3d	hand	3D sketch curves as paths
+-	1	3	sketch-3d	hand	intersection_curve
+-	1	4	sketch-3d	hand	Two sketches' curves
+-	1	4	sketch-3d	hand	Projected Curve: sketch curves projected onto faces
+-	1	4	sketch-3d	hand	Faces and bodies that meet
+-	1	4	sketch-3d	hand	A plane's section
+-	1	3	sketch-3d	hand	helix_curve
+-	1	3	sketch-3d	hand	equation_curve
+-	1	4	sketch-3d	hand	A self-crossing equation curve as a path or a rail
+-	1	4	sketch-3d	hand	An equation curve through a Move or a projection, and a Pipe's near pass
+-	1	3	sketch-3d	hand	curve_on_face
+-	1	4	sketch-3d	hand	Curve on Face's held ends
+-	1	4	sketch-3d	hand	Curve on Face's ends at other components' curves
+-	1	4	sketch-3d	hand	Curve on Face across several faces
+-	1	4	sketch-3d	hand	Curve on Face carried through copies, moves, saves and replacements
+-	1	3	sketch-3d	hand	offset_curve
+-	1	3	sketch-3d	hand	composite_curve
+-	1	3	sketch-3d	hand	curve_through_points
+-	1	3	sketch-3d	hand	isoparametric_curve
+-	1	2	sketch-3d	hand	Curve features
+-	1	3	sketch-3d	hand	Drawn curves follow their shape
+-	1	3	sketch-3d	hand	Path features far from the origin
+-	1	2	sketch-3d	hand	3D sketch commands
+-	1	3	sketch-3d	hand	Drawing in a 3D sketch
+-	1	4	sketch-3d	hand	Coordinates written as expressions
+-	1	4	sketch-3d	hand	Shapes on a frame plane
+-	1	4	sketch-3d	hand	Shapes and lines on a rotated plane
+-	1	4	sketch-3d	hand	The application's drawing tools
+-	1	3	sketch-3d	hand	Relations and dimensions of 3D sketches
+-	1	4	sketch-3d	hand	3D relations and dimensions
+-	1	4	sketch-3d	hand	Driven dimensions of a 3D sketch
+-	1	3	sketch-3d	hand	Linked references of 3D sketches
+-	1	4	sketch-3d	hand	Sources of linked references
+-	1	4	sketch-3d	hand	Points on faces of 3D sketches
+-	1	3	sketch-3d	hand	Editing 3D sketches
+-	1	4	sketch-3d	hand	Fillet of 3D sketches
+-	1	4	sketch-3d	hand	Editing in the application
+-	1	3	sketch-3d	hand	Mirrors and patterns in a 3D sketch
+-	1	3	sketch-3d	hand	Copy and paste of 3D sketch geometry
+-	1	3	sketch-3d	hand	Turning a planar sketch into a 3D sketch
+-	1	4	sketch-3d	hand	Dimensions from a midpoint in a conversion
+-	1	3	sketch-3d	hand	Turning a 3D sketch back into 2D
+-	1	2	sketch-3d	hand	Queries
+-	1	3	sketch-3d	hand	sketch3d
+-	1	3	sketch-3d	hand	feature_curves
+commands-2.md	1	2	sheet-metal	sonnet	Lofted Flange (mitcad#2512)
+commands-2.md	1	3	sheet-metal	sonnet	Lofted Flange: holes, bends and the approximate development (mitcad#2560)
+commands-2.md	1	3	sheet-metal	sonnet	Lofted Flange: corner reliefs where bends meet in a point (mitcad#2576)
+commands-2.md	1	3	sheet-metal	sonnet	Lofted Flange: Sheet Cut, notches, Flange and Hem (mitcad#2575)
+commands-2.md	1	2	construction-measure	script	Construction sets (mitcad#2514)
+commands-2.md	1	2	construction-measure	script	Minimum distance
+commands-2.md	1	2	construction-measure	sonnet	Surface quality analyses
+commands-2.md	1	2	construction-measure	script	Curvature comb (mitcad#2520)
+commands-2.md	1	2	manufacturing	script	CAM: Turn Roughing into undercuts (mitcad#2549)
+commands-2.md	1	2	manufacturing	script	Cutting a cut sheet with a plasma torch (mitcad#2553)
+commands-2.md	1	2	solid-features	script	Extrude: the part of the profile without an end, and Replace Face onto a face of its own body
+commands-2.md	1	2	core	sonnet	Long live queries as model jobs (mitcad#2540)
+commands-2.md	1	2	sketch-projections	sonnet	Profile Boundary (mitcad#2551)
+commands-2.md	1	2	face-features	script	Move Face on the reported designs (mitcad#2568)
+commands-2.md	1	2	construction-measure	sonnet	Long analyses bounded (mitcad#2577)
+commands-2.md	1	2	holes-machine-elements	script	Gear Drive
+commands-2.md	1	2	drawing-views	sonnet	Hidden views and annotations, and the sheets' contents (mitcad#2620)
+commands-2.md	1	2	manufacturing	script	CAM: Turning limits and the spun target (mitcad#2629)
+commands-2.md	1	2	core	sonnet	The generated API reference
+commands-2.md	1	2	build	script	Wood Joint
+commands-2.md	1	2	construction-measure	script	Accessibility analysis
+commands-2.md	1	2	sweeps-surfaces	script	Midsurface
+commands-2.md	1	2	solid-features	sonnet	Weld
+commands-2.md	1	3	solid-features	sonnet	The `welds` query
+commands-2.md	1	3	solid-features	sonnet	Weld symbols from the model's welds
+commands-2.md	1	2	sweeps-surfaces	script	The face merge across a closed surface (mitcad#2623)
+commands-2.md	1	2	linked-designs	script	Replace Component (mitcad#2640)
+commands-2.md	1	2	sheet-metal	sonnet	Bead
+commands-2.md	1	2	assemblies	script	Interference checks kept in the document (mitcad#2664)
+commands-2.md	1	2	parameters	script	Typed parameters and parameter forms (mitcad#2691)
+commands-2.md	1	2	printing	hand	Split for the print bed (mitcad#2691)
+commands-2.md	1	2	solid-features	script	Table Pattern: table_pattern
+commands-2.md	1	2	holes-machine-elements	script	Shaft splines
+commands-2.md	1	2	drawing-views	script	Shaded drawing views in the bodies' colours (mitcad#2660)
+commands-2.md	1	2	sheet-metal	script	Sheet Cut to a plane (mitcad#2675)
+-	1	2	sheet-metal	hand	Sheet-metal bodies
+-	1	4	sheet-metal	hand	The folded sheet features
+-	1	4	sheet-metal	hand	Boundary references
+-	1	4	sheet-metal	hand	Bend reliefs
+-	1	4	sheet-metal	hand	Ordinary features on a sheet body
+-	1	4	sheet-metal	hand	Extrude Joins on a sheet
+-	1	4	sheet-metal	hand	Patterns, mirrors and copies of sheet bodies
+-	1	4	sheet-metal	hand	The sheet-metal command UI
+-	1	3	sheet-metal	hand	sheet_rules
+-	1	4	sheet-metal	hand	Rules: bend table and unfold equation
+-	1	3	sheet-metal	hand	sheet_face
+-	1	4	sheet-metal	hand	Face: panel slots
+-	1	4	sheet-metal	hand	Face: a changed profile
+-	1	4	sheet-metal	hand	Face: joined in a panel's plane
+-	1	4	sheet-metal	hand	Face: thickness side
+-	1	4	sheet-metal	hand	Face: Bend Edges
+-	1	4	sheet-metal	hand	Face: rules of its own
+-	1	4	sheet-metal	hand	Face: in the application
+-	1	3	sheet-metal	hand	sheet_flange
+-	1	4	sheet-metal	hand	Flange: hem forms
+-	1	4	sheet-metal	hand	Flange: walls that meet other walls
+-	1	4	sheet-metal	hand	Flange: the joint of a closing wall
+-	1	4	sheet-metal	hand	Flange: profile sketch
+-	1	4	sheet-metal	hand	Flange: a straight run and the reliefs at the edge's ends
+-	1	4	sheet-metal	hand	Flange: several edges
+-	1	4	sheet-metal	hand	Flange: corner shapes
+-	1	4	sheet-metal	hand	Flange: a lip against a wall across the edge's end
+-	1	4	sheet-metal	hand	Flange: sizes from picked geometry
+-	1	4	sheet-metal	hand	Flange: an edge in several pieces
+-	1	4	sheet-metal	hand	Flange: sizes in the view
+-	1	4	sheet-metal	hand	Flange: on a Lofted Flange's sheet
+-	1	3	sheet-metal	hand	sheet_bend
+-	1	4	sheet-metal	hand	Bend: double bend
+-	1	4	sheet-metal	hand	Bend: Extend of a double bend
+-	1	4	sheet-metal	hand	Bend: in the application and tests
+-	1	3	sheet-metal	hand	sheet_fold
+-	1	4	sheet-metal	hand	Fold: the ends of the line
+-	1	4	sheet-metal	hand	Fold: refusals
+-	1	3	sheet-metal	hand	sheet_extend
+-	1	3	sheet-metal	hand	sheet_corner_relief
+-	1	4	sheet-metal	hand	Corner Relief: the rules' relief at flange corners
+-	1	3	sheet-metal	hand	sheet_corner_chamfer
+-	1	3	sheet-metal	hand	sheet_corner_seam
+-	1	3	sheet-metal	hand	sheet_rip
+-	1	3	sheet-metal	hand	sheet_contour
+-	1	3	sheet-metal	hand	sheet_contour_flange
+-	1	4	sheet-metal	hand	Contour Flange on an edge: chains and loops of edges
+-	1	3	sheet-metal	hand	sheet_contour_roll
+-	1	4	sheet-metal	hand	Contour Roll: along a path
+-	1	4	sheet-metal	hand	Contour Roll: joined to a sheet's edge
+-	1	3	sheet-metal	hand	sheet_lofted_flange
+-	1	4	sheet-metal	hand	Lofted Flange: bends between facets
+-	1	4	sheet-metal	hand	Lofted Flange: the approximate development
+-	1	4	sheet-metal	hand	Lofted Flange: holes, cuts and notches
+-	1	3	sheet-metal	hand	sheet_cut
+-	1	4	sheet-metal	hand	Sheet Cut: a developed cut across bends
+-	1	4	sheet-metal	hand	Sheet Cut: Straight
+-	1	4	sheet-metal	hand	Sheet Cut: on a lofted flange's sheet
+-	1	4	sheet-metal	hand	Sheet Cut: To Plane
+-	1	3	sheet-metal	hand	sheet_punch
+-	1	3	sheet-metal	hand	sheet_bead
+-	1	4	sheet-metal	hand	Bead: free edges and holes
+-	1	4	sheet-metal	hand	Bead: across bends
+-	1	4	sheet-metal	hand	Bead: refusals
+-	1	3	sheet-metal	hand	sheet_perforate
+-	1	3	sheet-metal	hand	sheet_convert
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: a plate and picked bends
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: across formed bends
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: walls that meet, items set aside and countersinks
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: cylindrical and conical faces
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: mitred gores and eccentric cones
+-	1	4	sheet-metal	hand	Convert to Sheet Metal: approximate development by triangulation
+-	1	3	sheet-metal	hand	sheet_unfold
+-	1	3	sheet-metal	hand	sheet_refold
+-	1	3	sheet-metal	hand	finger_joint
+-	1	3	sheet-metal	hand	t_nut_slot
+-	1	3	sheet-metal	hand	flat_pack
+-	1	3	sheet-metal	hand	sheet_flange_profile
+-	1	3	sheet-metal	hand	set_flat_pattern
+-	1	3	sheet-metal	hand	remove_flat_pattern
+-	1	3	sheet-metal	hand	set_bend_order
+-	1	3	sheet-metal	hand	add_flat_pack
+-	1	3	sheet-metal	hand	add_standard_box
+-	1	3	sheet-metal	hand	edit_standard_box
+-	1	3	sheet-metal	hand	add_glue_flap
+-	1	3	sheet-metal	hand	nest_cut_sheet
+-	1	3	sheet-metal	hand	sheet_state
+-	1	3	sheet-metal	hand	sheet_bodies
+-	1	3	sheet-metal	hand	sheet_reference
+-	1	3	sheet-metal	hand	sheet_seam
+-	1	3	sheet-metal	hand	sheet_corner_edges
+-	1	3	sheet-metal	hand	sheet_flange_corners
+-	1	3	sheet-metal	hand	contour_roll_join
+-	1	3	sheet-metal	hand	flat_pattern
+-	1	3	sheet-metal	hand	flat_point
+-	1	3	sheet-metal	hand	bend_table
+-	1	3	sheet-metal	hand	sheet_bend_table
+-	1	3	sheet-metal	hand	sheet_process
+-	1	2	sheet-metal	hand	Sheet Walls of cuts by other features
+-	1	2	sheet-metal	hand	Flat Pattern
+-	1	3	sheet-metal	hand	Flat Pattern items
+-	1	3	sheet-metal	hand	Seen From and the drawing's frame
+-	1	3	sheet-metal	hand	Bend Order
+-	1	3	sheet-metal	hand	Bend notes and bend tables on drawings
+-	1	2	sheet-metal	hand	Sheet process profiles
+-	1	3	sheet-metal	hand	Marks and profile layers
+-	1	3	sheet-metal	hand	Kerf compensation of cut sheets
+commands-2.md	1	2	construction-measure	script	Thickness analysis
+commands-2.md	1	2	solid-features	script	A copy brings its library sources (mitcad#2676)
+commands-2.md	1	2	assemblies	script	Interference where the design places the bodies (mitcad#2685)
+commands-2.md	1	2	solid-features	script	A path pattern of one element of an earlier pattern (mitcad#2710)
+commands-2.md	1	2	linked-designs	script	Library Manager and the Community library (mitcad#2776)
+commands-2.md	1	2	manufacturing	script	Reverse Z on a lathe setup (mitcad#2763)
+commands-2.md	1	2	manufacturing	script	CAM: A limit in X on turning (mitcad#2764)
+commands-2.md	1	2	manufacturing	script	CAM: a lathe's tool change position by G30 (mitcad#2765)
+commands-2.md	1	2	holes-machine-elements	sonnet	Turn Threading from the thread table and the picked face (mitcad#2782)
+commands-2.md	1	2	dress-ups	script	Fillets and chamfers of edges with a corner inside them (mitcad#2736)
+commands-2.md	1	2	face-features	script	Move Face and Offset Face of a rib's end into the wall it joins (mitcad#2742)
+commands-2.md	1	2	drawing-views	script	Welds along curves, cosmetic beads on drawing views (mitcad#2745)
+commands-2.md	1	2	manufacturing	script	CAM: A tool without its insert at a turning limit (mitcad#2760)
+commands-2.md	1	2	manufacturing	script	CAM: Points profiles for turning (mitcad#2766)
+commands-2.md	1	2	manufacturing	script	CAM: Points profiles edited, copied and shown (mitcad#2767)
+commands-2.md	1	2	sketch-projections	sonnet	Projected curves as construction geometry (mitcad#2786)
+commands-2.md	1	2	manufacturing	script	CAM: Rest Machining from earlier operations
+commands-2.md	1	2	manufacturing	script	CAM: the Auto Bottom of an operation before it is kept (mitcad#2792)
+commands-2.md	1	2	manufacturing	script	CAM: LinuxCNC on a lathe with a remapped T word (mitcad#2804)
+commands-2.md	1	2	dress-ups	script	Rounding ends past a narrow face (mitcad#2713)
+commands-2.md	1	2	solid-features	script	A rectangular pattern of one element of an earlier pattern (mitcad#2722)
+commands-2.md	1	2	face-features	script	Delete face where the gap closes beyond the neighbours (mitcad#2715)
+commands-2.md	1	2	manufacturing	script	Circuit boards from .kicad_pcb files (mitcad#2648)
+commands-2.md	1	2	assemblies	script	Joints: return to the rest value on release (mitcad#2812)
+commands-2.md	1	2	manufacturing	script	CAM: the values of a milling operation's empty fields (mitcad#2813)
+commands-2.md	1	2	manufacturing	script	CAM: A lathe job without a model end to end (mitcad#2816)
+commands-2.md	1	2	manufacturing	script	CAM: Points profiles deleted (mitcad#2817)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Surface extrusions of 3D sketch curves out of the sketch plane (mitcad#2829)
+commands-2.md	1	2	build	script	A slot's floor rounded past a wall low over a stretch (mitcad#2697)
+commands-2.md	1	2	face-features	sonnet	Drafts about fixed edges, holes that end on their object (mitcad#2834)
+commands-2.md	1	2	sweeps-surfaces	script	Guided sweeps along a helix (mitcad#2836)
+commands-2.md	1	2	manufacturing	script	CAM: posts of your own and the changed lines of a repeat post (mitcad#2838)
+commands-2.md	1	2	app-and-agents	script	Trace Image (mitcad#2674)
+commands-2.md	1	2	solid-features	sonnet	A Combine that leaves the solid geometry unchanged (mitcad#2810)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Free edges as paths (mitcad#2820)
+commands-2.md	1	2	manufacturing	script	CAM: Adaptive Clearing's maximum engagement, no stepover (mitcad#2824)
+commands-2.md	1	2	build	script	Wood joints between placed members
+commands-2.md	1	2	manufacturing	script	CAM: a lathe tool's own offset number (mitcad#2828)
+commands-2.md	1	2	manufacturing	script	CAM: machine libraries edited in place and tool tables (mitcad#2839)
+commands-2.md	1	2	manufacturing	script	CAM: each failed operation of a Generate marked (mitcad#2841)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Surface extrusions of a 3D sketch's reference curves (mitcad#2856)
+commands-2.md	1	2	build	script	Panel joints
+commands-2.md	1	2	build	sonnet	Panels in the cut list and wood grain
+commands-2.md	1	2	manufacturing	script	CAM: Save as My Post for MillenniumOS and Estlcam, the editor's remaining fields (mitcad#2880)
+commands-2.md	1	2	holes-machine-elements	script	Gear Drive: housing, lists, edit in place and the worm drive (mitcad#2827)
+commands-2.md	1	2	solid-features	script	Cut and Intersect of overlapping bodies the kernel leaves whole (mitcad#2860)
+commands-2.md	1	2	parameters	script	Physical Properties in metric or imperial units (mitcad#2905)
+-	1	2	parameters	hand	Parameters
+-	1	3	parameters	hand	Parameter limits
+-	1	3	parameters	hand	Text parameters
+-	1	3	parameters	hand	Parameter groups
+-	1	3	parameters	hand	Typed parameters and parameter forms
+-	1	3	parameters	hand	Formula assistance
+-	1	2	parameters	hand	Parameter commands and queries
+-	1	3	parameters	hand	Move to User Parameters
+-	1	3	parameters	hand	Where Used of a parameter
+-	1	3	parameters	hand	Parameters by model location
+-	1	3	parameters	hand	A parameter's range tried on a copy
+-	1	3	parameters	hand	Parameters as CSV
+-	1	3	parameters	hand	Tables as CSV
+-	1	3	parameters	hand	Configurations and tables
+-	1	3	parameters	hand	Filling a closed table
+-	1	3	parameters	hand	Which components have options
+-	1	3	parameters	hand	Values that refer to other values
+-	1	3	parameters	hand	Linked designs' properties
+-	1	3	parameters	hand	Imports
+-	1	3	parameters	hand	Property value formats
+-	1	3	parameters	hand	Property forms
+-	1	3	parameters	hand	Design properties
+-	1	2	parameters	hand	Parameters and properties in drawings' texts
+-	1	3	parameters	hand	Parameters in drawings' texts
+-	1	3	parameters	hand	Properties in drawings' notes and texts
+-	1	2	parameters	hand	Physical Properties in metric or imperial units
+commands-2.md	1	2	sketch-geometry	script	Paste a sketch as a new sketch (mitcad#2904)
+commands-2.md	1	2	face-features	script	Shell: a face's own wall through an opening (mitcad#2914)
+commands-2.md	1	2	linked-designs	script	Purchased items of a design (mitcad#2913)
+commands-2.md	1	2	solid-features	script	A Combine cut's clearance (mitcad#2928)
+commands-2.md	1	2	printing	sonnet	A body's print orientation
+commands-2.md	1	2	build	sonnet	A body's grain direction
+-	1	3	build	hand	The cut list
+-	1	3	build	hand	Profiles in parallel
+-	1	3	build	hand	Drags and travel limits
+-	1	3	build	hand	Carriages that move together
+-	1	3	build	hand	A part's automatic name
+-	1	3	build	hand	A connector's fasteners in its holes
+-	1	3	build	hand	A connector's side and slot: Flip and Slot
+-	1	3	build	hand	Members along an edge
+-	1	3	build	hand	Frames of members
+-	1	3	build	hand	Resting, lying as the host, typed corners
+-	1	3	build	hand	A cabinet's drawers
+-	1	3	build	hand	Hinges and drawer slides
+-	1	3	build	hand	A panel's grain in the view and edge banding
+-	1	3	build	hand	Panelize's Sheet Parts
+-	1	2	build	hand	Cuts that keep a solid inside the tool, and thin walls along it
+-	1	2	build	hand	A slot's floor rounded past a wall low over a stretch
+commands-2.md	1	2	holes-machine-elements	script	Gear Drive: the crown drive and driven values kept by an edit (mitcad#2932)
+commands-2.md	1	2	linked-designs	script	Library designs of several parts (mitcad#2909)
+commands-2.md	1	2	assemblies	script	Joints inside a library design (mitcad#2911)
+commands-2.md	1	2	solid-features	script	Combine of two bodies whose walls cross through both their poles (mitcad#2934)
+commands-2.md	1	2	manufacturing	script	CAM: Haas mills on the classic control and an example machine (mitcad#2901)
+commands-2.md	1	2	solid-features	sonnet	A tiny real cut is a cut (mitcad#2969)
+commands-2.md	1	2	solid-features	script	Cuts and joins at a spline outline's closing point (mitcad#2979, mitcad#2980)
+commands-2.md	1	2	sweeps-surfaces	sonnet	Free edges as axes and along paths (mitcad#2889)
+commands-2.md	1	2	assemblies	script	Rigid Groups hold where they were made (mitcad#2946)
+commands-2.md	1	2	assemblies	script	Joints of library parts with options and between parts (mitcad#2948)
+commands-2.md	1	2	manufacturing	script	CAM: the post gate (H8)
+commands-2.md	1	2	manufacturing	script	CAM: an operation's notes (B4)
+commands-2.md	1	2	manufacturing	script	CAM: a height picked in the model (2026-12-12)
+commands-2.md	1	2	manufacturing	script	CAM: work zero on a point of the stock's box or of the model's (2026-12-12)
+-	1	3	core	hand	An edge gone because its faces no longer meet
+-	1	3	core	hand	Tied edges and where they were
+-	1	3	core	hand	Fractional inch display and input
+-	1	3	core	hand	Refused expressions in words
+-	1	4	core	hand	Recompute All
+-	1	4	core	hand	Suppressing with the dependents
+-	1	4	core	hand	Feature names are not unique
+-	1	2	core	hand	Features that follow an operation change
+-	1	2	core	hand	Copied features keep their names
+-	1	2	core	hand	Names by formulas
+-	1	2	core	hand	Discard History
+-	1	3	core	hand	Tangent chains
+-	1	3	core	hand	The features that insert, move or join picks
+-	1	2	core	hand	Long live queries as model jobs
+-	1	3	core	hand	Several features in one preview
+-	1	3	core	hand	Scripts from the timeline
+-	1	3	core	hand	A preview's answer from mitcad-cli run
+-	1	3	core	hand	A query's answer from mitcad-cli run
+-	1	3	core	hand	Several queries from one mitcad-cli run
+-	1	2	core	hand	References between the entries of a command array
+-	1	2	core	hand	Point coordinates as expressions
+-	1	2	core	hand	Point coordinates as expressions in 3D sketches
+-	1	3	core	hand	Design presets of new and closed designs
+-	1	3	core	hand	A project's design policy and own presets
+-	1	2	core	hand	Saved explicit cut scopes read what they name
+-	1	2	core	hand	Step times in the logs of slow tests
+-	1	2	documents	hand	Releases of designs
+-	1	2	documents	hand	Save targets with a shared source
+-	1	2	documents	hand	A design opened with its links as saved, and each step's answer of a script
+-	1	2	documents	hand	MitCad Cloud
+-	1	2	documents	hand	MitCad Cloud: feedback
+-	1	2	documents	hand	MitCad Cloud: the app as an identity
+-	1	2	documents	hand	MitCad Cloud: the community
+-	1	3	documents	hand	Drafts and Insert from Community
+-	1	3	documents	hand	Open from the Community
+-	1	2	documents	hand	MitCad Cloud: spaces and reorganizing
+-	1	2	documents	hand	MitCad Cloud: the activity
+-	1	2	documents	hand	MitCad Cloud: the project card's details
+-	1	2	documents	hand	MitCad Cloud: tags in the gallery and the trash
+-	1	2	documents	hand	MitCad Cloud: links
+-	1	2	documents	hand	MitCad Cloud: link hand-overs
+-	1	2	documents	hand	MitCad Cloud: tutorial courses
+-	1	2	documents	hand	MitCad Cloud: report kinds, the question and the vote limits
+-	1	2	sketch-projections	hand	Feature definitions
+-	1	3	sketch-projections	hand	reference_faces, reference_edges
+-	1	4	sketch-projections	hand	Sources of a reference
+-	1	4	sketch-projections	hand	What a reference makes
+-	1	4	sketch-projections	hand	Names of a reference's curves
+-	1	4	sketch-projections	hand	Linked and detached references
+-	1	4	sketch-projections	hand	Refusals of a reference, and sources that cannot be read
+-	1	4	sketch-projections	hand	Reference Geometry in exported files
+-	1	2	sketch-projections	hand	Profiles
+-	1	3	sketch-projections	hand	A whole sketch text as one profile
+-	1	3	sketch-projections	hand	The outline set
+-	1	3	sketch-projections	hand	Profile Boundary
+-	1	3	sketch-projections	hand	Autoselect profile groups
+-	1	3	sketch-projections	hand	Portions of sketch curves and profiles assembled across sketches
+-	1	3	sketch-projections	hand	A curve touching another tangentially at a shared end
+-	1	3	sketch-projections	hand	The sketch's component in the profiles query
+-	1	3	sketch-projections	hand	Exact profile measures
+-	1	2	sketch-projections	hand	Projections
+-	1	3	sketch-projections	hand	The face's outline as construction geometry
+-	1	3	sketch-projections	hand	Projecting another sketch's curves and points
+-	1	3	sketch-projections	hand	Section curves in sketches
+-	1	3	sketch-projections	hand	Projections of a part of an edge
+-	1	3	sketch-projections	hand	Projecting an open edge of a surface body
+-	1	3	sketch-projections	hand	Projected curves as construction geometry
+-	1	3	sketch-projections	hand	Deleting a projected point a curve uses
+-	1	3	sketch-projections	hand	Projection Link of projected geometry, and what a projection reused
+-	1	3	sketch-projections	hand	Project Sketch Again
+-	1	3	sketch-projections	hand	Project far from the sketch's origin
+-	1	4	sketch-projections	hand	The application's matching and the Intersection Curve far from the origin
+-	1	3	sketch-projections	hand	Sketch profiles of another component
+-	1	4	sketch-projections	hand	Profile links through copies, moves, saves and replacements
+-	1	3	sketch-projections	hand	Assembly projections and Freeze Projection
+-	1	4	sketch-projections	hand	The assembly's names, found by geometry
+-	1	4	sketch-projections	hand	Circular references through other designs
+-	1	3	sketch-projections	hand	Where the plane cuts the bodies
+-	1	3	sketch-projections	hand	The key of a sketch's body geometry
+-	1	2	sketch-geometry	hand	Feature definitions
+-	1	4	sketch-geometry	hand	Plane, origin and frame of a sketch
+-	1	4	sketch-geometry	hand	Points and curves of a sketch
+-	1	4	sketch-geometry	hand	Constraints of a sketch
+-	1	4	sketch-geometry	hand	Dimensions of a sketch
+-	1	4	sketch-geometry	hand	Projections stored in a sketch
+-	1	4	sketch-geometry	hand	Texts of a sketch
+-	1	4	sketch-geometry	hand	Patterns of a sketch
+-	1	4	sketch-geometry	hand	Offsets of a sketch
+-	1	4	sketch-geometry	hand	Other stored lists of a sketch
+-	1	3	sketch-geometry	hand	Evaluation and profile regions of a sketch
+-	1	3	sketch-geometry	hand	The sketch's axes and origin as entities
+-	1	3	sketch-geometry	hand	The order of a sketch's items
+-	1	3	sketch-geometry	hand	The work steps of a sketch
+-	1	3	sketch-geometry	hand	The closed loop of a sketch curve
+-	1	3	sketch-geometry	hand	Sketch curves in loops and chains far from the origin
+-	1	3	sketch-geometry	hand	A loop through several sketches
+-	1	3	sketch-geometry	hand	Sketch length decimal places
+-	1	3	sketch-geometry	hand	Sketches kept shown for construction features
+-	1	3	sketch-geometry	hand	A sketch edit's rolled-back results held
+-	1	3	sketch-geometry	hand	A sketch's curves in an IGES file
+-	1	3	sketch-geometry	hand	Reported designs of sketch, sheet and pattern edits
+-	1	3	sketch-geometry	hand	blend_curve
+-	1	4	sketch-geometry	hand	Blend Curve from the ends of model edges
+-	1	4	sketch-geometry	hand	Blend Curve from open edges of surface bodies
+-	1	4	sketch-geometry	hand	Blend Curve from the ends of curve features
+-	1	3	sketch-geometry	hand	A sketch's origin on its plane
+-	1	3	sketch-geometry	hand	Redefine Sketch Plane
+-	1	3	sketch-geometry	hand	Where a sketch of a component placed several times was made
+-	1	3	sketch-geometry	hand	Sketch texts and QR codes
+-	1	4	sketch-geometry	hand	Text numbers as parameters
+-	1	4	sketch-geometry	hand	QR codes
+-	1	4	sketch-geometry	hand	Text on a path across the curve
+-	1	4	sketch-geometry	hand	Explode Text
+-	1	3	sketch-geometry	hand	Texts in exported files
+-	1	3	sketch-geometry	hand	Midpoint lines and normal arcs
+-	1	3	sketch-geometry	hand	Sketch splines the geometry kernel cannot build
+-	1	3	sketch-geometry	hand	Conic curves in a sketch
+-	1	3	sketch-geometry	hand	Equation curves in a sketch
+-	1	4	sketch-geometry	hand	Equation curve variables with a unit
+-	1	3	sketch-geometry	hand	Perpendicular to a spline
+-	1	4	sketch-geometry	hand	Perpendicular to a spline at the picked place
+-	1	3	sketch-geometry	hand	Sketch conflict messages as whole messages
+-	1	3	sketch-geometry	hand	Sketch dimensions from a line's or an arc's midpoint
+-	1	3	sketch-geometry	hand	Make Driven and Make Driving on a sketch dimension
+-	1	3	sketch-geometry	hand	Partly implied and redundant constraints
+-	1	3	sketch-geometry	hand	Trim, Extend and Break
+-	1	4	sketch-geometry	hand	Starting from the sketch as shown
+-	1	4	sketch-geometry	hand	Trim and Extend keep a mirror's copy
+-	1	4	sketch-geometry	hand	Break and Split at Point
+-	1	3	sketch-geometry	hand	Extend to Meet in a sketch
+-	1	3	sketch-geometry	hand	Sketch Fillet
+-	1	4	sketch-geometry	hand	Rounded rectangles and fillets of several corners
+-	1	4	sketch-geometry	hand	Fillets at corners of arcs
+-	1	4	sketch-geometry	hand	Sketch Fillet at elliptical arcs
+-	1	3	sketch-geometry	hand	Sketch Chamfer
+-	1	4	sketch-geometry	hand	Sketch Chamfer at several corners at once
+-	1	3	sketch-geometry	hand	Sketch Chamfer and Fillet keep midpoints and equal lengths
+-	1	3	sketch-geometry	hand	Moving and copying sketch geometry
+-	1	4	sketch-geometry	hand	Rotating sketch geometry
+-	1	4	sketch-geometry	hand	Holding moved geometry where it was dropped
+-	1	4	sketch-geometry	hand	Moving and copying texts
+-	1	3	sketch-geometry	hand	Mirror holds each point once
+-	1	3	sketch-geometry	hand	Sketch patterns
+-	1	4	sketch-geometry	hand	Guided copies and size increments of sketch rectangular patterns
+-	1	4	sketch-geometry	hand	Sketch Rectangular Pattern's Distance Type
+-	1	3	sketch-geometry	hand	Copy and paste of sketch geometry
+-	1	3	sketch-geometry	hand	Paste a sketch as a new sketch
+-	1	3	sketch-geometry	hand	Sketch offsets
+-	1	4	sketch-geometry	hand	Offset chains
+-	1	4	sketch-geometry	hand	Rounded corners of offsets
+-	1	4	sketch-geometry	hand	Sketch offsets to both sides
+-	1	4	sketch-geometry	hand	Edit Offset between One Side and a pair
+-	1	4	sketch-geometry	hand	Offset's Maintain Source Construction Mode
+-	1	4	sketch-geometry	hand	Offset's Constrain to Source and Geometry Type
+-	1	4	sketch-geometry	hand	An outward offset of the automatic face outline bounds a band
+-	1	4	sketch-geometry	hand	One sketch dimension label per offset distance
+-	1	4	sketch-geometry	hand	Circles tangent to derived offsets
+-	1	4	sketch-geometry	hand	Deleting a derived offset's whole result
+-	1	3	sketch-geometry	hand	Blend Curve in a sketch
+-	1	3	sketch-geometry	hand	Convert to Curve
+-	1	3	sketch-geometry	hand	Linked Convert to Curve and Edit Convert to Curve
+-	1	3	sketch-geometry	hand	A projection's own point stays
+-	1	3	sketch-geometry	hand	Sketch blocks
+-	1	2	sketch-geometry	hand	Sketch queries
+-	1	3	sketch-geometry	hand	The sketch query
+-	1	4	sketch-geometry	hand	A sketch's own warnings
+-	1	3	sketch-geometry	hand	Constraint commands in sketch-constraints.md
+-	1	2	sketch-geometry	hand	Sketch-wide behaviour
+-	1	4	construction-measure	hand	Geometry of other components
+-	1	4	construction-measure	hand	How the references read edges and faces
+-	1	4	construction-measure	hand	Paths
+-	1	4	construction-measure	hand	Plane Lying Along Path and Plane Normal to Line
+-	1	4	construction-measure	hand	Point at the Average of Points
+-	1	4	construction-measure	hand	Point at Body Center of Mass
+-	1	4	construction-measure	hand	Points offset from a face and at coordinates
+-	1	4	construction-measure	hand	Path limits in the preview
+-	1	4	construction-measure	hand	Display size and Keep Screen Size
+-	1	4	construction-measure	hand	Construction planes, axes and points as sketch references
+-	1	4	construction-measure	hand	Construction planes moved into a component placed differently
+-	1	3	construction-measure	hand	coordinate_system
+-	1	4	construction-measure	hand	Exports in a frame
+-	1	3	construction-measure	hand	measured_parameter
+-	1	2	construction-measure	hand	Construction sets
+-	1	2	construction-measure	hand	Datum queries: datums and datum
+-	1	2	construction-measure	hand	Measure
+-	1	3	construction-measure	hand	Selections by names and as entities
+-	1	3	construction-measure	hand	Measure in the design
+-	1	3	construction-measure	hand	Measure in an exploded view
+-	1	3	construction-measure	hand	Measure with axes
+-	1	3	construction-measure	hand	Boundary lengths of a face
+-	1	3	construction-measure	hand	A sheet body's Flat Pattern boundary
+-	1	3	construction-measure	hand	A toroidal face's ring
+-	1	3	construction-measure	hand	Where a pick was clicked
+-	1	3	construction-measure	hand	Bounded face separation
+-	1	2	construction-measure	hand	Physical Properties
+-	1	3	construction-measure	hand	Placed bodies, boxes and topology
+-	1	3	construction-measure	hand	Units, decimals and material values
+-	1	3	construction-measure	hand	Volume, Area and Mass of a component
+-	1	3	construction-measure	hand	How volumes and areas are computed
+-	1	2	construction-measure	hand	Analyses
+-	1	2	construction-measure	hand	Section Analysis
+-	1	3	construction-measure	hand	section_plane
+-	1	3	construction-measure	hand	A section through a pick
+-	1	3	construction-measure	hand	The section query and the shapes
+-	1	3	construction-measure	hand	Section Analysis of many bodies
+-	1	3	construction-measure	hand	Section Analysis off the UI thread
+-	1	3	construction-measure	hand	Section Analysis over a feature preview
+-	1	3	construction-measure	hand	Section Analysis past every body
+-	1	2	construction-measure	hand	Symmetry Check
+-	1	2	construction-measure	hand	Curvature comb
+-	1	2	construction-measure	hand	Interference
+-	1	3	construction-measure	hand	Interference checks kept in the document
+-	1	2	construction-measure	hand	Continuity analysis
+-	1	2	construction-measure	hand	Check geometry
+-	1	2	construction-measure	hand	Comparison of bodies by their surfaces
+-	1	2	construction-measure	hand	Cancelling long analyses
+-	1	2	solid-features	hand	Feature definitions
+-	1	4	solid-features	hand	Extrude's start and extents
+-	1	4	solid-features	hand	Extrude To Next
+-	1	4	solid-features	hand	A part of the profile without an end
+-	1	4	solid-features	hand	Extrude's tapers
+-	1	4	solid-features	hand	Extrude's Taper Edges
+-	1	4	solid-features	hand	A direction of its own
+-	1	4	solid-features	hand	A body face as the profile
+-	1	4	solid-features	hand	Body edges as the profile of Extrude and Revolve
+-	1	4	solid-features	hand	Thin Extrude walls
+-	1	4	solid-features	hand	Profile offsets of a solid Extrude and Revolve
+-	1	4	solid-features	hand	An Extrude cut's walls in sheet metal
+-	1	4	solid-features	hand	Joins in a wall's plane beside another wall
+-	1	4	solid-features	hand	Extrude's faces
+-	1	4	solid-features	hand	Extrude's operations
+-	1	4	solid-features	hand	Extrude's automatic operation
+-	1	4	solid-features	hand	Mirrors and patterns of a scoped cut
+-	1	4	solid-features	hand	Whole bodies of other components in an automatic cut scope
+-	1	3	solid-features	hand	Implementation of extrude
+-	1	4	solid-features	hand	Implementation of revolve
+-	1	4	solid-features	hand	rectangular_pattern
+-	1	4	solid-features	hand	circular_pattern
+-	1	4	solid-features	hand	path_pattern
+-	1	4	solid-features	hand	table_pattern
+-	1	4	solid-features	hand	scale_pattern
+-	1	4	solid-features	hand	pattern_at_points
+-	1	4	solid-features	hand	Copies that add nothing
+-	1	4	solid-features	hand	Optimized copies of the faces
+-	1	4	solid-features	hand	Identical copies built once
+-	1	4	solid-features	hand	Where a pattern's elements are
+-	1	4	solid-features	hand	Patterns of faces
+-	1	4	solid-features	hand	Patterns of surface features
+-	1	3	solid-features	hand	Pattern increments, boundary and overrides
+-	1	3	solid-features	hand	Patterns of components
+-	1	3	solid-features	hand	Mirrors and patterns of sheet metal bodies
+-	1	3	solid-features	hand	Implementation of the patterns
+-	1	4	solid-features	hand	Mirrored features rebuilt at their image
+-	1	4	solid-features	hand	Images joined to a nearly symmetric body
+-	1	4	solid-features	hand	Fillets and chamfers of a mirror's images
+-	1	4	solid-features	hand	Mirror of components about the centre of their contents
+-	1	4	solid-features	hand	Implementation of mirror
+-	1	3	solid-features	hand	move
+-	1	4	solid-features	hand	Motions of a move
+-	1	4	solid-features	hand	Point to Point along one axis
+-	1	4	solid-features	hand	Points and axes picked in other components
+-	1	4	solid-features	hand	Coordinate System to Coordinate System
+-	1	4	solid-features	hand	Free move by values and its pivot
+-	1	4	solid-features	hand	Moved feature curves
+-	1	4	solid-features	hand	What a move's preview reports
+-	1	4	solid-features	hand	Implementation of move
+-	1	3	solid-features	hand	align
+-	1	3	solid-features	hand	scale
+-	1	3	solid-features	hand	move_occurrence
+-	1	4	solid-features	hand	Tools in other components
+-	1	4	solid-features	hand	A Combine that leaves the solid geometry unchanged
+-	1	4	solid-features	hand	A Combine cut's clearance
+-	1	4	solid-features	hand	A Combine Cut across the components of an assembly
+-	1	5	solid-features	hand	A Combine Cut of Target Bodies picked one by one
+-	1	4	solid-features	hand	A Join names the bodies its union lost
+-	1	4	solid-features	hand	Unions of many bodies
+-	1	5	solid-features	hand	A union holds every body it joins
+-	1	5	solid-features	hand	A join that does not reach as far as its bodies
+-	1	5	solid-features	hand	Faces on one surface merged
+-	1	4	solid-features	hand	Joins that lose volume
+-	1	4	solid-features	hand	Join tolerance of imported designs
+-	1	4	solid-features	hand	How joins and cuts are checked
+-	1	4	solid-features	hand	Joins that touch only another component's body
+-	1	4	solid-features	hand	Joins of sheet metal bodies
+-	1	4	solid-features	hand	Implementation of combine
+-	1	3	solid-features	hand	keep_pieces
+-	1	4	solid-features	hand	Implementation of keep_pieces
+-	1	4	solid-features	hand	Implementation of the primitives
+-	1	4	solid-features	hand	Implementation of bounding_solid
+-	1	3	solid-features	hand	envelope
+-	1	4	solid-features	hand	Envelope's box shape
+-	1	4	solid-features	hand	Linked components shown by their envelopes
+-	1	4	solid-features	hand	Implementation of envelope
+-	1	3	solid-features	hand	fill_cavity
+-	1	4	solid-features	hand	Implementation of fill_cavity
+-	1	4	solid-features	hand	Implementation of base
+-	1	3	solid-features	hand	weld
+-	1	4	solid-features	hand	Weld symbols from the model's welds
+-	1	4	solid-features	hand	Implementation of weld
+-	1	2	solid-features	hand	Commands
+-	1	3	solid-features	hand	reorient_design
+-	1	4	solid-features	hand	What Reorient Design rewrites
+-	1	4	solid-features	hand	Reorient Design's check and refusals
+-	1	4	solid-features	hand	Implementation of reorient_design
+-	1	3	solid-features	hand	clone_body
+-	1	4	solid-features	hand	Implementation of clone_body
+-	1	3	solid-features	hand	paste_bodies
+-	1	4	solid-features	hand	Implementation of the body copy and paste
+-	1	2	solid-features	hand	Queries
+-	1	3	solid-features	hand	copy_bodies
+-	1	3	solid-features	hand	body_timeline
+-	1	4	solid-features	hand	Implementation of body_timeline
+-	1	3	solid-features	hand	welds
+-	1	2	solid-features	hand	Bodies
+-	1	3	solid-features	hand	New bodies take their source's material and appearance
+-	1	3	solid-features	hand	Looks and body names of a linked design's bodies
+-	1	3	solid-features	hand	The last feature of each body
+-	1	3	solid-features	hand	Bodies that differ from their component
+-	1	3	solid-features	hand	Body colours in STEP, IGES and OBJ files
+-	1	3	solid-features	hand	A copy of chosen parts of a design
+-	1	3	solid-features	hand	A copy brings its library sources
+-	1	3	solid-features	hand	Designs without bodies linked for their sketches and construction geometry
+-	1	3	solid-features	hand	Implementation of the bodies' sources, names and links
+-	1	3	solid-features	hand	Copies that share the components below them
+-	1	3	solid-features	hand	Points inside and boundary distances on bodies with display meshes
+-	1	2	solid-features	hand	Sketch commands
+-	1	4	solid-features	hand	Implementation of a source edge's successor
+-	1	2	solid-features	hand	Splits
+-	1	3	solid-features	hand	Split Body's pieces by the sides of its plane
+-	1	3	solid-features	hand	The extended tool of a split or trim
+-	1	4	solid-features	hand	Extend Splitting Tool lengthens open sketch curves
+-	1	3	solid-features	hand	Split for the print bed
+-	1	3	solid-features	hand	Implementation of the splits
+-	1	2	face-features	hand	Replace Face onto a face of its own body
+-	1	2	dress-ups	hand	Square notches rounded with a variable radius
+-	1	2	manufacturing	hand	A CAM setup's stock material
+-	1	4	solid-features	hand	Body edges as the profile of an extrusion or revolution
+-	1	4	solid-features	hand	Profile offsets of a solid extrusion or revolution
+-	1	2	sweeps-surfaces	hand	Feature definitions
+-	1	4	sweeps-surfaces	hand	Sweep corners and varied sweeps
+-	1	4	sweeps-surfaces	hand	Sweep faces
+-	1	4	sweeps-surfaces	hand	Sweep Taper Angle
+-	1	4	sweeps-surfaces	hand	A fixed binormal
+-	1	4	sweeps-surfaces	hand	A Frenet or auxiliary frame
+-	1	4	sweeps-surfaces	hand	Frames along paths that run straight at a point
+-	1	4	sweeps-surfaces	hand	A body face as the profile
+-	1	4	sweeps-surfaces	hand	Points as a sweep's profiles
+-	1	4	sweeps-surfaces	hand	A profile that passes through itself
+-	1	4	sweeps-surfaces	hand	A sweep's profile around a near pass
+-	1	4	sweeps-surfaces	hand	Guided sweeps along a helix
+-	1	4	sweeps-surfaces	hand	Surface sweeps
+-	1	4	sweeps-surfaces	hand	Fixed curves of a surface sweep
+-	1	4	sweeps-surfaces	hand	Loft sections
+-	1	4	sweeps-surfaces	hand	Hollow lofts and holes left out
+-	1	4	sweeps-surfaces	hand	Smooth, ruled and closed lofts
+-	1	4	sweeps-surfaces	hand	Tangent edges
+-	1	4	sweeps-surfaces	hand	Centre line, frame and orientation
+-	1	4	sweeps-surfaces	hand	Loft end conditions
+-	1	4	sweeps-surfaces	hand	Loft rails
+-	1	4	sweeps-surfaces	hand	Surface lofts
+-	1	4	sweeps-surfaces	hand	Loft errors
+-	1	4	sweeps-surfaces	hand	Loft faces
+-	1	4	sweeps-surfaces	hand	Lofts in imports
+-	1	4	sweeps-surfaces	hand	Pipe tight bends
+-	1	4	sweeps-surfaces	hand	Pipes that pass through themselves
+-	1	4	sweeps-surfaces	hand	A pipe along a helix whose turns overlap
+-	1	4	sweeps-surfaces	hand	A pipe's near pass
+-	1	4	sweeps-surfaces	hand	Helix growth and its construction
+-	1	4	sweeps-surfaces	hand	Helix flat ends
+-	1	4	sweeps-surfaces	hand	Helix pieces and their seams
+-	1	4	sweeps-surfaces	hand	Threads as one B-rep
+-	1	4	sweeps-surfaces	hand	Surface helices
+-	1	4	sweeps-surfaces	hand	Rib and web ends
+-	1	4	sweeps-surfaces	hand	Rib direction
+-	1	4	sweeps-surfaces	hand	Rib Normal to Curves
+-	1	4	sweeps-surfaces	hand	Rib and web draft
+-	1	4	sweeps-surfaces	hand	Rib and web faces
+-	1	4	sweeps-surfaces	hand	Ribs and webs in patterns and as one region
+-	1	4	sweeps-surfaces	hand	Emboss on a planar face
+-	1	4	sweeps-surfaces	hand	Emboss wrapped onto a cylinder or a cone
+-	1	4	sweeps-surfaces	hand	Wrap offsets
+-	1	4	sweeps-surfaces	hand	Emboss by projection
+-	1	4	sweeps-surfaces	hand	Emboss onto several faces
+-	1	4	sweeps-surfaces	hand	Emboss taper
+-	1	4	sweeps-surfaces	hand	Emboss on a sketch on a curved face
+-	1	4	sweeps-surfaces	hand	Emboss imports and tests
+-	1	3	sweeps-surfaces	hand	knurl
+-	1	3	sweeps-surfaces	hand	wrap_body
+-	1	4	sweeps-surfaces	hand	Patch and the corner patches keep their tangency at sharp turns
+-	1	4	sweeps-surfaces	hand	Patterns and mirrors of a Patch or a Boundary Surface
+-	1	4	sweeps-surfaces	hand	Hiding the thickened surface bodies
+-	1	3	sweeps-surfaces	hand	boundary_fill
+-	1	4	sweeps-surfaces	hand	Boundary regions query
+-	1	3	sweeps-surfaces	hand	midsurface
+-	1	4	sweeps-surfaces	hand	Midsurface patches query
+-	1	4	sweeps-surfaces	hand	Extending a trimmed plane
+-	1	4	sweeps-surfaces	hand	Extending past trimmed boundaries
+-	1	4	sweeps-surfaces	hand	Extend: a setback and To Object
+-	1	4	sweeps-surfaces	hand	A loop through several sketches
+-	1	4	sweeps-surfaces	hand	A loop over the edges of several bodies
+-	1	4	sweeps-surfaces	hand	Guide curves of a loop
+-	1	4	sweeps-surfaces	hand	Fill a Loop through curve features
+-	1	4	sweeps-surfaces	hand	Network curves
+-	1	4	sweeps-surfaces	hand	Network curves of curve features
+-	1	4	sweeps-surfaces	hand	A network whose curves run on past their crossings
+-	1	4	sweeps-surfaces	hand	A network of arcs and straight lines
+-	1	4	sweeps-surfaces	hand	A network meeting faces along its outer curves
+-	1	4	sweeps-surfaces	hand	Imports and tests of the surface features
+-	1	3	sweeps-surfaces	hand	form
+-	1	4	sweeps-surfaces	hand	Form faces
+-	1	4	sweeps-surfaces	hand	Form commands
+-	1	4	sweeps-surfaces	hand	Form queries
+-	1	4	sweeps-surfaces	hand	Forms from kept control cages
+-	1	4	sweeps-surfaces	hand	Control cages kept with imported bodies
+-	1	4	sweeps-surfaces	hand	Form tests
+-	1	4	sweeps-surfaces	hand	Curves of a curve feature
+-	1	4	sweeps-surfaces	hand	Curves out of a 3D sketch's plane
+-	1	4	sweeps-surfaces	hand	A 3D sketch's reference curves
+-	1	4	sweeps-surfaces	hand	Curves as drawn
+-	1	4	sweeps-surfaces	hand	Free edges as paths
+-	1	4	sweeps-surfaces	hand	Free edges as axes and along paths
+-	1	3	sweeps-surfaces	hand	Sketches on general cones and cylinders
+-	1	2	sweeps-surfaces	hand	Silhouettes of free-form faces
+-	1	3	sweeps-surfaces	hand	What a drawing view draws near a click
+-	1	2	sweeps-surfaces	hand	The face merge across a closed surface
+-	1	4	dress-ups	hand	Tangency weight of a tangent set
+-	1	4	dress-ups	hand	The passes of a weighted fillet
+-	1	4	dress-ups	hand	Weighted tangent roundings that meet one another
+-	1	4	dress-ups	hand	Weighted tangent roundings of the valleys where tubes meet
+-	1	4	dress-ups	hand	The two-span G2 cross-section
+-	1	4	dress-ups	hand	The natural law of a variable radius
+-	1	4	dress-ups	hand	A variable radius that tapers to zero at its ends
+-	1	3	dress-ups	hand	A face the roundings of two of its edges reach across
+-	1	3	dress-ups	hand	The ball rolling past a narrow strip onto a face further on
+-	1	3	dress-ups	hand	A rounding past a wall that closes onto a corner rounding
+-	1	3	dress-ups	hand	A rounding rolled over a rounded foot in its band
+-	1	3	dress-ups	hand	A rounding over ribs that run on into the body
+-	1	3	dress-ups	hand	A rounding whose contact leaves its wall before the end
+-	1	3	dress-ups	hand	A rounding carried on past its ends along the face it runs along
+-	1	3	dress-ups	hand	A rounding rolled on past convex edges at the chain's end
+-	1	3	dress-ups	hand	A rounding ending where an earlier rounding rolled on past its end
+-	1	3	dress-ups	hand	A rounding's end taking a narrow face away
+-	1	3	dress-ups	hand	A slot's floor rounded past a wall low over a stretch
+-	1	3	dress-ups	hand	Selected edges shorter than 0.001
+-	1	3	dress-ups	hand	A cancel stops a fillet wherever it is
+-	1	3	dress-ups	hand	A fillet whose kernel build does not end
+-	1	4	dress-ups	hand	The vertex form
+-	1	4	dress-ups	hand	Vertex chamfers among a pattern's features
+-	1	4	dress-ups	hand	The other corner types in a refusal's words
+-	1	4	dress-ups	hand	A bevel running into a boss or pin standing in its band
+-	1	4	dress-ups	hand	A bevel across a whole strip above a rim
+-	1	4	dress-ups	hand	A chamfer without a tangent chain ending beside a rounded rim
+-	1	4	dress-ups	hand	A bevel past a notch's short side to the bevel of the notch's back
+-	1	4	dress-ups	hand	A short edge between converging edges consumed by the bevels
+-	1	4	dress-ups	hand	A chain ending where the face beside its edge narrows to nothing
+-	1	4	dress-ups	hand	A small chamfer along edges that are not smooth enough
+-	1	4	dress-ups	hand	A bevel wider than a rounded corner on its chain
+-	1	3	dress-ups	hand	sheet_corner_round
+-	1	3	dress-ups	hand	What roundings and bevels share
+-	1	4	dress-ups	hand	Tangent chains of the dressups
+-	1	4	dress-ups	hand	The selected edges alone
+-	1	4	dress-ups	hand	The kernel's second tries
+-	1	4	dress-ups	hand	Rings
+-	1	4	dress-ups	hand	Edge overflow
+-	1	4	dress-ups	hand	Narrow faces taken away
+-	1	4	dress-ups	hand	Narrow faces across the face, and chains that overlap
+-	1	4	dress-ups	hand	Past the flat faces at an edge's ends
+-	1	4	dress-ups	hand	Pieces left of a face the dressup takes away
+-	1	4	dress-ups	hand	Checks of the result
+-	1	4	dress-ups	hand	Material standing in the band
+-	1	4	dress-ups	hand	Setback distances per corner
+-	1	4	dress-ups	hand	Setbacks refused by the geometry with nothing changed
+-	1	4	dress-ups	hand	A rounding with an edge far off its faces refused
+-	1	4	dress-ups	hand	A refused rounding ends the operation at once
+-	1	3	dress-ups	hand	Convex and concave dressups meeting in a sharp corner
+-	1	3	dress-ups	hand	Across a jog where a chain breaks
+-	1	3	dress-ups	hand	Edges with a corner inside them
+-	1	3	dress-ups	hand	Strips beside a torus through its axis
+-	1	3	dress-ups	hand	Vertex tolerances as wide as a face of a tiny dressup
+-	1	3	dress-ups	hand	Ends on smoothly joined swept faces
+-	1	3	dress-ups	hand	A curved edge ending on a lower rim
+-	1	3	dress-ups	hand	A side cut along its seam
+-	1	3	dress-ups	hand	Sheet corners away from bends
+-	1	3	dress-ups	hand	A sheet rim ending at a bend line
+-	1	2	dress-ups	hand	Radius dimensions of a fillet seen from the side
+-	1	2	dress-ups	hand	Draft refusals past features at the drafted faces' edge
+-	1	4	holes-machine-elements	hand	A hole's placement sketch
+-	1	4	holes-machine-elements	hand	A hole's number of holes
+-	1	4	holes-machine-elements	hand	Heat-set insert holes and Hole presets
+-	1	4	holes-machine-elements	hand	Rivet nut holes
+-	1	4	holes-machine-elements	hand	A hole of a linked design that moved
+-	1	4	holes-machine-elements	hand	A hole's rim chamfer repeated on a copy across a rib
+-	1	4	holes-machine-elements	hand	A cross hole's cut lines and round face on drawings
+-	1	4	holes-machine-elements	hand	Custom threads with a basis, a designation and a class
+-	1	4	holes-machine-elements	hand	Thread libraries of one's own
+-	1	4	holes-machine-elements	hand	Thread depth and fade
+-	1	4	holes-machine-elements	hand	Thread undercuts from public tables
+-	1	4	holes-machine-elements	hand	A modelled thread's faces whole
+-	1	4	holes-machine-elements	hand	Run-outs short of the material past an end
+-	1	4	holes-machine-elements	hand	A face at its crest
+-	1	3	holes-machine-elements	hand	Fitting the face to the thread
+-	1	3	holes-machine-elements	hand	Threads on drawings
+-	1	4	holes-machine-elements	hand	A thread's lines as a dimension's pick
+-	1	4	holes-machine-elements	hand	A thread whose face does not fit it
+-	1	3	holes-machine-elements	hand	Modelled threads: traces and switches
+-	1	3	holes-machine-elements	hand	Inch sizes
+-	1	3	holes-machine-elements	hand	gear
+-	1	3	holes-machine-elements	hand	pulley
+-	1	3	holes-machine-elements	hand	Worm drive
+-	1	3	holes-machine-elements	hand	Crown drive
+-	1	3	holes-machine-elements	hand	Housing
+-	1	3	holes-machine-elements	hand	The lists
+-	1	3	holes-machine-elements	hand	Edit in place
+-	1	3	holes-machine-elements	hand	shaft_spline
+-	1	2	holes-machine-elements	hand	Turn Threading from the thread table and the picked face
+-	1	2	holes-machine-elements	hand	Mounting holes of hardware fused into a sheet
+-	1	3	assemblies	hand	Component features: component_from_bodies, capture_position
+-	1	4	assemblies	hand	Occurrences and placements in commands
+-	1	4	assemblies	hand	Undo steps, visibility and the design file
+-	1	4	assemblies	hand	Activating and renaming components
+-	1	4	assemblies	hand	Inserting with options, and through MCP
+-	1	4	assemblies	hand	Options of inserted components in the components query
+-	1	3	assemblies	hand	Free Move by values
+-	1	3	assemblies	hand	Free Move's Pivot
+-	1	3	assemblies	hand	A component's chosen color
+-	1	3	assemblies	hand	Selectable of a whole occurrence
+-	1	3	assemblies	hand	Ids of deleted features and occurrences after a reload
+-	1	2	assemblies	hand	Inserting designs as components
+-	1	3	assemblies	hand	Inserting a design file
+-	1	3	assemblies	hand	A design of one component inserted as that component
+-	1	4	assemblies	hand	When the inserted design gains a second component
+-	1	3	assemblies	hand	A design without components linked in a row says its row
+-	1	3	assemblies	hand	Components inside a replaced board or design
+-	1	2	assemblies	hand	Folders and order of occurrences
+-	1	3	assemblies	hand	Folders of a component's occurrences
+-	1	3	assemblies	hand	The order of occurrences among their siblings
+-	1	2	assemblies	hand	Assembly cuts
+-	1	2	assemblies	hand	Moving features and occurrences between components
+-	1	3	assemblies	hand	Moving features into components
+-	1	4	assemblies	hand	Choosing an existing or new destination
+-	1	3	assemblies	hand	Moving an occurrence to another parent
+-	1	4	assemblies	hand	Several occurrences moved together
+-	1	4	assemblies	hand	References that follow a reparented occurrence
+-	1	4	assemblies	hand	The features that place a reparented occurrence
+-	1	4	assemblies	hand	Refusals of a reparent
+-	1	3	assemblies	hand	Body transfers: body_transfer
+-	1	2	assemblies	hand	Datums and patterns of components in an assembly
+-	1	4	assemblies	hand	Projections with keep_source from a design edited in place
+-	1	3	assemblies	hand	Code and tests of an assembly's datums and patterns
+-	1	2	assemblies	hand	Find Repeated Parts
+-	1	2	assemblies	hand	Pocket Insert
+-	1	3	assemblies	hand	Pocket Insert definition: pocket_insert
+-	1	3	assemblies	hand	Joint origins
+-	1	4	assemblies	hand	Origins on a point aimed along a direction
+-	1	3	assemblies	hand	Joint features
+-	1	4	assemblies	hand	Joint feature: joint
+-	1	4	assemblies	hand	As-built joint feature: as_built_joint
+-	1	4	assemblies	hand	Joint origin feature: joint_origin
+-	1	4	assemblies	hand	Joints that cannot hold
+-	1	4	assemblies	hand	What a joint moves in a sub-assembly
+-	1	3	assemblies	hand	Joint commands and queries
+-	1	4	assemblies	hand	What each side of a joint is on
+-	1	3	assemblies	hand	The component that holds the picks
+-	1	4	assemblies	hand	The holder in a linked design
+-	1	3	assemblies	hand	Joint references through copies and replacements
+-	1	3	assemblies	hand	Joint drags
+-	1	4	assemblies	hand	What a drag keeps
+-	1	4	assemblies	hand	Drags start where the components are shown
+-	1	4	assemblies	hand	Drags that follow the pointer
+-	1	4	assemblies	hand	Contact-checked drags
+-	1	4	assemblies	hand	Return to the rest value on release
+-	1	3	assemblies	hand	Animate Joint's frames
+-	1	3	assemblies	hand	Joints drawn in the view
+-	1	3	assemblies	hand	Joints in library designs
+-	1	4	assemblies	hand	Joints of library designs with options
+-	1	4	assemblies	hand	Joints between the parts of a library design
+-	1	3	assemblies	hand	The constraint_set feature: constraint_set
+-	1	3	assemblies	hand	Constraint references and types
+-	1	3	assemblies	hand	Center rows
+-	1	3	assemblies	hand	How constraint sets recompute
+-	1	3	assemblies	hand	Constraint rows a later feature moves off
+-	1	3	assemblies	hand	Constraint set commands and queries
+-	1	2	assemblies	hand	Rigid groups
+-	1	3	assemblies	hand	The rigid_group feature: rigid_group
+-	1	3	assemblies	hand	Rigid group command
+-	1	3	assemblies	hand	How rigid groups hold
+-	1	3	assemblies	hand	Rigid groups inside flexible placements
+-	1	3	assemblies	hand	Rigid groups across levels
+-	1	2	assemblies	hand	Flexible subassemblies
+-	1	3	assemblies	hand	Making an occurrence flexible
+-	1	3	assemblies	hand	Joints of a flexible occurrence in its parent's solve
+-	1	3	assemblies	hand	Free parts of a flexible occurrence
+-	1	3	assemblies	hand	Where the occurrences inside a flexible occurrence are
+-	1	3	assemblies	hand	Driving, dragging and animating inside a flexible occurrence
+-	1	3	assemblies	hand	The drag release check inside flexible occurrences
+-	1	2	assemblies	hand	Assembly poses and positions
+-	1	3	assemblies	hand	Assembly Pose
+-	1	4	assemblies	hand	A pose changes no shape
+-	1	3	assemblies	hand	Positions of an assembly
+-	1	4	assemblies	hand	Projections in a Position
+-	1	4	assemblies	hand	Positions with flexible occurrences
+-	1	3	assemblies	hand	Motion studies, contact sets and contact
+-	1	3	assemblies	hand	Motion study and contact set commands and queries
+-	1	3	assemblies	hand	Motion previews
+-	1	3	assemblies	hand	Motion link feature: motion_link
+-	1	4	assemblies	hand	Motion link cams
+-	1	3	assemblies	hand	Motion link commands and queries
+-	1	2	assemblies	hand	Exploded views
+-	1	3	assemblies	hand	Explode view steps
+-	1	3	assemblies	hand	Explode view commands and queries
+-	1	3	assemblies	hand	Auto Explode
+-	1	3	assemblies	hand	Explode animation
+-	1	3	assemblies	hand	Explode views and edits of the design
+-	1	3	assemblies	hand	Exploded views in drawings, export and Measure
+-	1	3	assemblies	hand	Exploded views in the design file and the application
+-	1	3	assemblies	hand	How an assembly path is measured
+-	1	2	assemblies	hand	Interference checks
+-	1	3	assemblies	hand	Interference where the design places the bodies
+-	1	3	assemblies	hand	Interference checks kept as analyses
+-	1	2	assemblies	hand	Flex items
+-	1	3	assemblies	hand	The Flex feature: flex
+-	1	4	assemblies	hand	Hanging slack
+-	1	3	assemblies	hand	Flex warnings, not failures
+-	1	3	assemblies	hand	Flex commands and queries
+-	1	4	assemblies	hand	The flex query's answer
+-	1	4	assemblies	hand	Flex items through the design's changes
+-	1	3	assemblies	hand	The Flex kernel
+-	1	2	assemblies	hand	Gravity
+-	1	3	assemblies	hand	Gravity commands and query
+-	1	2	assemblies	hand	Hanging cables
+-	1	3	assemblies	hand	How a hanging cable moves
+-	1	3	assemblies	hand	The hanging session
+-	1	3	assemblies	hand	Hanging cable commands and query
+-	1	3	assemblies	hand	Locking a hanging cable
+-	1	3	assemblies	hand	The hanging cable kernel
+-	1	3	drawing-views	hand	A sheet's setup
+-	1	3	drawing-views	hand	What the `drawing` query gives of a drawing
+-	1	3	drawing-views	hand	What the `drawing` query gives of a view
+-	1	3	drawing-views	hand	A drawing in the design file
+-	1	2	drawing-views	hand	Drawing settings
+-	1	3	drawing-views	hand	The dimensioning standard
+-	1	3	drawing-views	hand	The decimal separator
+-	1	3	drawing-views	hand	Paper units
+-	1	3	drawing-views	hand	Labels and letters of views
+-	1	2	drawing-views	hand	Sheets
+-	1	3	drawing-views	hand	Sheet sizes
+-	1	3	drawing-views	hand	Moving a sheet
+-	1	3	drawing-views	hand	Renumbering sheets
+-	1	3	drawing-views	hand	Duplicating a sheet
+-	1	3	drawing-views	hand	Templates without a frame or a title block
+-	1	3	drawing-views	hand	Images in the title block
+-	1	3	drawing-views	hand	The title block edited on the sheet
+-	1	3	drawing-views	hand	Import Template…: a template read from a file
+-	1	3	drawing-views	hand	Tests of templates and revisions
+-	1	2	drawing-views	hand	Copying and pasting drawing items
+-	1	2	drawing-views	hand	The drawing book
+-	1	2	drawing-views	hand	Shop drawings
+-	1	2	drawing-views	hand	Views
+-	1	3	drawing-views	hand	Base views
+-	1	3	drawing-views	hand	Projected views
+-	1	3	drawing-views	hand	Auxiliary views
+-	1	3	drawing-views	hand	Breaks
+-	1	3	drawing-views	hand	Views turned on the sheet
+-	1	3	drawing-views	hand	Out-of-date views
+-	1	3	drawing-views	hand	Hidden views
+-	1	2	drawing-views	hand	Flat Pattern views
+-	1	3	drawing-views	hand	Flip: the other side of the blank
+-	1	3	drawing-views	hand	What a view keeps follows its blank
+-	1	2	drawing-views	hand	Section views
+-	1	3	drawing-views	hand	The cutting line
+-	1	3	drawing-views	hand	A section limited to its line
+-	1	3	drawing-views	hand	Cross-sections
+-	1	3	drawing-views	hand	A fillet's cut in a section through its axis
+-	1	2	drawing-views	hand	Section hatching per body
+-	1	2	drawing-views	hand	Local sections
+-	1	3	drawing-views	hand	Adding and editing local sections
+-	1	3	drawing-views	hand	Boundaries
+-	1	3	drawing-views	hand	Linked sketched boundaries
+-	1	3	drawing-views	hand	A local section's depth picked on a view across it
+-	1	3	drawing-views	hand	Draft past features in its way: notes on the kernel
+-	1	2	drawing-views	hand	Detail views
+-	1	3	drawing-views	hand	Edges a detail's circle cuts
+-	1	2	drawing-views	hand	How views are projected
+-	1	3	drawing-views	hand	How a view is worked out
+-	1	3	drawing-views	hand	The projection cache and `projections` in answers
+-	1	3	drawing-views	hand	Projected once, inside the command
+-	1	3	drawing-views	hand	Drawn from the cache only
+-	1	3	drawing-views	hand	Views of many bodies
+-	1	3	drawing-views	hand	Exact and triangulated views
+-	1	3	drawing-views	hand	The triangulation follows the view's scale
+-	1	2	drawing-views	hand	Lines of a view
+-	1	3	drawing-views	hand	Pens
+-	1	3	drawing-views	hand	Tangent edges, seams and outlines
+-	1	3	drawing-views	hand	Details smaller than the pen
+-	1	3	drawing-views	hand	Threads by convention
+-	1	3	drawing-views	hand	Hidden edges in isometric views
+-	1	3	drawing-views	hand	Hidden and tangent edges per body
+-	1	2	drawing-views	hand	Line styles in drawing views
+-	1	2	drawing-views	hand	Shaded drawing views
+-	1	3	drawing-views	hand	The bodies' colours and light
+-	1	3	drawing-views	hand	The nearest face in front
+-	1	3	drawing-views	hand	Shaded views without their edges
+-	1	3	drawing-views	hand	Shaded areas sent once
+-	1	3	drawing-views	hand	A dragged balloon's preview
+-	1	2	drawing-views	hand	Welds and cosmetic beads on drawing views
+-	1	2	drawing-views	hand	Exporting drawings
+-	1	2	drawing-views	hand	The model's items in drawing views
+-	1	2	drawing-views	hand	Lines, arcs, texts, centre patterns and edge extensions
+-	1	3	drawing-views	hand	Lines, arcs and texts outside the model
+-	1	3	drawing-views	hand	A drawn line's width and pattern
+-	1	3	drawing-views	hand	Centre patterns and edge extensions
+-	1	3	drawing-views	hand	Centre marks' and centrelines' ends and pattern
+-	1	3	drawing-views	hand	The application and the tests
+-	1	2	drawing-views	hand	Picks on drawing views
+-	1	3	drawing-views	hand	What a click takes
+-	1	3	drawing-views	hand	Edges and faces stored as splines
+-	1	3	drawing-views	hand	Silhouettes and extreme points
+-	1	3	drawing-views	hand	Tangent Near and Tangent Far
+-	1	3	drawing-views	hand	Centre lines and centre pattern circles
+-	1	3	drawing-views	hand	The choices of a press held still
+-	1	3	drawing-views	hand	The hovered body's outline
+-	1	3	drawing-views	hand	Pick marks as wide as their lines
+-	1	3	drawing-views	hand	The corners a sheet shows
+-	1	3	drawing-views	hand	Where a Break's clicks snap
+-	1	3	drawing-views	hand	Picks kept between picks
+-	1	3	drawing-views	hand	Drawing references through a replaced component
+-	1	3	drawing-views	hand	An angle's arc run on to its value
+-	1	2	drawing-views	hand	Snap to Grid
+-	1	3	drawing-views	hand	What `drawing_snap` snaps
+-	1	3	drawing-views	hand	New views on the grid
+-	1	3	drawing-views	hand	Labels and letters moved
+-	1	2	drawing-views	hand	Inserted drawings of many segments
+commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their own (mitcad#4325)
+-	1	3	drawing-annotations	hand	`add_annotation`
+-	1	3	drawing-annotations	hand	`edit_annotation`
+-	1	3	drawing-annotations	hand	`delete_annotation`
+-	1	3	drawing-annotations	hand	`annotations`
+-	1	3	drawing-annotations	hand	ISO 286 fit codes
+-	1	3	drawing-annotations	hand	`next_datum_letter`
+-	1	3	drawing-annotations	hand	`geometric_characteristics`
+-	1	3	drawing-annotations	hand	`set_annotation_text_height`
+-	1	3	drawing-annotations	hand	`annotation_text_height`
+-	1	3	drawing-annotations	hand	Picks on drawing views
+-	1	4	drawing-annotations	hand	What a click picks
+-	1	4	drawing-annotations	hand	Picks of drawn lines
+-	1	3	drawing-annotations	hand	Dimensions
+-	1	4	drawing-annotations	hand	Dimensions chosen by their picks
+-	1	4	drawing-annotations	hand	Linear and ordinate dimensions
+-	1	4	drawing-annotations	hand	Angles
+-	1	4	drawing-annotations	hand	Radii and diameters
+-	1	4	drawing-annotations	hand	Arrows inside or outside
+-	1	4	drawing-annotations	hand	A dimension's value
+-	1	4	drawing-annotations	hand	ASME layout
+-	1	3	drawing-annotations	hand	Leaders and symbols
+-	1	3	drawing-annotations	hand	Hole callouts on drawing views
+-	1	3	drawing-annotations	hand	Centre marks, centrelines, centre patterns and edge extensions
+-	1	3	drawing-annotations	hand	Lines, arcs, texts, rectangles and hatches
+-	1	3	drawing-annotations	hand	Colours, letters and hidden annotations
+-	1	3	drawing-annotations	hand	`propose_drawing_welds`
+-	1	3	drawing-annotations	hand	A table's columns and rows
+-	1	3	drawing-annotations	hand	Missing balloons
+-	1	2	drawing-annotations	hand	Drawing annotations' commands and queries
+-	1	3	drawing-annotations	hand	`add_drawing_annotation`
+-	1	3	drawing-annotations	hand	`edit_drawing_annotation`
+-	1	3	drawing-annotations	hand	`delete_drawing_annotation`
+-	1	3	drawing-annotations	hand	`drawing_pick`
+-	1	3	drawing-annotations	hand	`drawing_snap`
+-	1	4	drawing-annotations	hand	Dimension spacing
+-	1	4	drawing-annotations	hand	Leader angles
+-	1	4	drawing-annotations	hand	Snap to Grid
+-	1	3	drawing-annotations	hand	`drawing`
+-	1	2	drawing-annotations	hand	Sheets and title blocks
+-	1	3	drawing-annotations	hand	`edit_drawing_sheet`
+-	1	3	drawing-annotations	hand	`edit_drawing_title_block`
+-	1	2	drawing-annotations	hand	Drawing settings that annotations follow
+-	1	2	drawing-annotations	hand	Bills of Materials
+-	1	3	drawing-annotations	hand	`sheet_metal_list`
+-	1	2	drawing-annotations	hand	Exporting drawings with `model_export`
+-	1	3	import-export	hand	Convert Mesh: mesh_convert
+-	1	4	import-export	hand	Faceted solid
+-	1	3	import-export	hand	Imports over MCP
+-	1	3	import-export	hand	STEP assemblies as components
+-	1	3	import-export	hand	Imports into a component of their own
+-	1	3	import-export	hand	Design files of other formats as components
+-	1	3	import-export	hand	Colours of STEP and IGES files
+-	1	4	import-export	hand	Body and face colours on import
+-	1	4	import-export	hand	Face colours on export
+-	1	3	import-export	hand	STEP names in a code page
+-	1	4	import-export	hand	Choosing the code page of a file
+-	1	4	import-export	hand	The log line of STEP names
+-	1	4	import-export	hand	Splines in the form the geometry kernel builds
+-	1	4	import-export	hand	Block references in DXF files
+-	1	3	import-export	hand	Export of the visible bodies
+-	1	3	import-export	hand	STEP files of the component tree
+-	1	3	import-export	hand	The same design, the same STEP file
+-	1	4	import-export	hand	Faces coloured on their own in 3MF files
+-	1	3	import-export	hand	Export by occurrences
+-	1	3	import-export	hand	URDF
+-	1	3	import-export	hand	DXF exports
+-	1	4	import-export	hand	The length unit of DXF files
+-	1	4	import-export	hand	DXF R2000 files for strict readers
+-	1	4	import-export	hand	Construction geometry in a sketch's DXF
+-	1	4	import-export	hand	Points in a sketch's DXF
+-	1	3	import-export	hand	Export Face as DXF
+-	1	4	import-export	hand	The outline's material probes
+-	1	4	import-export	hand	A face's own outline
+-	1	4	import-export	hand	Cylindrical and conical faces laid flat
+-	1	4	import-export	hand	Tests of Export Face as DXF
+-	1	3	import-export	hand	Export Drawing Pack
+-	1	4	import-export	hand	What a design offers a pack: pack_items
+-	1	4	import-export	hand	Writing a design's pack items: export_pack_items
+-	1	4	import-export	hand	The pack's file names: pack_file_names
+-	1	4	import-export	hand	The pack from the command line: mitcad-cli pack
+-	1	4	import-export	hand	Tests of the Drawing Pack
+-	1	3	import-export	hand	Saving an assembly as a single body
+-	1	4	import-export	hand	An .f3d design's length unit and up direction
+-	1	4	import-export	hand	Appearances and materials of an .f3d file
+-	1	4	import-export	hand	Components of other documents in an .f3d design
+-	1	4	import-export	hand	Stopping an .f3d import
+-	1	4	import-export	hand	Deviating results kept at import
+-	1	4	import-export	hand	Dump IR features and their MitCad definitions
+-	1	3	import-export	hand	Import reports
+-	1	4	import-export	hand	Row statuses and the verdict
+-	1	4	import-export	hand	Notes in plain words
+-	1	4	import-export	hand	The time of each item
+-	1	4	import-export	hand	Build steps of stored bodies
+-	1	3	import-export	hand	The replay's result: matching, replaced, differing or not replayed
+-	1	4	import-export	hand	Placeholders: placeholder
+-	1	4	import-export	hand	FreeCAD components, bodies and colours
+-	1	4	import-export	hand	FreeCAD sketches
+-	1	4	import-export	hand	FreeCAD history
+-	1	4	import-export	hand	FreeCAD parameters and expressions
+-	1	4	import-export	hand	The FreeCAD import's result
+-	1	4	import-export	hand	Sheet metal and light bulbs of an .ipt history
+-	1	4	import-export	hand	Options and result of the .ipt import
+-	1	4	import-export	hand	Sub-assemblies nested deeply
+-	1	4	import-export	hand	Levels, grids and the elements' levels
+-	1	4	import-export	hand	Elements built as features
+-	1	4	import-export	hand	Walls attached to roofs and floors
+-	1	4	import-export	hand	Openings in walls
+-	1	4	import-export	hand	Elements as meshes and boxes
+-	1	4	import-export	hand	Groups, linked models and what is left out
+-	1	4	import-export	hand	The .rvt import's result
+-	1	4	import-export	hand	Offset outlines in SolidCraft sketches
+-	1	3	import-export	hand	.sldprt and .sldasm import
+-	1	4	import-export	hand	.sldprt feature history
+-	1	4	import-export	hand	.sldasm mates as joints
+-	1	3	import-export	hand	Decimate: mesh_decimate
+-	1	3	import-export	hand	Repair: mesh_repair
+-	1	3	import-export	hand	Remove Region: mesh_remove
+-	1	3	import-export	hand	Segment: mesh_segment
+-	1	3	import-export	hand	Fit Surface: mesh_fit_surface
+-	1	3	import-export	hand	Smooth: mesh_smooth
+-	1	3	import-export	hand	Combine: mesh_combine
+-	1	3	import-export	hand	Offset and Shell: mesh_offset
+-	1	3	import-export	hand	Align: mesh_align
+-	1	3	import-export	hand	Plane Cut: mesh_plane_cut
+-	1	3	import-export	hand	Mesh queries: mesh_stats, mesh_triangles
+-	1	3	import-export	hand	Align a point cloud
+-	1	3	import-export	hand	Filter a point cloud
+-	1	3	import-export	hand	Reconstruct a mesh from a point cloud
+-	1	3	import-export	hand	Survey point clouds
+-	1	4	import-export	hand	Boundaries of sketch profiles
+-	1	4	import-export	hand	Full imports of every point
+-	1	4	import-export	hand	Point data beside the design file
+-	1	4	import-export	hand	Point data files no design needs
+-	1	4	import-export	hand	Point data folders in projects
+-	1	4	import-export	hand	Tests of survey point clouds
+-	1	3	manufacturing	hand	Values, ids and messages
+-	1	3	manufacturing	hand	Work coordinates
+-	1	3	manufacturing	hand	Occurrences
+-	1	3	manufacturing	hand	Stock and bodies
+-	1	3	manufacturing	hand	The setup's and an operation's eye
+-	1	3	manufacturing	hand	Out of date, failed operations and a setup's error
+-	1	3	manufacturing	hand	Duplicating an operation
+-	1	3	manufacturing	hand	CAM setup and operation commands
+-	1	3	manufacturing	hand	CAM setup and operation queries
+-	1	2	manufacturing	hand	CAM: an operation's fields
+-	1	3	manufacturing	hand	Operation kinds
+-	1	3	manufacturing	hand	Tool and inputs
+-	1	3	manufacturing	hand	Depths, heights and passes
+-	1	3	manufacturing	hand	Entry, leads and tabs
+-	1	3	manufacturing	hand	Notes, name and suppression
+-	1	3	manufacturing	hand	Automatic Bottom of a milling Contour and Drill
+-	1	4	manufacturing	hand	Auto Bottom of a contour on picked edges
+-	1	3	manufacturing	hand	Auto values of an operation's empty fields
+-	1	3	manufacturing	hand	A height picked in the model
+-	1	3	manufacturing	hand	Select Chain: the outline of an edge
+-	1	2	manufacturing	hand	CAM: Contour
+-	1	3	manufacturing	hand	A Contour's outlines and their sides
+-	1	3	manufacturing	hand	A Contour beside an open outline
+-	1	3	manufacturing	hand	Ramp down the contour
+-	1	3	manufacturing	hand	Finishing passes and stepdowns
+-	1	2	manufacturing	hand	CAM: 2D Chamfer
+-	1	2	manufacturing	hand	CAM: Pocket and Stock Contours
+-	1	2	manufacturing	hand	CAM: Adaptive Clearing
+-	1	2	manufacturing	hand	CAM: Rest Machining
+-	1	2	manufacturing	hand	CAM: Drill and holes
+-	1	3	manufacturing	hand	Drilling
+-	1	3	manufacturing	hand	The holes of a setup's bodies
+-	1	3	manufacturing	hand	Hole Selection on Drill
+-	1	3	manufacturing	hand	Make Hole Operations
+-	1	2	manufacturing	hand	CAM: toolpath patterns and Sort by Tool
+-	1	3	manufacturing	hand	Toolpath patterns
+-	1	3	manufacturing	hand	Sort by Tool
+-	1	3	manufacturing	hand	Simulate's readouts
+-	1	2	manufacturing	hand	CAM: the setup sheet
+-	1	2	manufacturing	hand	CAM: posts, machines and tool libraries
+-	1	3	manufacturing	hand	CAM: machines and the machine check
+-	1	3	manufacturing	hand	CAM: machine and tool libraries
+-	1	3	manufacturing	hand	CAM: Post Process of some of a setup's operations
+-	1	3	manufacturing	hand	CAM: the post gate
+-	1	3	manufacturing	hand	CAM: a repeat post's changed lines
+-	1	3	manufacturing	hand	CAM: posts of your own
+-	1	3	manufacturing	hand	CAM: the next tool selected ahead of its change
+-	1	3	manufacturing	hand	CAM: Haas pre-NGC and the example machine
+-	1	3	manufacturing	hand	CAM: MASSO G3
+-	1	2	manufacturing	hand	CAM: turning on a lathe
+-	1	3	manufacturing	hand	Lathe machines
+-	1	3	manufacturing	hand	Lathe tools
+-	1	3	manufacturing	hand	Lathe setups
+-	1	3	manufacturing	hand	Turning operations
+-	1	3	manufacturing	hand	Lathe toolpaths, programs and simulation
+-	1	2	manufacturing	hand	CAM: turning limits and the spun target
+-	1	3	manufacturing	hand	Turning limits along Z
+-	1	3	manufacturing	hand	A turning limit in X
+-	1	3	manufacturing	hand	Going down into the stock at a limit
+-	1	3	manufacturing	hand	The spun target
+-	1	2	manufacturing	hand	CAM: turning into undercuts
+-	1	3	manufacturing	hand	Turn Finishing into undercuts
+-	1	3	manufacturing	hand	Turn Roughing into undercuts
+-	1	2	manufacturing	hand	CAM: points profiles for turning
+-	1	3	manufacturing	hand	Points profile rows
+-	1	3	manufacturing	hand	Operations that follow a points profile
+-	1	3	manufacturing	hand	Points profiles edited, copied, shown and deleted
+-	1	3	manufacturing	hand	A lathe setup without bodies
+-	1	2	manufacturing	hand	CAM: Reverse Z on a lathe setup
+-	1	2	manufacturing	hand	CAM: a turning tool's insert and holder
+-	1	2	manufacturing	hand	CAM: a lathe tool's own offset number
+-	1	2	manufacturing	hand	CAM: live tools on a lathe's C axis
+-	1	2	manufacturing	hand	CAM: the Y axis and the B head on a lathe
+-	1	2	manufacturing	hand	CAM: the sub-spindle
+-	1	3	manufacturing	hand	Handing the part over to the sub-spindle
+-	1	3	manufacturing	hand	Live tools on the sub-spindle
+-	1	3	manufacturing	hand	The sub-spindle's body and its moving zones
+-	1	3	manufacturing	hand	A control that mirrors only Z on the sub-spindle
+-	1	3	manufacturing	hand	Operations on the main spindle after the sub-spindle's
+-	1	2	manufacturing	hand	CAM: the turret's body and the zones in the lathe check
+-	1	2	manufacturing	hand	CAM: lathe posts
+-	1	3	manufacturing	hand	Fanuc (turning)
+-	1	3	manufacturing	hand	LinuxCNC (turning)
+-	1	3	manufacturing	hand	LinuxCNC with a remapped T word
+-	1	3	manufacturing	hand	A lathe's tool change position by G30
+-	1	2	manufacturing	hand	CAM: manual G-code
+-	1	3	manufacturing	hand	Manual G-code in a lathe setup
+-	1	3	manufacturing	hand	Manual G-code in a mill setup
+-	1	2	manufacturing	hand	CAM: tool shapes, holders, machine tables and fixtures
+-	1	2	manufacturing	hand	Router Edge: `router_edge`
+-	1	3	manufacturing	hand	Router bits
+-	1	3	manufacturing	hand	Router Edge along edges
+-	1	3	manufacturing	hand	Router Edge along a path
+-	1	3	manufacturing	hand	A router bit's profile drawn in a sketch
+-	1	3	manufacturing	hand	Router Edge's face names, preview and refusals
+-	1	3	manufacturing	hand	Wood Joint's sliding dovetail
+-	1	2	manufacturing	hand	Router Edge milling
+-	1	2	manufacturing	hand	Kerf Cuts: `kerf_cuts`
+-	1	2	manufacturing	hand	Dogbone: `dogbone`
+-	1	3	manufacturing	hand	Cut sheet parts
+-	1	3	manufacturing	hand	Flat Pattern parts, marks and tears
+-	1	3	manufacturing	hand	Kerf compensation on cut sheets
+-	1	3	manufacturing	hand	The `cut_sheet` query
+-	1	3	manufacturing	hand	How a cut sheet part is worked out
+-	1	3	manufacturing	hand	Cut sheet files in DXF and SVG
+-	1	3	manufacturing	hand	Cutting a cut sheet with a plasma torch
+-	1	2	manufacturing	hand	Tear slits in Flat Pattern views
+-	1	2	manufacturing	hand	Nest Parts
+-	1	3	manufacturing	hand	Parts and stock of a nest
+-	1	3	manufacturing	hand	A nest's layout
+-	1	3	manufacturing	hand	The setups of a nest's sheets
+-	1	3	manufacturing	hand	Router Edge milling on nested copies
+-	1	3	manufacturing	hand	A nest as kept
+-	1	3	manufacturing	hand	A nest's job PDF
+-	1	2	manufacturing	hand	Circuit boards
+-	1	3	manufacturing	hand	Board layers
+-	1	3	manufacturing	hand	Board zone fills with holes
+-	1	3	manufacturing	hand	Board texts and curves
+-	1	3	manufacturing	hand	Board solder mask artwork
+-	1	3	manufacturing	hand	Board footprints and their 3D models
+-	1	3	manufacturing	hand	Board stand-ins and parts left out of the BOM
+-	1	3	manufacturing	hand	Board properties for the parts list
+-	1	3	manufacturing	hand	Board file placement conventions
+-	1	3	manufacturing	hand	Board links, reading again and Board Options
+-	1	3	manufacturing	hand	Electronics boards in .f3d designs
+-	1	2	app-and-agents	hand	Visibility and display
+-	1	3	app-and-agents	hand	Sketches hidden while features use them
+-	1	3	app-and-agents	hand	View › Show of the whole design
+-	1	3	app-and-agents	hand	The eyes of a component's folders
+-	1	3	app-and-agents	hand	Transparent bodies and occurrences
+-	1	3	app-and-agents	hand	Display size of construction planes and axes
+-	1	3	app-and-agents	hand	Selectable bodies, sketches and occurrences
+-	1	3	app-and-agents	hand	New content under hidden parents and in an isolation
+-	1	3	app-and-agents	hand	Folders of the Bodies folder
+-	1	2	app-and-agents	hand	Acknowledged warnings
+-	1	2	app-and-agents	hand	Named views
+-	1	2	app-and-agents	hand	Appearances
+-	1	3	app-and-agents	hand	Appearance parameters
+-	1	3	app-and-agents	hand	The library
+-	1	3	app-and-agents	hand	Faces coloured on their own as a slicer's filament painting
+-	1	3	app-and-agents	hand	Built-in materials
+-	1	3	app-and-agents	hand	Classes
+-	1	3	app-and-agents	hand	What a body is made of
+-	1	3	app-and-agents	hand	A body's appearance and its material
+-	1	3	app-and-agents	hand	Material targets
+-	1	2	app-and-agents	hand	Render settings
+-	1	3	app-and-agents	hand	Trace Image
+-	1	2	app-and-agents	hand	Decals
+-	1	2	app-and-agents	hand	Surrounding bodies
+-	1	2	app-and-agents	hand	Optimize Design: unused resources
+-	1	2	app-and-agents	hand	The design packed for a report
+-	1	2	app-and-agents	hand	A conversation saved with a design
+-	1	2	app-and-agents	hand	Line art of the design: model_render's SVG
+-	1	2	app-and-agents	hand	In-app tutorials
+-	1	3	app-and-agents	hand	Tutorial pages read the design
+-	1	3	face-features	hand	Face features in common
+-	1	3	face-features	hand	shell
+-	1	4	face-features	hand	Shell: faces with their own thickness
+-	1	4	face-features	hand	Shell: how the wall is built
+-	1	4	face-features	hand	Shell: parts left solid and the warnings
+-	1	4	face-features	hand	Shell: modelled threads
+-	1	4	face-features	hand	Shell: refusals
+-	1	4	face-features	hand	Shell: shapes and limits
+-	1	4	face-features	hand	Shell: code and tests
+-	1	3	face-features	hand	draft
+-	1	4	face-features	hand	Draft about a fixed plane
+-	1	4	face-features	hand	Draft about fixed edges
+-	1	4	face-features	hand	Draft from a parting line
+-	1	4	face-features	hand	Draft: the pull direction
+-	1	4	face-features	hand	Draft: features, roundings and hollows in the way
+-	1	4	face-features	hand	Draft: code and tests
+-	1	3	face-features	hand	offset_face
+-	1	4	face-features	hand	Offset Face: code and tests
+-	1	3	face-features	hand	move_face
+-	1	4	face-features	hand	Move Face: up to an object
+-	1	4	face-features	hand	Move Face through the regions the faces enclose
+-	1	4	face-features	hand	Move Face: code and tests
+-	1	3	face-features	hand	press_pull and face_run
+-	1	4	face-features	hand	Press Pull: code and tests
+-	1	3	face-features	hand	delete_face
+-	1	4	face-features	hand	Delete Face: code and tests
+-	1	3	face-features	hand	replace_face
+-	1	4	face-features	hand	Replace Face: code and tests
+-	1	3	face-features	hand	split_body
+-	1	4	face-features	hand	Split Body: keeping only some pieces
+-	1	4	face-features	hand	Split Body: tools of other components
+-	1	4	face-features	hand	Split Body: piece ids by the sides of its plane
+-	1	4	face-features	hand	Split Body: the extended tool
+-	1	4	face-features	hand	Split Body: code and tests
+-	1	3	face-features	hand	split_face
+-	1	2	holes-machine-elements	hand	Holes that end on their object
+-	1	4	face-features	hand	The `face_run` query
+-	1	2	linked-designs	hand	Linked designs
+-	1	2	linked-designs	hand	Linked designs read again while open
+-	1	2	linked-designs	hand	Faces of a linked design followed when it is read again
+-	1	2	linked-designs	hand	Update Link's preview and Re-attach
+-	1	2	linked-designs	hand	Names and ids of a linked design's bodies
+-	1	2	linked-designs	hand	Sketches and construction geometry of linked designs
+-	1	2	linked-designs	hand	Linked boards read again: the layers left out
+-	1	2	linked-designs	hand	Lines of linked designs read again in an edit
+-	1	2	linked-designs	hand	Linked parts of a design
+-	1	3	linked-designs	hand	Chosen parts in a preset
+-	1	3	linked-designs	hand	The rows of chosen parts
+-	1	2	linked-designs	hand	A whole design linked with its components
+-	1	3	linked-designs	hand	Options of a linked tree
+-	1	3	linked-designs	hand	Choose Linked Parts and Show as Envelope of a linked tree
+-	1	3	linked-designs	hand	A new linked subassembly starts Flexible
+-	1	2	linked-designs	hand	Motion study keys for a flexible occurrence
+-	1	2	linked-designs	hand	Geometry links between components in the timeline
+-	1	2	linked-designs	hand	The items of linked documents in the import report
+-	1	2	linked-designs	hand	Linked designs from outside the project
+-	1	2	linked-designs	hand	Edit in Place
+-	1	2	linked-designs	hand	Convert to Features
+-	1	2	linked-designs	hand	Replace Component
+-	1	3	linked-designs	hand	The parts list
+-	1	3	linked-designs	hand	Parts cut to length
+-	1	3	linked-designs	hand	Library designs of several parts
+-	1	3	linked-designs	hand	Materials of inserted components
+-	1	3	linked-designs	hand	The library parts a design uses
+-	1	3	linked-designs	hand	Rivet nuts
+-	1	2	linked-designs	hand	Library Manager and the Community library
+-	1	2	linked-designs	hand	A draft's picture in Browse Components
+-	1	2	linked-designs	hand	Library textures
+-	1	2	linked-designs	hand	Purchased items of a design
+-	1	3	linked-designs	hand	Systems
+-	1	3	linked-designs	hand	Edge to edge
+-	1	3	linked-designs	hand	Origins of inserted components
+-	1	3	linked-designs	hand	A foot's cells and the grid's zones
+-	1	3	linked-designs	hand	A one-component link that comes back whole
+-	1	3	linked-designs	hand	Mount setup
+-	1	3	linked-designs	hand	Mounting
+-	1	3	linked-designs	hand	Hole kinds and hardware
+-	1	3	linked-designs	hand	The preview
+-	1	3	linked-designs	hand	Editing and keeping a mount up to date
+-	1	3	linked-designs	hand	A mount dissolved or removed
+-	1	3	linked-designs	hand	The mounts listed
+-	1	3	linked-designs	hand	Replace Component of a Build part or a mounted component
+-	1	2	linked-designs	hand	Mount Component: a shaft into a hole
+-	1	2	printing	hand	Support Regions: support_regions
+-	1	2	printing	hand	Printable Circle: sketch.printable_circle
+-	1	2	printing	hand	Split for the print bed: split_for_bed
+-	1	2	printing	hand	Print Regions: print_regions
+-	1	3	printing	hand	The Print property sets
+-	1	3	printing	hand	Print libraries
+-	1	3	printing	hand	Import from a slicer
+-	1	3	printing	hand	Export to a slicer
+-	1	2	printing	hand	Print service check
+-	1	2	import-export	hand	A part's import of its stored bodies stage by stage; each offset checked once
+-	1	2	dress-ups	hand	A concave rounding's fill run on past its end
+-	1	2	sweeps-surfaces	hand	Thicken hides its surfaces
+-	1	2	face-features	hand	Shell where an edge turns back and nothing can follow it
+-	1	2	face-features	hand	Offset Face lowering a face between walls
+-	1	2	face-features	hand	Offset Face past the edge of a narrowing face beside it
+-	1	2	holes-machine-elements	hand	A modelled thread whose face does not fit its size
+-	1	2	drawing-annotations	hand	Drawn rectangles edited as one
+-	1	2	manufacturing	hand	A holed profile's taper and its resolved taper side by side
+-	1	2	app-and-agents	hand	A saved conversation kept outside the project
+-	1	2	app-and-agents	hand	A saved conversation kept outside the project: MitCad Cloud and a restore
+-	1	3	sweeps-surfaces	hand	Surface extrusions, revolutions, sweeps and lofts
+-	1	3	import-export	hand	Move to origin of an import
+-	1	2	assemblies	hand	Movement levels of components
+-	1	2	drawing-annotations	hand	Edges that are no circles seen on a circle: a bend cut across
+-	1	2	linked-designs	hand	Paths along curves of another component
+-	1	2	drawing-annotations	hand	A table's header row at the bottom and its headers' style
+-	1	2	drawing-annotations	hand	A drawing table without a title
+-	1	2	drawing-annotations	hand	Linear dimensions parallel or perpendicular to an edge
+-	1	3	dress-ups	hand	Two roundings across a strip between parallel faces

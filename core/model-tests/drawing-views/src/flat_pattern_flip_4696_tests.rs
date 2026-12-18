@@ -53,8 +53,10 @@ fn view(doc: &Document<MockKernel>, id: u64) -> Value {
         .unwrap_or_else(|| panic!("no view {id}"))
 }
 
-const FRONT: ([f64; 3], [f64; 3]) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-const BACK: ([f64; 3], [f64; 3]) = ([0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]);
+// The Face's material lies along +Z from its front (mitcad#4967): its
+// front is seen from below, its back from above.
+const FRONT: ([f64; 3], [f64; 3]) = ([0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]);
+const BACK: ([f64; 3], [f64; 3]) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
 
 /// The view is seen from `side` (`"front"` or `"back"`) along that side's
 /// frame, its blank 40 x 20 either way.

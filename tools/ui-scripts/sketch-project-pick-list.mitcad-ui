@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Project's list of picks and its check box (mitcad#5437, GitHub
+# mitcad/Mitcad#1735), on sketch-project-settings.json (a 60 x 40 x 20
+# block; Sketch2 beside it with a line, a circle, an arc and an ellipse to
+# project; Sketch3 on XY to project them into), the panel at the width it
+# opens with (the narrowest; sketch-project-pick-list-wide.mitcad-ui checks
+# a wide one):
+#   1. Project in Sketch3: Project the Face's Edges into a Sketch on a Face's
+#      box centred on its text's first line.
+#   2. The line and the circle picked: the list stays closed (mitcad#4783)
+#      until its ▸; opened, its top level with its ✕, the ✕ saying "Remove
+#      highlighted row from selection" and disabled while no row is chosen.
+#   3. The first row clicked: the ✕ enabled.
+#   4. The pointer over the second row: the circle of Sketch2 and the curve
+#      its pick added to Sketch3 highlighted; leaving the row: neither.
+#   5. The ✕: the line taken back, the circle's row left chosen and its ✕
+#      enabled; the ✕ again: the circle taken back, the list gone, the ✕
+#      disabled.
+# Run by tools/ui-sketch-project-pick-list-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F4 ' 20
+key F6
+wait-idle
+
+# 1. The check box on its text's first line.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Panel Project inputs: none clipped$' 10
+wait-idle
+expect-widgets-level box_project_face text_project_face first-line
+
+# 2. Two picks; the list closed until its ▸; opened: level with its ✕,
+# which is disabled with no row chosen.
+mark
+sketch-click 100 0
+wait-log '^Project Geometry: sketch curve c3 of F3 applied$' 30
+wait-idle
+mark
+sketch-click 105 15
+wait-log '^Project Geometry: sketch curve c5 of F3 applied$' 30
+wait-idle
+expect-widget-property picks_geometry text '▸'
+expect-no-log '^Panel Project picks geometry shown'
+mark
+button '^▸$' picks_geometry
+wait-log '^Panel Project picks geometry list opened$' 10
+wait-log '^Panel Project picks geometry shown: 1[.] .*; 2[.] ' 10
+wait-idle
+expect-widgets-level order_geometry remove_pick_geometry top
+expect-widgets-level box_project_face text_project_face first-line
+expect-widget-property remove_pick_geometry toolTip 'Remove highlighted row from selection'
+expect-widget-property remove_pick_geometry enabled false
+expect-widget-property clear_geometry toolTip 'Clear the selection'
+screenshot '${MITCAD_TEST_WORK}/project-pick-list.png'
+
+# 3. A row chosen: the ✕ enabled.
+mark
+click-row order_geometry 0
+wait-log '^Panel Project pick geometry remove enabled$' 10
+wait-idle
+expect-widget-property remove_pick_geometry enabled true
+
+# 4. The pointer over the circle's row: its source and what it added.
+mark
+hover-row order_geometry 1
+wait-log '^Panel Project pick geometry hovered: 2[.] ' 30
+wait-log '^Project pick highlighted: sketch curve c5 of F3$' 30
+wait-log '^Project pick in the sketch highlighted: sketch curve c[0-9]+ of F4$' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/project-pick-hover.png'
+mark
+leave-widget order_geometry
+wait-log '^Panel Project pick geometry left$' 30
+wait-log '^Project pick highlighted: none$' 30
+wait-log '^Project pick in the sketch highlighted: none$' 30
+wait-idle
+
+# 5. The ✕ removes the chosen row; the last one gone, the ✕ disabled.
+mark
+button '^✕$' remove_pick_geometry
+wait-log '^Project Geometry: sketch curve c3 of F3 taken back$' 30
+wait-log '^Panel Project picks geometry shown: 1[.] ' 30
+wait-idle
+expect-widget-property remove_pick_geometry enabled true
+mark
+button '^✕$' remove_pick_geometry
+wait-log '^Project Geometry: sketch curve c5 of F3 taken back$' 30
+wait-log '^Panel Project picks geometry hidden$' 30
+wait-log '^Panel Project pick geometry remove disabled$' 30
+wait-idle
+expect-widget-property remove_pick_geometry enabled false
+mark
+focus-main
+key Escape
+wait-idle

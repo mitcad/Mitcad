@@ -1,0 +1,45 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepCheck_Face: the check that a face's wires do not cross (IntersectWires)
+skips a pair of wires whose boxes do not meet, and Intersect then tests every
+edge of the one with every edge of the other, the edges' boxes compared only
+after each pair's p-curve was looked up. A hole lies inside the outer wire's
+box, so a profile's outer wire was tested edge by edge with every hole: a
+drawing's frame of 2 371 edges round 202 rings of about 110 edges each made
+some 48 million pairs, 7 s for the face. An edge of the first wire whose box
+misses the second wire's box (the union of its edges' boxes, made in
+IntersectWires from the same boxes) now skips the second wire's edges; every
+pair it skips the edge boxes skipped too, so the statuses are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4966.
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+index c04c0e37..ed18e72e 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+@@ -694,6 +694,13 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+   Geom2dInt_GInter    Inter;
+   IntRes2d_Domain     myDomain1, myDomain2;
+   Bnd_Box2d           Box1, Box2;
++  // The second wire's box, the union of its edges' boxes (IntersectWires): an edge of the
++  // first wire outside it meets none of the second's edges, and its pairs are not tested.
++  Bnd_Box2d BoxW2;
++  if (theMapEdgeBox.IsBound(wir2))
++  {
++    BoxW2 = theMapEdgeBox(wir2);
++  }
+ 
+   for (exp1.Init(wir1, TopAbs_EDGE); exp1.More(); exp1.Next())
+   {
+@@ -719,6 +726,10 @@ static bool Intersect(const TopoDS_Wire&         wir1,
+     {
+       BndLib_Add2dCurve::Add(C1, first1, last1, 0., Box1);
+     }
++    if (!Box1.IsVoid() && !BoxW2.IsVoid() && Box1.IsOut(BoxW2))
++    {
++      continue;
++    }
+     for (exp2.Init(wir2, TopAbs_EDGE); exp2.More(); exp2.Next())
+     {
+       const TopoDS_Edge& edg2 = TopoDS::Edge(exp2.Current());

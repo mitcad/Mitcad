@@ -26,6 +26,7 @@
 #include <QMouseEvent>
 #include <QPoint>
 #include <QPointF>
+#include <QProxyStyle>
 #include <QString>
 #include <QStringList>
 #include <QStyle>
@@ -34,6 +35,26 @@
 #include <QtLogging>
 
 namespace {
+
+// The step buttons' repeat delay and rate, shorter than the platform's
+// (500 ms and 150 ms offscreen), so the holds below take a third of their
+// time; the buttons read both from their own style.
+constexpr int kRepeatDelayMs = 200;
+constexpr int kRepeatRateMs = 50;
+
+class QuickRepeatStyle : public QProxyStyle {
+public:
+  int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
+                QStyleHintReturn* returnData = nullptr) const override {
+    if (hint == SH_SpinBox_ClickAutoRepeatThreshold) {
+      return kRepeatDelayMs;
+    }
+    if (hint == SH_SpinBox_ClickAutoRepeatRate) {
+      return kRepeatRateMs;
+    }
+    return QProxyStyle::styleHint(hint, option, widget, returnData);
+  }
+};
 
 int failures = 0;
 
@@ -92,6 +113,7 @@ int quantity(const QLineEdit* edit) {
 
 int stepButtonHoldTests() {
   failures = 0;
+  QuickRepeatStyle quickRepeat; // outlives the window, which does not own it
   QWidget window;
   window.resize(480, 200);
   setParameterSource(&window, {[] { return QJsonArray(); }, [](const QJsonObject&, QString*) { return true; },
@@ -115,8 +137,10 @@ int stepButtonHoldTests() {
   if (buttons == nullptr) {
     return failures;
   }
+  buttons->setStyle(&quickRepeat);
   const int delay = buttons->style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatThreshold, nullptr, buttons);
   const int rate = buttons->style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatRate, nullptr, buttons);
+  CHECK(delay == kRepeatDelayMs && rate == kRepeatRateMs);
   const QtMessageHandler previous = qInstallMessageHandler(keepHoldLog);
 
   for (const bool up : {true, false}) {

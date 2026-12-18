@@ -10,9 +10,10 @@ publish.workspace = true
 
 [lib]
 name = "mitcad_import_joints"
-# No tests of its own (its family is tested in core/import): no test binary,
-# which a change in the model would rebuild and link for nothing (mitcad#831).
-test = false
+# Its family is tested in core/import with the whole replay; its own unit
+# tests are the rules that need no replay (a relationship set's input
+# provenance, mitcad#4985), ctest core.import-joints. (It had no test binary
+# while it had no tests, mitcad#831.)
 
 [dependencies]
 mitcad-model.workspace = true

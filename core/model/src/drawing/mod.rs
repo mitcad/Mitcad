@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Drawings (mitcad#471) as the model keeps them: the definitions a design
 //! file stores and the options of the `export_drawing` command
-//! (commands.md), below the drawing crate.
+//! (reference/drawing-views.md), below the drawing crate.
 //!
 //! The kernel projects the views ([`crate::Kernel::project_view`]) and
 //! finds the round holes ([`crate::Kernel::round_holes`]); the drawing crate
@@ -519,7 +519,7 @@ fn yes() -> bool {
 }
 
 /// The choices of a drawing, as the `export_drawing` command takes them
-/// (commands.md); the application keeps them in its settings.
+/// (reference/drawing-views.md); the application keeps them in its settings.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrawingOptions {

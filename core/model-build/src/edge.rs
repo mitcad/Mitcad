@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Members along an edge (mitcad#1814; `commands.md`, "BUILD: timber
+//! Members along an edge (mitcad#1814; `reference/build.md`, "BUILD: timber
 //! construction", *Members along an edge*): `build_place` with `along`
 //! lays a member along a straight edge on a face beside it, its side flush
 //! with the edge, its underside on the face, moved by four offsets. The

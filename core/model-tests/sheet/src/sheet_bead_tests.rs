@@ -153,7 +153,7 @@ fn the_flat_pattern_draws_beads_on_their_own_dxf_layer() {
     assert_eq!(beads[0]["direction"], "up");
     assert_eq!(
         beads[0]["centerlines"],
-        json!([{"type":"line","start":[20.0,30.0],"end":[60.0,30.0]}])
+        json!([{"type":"line","start":[-20.0,30.0],"end":[-60.0,30.0]}])
     );
     // Two sides and two round ends.
     assert_eq!(beads[0]["outline"].as_array().unwrap().len(), 4);
@@ -189,7 +189,7 @@ fn the_flat_pattern_draws_beads_on_their_own_dxf_layer() {
     assert_eq!(back["beads"][0]["direction"], "down");
     assert_eq!(
         back["beads"][0]["centerlines"],
-        json!([{"type":"line","start":[-20.0,30.0],"end":[-60.0,30.0]}])
+        json!([{"type":"line","start":[20.0,30.0],"end":[60.0,30.0]}])
     );
 }
 
@@ -305,7 +305,8 @@ fn a_bead_runs_off_the_plates_edge_and_is_drawn_on_the_plate() {
         start[0].abs() < 1e-9 && (start[1] - 30.0).abs() < 1e-9,
         "{start:?}"
     );
-    assert!((end[0] - 40.0).abs() < 1e-9, "{end:?}");
+    // Seen from the front, below the plate (mitcad#4967): mirrored.
+    assert!((end[0] + 40.0).abs() < 1e-9, "{end:?}");
     // Two sides from the edge and the round end inside: the round end off
     // the plate is left out.
     let outline = pieces(&bead["outline"]);
@@ -315,11 +316,11 @@ fn a_bead_runs_off_the_plates_edge_and_is_drawn_on_the_plate() {
             "line" => {
                 for at in ["start", "end"] {
                     let p = point(&piece[at]);
-                    assert!(p[0] > -1e-9, "{piece}");
+                    assert!(p[0] < 1e-9, "{piece}");
                 }
             }
             "arc" => {
-                assert!((point(&piece["center"])[0] - 40.0).abs() < 1e-9, "{piece}");
+                assert!((point(&piece["center"])[0] + 40.0).abs() < 1e-9, "{piece}");
             }
             other => panic!("{other}"),
         }
@@ -369,7 +370,7 @@ fn a_corner_between_a_line_and_an_arc_cuts_back_its_inner_side() {
     let cut_back = outline.iter().any(|piece| {
         piece["type"] == "line" && {
             let end = point(&piece["end"]);
-            (end[0] - meet[0]).abs() < 1e-9 && (end[1] - meet[1]).abs() < 1e-9
+            (end[0] + meet[0]).abs() < 1e-9 && (end[1] - meet[1]).abs() < 1e-9
         }
     });
     assert!(cut_back, "{outline:?}");

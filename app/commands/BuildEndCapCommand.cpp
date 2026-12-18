@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// End Cap (mitcad#2243; app/COMMANDS.md, BUILD › MODIFY; commands.md,
+// End Cap (mitcad#2243; app/COMMANDS.md, BUILD › MODIFY; reference/build.md,
 // "BUILD: profile assemblies", *End caps*): plates that close the open
 // ends of profiles and tubes, each made of its member's section by the
 // model (`build_end_cap`): flush or set in from the edge, its corners

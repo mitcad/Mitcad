@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# The first of two MitCads on one design outside projects (mitcad#5170): it
+# edits part.mitcad (MITCAD_TEST_WORK) and holds its lock; the second
+# (design-file-lock-second.mitcad-ui, started by the runner once the file
+# first-ready is there) takes it over. The two tell each other how far they
+# are with files in MITCAD_TEST_WORK.
+#   1. The design opened takes the lock: the owner file beside it; an edit
+#      that is not saved.
+#   2. Taken over: this window turns read-only, keeps the edit, and its
+#      banner says so with Save as Copy… and Take Over.
+#   3. The second one saves: told here.
+#   4. Save as Copy… keeps the edit as kept.mitcad, editable with a lock of
+#      its own; part.mitcad's stays the second one's, also once this
+#      window's design is closed.
+# Run by tools/ui-design-file-lock-test.sh (Linux) and
+# tools/ui-macos-design-file-lock-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Design lock taken: part[.]mitcad$' 20
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
+model-command '{"cmd":"set_parameter","name":"Span","value":44}'
+wait-idle
+expect-document-modified yes
+mark
+replace-file '${MITCAD_TEST_WORK}/first-ready' '${MITCAD_TEST_WORK}/seed'
+
+# 2. The second one's Take Over.
+wait-log '^Edit lock lost: part[.]mitcad to .* [(]take_over[)]$' 180
+wait-log '^Read-only: on '
+wait-log '^Edit lock lost: the unsaved changes of part[.]mitcad stay$'
+wait-log '^Lock banner: You took over the edit lock of part[.]mitcad in another window at .* \[Save as Copy…, Take Over\]$'
+wait-idle
+expect-document-modified yes
+expect-model-parameter Span 44
+expect-command-enabled sketch.create false
+screenshot '${MITCAD_TEST_WORK}/lock-lost.png'
+replace-file '${MITCAD_TEST_WORK}/first-read-only' '${MITCAD_TEST_WORK}/seed'
+
+# 3. Its save.
+expect-file '${MITCAD_TEST_WORK}/second-saved' 120
+wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
+expect-model-parameter Span 44
+
+# 4. The edit kept as a copy.
+mark
+button '^Save as Copy$'
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/kept.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/kept[.]mitcad$'
+wait-log '^Read-only: off$'
+wait-log '^Design lock taken: kept[.]mitcad$'
+wait-idle
+expect-model-parameter Span 44
+expect-command-enabled sketch.create true
+expect-files '${MITCAD_TEST_WORK}' '.kept.mitcad.mitcad-lock' 1
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 20
+expect-files '${MITCAD_TEST_WORK}' '.kept.mitcad.mitcad-lock' 0
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
+expect-never 'TestDriver: FAIL'
+replace-file '${MITCAD_TEST_WORK}/first-done' '${MITCAD_TEST_WORK}/seed'

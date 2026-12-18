@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <utility>
 
 #include <QAction>
@@ -22,6 +23,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -41,8 +43,6 @@
 
 namespace mitcad {
 namespace {
-
-QString ltr(const char* text) { return QCoreApplication::translate("LockController", text); }
 
 // MITCAD_LOCK_TIME_SCALE speeds the timers up as it does the core's lock
 // clock (a factor from 1 to 10000; UI tests).
@@ -64,12 +64,12 @@ QJsonObject obj(const QJsonObject& object, const char* key) { return object.valu
 
 QString ownerName(const QJsonObject& lock) {
   const QString name = str(obj(lock, "owner"), "name");
-  return name.isEmpty() ? ltr("someone") : name;
+  return name.isEmpty() ? LockController::tr("someone") : name;
 }
 
 QString requesterName(const QJsonObject& request) {
   const QString name = str(obj(request, "requester"), "name");
-  return name.isEmpty() ? ltr("someone") : name;
+  return name.isEmpty() ? LockController::tr("someone") : name;
 }
 
 QDateTime timeOf(const QJsonValue& value) { return QDateTime::fromString(value.toString(), Qt::ISODate); }
@@ -78,7 +78,7 @@ QDateTime timeOf(const QJsonValue& value) { return QDateTime::fromString(value.t
 // shown).
 QString clockText(const QDateTime& time) {
   if (!time.isValid()) {
-    return ltr("an unknown time");
+    return LockController::tr("an unknown time");
   }
   const QDateTime local = time.toLocalTime();
   return local.date() == QDate::currentDate() ? local.toString(QStringLiteral("HH:mm"))
@@ -88,16 +88,16 @@ QString clockText(const QDateTime& time) {
 // "just now", "2 min ago", "3 h ago".
 QString agoText(const QDateTime& time) {
   if (!time.isValid()) {
-    return ltr("at an unknown time");
+    return LockController::tr("at an unknown time");
   }
   const qint64 minutes = std::max<qint64>(0, time.secsTo(QDateTime::currentDateTimeUtc()) / 60);
   if (minutes < 1) {
-    return ltr("just now");
+    return LockController::tr("just now");
   }
   if (minutes < 120) {
-    return ltr("%1 min ago").arg(minutes);
+    return LockController::tr("%1 min ago").arg(minutes);
   }
-  return ltr("%1 h ago").arg(minutes / 60);
+  return LockController::tr("%1 h ago").arg(minutes / 60);
 }
 
 QString isoNow(const QDateTime& time) { return time.toUTC().toString(Qt::ISODate); }
@@ -342,6 +342,16 @@ LockController::LockController(QMainWindow& window, RemoteController& remote, Pr
   m_lastActivity = QDateTime::currentDateTimeUtc();
   connect(&m_remote, &RemoteController::stateChanged, this, &LockController::finishSavedTransition,
           Qt::QueuedConnection);
+  // A design outside projects (mitcad#5170). What changes in the window
+  // waits until the model's worker is idle, as a task's answer does.
+  m_fileLock = new DesignFileLock([](double seconds) { return scaledMs(seconds); }, this);
+  connect(m_fileLock, &DesignFileLock::changed, this, [this](DesignFileLock::State before) {
+    m_host.whenIdle([this, before, generation = m_generation] {
+      if (generation == m_generation) { // else another design
+        fileLockChanged(before);
+      }
+    });
+  });
 }
 
 LockController::~LockController() {
@@ -537,17 +547,24 @@ QJsonObject LockController::runAside(RemoteTask* task, const QString& label) {
 QJsonObject LockController::waitWithProgress(RemoteTask* task, const QString& label, int limitSeconds) {
   QJsonObject answer;
   {
-    QProgressDialog dialog(label, tr("Cancel"), 0, 0, &m_window);
-    dialog.setWindowTitle(tr("Edit Lock"));
-    dialog.setWindowModality(Qt::WindowModal);
-    prepareProgressDialog(&dialog);
-    dialog.setMinimumDuration(400);
-    dialog.setAutoReset(false);
-    dialog.setAutoClose(false);
+    // No dialog while the user's session ends (mitcad#5442): nothing may
+    // wait for an answer then.
+    std::optional<QProgressDialog> dialog;
+    if (!m_sessionEnding) {
+      dialog.emplace(label, tr("Cancel"), 0, 0, &m_window);
+      dialog->setWindowTitle(tr("Edit Lock"));
+      dialog->setWindowModality(Qt::WindowModal);
+      prepareProgressDialog(&*dialog);
+      dialog->setMinimumDuration(400);
+      dialog->setAutoReset(false);
+      dialog->setAutoClose(false);
+    }
     QObject waiting;
     bool finished = false;
     const QPointer<RemoteTask> pending = task;
-    connect(&dialog, &QProgressDialog::canceled, task, &RemoteTask::cancel);
+    if (dialog) {
+      connect(&*dialog, &QProgressDialog::canceled, task, &RemoteTask::cancel);
+    }
     connect(task, &RemoteTask::finished, &waiting, [&finished] { finished = true; });
     QTimer limit;
     if (limitSeconds > 0) {
@@ -563,10 +580,12 @@ QJsonObject LockController::waitWithProgress(RemoteTask* task, const QString& la
     }
     task->start();
     waitDialogUntil([&] { return finished || pending == nullptr; });
-    if (pending != nullptr) {
-      disconnect(&dialog, nullptr, pending.data(), nullptr);
+    if (dialog) {
+      if (pending != nullptr) {
+        disconnect(&*dialog, nullptr, pending.data(), nullptr);
+      }
+      dialog->reset();
     }
-    dialog.reset();
     if (pending != nullptr) {
       answer = pending->answer();
       delete pending.data();
@@ -618,6 +637,7 @@ void LockController::readSettings() {
 
 void LockController::resetDesign() {
   ++m_generation;
+  m_fileLock->release();
   m_queue.clear();
   stopTimers();
   m_pollTimer->stop();
@@ -721,6 +741,9 @@ void LockController::designOpened(const QString& path, bool readOnly) {
     publishOpen();
     updateIndicator();
     updateBanner();
+    if (!canLock && fileLockable()) {
+      takeFile(); // outside projects: its owner file (mitcad#5170)
+    }
     return;
   }
   m_mode = Mode::Taking;
@@ -831,6 +854,14 @@ void LockController::projectChanged() {
   if (m_path.isEmpty()) {
     return;
   }
+  if (m_fileLock->active() && !fileLockable()) {
+    // Its folder became a project: no owner file there (mitcad#5170).
+    const bool wasReadOnly = fileReadOnly();
+    m_fileLock->release();
+    if (wasReadOnly) {
+      editableAgain();
+    }
+  }
   const ProjectState project = m_host.project();
   const bool sameProject = !m_root.isEmpty() && project.kind == ProjectState::Kind::Cloud &&
                            sameFolderPath(project.root, m_root);
@@ -873,9 +904,36 @@ bool LockController::quitting() {
   return true;
 }
 
+void LockController::sessionEnding() {
+  if (!m_root.isEmpty() && m_mode != Mode::None) {
+    m_pollTimer->stop();
+    stopTimers();
+    closeAnswerDialog();
+    if (m_dialog != nullptr) {
+      m_dialog->close();
+    }
+    if (m_mode == Mode::Holding || m_mode == Mode::Unconfirmed || m_mode == Mode::Taking || m_requested) {
+      // No sync first: a conflict would need a choice; the versions wait in
+      // the project and go the next time it opens.
+      constexpr int kSessionEndSeconds = 2;
+      const QScopedValueRollback<bool> quiet(m_sessionEnding, true);
+      qInfo().noquote() << QStringLiteral("Edit lock: the session ends: %1's lock released, versions sent later")
+                               .arg(fileName());
+      releaseAll(QString(), kSessionEndSeconds);
+      if (m_mode == Mode::Holding) {
+        publishLock(QJsonObject());
+      }
+    }
+  }
+  if (!m_root.isEmpty() && m_live != nullptr) {
+    m_live->publishOpen(m_root, m_relative, QString());
+  }
+  resetDesign();
+}
+
 void LockController::settingsChanged() {
-  if (m_path.isEmpty()) {
-    return;
+  if (m_path.isEmpty() || m_fileLock->active()) {
+    return; // no design, or one outside projects (mitcad#5170)
   }
   const bool wasOn = m_locksOn;
   readSettings();
@@ -915,6 +973,263 @@ void LockController::stoppingSync() {
 void LockController::changesSaved() {
   m_kept = false;
   updateBanner();
+}
+
+// ---------------------------------------------------------------------------
+// A design outside projects: its owner file (mitcad#5170)
+
+bool LockController::fileLockable() const {
+  return !m_path.isEmpty() && m_root.isEmpty() &&
+         QFileInfo(m_path).suffix().compare(QLatin1String("mitcad"), Qt::CaseInsensitive) == 0 &&
+         m_host.locksFiles() && find_project(rustStr(m_path.toUtf8())).empty();
+}
+
+void LockController::takeFile(bool takeOver) {
+  m_fileLock->take(m_path, m_host.session(), VersionSettings::load().name, takeOver);
+}
+
+bool LockController::fileReadOnly() const {
+  return isReadOnly() && m_root.isEmpty() && (m_why == Why::HeldByOther || m_why == Why::Lost);
+}
+
+void LockController::editableAgain() {
+  if (m_dialog != nullptr) {
+    m_dialog->close();
+  }
+  m_mode = Mode::None;
+  m_lock = QJsonObject();
+  m_kept = false;
+  m_lostText.clear();
+  m_host.readOnlyChanged();
+  updateIndicator();
+  updateBanner();
+}
+
+// The owner as this controller keeps a lock (the banner, the indicator,
+// what refuses an edit): its name with its computer's, unless both are the
+// user's own here.
+QJsonObject LockController::fileLockJson(bool takenOver) const {
+  return fileLockJson(m_fileLock->other(), m_fileLock->mine(), takenOver);
+}
+
+QJsonObject LockController::fileLockJson(const DesignOwner& owner, const DesignOwner& self, bool takenOver) const {
+  const bool mine = sameUser(owner, self);
+  QString name = owner.name.isEmpty() ? LockController::tr("someone") : owner.name;
+  if (!owner.computer.isEmpty() && !(mine && sameComputer(owner, self))) {
+    name = tr("%1 on %2").arg(name, owner.computer);
+  }
+  QJsonObject lock{{QStringLiteral("owner"), QJsonObject{{QStringLiteral("name"), name}}},
+                   {QStringLiteral("mine"), false},
+                   {QStringLiteral("same_owner"), mine},
+                   {QStringLiteral("state"), QStringLiteral("held")},
+                   {QStringLiteral("taken_at"), isoNow(owner.since)},
+                   {QStringLiteral("active_at"), isoNow(owner.active)}};
+  if (takenOver) {
+    lock.insert(QStringLiteral("taken_from"), QJsonObject{{QStringLiteral("reason"), QStringLiteral("take_over")}});
+  }
+  return lock;
+}
+
+// The lock was in the state `before` and changed; it may have changed again
+// since (the model was busy), so what it is now decides.
+void LockController::fileLockChanged(DesignFileLock::State before) {
+  using State = DesignFileLock::State;
+  switch (m_fileLock->state()) {
+  case State::Ours:
+  case State::Failed:
+    if (isReadOnly()) { // Edit or Take Over
+      const bool kept = m_kept;
+      const QString who = m_lock.isEmpty() ? QString() : ownerName(m_lock);
+      editableAgain();
+      if (!kept) {
+        bringFileUpToDate(who);
+      }
+    }
+    if (m_fileLock->state() == State::Failed) {
+      if (m_fileLock->unread()) {
+        m_host.inform(tr("Someone may be editing %1: MitCad cannot read the lock file beside it.").arg(fileName()),
+                      true);
+      } else {
+        m_host.inform(tr("%1 is not locked while you edit it: MitCad cannot write its lock file beside it.")
+                          .arg(fileName()),
+                      false);
+      }
+    }
+    return;
+  case State::Other:
+    if (before == State::Taking && m_fileLock->takeOverFailed()) {
+      // The one who has it does not know: the window stays read-only.
+      const QJsonObject lock = fileLockJson(false);
+      turnReadOnly(Why::HeldByOther, lock);
+      m_host.status(tr("Could not take over %1: MitCad cannot write its lock file. %2 still has the design.")
+                        .arg(fileName(), ownerName(lock)),
+                    true);
+    } else if (before == State::Taking || (before == State::Failed && !isReadOnly())) {
+      const QJsonObject lock = fileLockJson(false);
+      qInfo().noquote() << QStringLiteral("Edit lock held: %1 by %2 (since %3)")
+                               .arg(fileName(), ownerName(lock), str(lock, "taken_at"));
+      turnReadOnly(Why::HeldByOther, lock);
+      showFileLockDialog();
+    } else if (fileReadOnly()) {
+      m_lock = fileLockJson(false); // last active, or the next one who has it
+      updateIndicator();
+      updateBanner();
+    } else if (!isReadOnly()) {
+      lost(fileLockJson(true));
+    }
+    return;
+  case State::Free:
+    if (fileReadOnly()) {
+      m_lock = QJsonObject();
+      updateIndicator();
+      updateBanner();
+    } else if (!isReadOnly()) {
+      takeFile(); // gone again before this window turned read-only
+    }
+    return;
+  case State::None:
+  case State::Taking:
+    return;
+  }
+}
+
+void LockController::showFileLockDialog() {
+  if (m_dialog != nullptr) {
+    m_dialog->close();
+  }
+  const DesignOwner& owner = m_fileLock->other();
+  const bool mine = sameUser(owner, m_fileLock->mine());
+  const bool here = sameComputer(owner, m_fileLock->mine());
+  const QString since = clockText(owner.since);
+  const QString active = agoText(owner.active);
+  QString text;
+  if (mine && here) {
+    text = tr("You have this design open elsewhere (since %1, last active %2).").arg(since, active);
+  } else if (mine) {
+    text = tr("You have this design open on %1 (since %2, last active %3).").arg(owner.computer, since, active);
+  } else {
+    text = heldText(m_lock);
+  }
+  // Another computer's MitCad may have ended without this one seeing it: the
+  // time since it was active says how likely that is.
+  const bool away = !here && owner.active.isValid() &&
+                    owner.active.secsTo(QDateTime::currentDateTimeUtc()) > 60 * m_idleMinutes;
+  QString details = tr("Take Over makes %1 editable here at once; the other window turns read-only and keeps its "
+                       "unsaved changes.")
+                        .arg(fileName());
+  if (away) {
+    details += QLatin1Char(' ') + tr("It was not used there for a while: that MitCad may no longer run.");
+  }
+  auto* box = new QMessageBox(mine ? QMessageBox::Question : QMessageBox::Information, tr("Edit Lock"), text,
+                              QMessageBox::NoButton, &m_window);
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->setTextFormat(Qt::PlainText);
+  box->setInformativeText(details);
+  QPushButton* takeOver = box->addButton(tr("&Take Over"), QMessageBox::AcceptRole);
+  QPushButton* readOnly = box->addButton(mine ? tr("&Open Read-Only") : tr("&Continue Read-Only"),
+                                         QMessageBox::RejectRole);
+  box->setDefaultButton(readOnly);
+  const QString stay = mine ? QStringLiteral("Open Read-Only") : QStringLiteral("Continue Read-Only");
+  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take Over, %2]").arg(text, stay);
+  connect(box, &QMessageBox::finished, this, [this, box, takeOver, stay, generation = m_generation] {
+    if (generation != m_generation) {
+      return;
+    }
+    if (box->clickedButton() == takeOver) {
+      qInfo().noquote() << QStringLiteral("Edit lock dialog: Take Over");
+      takeFile(true);
+    } else {
+      qInfo().noquote() << QStringLiteral("Edit lock dialog: %1").arg(stay);
+    }
+  });
+  m_dialog = box;
+  prepareModal(box);
+  showDialog(box);
+}
+
+bool LockController::confirmFileLock() {
+  if (m_fileLock->confirm()) {
+    return true;
+  }
+  if (!isReadOnly()) {
+    // The lock's own event (fileLockChanged) may still wait for the model.
+    if (m_fileLock->wasOurs()) {
+      lost(fileLockJson(true));
+    } else {
+      turnReadOnly(Why::HeldByOther, fileLockJson(false));
+      m_host.status(readOnlyReason(), true);
+    }
+  }
+  return false;
+}
+
+void LockController::bringFileUpToDate(const QString& who) {
+  // As the lock of a project's design brings it up to date when it is
+  // taken: what the one before saved is what is edited from here on. Once
+  // the window has turned editable.
+  QTimer::singleShot(0, this, [this, who, generation = m_generation] {
+    if (generation != m_generation || isReadOnly() || m_host.busy()) {
+      return;
+    }
+    const QString at = clockText(QFileInfo(m_path).lastModified());
+    QString error;
+    if (!m_host.readAgain(error)) {
+      if (!error.isEmpty()) {
+        m_host.status(tr("Could not read %1 again: %2").arg(QDir::toNativeSeparators(m_path), error), true);
+      }
+      return; // as it was: Save compares the file
+    }
+    qInfo().noquote() << QStringLiteral("Edit lock: %1 brought up to date (read again)").arg(fileName());
+    m_host.status(who.isEmpty() ? tr("Updated to the version saved at %1.").arg(at)
+                                : tr("Updated to %1's version saved at %2.").arg(who, at),
+                  false);
+  });
+}
+
+LockController::WriteLock LockController::lookAside(const QString& absolute, bool forMode) const {
+  WriteLock result;
+  if (!m_host.locksFiles() || !find_project(rustStr(absolute.toUtf8())).empty()) {
+    return result;
+  }
+  const DesignOwner self = ownerHere(m_host.session(), VersionSettings::load().name);
+  const OwnerAnswer answer = lookAtOwner(absolute, self);
+  if (answer.kind != OwnerAnswer::Kind::Other) {
+    return result;
+  }
+  const QString name = QFileInfo(absolute).fileName();
+  const QJsonObject lock = fileLockJson(answer.owner, self, false);
+  const QString since = clockText(answer.owner.since);
+  result.allowed = false;
+  if (sameUser(answer.owner, self)) {
+    result.refusal = forMode ? tr("You are editing %1 in another window or on another computer (since %2): it "
+                                  "cannot be edited in place here. Close it there first.")
+                                   .arg(name, since)
+                             : tr("You are editing %1 in another window or on another computer (since %2): the "
+                                  "changes made in place are not saved to it. Close it there first.")
+                                   .arg(name, since);
+  } else {
+    result.refusal = forMode ? tr("%1 is being edited by %2 (since %3): it cannot be edited in place.")
+                                   .arg(name, ownerName(lock), since)
+                             : tr("%1 is being edited by %2 (since %3): the changes made in place are not saved to it.")
+                                   .arg(name, ownerName(lock), since);
+  }
+  qInfo().noquote() << QStringLiteral("Edit lock for %1: %2 held by %3: %4")
+                           .arg(forMode ? QStringLiteral("Edit in Place") : QStringLiteral("writing"), name,
+                                ownerName(lock), forMode ? QStringLiteral("not started") : QStringLiteral("not written"));
+  return result;
+}
+
+void LockController::fileLocksChanged() {
+  if (m_fileLock->active() && !m_host.locksFiles()) {
+    qInfo().noquote() << QStringLiteral("Design locks off: %1").arg(fileName());
+    const bool wasReadOnly = fileReadOnly();
+    m_fileLock->release();
+    if (wasReadOnly) {
+      editableAgain();
+    }
+  } else if (!m_fileLock->active() && m_mode == Mode::None && fileLockable()) {
+    takeFile();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1431,7 +1746,7 @@ LockController::WriteLock LockController::takeAside(const QString& path, bool fo
       forMode ? QStringLiteral("Edit lock for Edit in Place") : QStringLiteral("Edit lock for writing");
   const ProjectState project = m_host.project();
   if (project.kind != ProjectState::Kind::Cloud || !inside(absolute, project.root) || remoteRefuses()) {
-    return result; // no edit locks there
+    return lookAside(absolute, forMode); // no edit locks there; outside projects an owner file (mitcad#5170)
   }
   const QString root = QDir::cleanPath(project.root);
   const QJsonObject settings = localCommand(root, {{QStringLiteral("cmd"), QStringLiteral("project_settings")}});
@@ -1677,7 +1992,7 @@ void LockController::becomeHolder(const QJsonObject& answer, const QJsonObject& 
   if (granted) {
     const QJsonObject handed = obj(m_lock, "handed_over_from");
     qInfo().noquote() << QStringLiteral("Edit lock granted: %1 by %2")
-                             .arg(fileName(), str(handed, "name").isEmpty() ? ltr("its holder") : str(handed, "name"));
+                             .arg(fileName(), str(handed, "name").isEmpty() ? LockController::tr("its holder") : str(handed, "name"));
     m_host.status(tr("%1 handed you the edit lock of %2.")
                       .arg(str(handed, "name").isEmpty() ? tr("The holder") : str(handed, "name"), fileName()),
                   false);
@@ -1994,6 +2309,7 @@ void LockController::stopTimers() {
 
 void LockController::activity() {
   m_lastActivity = QDateTime::currentDateTimeUtc();
+  m_fileLock->activity(m_lastActivity);
   if (m_mode != Mode::Holding) {
     return;
   }
@@ -2180,7 +2496,7 @@ QString LockController::myName() {
       m_myName = VersionSettings::load().name;
     }
   }
-  return m_myName.isEmpty() ? ltr("someone") : m_myName;
+  return m_myName.isEmpty() ? LockController::tr("someone") : m_myName;
 }
 
 QString LockController::alsoOpenText() const {
@@ -3239,6 +3555,7 @@ void LockController::updateBanner() {
   const QString edit = tr("&Edit");
   const QString copy = tr("Save as &Copy…");
   const QString version = tr("Save as New &Version");
+  const QString takeOver = tr("&Take Over");
   QString text;
   QStringList buttons;
   const bool canRequest = !m_root.isEmpty();
@@ -3299,7 +3616,12 @@ void LockController::updateBanner() {
     break;
   }
   if (!canRequest) {
-    buttons.removeAll(request);
+    // Outside projects nobody is asked: the lock is taken over, and no
+    // version keeps the changes (mitcad#5170).
+    if (buttons.removeAll(request) > 0) {
+      buttons << takeOver;
+    }
+    buttons.removeAll(version);
   }
   if (m_kept && !buttons.contains(copy)) {
     buttons.prepend(copy);
@@ -3308,11 +3630,15 @@ void LockController::updateBanner() {
   if (!also.isEmpty()) {
     text += QLatin1Char(' ') + also;
   }
-  m_banner->present(text, buttons, [this](const QString& name) {
-    if (name == QStringLiteral("Request Edit Access…")) {
+  // The names as shown, in the interface language.
+  m_banner->present(text, buttons, [this, request, edit, copy, version, takeOver](const QString& name) {
+    const auto chose = [&name](const QString& button) { return name == QString(button).remove(QLatin1Char('&')); };
+    if (chose(request)) {
       askForAccess();
-    } else if (name == QLatin1String("Edit")) {
-      if (m_root.isEmpty()) {
+    } else if (chose(edit)) {
+      if (fileLockable()) {
+        takeFile(); // outside projects: editable once it is taken (mitcad#5170)
+      } else if (m_root.isEmpty()) {
         // No lock to take (a design opened read-only outside Cloud projects).
         m_mode = Mode::None;
         m_kept = false;
@@ -3322,9 +3648,11 @@ void LockController::updateBanner() {
       } else {
         take();
       }
-    } else if (name == QStringLiteral("Save as Copy…")) {
+    } else if (chose(takeOver)) {
+      takeFile(true);
+    } else if (chose(copy)) {
       m_host.saveAsCopy();
-    } else if (name == QLatin1String("Save as New Version")) {
+    } else if (chose(version)) {
       m_host.saveAsNewVersion();
     }
   });

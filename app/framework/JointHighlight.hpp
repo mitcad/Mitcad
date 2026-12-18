@@ -3,7 +3,7 @@
 
 // The joint highlight (mitcad#523; app/COMMANDS.md, "Joints"): what the
 // view shows of a selected joint, read from the `joints` query's entry of
-// it (commands.md, "What each side is on"). Plain Qt Core: the main window
+// it (reference/assemblies.md, "What each side of a joint is on"). Plain Qt Core: the main window
 // makes the shapes and draws them (MainWindowJointHighlight.cpp).
 
 #include <array>

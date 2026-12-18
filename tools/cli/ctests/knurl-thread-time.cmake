@@ -4,7 +4,9 @@
 # 1.0 on a shaft 20 across and 30 long takes at most the time of a modelled
 # M20x2.5 thread on the same shaft in the same run (once more when it is
 # over, the shorter times counting), and the knurled shaft has the volume
-# of the standard's geometry. The knurl's phases are printed.
+# of the standard's geometry. The same knurl on 15 mm of a third shaft (a
+# band that ends inside its face, mitcad#4994) takes at most the thread's
+# time too. The knurl's phases are printed.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.knurl_thread_time

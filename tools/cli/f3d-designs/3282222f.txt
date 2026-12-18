@@ -30,6 +30,17 @@
 parametric: Extrude1,Extrude2,Extrude3,Extrude4,Extrude5,Extrude9,Extrude10,Hole1,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,C-Pattern2,C-Pattern6,#24,#32,C-Pattern8,#38,#39,#41,#42,#43,#44,#46,#48,#49,#50,#51,#53,#54,#55,#56,#57
 inferred: Plane2,Plane3,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,#24,#32,#41,#43,#49
 check time: 31
+# After its replay (mitcad#5256): the trace's cuts of the final bodies,
+# without limits, took 134 s after the replay before mitcad#4793; after it
+# 20 s (15.12.2026), most of them the comparison of one large body with
+# the stored one (10.5 s for a body of 106 faces, the count of the body
+# with the threads). Checked when the design is back in the test.
+# mitcad#5394: that body's 17 s (bundle-dev-1016) were its points, a
+# quarter measured: its tapped bores lie 0.0001 mm off the file's (the
+# stored radius rounded), past the 0.00001 mm a point was measured to.
+# The final comparison now measures a point to a tenth of the geometric
+# tolerance (core/import/docs/f3d-performance.md).
+after the replay: 15
 # Out of the test (mitcad#5073, 15.12.2026): 89-180 s in the bundle checks
 # from bundle-dev-908 on against its check time of 31 s (51-72 s before):
 # the patterns #20 and #32 about twice as slow over the threads' whole
@@ -46,4 +57,26 @@ check time: 31
 # decision in mitcad#5079) and #20 and #32 are back within the check time
 # (mitcad#5000); the branch that does the last of the two takes the line
 # below out.
-out of the test: item #51 falls back until mitcad#5079, and the patterns #20 and #32 take twice their check time until mitcad#5000
+# Diagnosed instead (mitcad#5261, 16.12.2026): no single runs are made,
+# so the bundle check is where the patterns' time is measured. The design
+# is imported with the whole faces (its threads' line and the face copy's
+# steps of #20, #32 and #33), then once more with a face per turn (the
+# probe), both runs' times printed item by item; #51's fallback is a
+# diagnosis line, not a failure. Back to a plain row once #51 is
+# parametric and #20 and #32 are back within the check time.
+# The probe's first output (bundle-dev-1016, read in mitcad#5395): the
+# whole faces made the tapped holes' threads slower, not the patterns.
+# Hole5 1.59 s and Hole6 3.44 s against 1.13 s and 1.54 s a face per
+# turn. Of each thread's 2.4 s of whole faces, 2.05 s and 1.81 s went to
+# checking the crest once it was joined: the bore's wall, 14 pieces of
+# one cylinder, made one face over all the turns. Its two long helices
+# were intersected with each other at 1e-10. The flanks' and root's join
+# was checked in 0.12 s. Since mitcad#5395 the thread's join checks the
+# joined faces without crossing their outlines again, because the thread
+# checked its pieces before the join. #32's threads remade at each copy
+# took 0.34-0.39 s a copy (0.20-0.49 s a face per turn), and #33 6.60 s
+# against 6.24 s. Of #20's face copy, the cut took 2.65 s in both runs,
+# the copies' union 2.14 s against 1.47 s, and finding the features'
+# changes 4.26 s against 3.94 s.
+diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395
+probe: MITCAD_THREAD_WHOLE=0

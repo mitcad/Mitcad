@@ -76,6 +76,7 @@ fn text(d: &mut Dxf, at: [f64; 2], height: f64, content: &str) {
             height,
             rotation: 0.0,
             content: content.to_owned(),
+            ..Default::default()
         }),
     );
 }

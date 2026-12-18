@@ -937,7 +937,8 @@ impl<'a> NamedState<'a> {
     /// of the boundary's points projected onto the plane where that lies in
     /// the face (a convex face: mirror planes and split tools, mitcad#67),
     /// else a point inside the face ([`point_inside`]: a face with a hole
-    /// round its middle, mitcad#158).
+    /// round its middle, mitcad#158), both against the edges sampled
+    /// finely ([`plane_point`], mitcad#5150).
     pub fn plane(&self, index: usize) -> Result<PlaneGeometry, String> {
         let f = &self.faces[index];
         let body = self.bodies[f.body].record;
@@ -947,7 +948,7 @@ impl<'a> NamedState<'a> {
             f.entity,
             &Options::default(),
             self.view.as_ref(),
-            PLANE_SAMPLES,
+            PLANE_FINE_SAMPLES,
         )
         .map_err(|e| e.0)?;
         let Surface::Plane { origin, normal, .. } = face.surface else {
@@ -959,17 +960,8 @@ impl<'a> NamedState<'a> {
         if face.boundary.is_empty() {
             return Err("the face has no edges".to_owned());
         }
-        let n = face.boundary.len() as f64;
-        let mean = face
-            .boundary
-            .iter()
-            .fold([0.0; 3], |a, p| brep::add(a, brep::scale(*p, 1.0 / n)));
-        let point = brep::sub(
-            mean,
-            brep::scale(normal, brep::dot(brep::sub(mean, origin), normal)),
-        );
-        let edges: Vec<&[P3]> = face.boundary.chunks(PLANE_SAMPLES).collect();
-        let point = point_inside(normal, &edges, point);
+        let edges: Vec<&[P3]> = face.boundary.chunks(PLANE_FINE_SAMPLES).collect();
+        let point = plane_point(origin, normal, &edges);
         let normal = if face.reversed {
             brep::scale(normal, -1.0)
         } else {
@@ -1310,8 +1302,55 @@ impl<'a> NamedState<'a> {
     }
 }
 
-/// Points along each edge of a planar face for [`NamedState::plane`].
+/// Points along each edge of a planar face whose mean is the first guess of
+/// [`NamedState::plane`]'s point.
 const PLANE_SAMPLES: usize = 16;
+
+/// How many times finer [`NamedState::plane`] samples a planar face's edges
+/// to tell whether a point lies in the face and to find one that does
+/// (mitcad#5150).
+const PLANE_REFINE: usize = 8;
+
+/// Points along each edge of a planar face for [`NamedState::plane`]: every
+/// [`PLANE_REFINE`]th of them is one of the [`PLANE_SAMPLES`] points, at the
+/// same parameter.
+const PLANE_FINE_SAMPLES: usize = (PLANE_SAMPLES - 1) * PLANE_REFINE + 1;
+
+/// [`NamedState::plane`]'s point from a planar face's edges (`edges`, each
+/// [`PLANE_FINE_SAMPLES`] points along its edge) on the plane through
+/// `origin` with the normal `normal`: the mean of [`PLANE_SAMPLES`] points
+/// along each edge (every [`PLANE_REFINE`]th) projected onto the plane where
+/// that lies in the face, else a point inside it ([`point_inside`]), both
+/// against those [`PLANE_SAMPLES`] points; where the point found so does not
+/// lie in the face by the fine points, a point inside it by them
+/// (mitcad#5150). Polylines of 16 points cut the arcs of a face's loops
+/// short by up to 2.2 % of their radius (2.3 mm on a hole of 103.5 mm): on
+/// a planar ring 1.5 mm wide round such a hole, between the ribs standing
+/// out of it, the point found lay 0.4 mm inside the hole, on no face of the
+/// replay, and an extrusion of the ring's face was not found by it. The
+/// fine points lie within 0.04 mm of such an arc. A point that does lie in
+/// the face stays the one the 16 points give: searched for along the fine
+/// points, the point of a face with notches moved to another stretch of it,
+/// which lay on another body's coplanar face as well, and a profile of the
+/// face then resolved to that one (a cut's part in another component whose
+/// shallow step came out missing).
+fn plane_point(origin: P3, normal: P3, edges: &[&[P3]]) -> P3 {
+    let coarse: Vec<Vec<P3>> = edges
+        .iter()
+        .map(|e| e.iter().step_by(PLANE_REFINE).copied().collect())
+        .collect();
+    let n = coarse.iter().map(Vec::len).sum::<usize>() as f64;
+    let mean = coarse
+        .iter()
+        .flatten()
+        .fold([0.0; 3], |a, p| brep::add(a, brep::scale(*p, 1.0 / n)));
+    let point = brep::sub(
+        mean,
+        brep::scale(normal, brep::dot(brep::sub(mean, origin), normal)),
+    );
+    let coarse: Vec<&[P3]> = coarse.iter().map(Vec::as_slice).collect();
+    point_inside(normal, edges, point_inside(normal, &coarse, point))
+}
 
 /// Points along each edge of a face for [`NamedState::surface_point`]
 /// (a thread flank's helical edges run round several turns).
@@ -1563,6 +1602,83 @@ mod tests {
         let in_hole = p[0] > l && p[0] < r && p[2] > b && p[2] < t;
         let in_disc = p[0].hypot(p[2] - 3.075) < 0.8;
         assert!(in_disc && !in_hole, "{p:?}");
+    }
+
+    /// A planar ring 1.5 mm wide round a hole of 103.5 mm, facing down at
+    /// 290 mm, each circle one closed edge (mitcad#5150: the bottom of a
+    /// ribbed collar whose extrusion the file takes as its profile): the
+    /// point lies on the ring, not in the hole the edges' polylines of 16
+    /// points cut 2.3 mm short; and every [`PLANE_REFINE`]th fine point is
+    /// one of the 16 the mean is taken of, at the same parameter.
+    #[test]
+    fn a_narrow_planar_ring_round_a_large_hole_has_its_point_on_it() {
+        let circle = |r: f64, n: usize| -> Vec<P3> {
+            (0..n)
+                .map(|i| {
+                    let a = -std::f64::consts::FRAC_PI_2
+                        + std::f64::consts::TAU * i as f64 / (n - 1) as f64;
+                    [r * a.cos(), r * a.sin(), 290.0]
+                })
+                .collect()
+        };
+        let (outer, hole) = (
+            circle(105.0, PLANE_FINE_SAMPLES),
+            circle(103.5, PLANE_FINE_SAMPLES),
+        );
+        let edges: Vec<&[P3]> = vec![&outer, &hole];
+        let p = plane_point([0.0, 0.0, 290.0], [0.0, 0.0, -1.0], &edges);
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        assert!(r > 103.6 && r < 104.9, "{p:?} at {r} mm from the axis");
+        assert!((p[2] - 290.0).abs() < 1e-9, "{p:?}");
+        let coarse = circle(105.0, PLANE_SAMPLES);
+        let picked: Vec<P3> = outer.iter().step_by(PLANE_REFINE).copied().collect();
+        assert_eq!(picked.len(), PLANE_SAMPLES);
+        for (a, b) in picked.iter().zip(&coarse) {
+            assert!(brep::dist(*a, *b) < 1e-9, "{a:?} {b:?}");
+        }
+    }
+
+    /// A wide ring (5 to 10 mm), the mean of its points in its hole: the
+    /// point found along the 16 points of each edge lies in the face by the
+    /// fine points too, so it stays exactly that point, not one searched for
+    /// along the fine points (mitcad#5150: such a search moved a notched
+    /// face's point onto another body's coplanar face).
+    #[test]
+    fn a_point_inside_by_the_coarse_edges_and_the_fine_ones_stays() {
+        let circle = |r: f64, n: usize| -> Vec<P3> {
+            (0..n)
+                .map(|i| {
+                    let a = std::f64::consts::TAU * i as f64 / (n - 1) as f64;
+                    [r * a.cos(), r * a.sin(), 4.0]
+                })
+                .collect()
+        };
+        let (outer, hole) = (
+            circle(10.0, PLANE_FINE_SAMPLES),
+            circle(5.0, PLANE_FINE_SAMPLES),
+        );
+        let normal = [0.0, 0.0, 1.0];
+        let p = plane_point([0.0, 0.0, 4.0], normal, &[&outer, &hole]);
+        let coarse: Vec<Vec<P3>> = [&outer, &hole]
+            .iter()
+            .map(|e| e.iter().step_by(PLANE_REFINE).copied().collect())
+            .collect();
+        let coarse: Vec<&[P3]> = coarse.iter().map(Vec::as_slice).collect();
+        let n = coarse.iter().map(|e| e.len()).sum::<usize>() as f64;
+        let mean = coarse
+            .iter()
+            .flat_map(|e| e.iter())
+            .fold([0.0; 3], |a, p| brep::add(a, brep::scale(*p, 1.0 / n)));
+        let mean = brep::sub(
+            mean,
+            brep::scale(normal, brep::dot(brep::sub(mean, [0.0, 0.0, 4.0]), normal)),
+        );
+        assert!(mean[0].hypot(mean[1]) < 5.0, "{mean:?}");
+        let old = point_inside(normal, &coarse, mean);
+        assert_ne!(old, mean);
+        assert_eq!(p, old);
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        assert!(r > 5.0 && r < 10.0, "{p:?}");
     }
 
     /// A face with a hole round the mean of its edges' points (a ring):

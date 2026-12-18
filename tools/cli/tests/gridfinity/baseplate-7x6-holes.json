@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library's Gridfinity Baseplate (mitcad#2866) set to 7 x 6 cells with magnet and screw holes, opened as tools/libraries/script_designs.py built it: 42 sockets, and 168 magnet holes and 168 screw holes in their cells' corners, each a pattern. gridfinity-library-test.cmake runs it with --timings and adds the steps' times against the same limit as the open plate's."},
+  {"cmd": "configure", "values": {"Width": 7, "Depth": 6, "Holes": "magnets_and_screws"}},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [294, 252, 8.6]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "Sockets", "status": "ok"}},
+  {"expect": {"feature": "Magnet holes", "status": "ok"}},
+  {"expect": {"feature": "Cell magnets", "status": "ok"}},
+  {"expect": {"feature": "Screw holes", "status": "ok"}},
+  {"expect": {"feature": "Cell screws", "status": "ok"}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base"}, {"name": "grid", "cells": [7, 6]}]}}}
+]

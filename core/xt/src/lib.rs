@@ -12,6 +12,8 @@
 //! - [`convert`]: bodies to `mitcad_asm::brep::Body` (mm) with their
 //!   colours.
 //! - [`write`] and [`testdata`]: a writer and small bodies, for tests.
+//! - [`profile`]: where a read spends its time by the reader's steps, for
+//!   the tests of the reading time.
 //!
 //! The format knowledge comes from the published XT format reference
 //! (its field tables and the layout of neutral binary files) and was
@@ -21,6 +23,7 @@
 pub mod convert;
 mod exact;
 pub mod geom;
+pub mod profile;
 pub mod read;
 pub mod schema;
 pub mod testdata;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Router Edge (mitcad#2604, step 6; commands.md and app/COMMANDS.md,
+// Router Edge (mitcad#2604, step 6; reference/manufacturing.md and app/COMMANDS.md,
 // "Router Edge"): a router bit's profile cut into a body, in the SOLID
 // tab's MODIFY group beside Fillet and Chamfer. The router sits on a planar
 // face; the bit runs along edges of it, guided by its bearing, or along

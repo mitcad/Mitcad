@@ -4,7 +4,7 @@
 # check-all sources: geometry/src/surface_fills.cpp core/cpp/bridge/surface_fills.cpp tools/cli
 # Boundary Surface's Network meeting faces along its outer curves
 # (mitcad#4571, GitHub mitcad/Mitcad#1516), through the real UI
-# (core/model-api/src/commands.md, "A network meeting faces along its outer
+# (core/model-api/src/reference/sweeps-surfaces.md, "A network meeting faces along its outer
 # curves"):
 #   - Two walls 10 high, surfaces: Extrude1 (F2) of a quarter arc, Extrude2
 #     (F4) of a line; BlendCurve1 (F5) and BlendCurve2 (F6) arch from the

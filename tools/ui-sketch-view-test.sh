@@ -37,7 +37,7 @@
 #     logged ("Sketch dimension halos:"; mitcad#633).
 #   - New sketches open with the design's Z up (mitcad#692): Create Sketch
 #     on XZ, on YZ and on a block's face that faces -Y: each frame's
-#     normal and x axis as commands.md "An upright sketch frame" gives
+#     normal and x axis as reference/sketch-geometry.md "An upright sketch frame" gives
 #     them, and the view shows the sketch's y axis up and its x axis to
 #     the right, level (so a Horizontal line is horizontal on the screen).
 #     The view cube's side each is seen from (mitcad#1060): XZ from FRONT

@@ -27,3 +27,6 @@ pub mod scratch;
 pub mod step_node;
 pub mod sys;
 pub mod time_scale;
+// Programs the unit tests write and then start (mitcad#5265).
+#[cfg(all(test, unix))]
+mod test_program;

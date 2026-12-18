@@ -382,4 +382,11 @@ inline bool isSpaceMouseDriverProcess(const QString& executable) {
 // above names; false elsewhere (no hint there).
 bool spaceMouseVendorDriverRunning();
 
+// The test's stand-in for the 3DxWare runtime on Windows
+// (MITCAD_TEST_3DXWARE=1, mitcad#5138): its driver `driver-stopped`,
+// `device-closed`, `device-gone` or `back`, for the test driver's
+// space-mouse-test-driver step. False without the stand-in, on the other
+// platforms and for another word.
+bool setSpaceMouseTestDriverState(const QString& state);
+
 } // namespace mitcad

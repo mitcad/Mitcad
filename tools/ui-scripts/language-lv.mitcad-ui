@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: lv [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Sākums Ķermeņi Virsmas 'Lokšņu detaļas' Montāža Būvniecība '3D druka' Lāzers CNC Pārvaldība
+expect-ribbon-labels Sākums Ķermeņi Virsmas Tīkls 'Lokšņu detaļas' Montāža Būvniecība '3D druka' Lāzers CNC Pārvaldība
 
 command tools.search
 focus-widget commandSearchInput

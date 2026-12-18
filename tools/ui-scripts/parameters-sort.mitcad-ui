@@ -31,7 +31,7 @@ set-setting parameters/sort none
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 wait-log '^Parameters header name at '
 wait-log '^Parameters header value at '
@@ -95,11 +95,11 @@ wait-idle
 mark
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len10, Width, len2 [[]Model Parameters[]] '
 wait-idle
 mark
@@ -127,7 +127,7 @@ wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, 
 # The new empty row took the keyboard: Escape leaves it.
 wait-log '^Editing new parameter name$'
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
@@ -161,11 +161,11 @@ type Number
 key Return
 wait-log '^Created user parameter n4 = 4 [(]Number[)] in the new row$'
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count, len5, n4 [[]Model Parameters[]] [^;]+; selected n4$'
 wait-idle
 expect-parameter-cell n4 1 '^Number$' visible
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

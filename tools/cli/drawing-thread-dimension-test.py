@@ -55,7 +55,9 @@ import subprocess
 import sys
 import threading
 
-TIMEOUT = 600
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 BODY = "F2.b0"
 BORE_FACE = "F5:side(c1)"

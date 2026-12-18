@@ -11,9 +11,10 @@
 //! sketch's closed loops in its sketch plane bound the same regions with
 //! the same keys (mitcad#1550). Refused as a whole, nothing converted,
 //! naming the features in the way: a later feature that uses the sketch in
-//! a form a 3D sketch cannot supply, a feature or parameter that uses a
-//! driven dimension's reference parameter (a 3D sketch's driven dimensions
-//! have none), and a change that would make an evaluated feature fail.
+//! a form a 3D sketch cannot supply and a change that would make an
+//! evaluated feature fail. A driven dimension keeps its reference
+//! parameter, so the features and parameters that use it keep it
+//! (mitcad#5389).
 //! Later sketches' linked projections of its points and curves keep
 //! following, since a 3D sketch is a projection source too (mitcad#1543).
 //!
@@ -355,42 +356,10 @@ impl<K: Kernel> Document<K> {
             ))
         })?;
 
-        // A driven dimension's reference parameter that something uses: a
-        // 3D sketch's driven dimensions have none.
+        // A driven dimension's reference parameter that a feature or a
+        // parameter uses is no obstacle: the 3D sketch's driven dimension
+        // keeps it and keeps measuring it (mitcad#1661, mitcad#5389).
         let mut blocking = Vec::new();
-        let params = &self.state.parameters;
-        for id in planar.dimensions.iter().filter_map(|d| d.reference) {
-            let param = params.name(id);
-            for other in self.state.features.iter().filter(|f| f.uid != uid) {
-                if other.def.params().contains(&id) {
-                    blocking.push((
-                        other.uid,
-                        other.name.clone(),
-                        format!(
-                            "uses {param}, a driven dimension's reference, which a 3D sketch's \
-                             driven dimensions do not have"
-                        ),
-                    ));
-                }
-            }
-            let dependents = params.table().dependents(id);
-            if !dependents.is_empty() {
-                let names: Vec<String> = dependents.iter().map(|d| params.name(*d)).collect();
-                // One whole message for one and for several (mitcad#1644).
-                let why = match names.as_slice() {
-                    [one] => format!(
-                        "has the driven dimension reference {param}, which {one} uses; a 3D \
-                         sketch's driven dimensions have no reference parameters"
-                    ),
-                    _ => format!(
-                        "has the driven dimension reference {param}, which the parameters {} \
-                         use; a 3D sketch's driven dimensions have no reference parameters",
-                        names.join(", ")
-                    ),
-                };
-                blocking.push((uid, name.clone(), why));
-            }
-        }
 
         let converted = spatial_from_planar(&planar, Some(&*output.solved))
             .map_err(|e| invalid(format!("{name} cannot become a 3D sketch: {e}")))?;

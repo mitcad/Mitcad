@@ -3,6 +3,11 @@
 //! `appearances` query names each look's CC0 set (`online_texture`), and
 //! `embed_library_texture` embeds a fetched set in the design without an
 //! undo step; the file keeps it (`library_textures`) and opens with it.
+//! The file keeps a set only while the design uses its look
+//! (mitcad#5142, GitHub mitcad/Mitcad#1699): a body back to Default, a
+//! face's appearance taken away or a component's changed leave it out,
+//! with its images; a material or an expression that names the look keeps
+//! it; the open design keeps every set, so an undo shows the texture again.
 
 use serde_json::{Value, json};
 
@@ -67,6 +72,70 @@ fn walnut_set() -> Value {
         "source": {"id": "polyhaven", "asset": "walnut_veneer", "resolution": "2k",
                    "license": "CC0-1.0", "url": "https://polyhaven.com/a/walnut_veneer"}
     })
+}
+
+const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+const SIDE: &str = "F2:side(c1[c4,c2])";
+
+/// A 20 x 20 x 20 block (F2.b0) on a rectangle on XY.
+fn block() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+        ]),
+    );
+    doc
+}
+
+/// The oak set: images of its own (5 to 7) but the walnut's normal map.
+fn oak_set() -> Value {
+    json!({
+        "path": "oak_veneer_01_diff_2k.jpg", "size": [1830, 1830],
+        "rotation": std::f64::consts::FRAC_PI_2, "projection": "grain",
+        "data": base64(&png(5)),
+        "normal": {"path": "oak_veneer_01_nor_gl_2k.jpg", "embedded": true,
+                   "image_sha256": sha(&png(2))},
+        "roughness": {"path": "oak_veneer_01_rough_2k.jpg", "data": base64(&png(6))},
+        "occlusion": {"path": "oak_veneer_01_ao_2k.jpg", "data": base64(&png(7))},
+        "source": {"id": "polyhaven", "asset": "oak_veneer_01", "resolution": "2k",
+                   "license": "CC0-1.0", "url": "https://polyhaven.com/a/oak_veneer_01"}
+    })
+}
+
+fn embed(doc: &mut Document<MockKernel>, look: &str, set: Value) {
+    let answer = command(
+        doc,
+        json!({"cmd": "embed_library_texture", "appearance": look, "texture": set}),
+    );
+    assert_eq!(answer["changed"], true, "{answer}");
+}
+
+/// The looks whose sets a saved design file keeps, sorted.
+fn kept_sets(saved: &str) -> Vec<String> {
+    let file: Value = serde_json::from_str(saved).unwrap();
+    let mut looks: Vec<String> = file
+        .get("library_textures")
+        .and_then(Value::as_array)
+        .map(|sets| {
+            sets.iter()
+                .map(|s| s["appearance"].as_str().unwrap().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    looks.sort();
+    looks
+}
+
+/// A design file opens and is written again the same.
+fn round_trips(saved: &str) -> Document<MockKernel> {
+    let loaded = Document::from_json(saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    loaded
 }
 
 #[test]
@@ -189,7 +258,18 @@ fn an_embedded_set_is_no_undo_step_and_undo_keeps_it() {
 
 #[test]
 fn the_design_file_keeps_the_set_and_opens_with_it() {
-    let mut doc = Document::new(MockKernel::default());
+    // The file keeps the sets of looks the design uses (mitcad#5142): the
+    // walnut on the block, the steel on one of its faces.
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "wood_walnut"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "appearance": "steel_satin"}),
+    );
     command(
         &mut doc,
         json!({"cmd": "embed_library_texture", "appearance": "wood_walnut",
@@ -276,4 +356,221 @@ fn only_a_library_look_with_embedded_images_takes_a_set() {
     assert!(error.contains("embeds no image"), "{error}");
     // Nothing changed.
     assert!(doc.library_looks().is_empty());
+}
+
+// GitHub mitcad/Mitcad#1699 (mitcad#5142): a body given a textured library
+// look and then Default again saves as it was before, without the set.
+#[test]
+fn a_body_back_to_default_saves_without_the_set() {
+    let mut doc = block();
+    let before = doc.to_json();
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "wood_walnut"}),
+    );
+    embed(&mut doc, "wood_walnut", walnut_set());
+    let used = doc.to_json();
+    assert_eq!(kept_sets(&used), ["wood_walnut"]);
+    for tag in 1..=4 {
+        assert_eq!(used.matches(&base64(&png(tag))).count(), 1, "image {tag}");
+    }
+
+    // Default again: the file is the one from before, no set, no images.
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": null}),
+    );
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert!(file.get("library_textures").is_none(), "{saved}");
+    assert!(file.get("images").is_none(), "{saved}");
+    for tag in 1..=4 {
+        assert!(!saved.contains(&base64(&png(tag))), "image {tag}");
+    }
+    assert_eq!(saved, before);
+    let loaded = round_trips(&saved);
+    assert!(loaded.library_looks().is_empty());
+
+    // The open design keeps the set: an undo after the save shows walnut
+    // with its texture again, and the next save keeps the set again.
+    assert_eq!(
+        listed(&doc, "wood_walnut")["online_texture"]["embedded"],
+        true
+    );
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(
+        query(&doc, json!({"query": "bodies"}))[0]["appearance"],
+        "wood_walnut"
+    );
+    assert_eq!(listed(&doc, "wood_walnut")["texture"]["embedded"], true);
+    assert_eq!(doc.to_json(), used);
+    round_trips(&used);
+}
+
+#[test]
+fn a_face_or_a_component_that_stops_using_a_look_leaves_its_set_out() {
+    let mut doc = block();
+    embed(&mut doc, "wood_walnut", walnut_set());
+    embed(&mut doc, "wood_oak", oak_set());
+    // Nothing uses either yet.
+    assert!(kept_sets(&doc.to_json()).is_empty());
+    // Oak on a face, walnut as the root component's appearance of PLA.
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "appearance": "wood_oak"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_component_material", "component": "Root", "material": "pla",
+               "appearance_id": "wood_walnut"}),
+    );
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_oak", "wood_walnut"]);
+    // The normal map they share once.
+    assert_eq!(saved.matches(&base64(&png(2))).count(), 1);
+    round_trips(&saved);
+
+    // The face's own appearance taken away: oak's set goes, its own
+    // images with it; the normal map walnut uses too stays.
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "appearance": null}),
+    );
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
+    for tag in 5..=7 {
+        assert!(!saved.contains(&base64(&png(tag))), "image {tag}");
+    }
+    assert_eq!(saved.matches(&base64(&png(2))).count(), 1);
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(file["images"].as_array().unwrap().len(), 4);
+    round_trips(&saved);
+
+    // The component's appearance changed: walnut's set goes too.
+    command(
+        &mut doc,
+        json!({"cmd": "set_component_material", "component": "Root", "material": "pla",
+               "appearance_id": "plastic_black"}),
+    );
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert!(file.get("library_textures").is_none(), "{saved}");
+    assert!(file.get("images").is_none(), "{saved}");
+    round_trips(&saved);
+    // Both still in the open design.
+    assert_eq!(doc.library_looks().len(), 2);
+}
+
+#[test]
+fn a_look_a_material_or_an_expression_names_keeps_its_set() {
+    let mut doc = block();
+    embed(&mut doc, "wood_walnut", walnut_set());
+    embed(&mut doc, "wood_oak", oak_set());
+    // Made of the library's oak, whose appearance is the oak look, but
+    // painted red by hand: the material still names the look.
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "wood_oak"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
+    );
+    // A face follows a parameter (fx): white now, walnut when the
+    // parameter says so, also offline after the file is opened again.
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Finish", "expression": "'Paint'"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "expression": "if(Finish = 'Wood'; 'wood_walnut'; 'paint_white')"}),
+    );
+    let b = query(&doc, json!({"query": "bodies"}))[0].clone();
+    assert_eq!(b["appearance"], "paint_red");
+    assert_eq!(b["face_appearances"][0]["appearance"], "paint_white");
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_oak", "wood_walnut"]);
+    let loaded = round_trips(&saved);
+    assert_eq!(loaded.library_looks().len(), 2);
+
+    // A text parameter that names the look by its name keeps it too.
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "expression": "Finish"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Finish", "expression": "'Wood - Walnut'"}),
+    );
+    assert_eq!(
+        query(&doc, json!({"query": "bodies"}))[0]["face_appearances"][0]["appearance"],
+        "wood_walnut"
+    );
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_oak", "wood_walnut"]);
+    round_trips(&saved);
+
+    // Another material: oak's set goes.
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "pla"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "paint_red"}),
+    );
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
+    round_trips(&saved);
+}
+
+#[test]
+fn an_image_a_design_appearance_shares_stays_once() {
+    let mut doc = block();
+    embed(&mut doc, "wood_walnut", walnut_set());
+    // New from walnut in Edit Appearances: the design's own look, its
+    // texture sharing walnut's images.
+    command(
+        &mut doc,
+        json!({"cmd": "create_appearance", "id": "dark_walnut", "name": "Dark Walnut",
+               "based_on": "wood_walnut"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "dark_walnut"}),
+    );
+    // Walnut itself is no body's: its set is left out, the images stay,
+    // each once, for the design's own look.
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert!(file.get("library_textures").is_none(), "{saved}");
+    assert_eq!(file["appearances"][0]["id"], "dark_walnut");
+    assert_eq!(file["images"].as_array().unwrap().len(), 4);
+    for tag in 1..=4 {
+        assert_eq!(saved.matches(&base64(&png(tag))).count(), 1, "image {tag}");
+    }
+    let loaded = round_trips(&saved);
+    assert!(loaded.library_looks().is_empty());
+    assert_eq!(
+        listed(&loaded, "dark_walnut")["texture"]["normal"]["image_sha256"],
+        sha(&png(2))
+    );
+
+    // Walnut on a face as well: its set is kept, the images still once.
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+               "appearance": "wood_walnut"}),
+    );
+    let saved = doc.to_json();
+    assert_eq!(kept_sets(&saved), ["wood_walnut"]);
+    for tag in 1..=4 {
+        assert_eq!(saved.matches(&base64(&png(tag))).count(), 1, "image {tag}");
+    }
+    round_trips(&saved);
 }

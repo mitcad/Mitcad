@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5275 (GitHub #1716): the reporter's design (mitcad-reported/github-1716/), two tapered blocks with rounded corners side by side, 20 x 35, corners 1, extruded 10 with a taper of -4 degrees, the top face rounded with 1 (Fillet1, Fillet2). The blocks differ only in the directions of their sketch's right and top lines; port patch 4995 made Fillet2 fail with a concatenation error. Both build the same body, as before 4995 (6599.221 mm3, the reporter's 0.90.0)."},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 6599.221, "area": 2349.137, "tolerance": 1e-5, "keep": "first"}},
+  {"expect": {"body": "F5.b0", "volume": 6599.221, "area": 2349.137, "tolerance": 1e-5}},
+  {"expect": {"body": "F5.b0", "volume_kept": "first", "tolerance": 1e-8}},
+  {"comment": "Extruded 5 and rounded with 2: port patch 4995 built Fillet2 3318.316 mm3 without an error; both are 3325.940 mm3, as before 4995."},
+  {"cmd": "set_parameter", "name": "d2", "value": 5},
+  {"cmd": "set_parameter", "name": "d4", "value": 2},
+  {"cmd": "set_parameter", "name": "d6", "value": 5},
+  {"cmd": "set_parameter", "name": "d8", "value": 2},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 3325.940, "area": 1818.416, "tolerance": 1e-5, "keep": "low"}},
+  {"expect": {"body": "F5.b0", "volume": 3325.940, "area": 1818.416, "tolerance": 1e-5}},
+  {"expect": {"body": "F5.b0", "volume_kept": "low", "tolerance": 1e-8}}
+]

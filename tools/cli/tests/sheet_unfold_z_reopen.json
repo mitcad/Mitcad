@@ -7,5 +7,5 @@
   {"cmd":"set_marker","position":9},
   {"expect":{"body":"F3.b0","volume":2532.3893421169302,"min":[-30,0,-2],"max":[33.30973355292326,20,0]}},
   {"cmd":"undo"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1266.1946710584651,"bounds":{"min":[-30,0],"max":[33.30973355292326,20]}}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1266.1946710584651,"bounds":{"min":[-33.30973355292326,0],"max":[30,20]}}}}
 ]

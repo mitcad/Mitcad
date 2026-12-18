@@ -104,6 +104,15 @@ Matching rules:
   own, and which none of its definitions reproduces, failed in the file
   too, translated or not: its state is the state before it (mitcad#343,
   [*A chamfer that names the rounding's operation before it*](f3d-rounds-3.md#a-chamfer-that-names-the-roundings-operation-before-it-round-11-of-mitcad343) below).
+- A fillet or chamfer of either kind above (its operation left every body
+  as it was, or it names an earlier item's operation) has its definitions
+  translated and not evaluated (mitcad#5288, `failed_dressups.rs`): no
+  rounding or bevel leaves its body as it was, so none of them can
+  reproduce the state, and no retry on the exact state follows. It is
+  skipped as failed in the file as above. Evaluated as before: an item
+  whose operations before its own may be its own (`item_start`), an
+  import without fallbacks, the learning dump, and an item whose
+  deviating result the user keeps.
 - An extrusion, fillet or chamfer that gives its known state only
   approximately (beyond 1e-5) tries up to eight more definitions and
   keeps the closest; so does a pattern or mirror whose objects are
@@ -290,6 +299,30 @@ Matching rules:
   (with `MITCAD_IMPORT_TRACE`) traces where it differs, for the first three
   misses of an item: each side's new faces that lie off the other side
   (area, distance, the point) and the faces before it each side changed.
+  Where the final bodies lie off the stored ones but no item's check
+  flags a face there (the faces measured are a sample of 16 points each),
+  `MITCAD_IMPORT_TRACE_DEVIATION` (mitcad#4868) compares the replay's
+  bodies after each modelling item with the item's history state by
+  sample points (1000 a side, no boolean differences, ten seconds at
+  most): the line `<item>: against its history state:` gives each side's
+  largest distance and its point, so the first item whose result departs
+  near the final bodies' farthest points shows. It rebuilds a released
+  state when asked, so a traced import takes longer. A design's row in the
+  designs test turns it on with `deviation trace: yes`
+  (`tools/cli/f3d-design-rows.cmake`); the test then prints those lines.
+  The first item whose bodies lie farther from its state than the
+  geometric tolerance, either way, also names the faces where it departs
+  (mitcad#5353, `core/import-replay/src/departure.rs`): before its line,
+  `<item>: departing from its history state` counts the faces only the
+  replay has and only the state has (paired as the face difference trace
+  pairs them: by surface and area, then within the tolerance), and one
+  line per face, at most twelve a side, gives its surface kind, area, box,
+  distance from the two farthest points and its surface (a plane's point
+  and normal, a cylinder's or cone's axis and radius, a sphere's or
+  torus's centre and radii), the faces at the farthest points first. The
+  points alone say where the replay leaves the file; these lines say which
+  face it is and what the file has there, from the check that runs the
+  design anyway.
 - A result that the volumes settle (its own difference within 0.5 %) but
   that came within the tolerance of its state only loosely, an
   approximation the item made itself (its bodies further than 1e-5 from
@@ -334,6 +367,19 @@ Matching rules:
   `replay-after` is the document's bodies, which a definition evaluated
   ahead on a worker is not in yet. The bodies the item ends with, the
   definition taken, are `<number>-<item>.taken.<n>.bin` (mitcad#4933).
+  `MITCAD_IMPORT_DUMP_ITEMS` (item names separated by commas) limits the
+  dump to those items (mitcad#5353); the designs test sets it for a row's
+  `departure fails: <items>` and keeps the files of a failing run as
+  `<id>.failed.dump/`.
+  Each final body matched with a stored one is written with it before
+  their comparison, `final-<file's body>.replay.0.bin` and
+  `final-<file's body>.file.0.bin`, so that the comparison can be run on
+  the two alone: `test_probe_compare_booleans` (geometry/analysis) times
+  the stages of their boolean differences and every pair of faces they
+  intersect (mitcad#5280). `MITCAD_IMPORT_DUMP_FINAL` (a folder, with
+  `MITCAD_IMPORT_TRACE`) writes the final bodies only; the ctest
+  `cli.f3d_compare_booleans_probe` prints the probe's figures for 5ef2dbd5
+  and never fails.
   `MITCAD_IMPORT_TRACE_DIFF` (with `MITCAD_IMPORT_TRACE`: item names
   separated by commas, or `all`) traces, each time a definition's result
   is checked, the faces of the replay's bodies that the item's state lacks
@@ -347,7 +393,7 @@ Matching rules:
   edges at a vertex (mitcad#5047).
 - Lofts with end conditions or rails match within 5e-3, with a warning
   beyond 1e-3. MitCad builds their weights, angles and free ends by its
-  own rule (`commands.md`, `loft`), while the file's surfaces may be
+  own rule (`reference/sweeps-surfaces.md`, `loft`), while the file's surfaces may be
   fitted otherwise (between round sections the stored ones are not round,
   0.3–1.2 % below that rule; stored rails with end conditions differ too),
   so most of those fall back.
@@ -585,7 +631,7 @@ such dimensions keep their points once the parameters are known.
 
 A driven dimension whose parameter the file has (and the import created)
 gets that parameter as its read-only reference (mitcad#250, `reference`
-in commands.md's *Values*): the parameter becomes the sketch's, with the
+in reference/core.md's *Values*): the parameter becomes the sketch's, with the
 value the sketch measures, and expressions that use it follow; no
 reference of the dimension's own is made beside it. The .ipt import's
 driven dimensions between projected geometry with a parameter in the
@@ -721,7 +767,7 @@ The decoder reads a thread's object (SCHEMA.md, *ThreadFeature*): its
 type, size, designation, class, side, diameters and pitch, whether it is
 modelled and over the whole face, and which end a partial one is
 measured from; a tapped hole's thread is the hole's sub-item, read alike.
-The translation (`ops.rs`, `commands.md` *From the dump IR*):
+The translation (`ops.rs`, `reference/import-export.md` *Dump IR features and their MitCad definitions*):
 
 - **Threads**: a `thread` on the faces found through the history, with
   the size MitCad's table lists (ISO metric, the ISO 261 series up to
@@ -794,7 +840,7 @@ The translation (`ops.rs`, `commands.md` *From the dump IR*):
   brings in, and a tapped hole's thread on its walls, has `whole_faces`:
   the thread's pieces, a face a turn as MitCad builds them, joined into
   one face per flank, root and crest over all the turns, as the file keeps
-  them (the geometry unchanged; core/model-api/src/commands.md, "A
+  them (the geometry unchanged; core/model-api/src/reference/holes-machine-elements.md, "A
   modelled thread's faces whole"). Before, the replayed bodies had many
   more faces than the file's (a tapped hole's thread 72 against the
   file's 19 at its item), so the items' face counts never matched their
@@ -924,7 +970,7 @@ over three minutes and gave an invalid solid). The profile now lies at
 the crossing nearest to its regions, the first along the path of equally
 near ones, and a guided sweep along a helix whose guide surfaces turn with
 it is the screw motion, built in exact pieces as the helix feature's
-overlapping turns (`commands.md`, *Guided sweeps along a helix*).
+overlapping turns (`reference/sweeps-surfaces.md`, *Guided sweeps along a helix*).
 
 `sweeps.rs` translates them with what the history settles: a profile's
 region (a sweep's sets as for extrusions; a loft's one region per
@@ -949,7 +995,7 @@ corners whose mitre does not build (mitcad#56).
 ## Path patterns (mitcad#468)
 
 A path pattern item (`PathPatternFeature`) becomes MitCad's
-`path_pattern` (`ops.rs`, `commands.md` *Patterns*):
+`path_pattern` (`ops.rs`, `reference/solid-features.md` *Patterns*):
 
 | The file's | MitCad's |
 |---|---|
@@ -1009,7 +1055,7 @@ objects' centre (`start_point`): the reference model's comes in as with
 centre lies by its side. Along a closed chain (the design's outline of
 eight lines and arcs) the copies go round it again past its end; the
 design's extent, the outline's length less 2 mm, spaces its 372 copies
-evenly round it (`commands.md` *Patterns*).
+evenly round it (`reference/solid-features.md` *Patterns*).
 
 The pattern makes no body (the item object's own `u32 0 | u32 n` body
 records, as a mirror's `combine`, are none) while it copies a feature
@@ -1110,6 +1156,29 @@ candidates against the next state:
   0.5 mm into it, cut 3 mm and made as 2 mm bodies of their own, came in
   as the file's bodies before and are parametric now, each checked
   against its history state (`f3d.corpus_designs`).
+- **Extrusions whose curves the sketch no longer has** (mitcad#5091,
+  `features/history_profiles.rs`, `Gone::Curves`). A profile whose loop
+  records name only curves the sketch no longer has (the curves deleted
+  from the sketch after the item was made; `profiles::gone_curves`, every
+  record without a curve of the sketch) has no region of the sketch as its
+  profile by the file's records: the application that wrote the file
+  reports the profile reference as lost and keeps the item's cached
+  result. The sketch is still there and the extrusion starts in its plane,
+  so the profile is read from the item's result as for sketch texts the
+  file no longer has (the caps moved into the sketch's plane alone, a
+  sketch of their own on the face there, the profile inferred, the
+  distance and the operation the file's). These definitions come after
+  the decoded ones and before the guesses ranked by their volumes, and
+  stand alone where the sketch has no region left; a profile that lost
+  only some of its curves keeps its regions alone (mitcad#4016), and where
+  none of the definitions gives the state, the note says which curves are
+  gone, as before (mitcad#4649, `stale_profiles.rs`). The rank 133 corpus
+  design of the other chain: a plug's cut through its 10 mm disk of a
+  circle of radius 27.5 deleted from the sketch on the disk's face, which
+  then kept only the disk's projected edge (radius 30), whose one region
+  cut the whole disk away; the cut fell back and is parametric now
+  (the design's row in `f3d.corpus_designs` checks it, item 93 among its
+  `carried:` items, mitcad#5252).
 - **A Move Face whose face the decoder does not find** (mitcad#3359): a
   face record without geometry that the history's state does not hold
   either. With one such face, each named face of the bodies of the item's
@@ -1125,7 +1194,11 @@ candidates against the next state:
   even-odd rule against the listed curve pieces, with the file's curve
   geometry (a curve cut where the other curves of its loop cross it, the
   pieces numbered along its parameter; lines, arcs, circles, ellipses,
-  elliptical arcs and splines, the last three met numerically); where a
+  elliptical arcs and splines, the last three met numerically), and not
+  when it lies inside a whole closed curve one of the profile's holes
+  lists (a hole loop listing a ring's inner circle and a smaller circle
+  inside it: the even-odd rule took the smaller circle's disc for
+  material again; mitcad#5073); where a
   numerically cut curve's pieces contradict the piece count the file gives, or
   it selects nothing, its outer
   loops select the regions whose outer loops share most of their curves.
@@ -1271,7 +1344,7 @@ candidates against the next state:
   its edge runs on tangentially takes the next edge's middle away too,
   and MitCad's fillet follows the chain: also where a third sharp edge
   meets the vertex, at which OCCT's own chain stops, mitcad#224,
-  `commands.md`, fillet); the edges whose dressup the
+  `reference/dress-ups.md`, fillet); the edges whose dressup the
   state has whatever their distance, with their continuations; then
   looser guesses (the edges at that distance, all, the largest group at
   one distance). A definition refused because it holds only a part of a
@@ -1306,7 +1379,7 @@ candidates against the next state:
   - A rounding or bevel of a whole circle that runs over a neighbouring
     face (the rim of a hole near a side), which OCCT stops at, is built
     as a ring about the circle's axis when both faces are planes,
-    cylinders or cones on it ([fillet](../../model-api/src/commands.md#fillet)).
+    cylinders or cones on it ([fillet](../../model-api/src/reference/dress-ups.md#fillet)).
 - **Combine** target and tools, when the decoded ones are not found: the
   bodies the next state changed (a body with a stored body's measures
   counts as unchanged even where its faces are split otherwise), the
@@ -1387,7 +1460,7 @@ candidates against the next state:
   of the other features carry them where those made the edges they
   round), then with them, where every one of them came in parametric (all
   the features made for each, one per tangent chain where the import split
-  it), so that the pattern repeats them on its copies (`commands.md`,
+  it), so that the pattern repeats them on its copies (`reference/solid-features.md`,
   *Fillets and chamfers among the features*; the report's note says so).
   A selection of fillets and chamfers alone is always taken with every
   feature the import made for each (mitcad#4761): the definition of the
@@ -1400,7 +1473,7 @@ candidates against the next state:
   otherwise); without a history, with them first. Where the file's compute
   option is optimized (read from the pattern's data object, above) the
   definition with them copies the faces the features made instead of
-  rounding at each copy (`commands.md`, *Optimized: copying the faces*):
+  rounding at each copy (`reference/solid-features.md`, *Optimized copies of the faces*):
   the pattern of a pin and its two roundings on 14 × 77 copies, which
   OCCT's rounding failed on at copy 133 to 146 (71 s to fail), is replayed
   in 7 s and matches the file's state to 2e-5 in volume (14 copies where
@@ -1432,7 +1505,7 @@ candidates against the next state:
   the plane (mitcad#88; the join of a nearly symmetric body with its
   image was the slowest guess, 119 s in an `.ipt` test part, and a mirror
   of a hole can never be one). The join itself works only where the image
-  differs from the body (`Kernel::join_near_copy`, `commands.md`,
+  differs from the body (`Kernel::join_near_copy`, `reference/solid-features.md`,
   *mirror*).
 
 ## Grid-unit designs: pastes, aligns, counts and start faces (mitcad#641)
@@ -1797,6 +1870,18 @@ left the file:
   records do not follow it, the curves the other loops of the profile gave
   them. Where two sets close the loop, or none does, the records keep no
   curve.
+- **A curve drawn again in a loop whose other curves are cut** (the
+  import's `profiles.rs`, `remade`; mitcad#5083). The decoder's mapping by
+  the loop's ends takes loops of whole curves only, so a record of an arc
+  the sketch drew anew (a cap's quarter circle, its strip lengthened after
+  the extrusion was made) kept no curve where the loop's wall line is cut
+  in two by the strip's end; the loop was closed with a straight line and
+  the selection, right as it was, counted as inferred. A loop with one
+  such record of a whole curve, whose other pieces leave one gap, now
+  takes the one whole curve of the sketch (no construction curve, none
+  the loop names) that runs from one end of the gap to the other (ends
+  within 1 µm); its selection is exact. Where two curves do, or none, the
+  gap is closed with a line as before.
 - **A band whose outer loop and hole lost the same side** (the import's
   `profiles.rs`, `curves::joins`; mitcad#4220). An extrusion of the band
   between eight linked arcs and their 1 mm offset, whose sketch was edited
@@ -2370,7 +2455,7 @@ link):
   find it now; the face is one wall of a thin closed channel, which the
   other walls cannot close: since mitcad#4226 the delete fills the channel,
   its other walls going with the face, and both items come in parametric,
-  [commands.md](../../model-api/src/commands-3.md#delete-face-of-a-wall-of-a-closed-channel-mitcad4226)). A part
+  [reference/face-features.md](../../model-api/src/reference/face-features.md#delete_face)). A part
   of a cylinder now keeps its middle where it lies in the face, else takes
   the point inside its outline unrolled into arc length round the axis and
   height along it (`cylinder_inside`, the planar faces' `point_inside` in
@@ -3279,6 +3364,64 @@ does not measure its surface deviation (`COMPARE_FACES` in
 in the checks was 56 to 86 s against the row's estimated 30 s. The row
 now holds these measures; their causes are mitcad#5150.
 
+**Their causes** (mitcad#5150, from the trace of the bundle check's
+import):
+
+- *Extrude2 (item 4)*: its profile, a strip 2 mm wide from a circle of
+  44.5 mm up to a short line under a circle of 103.7 mm (118.4 mm²), was
+  made when the sketch's projected circle of the model's edge lay on the
+  44.5 mm circle: the loop lists both circles' short arcs, piece 2 of 2 of
+  the strip's two lines and the closing line. A later change of the model
+  moved the projection to 30 mm, where it cuts the lines once more: they
+  have three pieces where the file counts two, no set of the loop's,
+  profile's or sketch's curves gave two, and the lines' second pieces
+  then ran between the circles, so the decoded profile took the 29 mm²
+  cell between 30 and 44.5 mm (one face more than the file's state) and
+  only the history's other region sets gave the strip (inferred). Now a
+  record whose cuts disagree with the file's count is numbered by the
+  loop's curves less its linked curves that cut it where those give the
+  count, and a loop that does not close as cut now but closes so without
+  the linked curves' pieces is read that way, exactly
+  (`profiles::tests::a_loop_cut_again_by_a_projection_that_moved_selects_its_strip`).
+  A circle of the sketch's own is never left out so: only a projection
+  follows the model.
+- *Extrude18 (item 56)*: its profile is a body's face, a ring at 290 mm
+  facing down, 1.5 mm wide between a hole of 103.5 mm and the ribs that
+  stand out of it. The decoder found the face by its names in the file's
+  state, but the point it gave it lay 0.4 mm inside the hole: the point of
+  a planar face was found against its edges as polylines of 16 points
+  each, which cut the hole's circle up to 2.3 mm short, and the middle of
+  the band between that polygon and the ring's outside fell in the hole.
+  No face of the replay passed through it, so the face was found only
+  among the faces whose prism gives the history's change (inferred). Now
+  the point found against the 16 points is tested against the edges
+  sampled eight times finer (within 0.04 mm of such an arc), and where it
+  does not lie in the face by them, a point is searched for along them
+  (`NamedState::plane`,
+  `tests::a_narrow_planar_ring_round_a_large_hole_has_its_point_on_it`
+  in `mitcad-f3d-names`); the face's extrusion is the file's, read. A
+  point that lies in the face by both stays the one the 16 points give
+  (`tests::a_point_inside_by_the_coarse_edges_and_the_fine_ones_stays`):
+  searched for along the fine points from the start, the point of a
+  notched face in 5ef2dbd5 (the profile of a cut whose part in another
+  component makes a 0.0043 mm step) moved to another stretch of the face
+  that also lies on a coplanar face of the component stepped into; the profile
+  resolved to that face, whose extrusion cuts nothing, and the step, the
+  sketch on it and two later roundings came out otherwise (a bundle
+  check's send-back).
+- *The 14 faces*: Fillet20 adds the file's 12 faces (354 to 366, the
+  replay 355 to 367). C-Pattern10 adds 98 where the file adds 84: in each
+  of its 7 copies two of the rounding's faces of 10.265 mm² (whole in the
+  original and in the file's copies) each come in as two, of 8.133 and
+  2.132 mm², named as pieces of one face, on two rational B-spline
+  surfaces of the same degrees, poles and bounds (their v ends meet
+  within 0 mm). The join of faces on one surface leaves rational
+  B-spline pieces apart (`same_surface` in `geometry/src/face_join.cpp`,
+  mitcad#4833: a rounded thread's arcs), so each copy keeps them. Not
+  fixed here: the pattern now joins the copies' pieces of one face again
+  (`join_copied_pieces`, mitcad#5153), and the row's face difference is
+  1; with over 300 faces it gives no surface deviation.
+
 ## Fillet-chamfer ranks 124 and 146: OffsetFaces1 on dev (mitcad#4763)
 
 Ranks 124 and 146 (`98a29231` and `24523ade`, 88 items each) were
@@ -3682,6 +3825,110 @@ inferred), and `cli.f3d_cusp_profile_rounding_chain` (rank 151: Extrude16
 and Extrude33 with their profiles as decoded; 95 items' inputs read, 1
 inferred, none unknown).
 
+## Fillet-chamfer ranks 151, 158 and 161: records numbered before the sketch was edited (mitcad#4983)
+
+The four profile items mitcad#4920 left (`fc4f1709`, `de7b8b9d`,
+`a9e82a9a`), read from the traced runs' records (`profile loop`,
+`profile record`) and the sketches' curves. Each profile was made before
+its sketch was edited, so that its records number pieces as the sketch was
+cut then (`profiles.rs`).
+
+**Rank 151, Extrude27 (item 110): read.** Its loop is `c21 2/2, c18 2/3,
+c17 2/3, c19 2/2` and a record of a deleted curve (`? 2/3`). c19 and c21
+are lines from the circle's centre at 165° and 195°, 85 mm long; c17 and
+c18 are one arc of radius 82 drawn twice. The loop's curves cut each line
+into the file's 2 pieces at that arc, piece 2 the stretch between radius
+82 and 85, and the arcs' piece 2 of 3 runs between the lines. The deleted
+curve was an arc of radius 85 cut by the two lines into 3 pieces: it was
+drawn again under a new id (c0, from 153° to 207°, which the lines still
+end on). Closed with a chord at radius 85, the loop was inferred, and the
+history's check took the two regions between the arcs (65.6 mm² each,
+split by the line along the x axis) from the file's state, not from the
+profile. The rule: where no reading closes the loops of a profile that lost
+curves, each loop's gaps (as many as it has records of deleted curves) are
+closed by those curves drawn again: the piece of a curve of the sketch the
+loop does not list, which the loop's curves cut into the record's count,
+the piece the record names running from one end of the gap to the other
+(`readings`, `select`, `drawn_again`); copies of a curve are one piece, and
+a gap two different pieces could close is not read. Here c0's piece 2 of 3
+closes the band between the arcs, and its two regions are selected
+exactly. (The ticket's reading, a deleted line at x = -53 mm cutting the
+lines, is not the file's: the line there, c15, is the side of an obround
+the sketch has, and its piece 2 of 3 does not join the gap's ends. An
+earlier version of this rule read the lines' pieces every way and took
+that wedge, 503.8 mm² twice, as exact; the history's check refused it,
+which is how the band was found.)
+
+**Ranks 158 and 161, Extrude44 (item 127): read.** Its first profile, a
+2 x 3 mm rectangle, selects its region exactly. Its second profile lists
+two lines 2 mm long (c0, c1) and two records of deleted curves (`? 2/3`
+twice), its sides. The sketch has no region there now: closed with lines
+where the sides were it encloses no region's inside point, its curves
+bound none, and it fell to the curve-overlap rule, which found nothing
+(unknown). A profile older than its sketch's last edit whose named curves'
+box (whole curves, so that the deleted ones between their ends lie within
+it) meets no region's boundary and lies in none (`encloses_no_region`, on
+the regions' sampled outlines, `RegionView::rings`) selects nothing, where
+another profile of the item selects regions. The selection is the
+rectangle, exactly; the file's state equals the result without the second
+profile (3.9e-6).
+
+**Ranks 158 and 161, Extrude28 (item 103): not determined by its records.**
+Its second loop is `? 1/1, c7 1/1, c8 1/1`: c7 an arc of radius 85 from
+-90° to -12.5°, c8 an arc of radius 22.5 about (70, 0) whose end meets
+c7's. The deleted curve, whole in the file (1 of 1), joined c7's other end
+(0, -85) with c8's (83, 18.4). Nothing tells its shape (a line, or the arc
+of 85 round the other way): no curve of the sketch runs along either (the
+arc of 85 is there only from 12.5° to 90°, c30), and the item is
+suppressed, with no state to compare. The loop stays closed with a line
+where the curve was, inferred. The readings above find none of the sketch's
+curves drawn again in its place (a reading closing a sliver of 0.3 mm²
+between c7, c8 and the line at y = -19.05 is refused: the loop's curves cut
+that line into 4 pieces, not the record's 1).
+
+**Ranks 158 and 161, Extrude43 (item 125): not determined with one piece
+per record.** Its four outer loops are four profiles; two read exactly
+(the 1 x 1 mm square at the frame's corner and the top of the frame). The
+other two:
+
+- `c23 2/2, c8 2/4, c24 1/2, c21 2/2, c44 2/3, c26 3/4, c26 2/4, c28 1/1,
+  c20 2/2, c22 1/2, c32 1/1`, the U of a frame 1 mm wide (its bottom and
+  right arm) whose bottom right corner the arc c8 cuts. The counts are
+  those of an arc of radius 85.6 to 86.5 mm: c44 (y = -39.94, from x = 75.7)
+  is counted in 3 pieces, which only an arc crossing it between x = 75.7
+  and 76.2 gives, and c20 (x = 75.2) and c21 (y = -39.94) in 2, which only
+  an arc that crosses neither gives. The arc is 85 mm now: it crosses c21
+  at x = 75.03 and c20 at y = -39.62 and no longer reaches c44, so the U is
+  two loops today (the bottom closed by the arc between c23 and c21, the
+  right arm by the arc between c20 and c26), and the profile's one record
+  of the arc would have to be two stretches of it; c26 3/4 and c44 2/3 name
+  pieces between the arc and c44 that no longer exist. No reading of one
+  piece per record closes; this loop counts as complete today (every
+  record numbered) though its pieces do not close.
+- `c41 2/3, c39 2/3, c8 2/3, c9 2/3`, a pocket between two vertical lines
+  (c39, c41) above the arc. When the profile was made the lines reached
+  the line c9 at y = -19.05 (its piece 2 of 3 between them); they were
+  shortened to y = -20.59 and joined by a new line c40 there, and c9 is no
+  longer cut at all (piece 2 of 1). Taking each line's pieces, two readings
+  close along curves of the sketch: above the arc, its top along c40 (25.4
+  mm², which the file's state fills), and below it, its bottom along c44
+  (13.3 mm²). Only the direction the records walk their pieces (`reversed`)
+  tells them apart, and the gap is no deleted curve's (c9 is still in the
+  sketch), so the rule above does not apply.
+
+Follow-up: mitcad#5027 (a record read as consecutive
+pieces where the sketch's edits moved a cut, and the records' walking
+direction).
+
+Tests: `profiles::tests::a_gap_a_deleted_arc_left_is_closed_by_the_arc_drawn_again`
+(the band of Extrude27 in cm: exact with the arc drawn again, also drawn
+twice; without it not exact, the line across the lines closing no gap),
+`profiles::tests::a_profile_that_encloses_no_region_any_more_selects_nothing`
+(Extrude44's two rectangles: exact; the second alone selects nothing, and
+with a region around both it goes by its curves, not exact), and
+`cli.f3d_cusp_profile_rounding_chain` (rank 151: Extrude27 with its
+profile as decoded; 96 items' inputs read, none inferred or unknown).
+
 ## Fillet-chamfer ranks 151, 158 and 161: faces on one surface the file keeps apart (mitcad#4984)
 
 From Extrude16 (item 79) on, the stored body of `fc4f1709`, `de7b8b9d` and
@@ -3823,6 +4070,91 @@ Meanwhile `cli.f3d_cusp_profile_rounding_chain` asks for 137 of 142 items
 parametric and C-Pattern12 falling back for that cause, its retry on
 state 466 failing at element 4's bevel.
 
+## Fillet-chamfer ranks 158 and 161: Extrude43's profiles walked as their records say (mitcad#5027)
+
+Extrude43 (item 125 of `de7b8b9d` and `a9e82a9a`) has four profiles; two
+read exactly (mitcad#4983). The other two were made before their sketch
+was edited, and no reading of one piece per record closes them. The
+records also tell the way the loop walks each piece (`reversed`: against
+the curve's own direction), which the readings did not use; the profile
+rules now do (`profiles.rs`, `select_walked`, `walked_ways`, `closings`),
+for a profile with no record of a deleted curve whose other readings do
+not close:
+
+- Every record that the cuts of the loop's own curves number as the file
+  counts is a piece of its curve: its numbered one where it meets other
+  numbered pieces at both ends, else any of its curve's pieces. Any other
+  record is any of its curve's pieces among the sketch's curves, or
+  nothing.
+- Each piece is walked as its record says. Where pieces meet, one arrives
+  and the next leaves; a place where two arrive or two leave is no loop of
+  the file's.
+- A gap (a piece arriving where none leaves) is closed by a stretch of one
+  curve of the sketch from that end to a loose start, passing no other end
+  of the loop: along a curve the loop names whose records the loop's cuts
+  do not number as the file counts, walked the way they walk it (the
+  record read as more than one stretch of its curve), or along a curve the
+  loop does not name, one such stretch for each record read as nothing.
+  Never along a curve the loop's cuts number as the file counts: its
+  pieces are where the file has them. Nor so that the loop then walks
+  the whole of a curve its records name: they count it in more than one
+  piece and name a part of it (a circle cut in two whose loop names piece
+  2 of 5 is not the circle with its other half added).
+- Every reading that closes so must select the same regions.
+
+**The pocket above the arc** (`c41 2/3, c39 2/3, c8 2/3, c9 2/3`). c39
+and c41 were shortened to y = -20.59 mm and joined by a new line c40;
+c9 is no longer cut. Read as each of the lines' pieces, the pocket closes
+above the arc along c40 (25.4 mm², which the file's state fills) and below
+it along c44 (13.3 mm²). The arc's record (numbered by the loop's cuts,
+piece 2 of 3 between the lines) walks the arc one way; the lines' records
+walk the right line up and the left one down in the loop as the profile
+was made. Above the arc these walks chain end to end; below it the arc
+and the right line both arrive at their crossing. The pocket above the
+arc is the one reading, if the decoded records walk the pieces so.
+
+**The U of the frame** (`c23 2/2, c8 2/4, c24 1/2, c21 2/2, c44 2/3, c26
+3/4, c26 2/4, c28 1/1, c20 2/2, c22 1/2, c32 1/1`). The arc is 85 mm now
+and cuts the U in two. A loop whose pieces do not close, where a record
+counts its curve in more than one piece and no cuts of the sketch give
+that count (the arc, c20 and c21 here), no longer counts as complete:
+before, its pieces were numbered by today's cuts and selected as they
+fell, exactly. (The `.sldprt` import's loops of whole curves count one
+piece each and stay as they were, mitcad#2930.) The walked readings read
+the arc's one record as one of the two stretches that close the U's
+bottom and its arm, the other closing its gap along the arc; the arc's
+record read as nothing, both gaps close along it. Every such reading
+selects the bottom and the arm inside the arc (the file's state fills the
+bottom strip, 67.6 and 8.0 mm², and the arm above the arc, 4.7 mm²); the
+corner beyond the arc is no reading's, as the outer lines' records are
+numbered by the loop's cuts and close no gap. Records naming pieces that
+no longer exist (c26 3/4, c44 2/3) are read as another piece of their
+curve that another record names (counted once), or, where the loop's cuts
+do not number them, as nothing.
+
+Whether Extrude43 reads depends on the decoded records' walking direction
+and on the U's readings staying within the 4096 tried. On the stored
+designs it is still parametric and verified with its inputs inferred
+(bundle check of these rules: no reading selected), so the gap is open:
+the narrow test, `cli.f3d_mirror_features_order.<content id>`, asks for
+Extrude43 parametric and verified and prints, without failing, where its
+inputs are not read yet. It prints from the traced import
+(`MITCAD_IMPORT_TRACE`, kept in the test's work folder) item 125's lines
+`profile loop` (a
+record walked against its curve marked `<-`),
+`profile readings ... walked as their records say` and `profile readings
+walked as their records say select different regions`.
+
+Tests: `profiles::tests::a_pocket_whose_top_moved_is_read_the_way_its_records_walk`
+(the pocket in cm: above the arc exactly; the arc walked the other way,
+below it; every record walking forward, not exact) and
+`profiles::tests::a_band_its_arc_now_cuts_in_two_closes_along_the_arc`
+(an L band whose corner arc now cuts it in two: the bottom and the arm
+inside the arc exactly; with the outer right line walked the other way, not
+exact). Two older tests whose loops lack a side the sketch still had now
+drop that side from the sketch too, as the walked readings close a gap
+along it.
+
 ## Fillet-chamfer rank 158 on dev: the two roundings at the channels' ends left (mitcad#5017)
 
 Rank 158 of the fillet-chamfer class (content id `de7b8b9d`, link 33 of
@@ -3909,9 +4241,90 @@ wall. This is the same class.
 
 Building such an end needs a construction outside the rolling-ball walk:
 the fill merged by a boolean, or a generalised cut by the faces beyond
-that cuts them down instead of growing them. That is an owner decision
-(mitcad#5061). Until then both items fall back, pinned by
-`cli.f3d_floor_loop_roundings`.
+that cuts them down instead of growing them. That was put to the owner
+(mitcad#5061).
+
+The straight end is now built (mitcad#5061): a fillet on concave edges
+runs its fill on along the edge's line past an end where the floor goes
+on through the end wall and both walls go on behind the run, as
+`carried_on_past_ends` does for convex edges since mitcad#4266
+(`filled_on_past_ends` in `geometry/src/dressup.cpp`; see "A concave
+rounding's fill run on past its end" in
+`core/model-api/src/reference/dress-ups.md`). That gives the outer rounding's end.
+The rib-side end, the section turned about the rib's end through a rib
+1 mm thick, is not built: the rib's material stops behind its plane at
+the end wall's back, so that end keeps the kernel's. Fillet34 therefore
+still falls back, and so does Fillet44 after it, pinned by
+`cli.f3d_floor_loop_roundings`. By the owner's decision (15.12.2026) the
+turned end is not built yet: it waits for a second case that shows how
+such an end is made, and the item takes the file's stored body until
+then.
+
+The first traced import with the rule showed it was not reached: the
+kernel fails each of Fillet34's edges at its size, because the end wall's
+front does not reach across the rounding's section where the slot opens
+it. `past_narrow_faces` then ends the rounding on the end wall's plane
+(`ended_on_end_planes`, extent 1.5 or 2.2), and `filled_on_past_ends` was
+only tried after a build at size. The result was the same as before,
+4797.3 against 4914.8 mm³. The rule is now also applied to the rounding
+built that way (`filled_on_where_built`). In the cleared body the start
+end, where the kernel may still fail, is ended on its plane as before.
+
+In the bundle check, Fillet34's own result was still 4797.3 mm³, so the
+straight ends were not built yet. On the design the four edges fail
+together and are built one at a time (`groups_apart`), each through
+`past_narrow_faces`. Which check of the rule refuses the outer ends is
+not known: the check's log does not say, and no traced run of the
+import was made. Every exit of the rule now names itself under
+`MITCAD_TRACE_END_PLANES`, so a traced import shows it. The test
+`cli.f3d_floor_loop_roundings` accepts Fillet34's own result from
+4797 to 5031 mm³: the roundings ended against the end wall as now, and
+the straight ends once built. In the same check, a design's floor
+ribs rounded with 10 against a box's walls, on a body of 900 faces,
+went past its item's time share (61 s against 60 s). Its concave
+roundings end where the ribs stop and are ended on end planes, so the
+rule probably ran booleans on the whole body at each end before refusing
+it. Points just past the end, behind both planes, are now classified
+first, and an end where a face's wall stops is refused before any
+boolean.
+
+Fillet44's one-edge definition (the slot top's edge with the concave torus
+of 31 by 5) was said not to finish in its time. The import trace of
+mitcad#4960 shows that it does finish: evaluated ahead on a worker, it
+took 37.5 s against its share of 20 s, and the item's time was over by
+then, so the definition counted as not evaluated. Run alone on the file's
+state 491 (`mitcad-rounding-specs`), it fails in the kernel: the rounding
+of 10 is wider than the torus face beside the edge, which it would take
+away, and cannot meet the faces beyond it. A longer share would not make
+the item parametric. The file's state 492 also differs from 491 beyond
+the item's edges: Fillet34's cylinders run on 0.134 and 0.006 mm into the
+start wall, and the start wall's tops beside the slot are cut down to
+them (z -8.7147), faces that hold neither of Fillet44's edges.
+
+The traced import of mitcad#5061 shows why the one-edge definition gives
+nothing in the item's time. With `tangent_chain` set, the edge
+`(15)|(26)` takes in its tangent neighbour `(106)|(15)`, so the
+definition is the two-edge one again. Definition 1 failed in 34.2 s and
+definition 2 took 38.3 s, both evaluated ahead on workers, each past the
+20 s share. All that time goes into recovery builds, none of which
+succeeds:
+
+- the kernel at size: wider than the torus face `(26)`, cannot meet
+  `(131)`, `(74)` and `(72)` beyond;
+- `over_narrow_faces` on the body with the narrow faces continued: the
+  kernel cannot end the rounding at the chain's two end vertices (a face
+  round the vertex has no other edge there);
+- `ended_on_end_planes` at the ends on the start wall's plane x 6.2, with
+  extents 1.5, 2.2 and 3, on the plain body and on each continued body:
+  the same error at both ends, or the corner's computation gives no
+  result.
+
+A longer share would only let them fail. Even a rolling-ball rounding
+built there would not meet the file's state 492 within 0.01 mm. That
+state also has Fillet34's cylinders run on 0.134 mm into the start wall,
+and the wall's tops cut down to them. This is the merged fill that the
+owner's decision of 15.12.2026 leaves for a second case. The item stays a
+fallback.
 
 ## Other chain link 21: a text whose font is not installed (mitcad#5030)
 
@@ -3953,6 +4366,28 @@ in [the grid-unit section](#grid-unit-designs-pastes-aligns-counts-and-start-fac
 is to take. Why that route was not taken here is not known from the
 stored data; the trace now says which of its conditions fails
 (`import: CutPasteBodies1: not bodies cut from another design: …`).
+
+The bundle checks from bundle-dev-945 on still had both items falling
+back, and their traces of this design showed the two causes:
+
+- Extrude4's text reads clockwise round a circle of 8 mm on its outside
+  (from the circle's -x side up, above its path), and that circle is no
+  construction circle. The replay laid the substitute text out
+  counter-clockwise from the circle's x axis, on the inside: its letters
+  crowded together there, and the file's letters, some 8 mm away, were
+  not found about it ("the file's letters not found in those planes").
+  The cut's floor, 0.01 mm deep, then stood 0.010 mm off the file's state
+  because the letters were in the wrong place: it was not noise within
+  the import's geometric tolerance.
+- CutPasteBodies1's state adds two equal bodies, and no body record names
+  either ("state 36 adds [] kept in the design and [two] not"): the
+  design keeps the body pasted under the record of the component that
+  Body->Comp3 moved it into.
+
+Ranks 134 to 136 (`d03dcc34`) are another save of this design with the
+same history, and mitcad#5104 (link 24) takes both causes. This
+design's row (`tools/cli/f3d-designs/11d7acd2.txt`) stays out of the test
+until that link's Extrude4 comes in parametric.
 
 Tests: `own_glyphs_tests.rs` (a substitute font's "38" along an arc,
 narrower letters and other counters, takes the file's letters in order
@@ -4080,3 +4515,1105 @@ keep the import's report beside them in the build tree
 `f3d-floor-loop-roundings-<content id>.txt` and `.json`), and the cusp
 test keeps its trace (`.trace`), whose items give their import time and
 their wall-clock time.
+
+## Rank 125: the full round's other two pairs (mitcad#4850)
+
+After mitcad#4762, two of Fillet9's four full rounds (rank 125,
+`0974db2f`) were joined into the file's half cylinder; the other two pairs
+of quarter cylinders (x 12.40 to 13.59 and its mirror) were grouped, but
+the merge built a face the checker refused: two wires both outer on one,
+a wire not closed in the parameters and a face reaching over the other
+side of the cylinder on the other.
+
+**A first guess, not the cause** (`geometry/src/face_join.cpp`,
+`on_reference_surface`). Before OCCT's merge, the join puts each piece of
+a group on the first piece's surface: its edges' curves mapped onto that
+surface, the period taken from an edge it shares with a piece placed
+before, here the middle line. The piece was placed only where the middle
+line's two curves agreed within a fixed 1e-5 in the surface's parameters,
+whatever the edge's tolerance; they need to agree within twice the edge's
+tolerance now (at least 1e-5 mm, measured on the surface in millimetres),
+and an edge's placed curve is a second curve (a seam) only where it lies
+half a period or more from the one it has there
+(`geometry.join_full_round_middle` has these cases). That change alone
+left the design as it was: 155 faces in the bundle check.
+
+**What the traced run shows.** `cli.f3d_full_round_strip` now runs the
+import with the trace and prints the join's lines when it fails. In the
+traced run all four pairs are placed on their first quarter's surface
+(none is left on its own), and each is placed alike: the first quarter
+spans u 0 to π/2, the second -π/2 to 0, the first cylinder's u 0 runs
+along the middle line at the top of the round, and `across_the_seam`
+moves the two quarters to 2π to 5π/2 and 3π/2 to 2π, each by exactly one
+period. The two pairs that are refused have the same spans (to nine
+digits) and the same v ranges as the two that join, mirror images of each
+other. One refused pair at x 12.40 to 13.59 gives two wires both outer;
+its box is the half cylinder's (z -0.5 to 0). The other, at x -13.59 to
+-12.40, gives a wire not closed in the parameters, and its box reaches
+z -1, the far side of the cylinder (its axis at z -0.5, radius 0.5). That
+is a face whose curves span more than one period: one edge's curve lies a
+period away from the rest of its wire. So the placing is not what differs
+between the pairs; it is in OCCT's merge (`ShapeUpgrade_UnifySameDomain`)
+of pieces placed alike.
+
+**Where it most likely breaks (not yet confirmed).** With no seam among
+the pieces, the merge looks for an origin of u (`FindCoordBounds`): each
+piece's span of u over its edges that stay (the middle line left out),
+sampled at five points. Two spans are one interval only where they
+overlap or touch exactly. Where the second quarter's end arcs end even
+one rounding step (1e-15) short of where the first's begin, it finds two
+intervals and takes their union for the whole period. It then calls
+MitCad's patch 0680, `RelocateContoursNotWinding`, and where that does not
+succeed it assumes a seam (`ReconstructMissedSeam`), which matches the
+second finding. The spans traced so far are the faces' bounds with the
+middle line in them (-7.1e-15 and -1.8e-15 on one refused pair, exactly 0
+on the other and on the pairs that join), too coarse to tell. The test
+now also prints each piece's span over its edges that stay, in full
+precision, and the refused face's wires edge by edge (`geometry: wires of
+the joined face …`, `geometry: wire <n> edge …`), so the next failing
+run names the edge. A run with only that test was refused within this
+work (one send-back run per bundle check). If the gap is confirmed, the
+fix belongs in OCCT's merge: intervals that meet within the coordinate
+tolerance it already computes (`CoordTol`) are one interval. That needs a
+port patch, which this ticket does not claim.
+
+**What the traced bundle check of 16.12.2026 shows (not the guess
+above).** The check's log (bundle-dev-977) gives the refused faces' wires
+edge by edge. Neither fault is in the search for an origin of u.
+
+- x 12.40 to 13.59, wires nested wrongly: each quarter ends at the corner
+  where its edge along the side wall (y 24.5 or 25.5, z -0.5) meets the
+  cross-section at x 12.5505 on an edge of about 1e-13 mm (v from 2.2e-16
+  to -3.0e-14), flagged degenerate, whose ends are one vertex. In one
+  quarter the merge kept that edge in the wire; in the other it went
+  straight from the edge before it to the edge after it through their
+  common vertex, and the tiny edge was left as a wire of its own (the
+  joined face: wires of nine edges and of one). This is the fault
+  mitcad#5044 found too, and its `with_loose_loops_in_wires` puts such a
+  wire back into the face's other wire at its vertex.
+- x -13.59 to -12.40, a wire not closed: the face the merge built holds
+  one quarter's edges and the middle line, joined from its two edges into
+  one: the second quarter was not joined to it. Its wire runs at u 0 to
+  π/2 except the middle line, which lies at u 2π, a period away; hence
+  the wire not closed in the parameters and the box over the far side of
+  the cylinder. The quarter's own edges read after the merge (three at u
+  0.64 to 1.57, four at 6.28 to 7.85, which mitcad#5044 read as a wire
+  jumping a turn before the merge) are not what went into it: the merge
+  writes the curves of the edges it keeps in place (mitcad#4925), so
+  after it they show the joined face's curves. Before it, the trace's
+  spans have both quarters on one turn (u 0 to π/2 and -π/2 to 0, each
+  moved by `across_the_seam` by exactly one period, which moves every edge
+  of a piece). So `periods_aligned` (mitcad#5044) may find nothing to move
+  here; what keeps the second quarter out of the merged face is not yet
+  shown. This pair too has the 1e-13 mm corner edges at x -12.5505, and
+  the two pairs that join may not; that is the difference to check first.
+
+The refused join's trace now prints each piece's wires as they went into
+the merge (captured before it, `a piece of it as it went into the merge`),
+and the test prints the join's trace while the body is not yet the file's,
+so the next bundle check's log shows the input of the merge for the
+second pair. This branch's change works beside mitcad#5044's, not against
+it: it places more pieces on the first piece's surface (an edge's curves
+agreeing within its tolerance) and keeps one curve for an edge whose two
+curves are less than half a period apart, which is what `periods_aligned`
+needs (it takes a group only where all pieces are on one surface, and
+links pieces that meet on one curve); neither moves what the other set,
+and the two branches merge without a conflict.
+
+| rank | design | before | now |
+|---|---|---|---|
+| 125 | `0974db2f` | Fillet9 85 faces (file 83), final body 155 (file 152); items parametric 36/36 | unchanged: Fillet9 85, final body 155 (target 83 and 152) |
+
+Tests: `geometry.join_full_round_middle` (also the wall's two quarter
+cylinders drawn from the top, both seams on the middle line, with a ridge
+and a square end; and the middle line's curve on one quarter moved 2e-5
+along it under a tolerance of 5e-5, with the seams on the middle line and
+at the sides: joined into one half cylinder, valid, the same volume) and
+`cli.f3d_full_round_strip`, which asks, as before, for at most 155 faces
+and no other difference from the file's body (it asked for the file's 152
+in bundle-dev-977 and failed with 155: the two pairs above are not yet
+joined), and prints the join's trace while the body is not the file's.
+
+**The cause, from the traced bundle check (bundle-dev-983's log of
+`cli.f3d_full_round_strip`).** Both refused pairs have, in each quarter,
+the corner edge of about 1e-13 mm, flagged degenerate, both its ends one
+vertex (as the pieces went into the merge, u,v from (5π/2, -3.2e-14) to
+(5π/2, 0) on the first quarter at x 12.5505, and (5π/2, 1.035) to itself
+on the first quarter at x -12.5505); the two pairs that join show none in
+the trace. OCCT's merge (`ShapeUpgrade_UnifySameDomain::IntUnifyFaces`)
+takes a tenth of its shortest boundary edge's length in the parameters as
+its tolerance (`CoordTol`, at least 1e-7): with that edge, 1e-7. Where the
+middle line ends (x ±12.4 and ±13.5), the first quarter's end arc ends at
+u 2π + 3.18e-7 and the second's starts at u 2π - 3.18e-7 (each within its
+vertex's tolerance; the middle line's curve lies at 2π exactly): 6.4e-7
+apart, more than 1e-7. Its wire builder then does not go on from the one
+quarter's arc to the other's, takes the removed middle line for a seam
+(`ReconstructMissedSeam`), runs along it and back into the first quarter:
+
+- At x -13.59 to -12.40 the walk started away from that vertex, so it
+  built one quarter and the middle line (both its edges joined into one,
+  at u 2π while the rest of the wire was relocated to u 0 to π/2): the
+  wire not closed in the parameters, the face over the other side of the
+  cylinder. The edge that breaks the wire is the second quarter's end arc
+  at x -12.4 (from (-12.4, 25, 0) to (-12.5181, 24.7, -0.1)), which the
+  builder did not take after the first quarter's.
+- At x 12.40 to 13.59 the walk started at that vertex and closed there
+  (the end of a wire is found within half a period), so both quarters came
+  in; but at the corner (12.5505, 24.5, -0.5) the builder went from the
+  edge before the tiny edge straight to the one after it through their one
+  vertex, and the tiny edge closed a wire of its own (two wires both
+  outer).
+
+Both quarters' spans of u (3π/2 to 2π - 2.7e-15 and 2π to 5π/2) are also
+two intervals to `FindCoordBounds`, so the merge takes their union for the
+whole period and calls port patch 0680's `RelocateContoursNotWinding`,
+which gives up on any degenerated edge; without one it succeeds, as for
+the two pairs that join.
+
+**The fix** (`geometry/src/face_join.cpp`, `without_edges_going_nowhere`).
+Before the merge, the join leaves out of each piece of its groups an edge
+that goes nowhere: flagged degenerated, both its ends one vertex, its
+curve within that vertex's tolerance of its start all along (a pole's
+degenerated edge runs along the pole and stays). The piece is the same
+face; its wire goes from the edge before straight on to the edge after
+through their one vertex. The merge's tolerance is then a tenth of the
+pieces' real edges, the end arcs' 6.4e-7 is within it, the relocation of
+0680 goes through, and no wire of one tiny edge is left. No port patch,
+and nothing moves: the pieces keep their curves.
+
+**What the bundle check of 16.12.2026 shows (bundle-dev-989).** Fillet9
+has the file's 83 faces: no face count of it in the trace, every pair
+joined, two edges that go nowhere left out of each of the two pairs that
+had them, no join refused. Fillet10 (item 24) makes 154 faces where its
+history state has 152, and the final body has 154. Those two faces are
+Fillet10's own: an earlier report of the design, where Fillet9 fell back to
+the file's stored body (its state exactly), has Fillet10 parametric and
+verified and the final body 154 too. Fillet10 added 70 faces on the replay
+with two pairs in quarters, 71 now, 69 in the file. They are mitcad#5267.
+
+| rank | design | before | now |
+|---|---|---|---|
+| 125 | `0974db2f` | Fillet9 85 faces (file 83), final body 155 (file 152) | Fillet9 83 / 83; Fillet10 154 / 152 and the final body 154 / 152 (mitcad#5267); items parametric 36/36 |
+
+Tests: `geometry.join_full_round_middle` adds the wall whose quarters each
+have a degenerated edge of 3e-14 at their side corner of the square end
+(both ends one vertex) and whose curves end 3.2e-7 into their own quarter
+at the middle line's ends under a tolerance of 1e-6 (with a ridge or a
+square end, the seams on the middle line or at the sides): joined into
+one half cylinder, valid, the same volume, no degenerated edge left on
+it. `cli.f3d_full_round_strip` asks for no face count of Fillet9 other
+than its state's (83), and for the file's 152 faces in the final body
+with no difference from the file's body; until mitcad#5267 it allows 154
+with only that difference, and then prints Fillet10's faces against its
+state's and its replay's trace lines. The design's row
+(`tools/cli/f3d-designs/0974db2f.txt`) has a face difference of 2.
+
+## Rank 125: Fillet10's two roundings in two pieces each (mitcad#5267)
+
+With mitcad#4850, Fillet9 (item 23 of `0974db2f`) has the file's 83
+faces, but Fillet10 (item 24, parametric and verified) made 154 faces
+against its history state's 152, and the final body 154 against the
+file's 152 (the volumes within 2e-7). The two faces are Fillet10's own:
+with Fillet9 on the file's stored body Fillet10 made 154 too.
+
+**The two faces.** Fillet10's trace (`faces of the replay's body` against
+`… of the state's body`) differs only in its B-spline faces: four of
+0.116 mm² and two of 0.231 mm² where the state has four of 0.231 mm². Two
+of the state's faces are two pieces each in the replay, on two of the
+four mouths: Fillet10's rounding along the edge between a post's side and
+Fillet9's half cylinder (`F25:fillet(E{F13:side(c30)|F24:fillet(…F22:side(c10[c13,c15])}#0)}#0)`
+and its mirror on `F13:side(c29)`), where its tangent chain runs over the
+half cylinder's end. That edge is two edges, split where the full round's
+middle line ended, and OCCT's fillet makes the rounding in two pieces
+(`#0`, `#1`), each on a B-spline surface of its own (degree 2 by 8, 3 by
+9 poles, rational), along v 1.7 to 2.49115 and 2.49115 to 3.28229.
+
+**Where the replay departs.** The rounding builds two pieces where the
+file has one face, and the join of faces on one surface leaves them apart
+(`geometry: two pieces of one B-spline surface left apart (other
+surfaces, …)`), though they are pieces of one rounding face that go on
+from one another along v (mitcad#4936): their rows at the joint meet
+within 1.1e-12 mm with u mapped linearly, 1e-11 rad between their
+normals. `spline_goes_on` asked for the same knots along u within 1e-9,
+and the two pieces' ranges of u are 0 to 0.791145 and 0 to 0.791148: OCCT
+gives each piece's sections a range of u of its own. A B-spline's knots
+mapped linearly leave its surface as it is (a rational quadratic arc over
+0 to 0.791148 is the same arc over 0 to 0.791145).
+
+**The fix** (`geometry/src/face_join.cpp`). `spline_goes_on` compares the
+knots along u over each piece's range (the ranges mapped linearly onto
+each other) and the joint's rows at u mapped so;
+`on_joined_spline_surface` maps each later piece's knots along u onto the
+first piece's range (the ends exactly the first's) before joining the
+surfaces along v, and maps its edges' curves on it the same way (each
+curve as a B-spline over its edge's range, its poles mapped, which keeps
+its parameters). No port patch; the pieces' surfaces are not changed but
+for their parameters along u.
+
+| rank | design | before | now |
+|---|---|---|---|
+| 125 | `0974db2f` | Fillet10 154 faces (state 152), final body 154 (file 152) | Fillet10 152, final body 152 (373 edges), no difference from the file's body; items parametric 36/36 |
+
+Tests: `geometry.join_spline_rounding_pieces` adds the bar whose round's
+second piece runs over u 0 to 1.000004, and over 0.5 to 2.5, where the
+first runs over 0 to 1: joined into one face, valid, the same volume.
+`cli.f3d_full_round_strip` (unchanged since mitcad#4850) passes: the final
+body the file's 152 faces, no face-count line of Fillet9 or Fillet10, and
+the row `tools/cli/f3d-designs/0974db2f.txt` has no face difference.
+
+## Fillet-chamfer ranks 158 and 161: an extrusion up to a body apart from its sketch (mitcad#5183)
+
+Extrude54 (item 169 of `de7b8b9d` and `a9e82a9a`) was parametric and
+verified but its inputs counted as inferred, and it took 3.6 s where
+Extrude53 (item 165) takes 0.2 s. The cause is not Mirror3 (item 128,
+since mitcad#4978 within 4e-6 mm of the file's state) but the extent's
+reading. Extrude54 joins a ring (1593.6 mm², two loops: a circle and a
+circle with a flat) to the body below its sketch, up to a body: the
+body above, which a split (item 167) parted from it at z = -28.2 mm. The
+ring's sketch lies at z = -38.2 mm, so the body lies wholly 10 mm ahead
+of the profile (it reaches from 10 to 33 mm along the sketch's normal).
+The file stores the extent's solution byte as not the nearest
+(`isMinimumSolution` false), which the import read as `through`: up to the
+body's far side. The file's own result ends at the body's first face: its
+change is 15936 mm³, the ring's area times 10 mm, its end face the plane
+z = -28.2 mm of the ring's area (the original application's records of
+the items, `analysis/f3d-api-ref/` in mitcad_testfiles). So the first
+definition, through the body to z = -5.2 mm, did not give the file's
+state, and the other solution, tried next as a guess ("Up to a body, the
+other solution too", `f3d-rounds-1.md`), did: verified, inputs inferred.
+
+The records hold two extrusions up to a body, both with that byte false
+(it is false on nearly every extent up to an object the file writes): this
+one, whose profile starts apart from the body and which ends at the
+body's first face, and mitcad#4068's seal, sketched on a knob's top face,
+which runs through the wall under it to the wall's far side. An extent up
+to a body whose bounding box lies wholly on one side of the sketch's
+plane, farther from it than the import's geometric tolerance (0.01 mm,
+mitcad#224), is now read up to the body's first face
+(`first_face_of_body_apart` and `body_apart` in
+`core/import-replay/src/features.rs`); the far side stays as the guess
+after it. A profile on, inside or across the body keeps the decoded far
+side, as mitcad#4068 has it. With it the first definition is the file's:
+the extent is read (its object, and its side from where the body lies,
+mitcad#4068), and Extrude54's inputs are read.
+
+| Group (`de7b8b9d`; `a9e82a9a` alike) | Achieved / target | Cause of the gap |
+|---|---|---|
+| Extrude54's extent object and side read | 1 / 1 | |
+| Extrude54 verified with the first definition | 1 / 1 (expected; checked by the bundle's run of the design tests) | |
+
+Tests: `features::tests::a_body_apart_from_the_sketch_is_reached_at_its_first_face`
+(a body 10 to 33 mm ahead of the sketch, and behind it, is apart; one
+the profile starts on, touching within the tolerance, or across the
+plane is not), and the row check of Extrude54 in
+`cli.f3d_floor_loop_roundings` and `cli.f3d_floor_loop_roundings.a9e82a9a`
+(parametric, verified, the profiles as decoded, its inputs `read` in the
+import's report).
+
+## The foot patches grown under their edge on the floor (mitcad#5018)
+
+mitcad#4956 left vertices of 2.4 to 2.9 mm at the far walls' foot corners
+of `98a29231` (and `24523ade`), item 69 (OffsetFaces1), in the body the
+removal of the foot roundings (F20 with F23 and F24) leaves for the next
+group, F18 with F22. They were taken apart in the OCCT lab on mitcad#4843's
+dump of that body (307 faces). The dump of the body before the foot
+roundings' removal (`MITCAD_OFFSET_DUMP`) needs an import run, which this
+round could not make (the import lab is out of use), so the input of that
+removal was not looked at.
+
+**Where the corner is left open.** All four foot corners have such a
+vertex, not two: 2.88 mm at the first far wall's corner with the side wall
+y = 43, 2.44 mm at its corner with y = 83 and at both of the second
+wall's. At each corner the foot patch, a B-spline piece between the foot
+rounding along the far wall's chamfer and the rounding between the
+chamfer and the side wall, meets the side wall and the floor. On the
+patch's own parameters its edge on the floor is its iso line u = 0, where
+it is tangent to the floor, while its edge on the side wall runs on past
+that line to u = -2.94, the end of the growth the removal gave it: the
+patch was grown under its edge on the floor, and the growth lies on the
+floor (the row of poles at u's end has z = 4). The floor cut the grown
+patch at u = 0, the side wall at the growth's end, and the vertex closing
+the face's boundary bridges the two ends (2.2 to 2.3 mm apart). The line
+u = 0 meets the side wall's plane at the right corner, (156.92, 83, 4) at
+the second wall.
+
+**The fix: no growth across a tangent side.** The geometry kernel's face
+removal grew each face next to the gap across all four sides of its
+parameter range. Port patch 5018 does not grow a face across a side
+bordered wholly by edges along which it runs on tangentially into a face
+that stays: there the kept face goes on from it, and the growth would lie
+on it. A synthetic pocket shows it: vertical corners rounded 3, then the
+floor edges 2, the side wall's foot rounding with its two corner pieces
+removed. With analytic faces it comes away (33.7 mm³ taken) with and
+without the patch. With the far walls' foot roundings as B-splines, or
+every face, it was refused at the kernel's own reach, and at a reach of 4
+it kept tolerances of 1e-3 mm and more (the far walls' B-splines also
+taking 36.1 mm³): the design's symptoms. With the patch it comes away as
+the analytic one, tolerances 5e-6 mm. The OCCT lab's shared set (359
+cases) is otherwise the same with and without the patch.
+
+Not shown on the design: whether the foot patches' edge on the floor is
+wholly theirs with the floor in the input (the patch keeps a side grown
+where one of its edges there meets a face being removed), and so whether
+the corners now close within the geometric tolerance. The patch stands on
+its own: the foot patches are not periodic, so mitcad#4956's change of the
+growth of periodic faces does not reach them. OffsetFaces1 also needs the
+next group, F18 with F22, which is mitcad#4956's (its rounding starting at
+its seam); the narrow test `cli.f3d_plate_feet_rounding` asks for
+OffsetFaces1 parametric and verified once both are in, not before.
+
+| Group (`98a29231`; `24523ade` the same) | Achieved / target | Cause of the gap |
+|---|---|---|
+| foot corners whose vertex is found and measured on the dump after the foot roundings' removal | 4 / 4 (2.88, 2.44, 2.44, 2.44 mm) | |
+| foot corners left open by a growth on the floor, found | 4 / 4 (the side wall's cut ends at u = -2.94, the floor's at u = 0) | |
+| synthetic case of the cause removed right with the patch | 6 / 6 runs (3 bodies, 2 reaches; before: 2 refused, 2 with tolerances of 1e-3 mm and more) | |
+| removal before F18 with F22 checked on the design's own input | 0 / 1 | no dump of that input: it needs an import run with `MITCAD_OFFSET_DUMP` |
+| OffsetFaces1 parametric and verified | not run here | also needs mitcad#4956's group F18 with F22; the narrow test asks for it once both are in |
+
+**The corners measured in the import (second round).** Each removal of
+an offset's roundings that takes its faces away now traces, with
+`MITCAD_IMPORT_TRACE`, what it did at its gap (`gap_measure` in
+`geometry/src/draft_rounds.cpp`): `the roundings of F<k> at their gap:
+volume taken <v> mm3, the faces beside the gap: <n> vertices, the
+largest tolerance <t> mm at (<x>, <y>, <z>), <a> above 0.01 mm (<m> of
+them made by the removal)`. The vertices are those of the faces the
+faces beside the gap became (grown or trimmed); the count made by the
+removal leaves out vertices of the body before it, which may bring such
+tolerances of their own. A group of features is traced under its last
+one: the foot roundings, F20 with F23 and F24, as F24, the far walls'
+group F18 with F22 as F22. `cli.f3d_plate_feet_rounding` runs the import
+with the trace, prints every gap's line on a pass too (the bundle's log
+is the measure), and asks that the foot roundings' removal makes no
+vertex above the geometric tolerance; on a failure of that it adds the
+offset's steps carrying the chain. The foot roundings come away before the
+far walls' group, so the measure does not wait for port patch 4956
+(mitcad#4956), which the far walls' group needs; this branch stands on dev
+alone and adds no port patch, so the growth of faces (`BRepLib::ExtendFace`)
+is as on dev. The measure reads both walls' volume as one, as the offset
+removes both far walls' groups at once (mitcad#4956's lab: 47 mm³ taken,
+the same faces at both walls).
+
+## An import without the history: what `--no-verify` turns off (mitcad#5206)
+
+`mitcad-cli import-f3d --no-verify` (`no_verify` of `import_f3d`,
+`mitcad_import::Options::verify` off) does not use the history at all
+(`replay_design`: `oracle.enabled = false`). So it turns off more than
+the checks of the replay against the states:
+
+- the choices of [What the history settles](#what-the-history-settles):
+  an extrusion takes its profiles as decoded (the report's note "the
+  profiles as decoded"), and a join's bodies, a pattern's guesses and a
+  face profile are not tried against the next state;
+- the edges of a fillet or chamfer found through the history (by their
+  names in a state, their lineage, the history step's proof): only the
+  decoded edges looked for in the replay are left, and an item whose
+  edges are not there fails with "missing_in_replay … (no history to
+  find them)" (`features.rs#dressup_part`);
+- a failing item's own state as its fallback: with fallbacks on, the
+  file's final bodies stand in from that item on (`Importer::failed`).
+
+The final comparison still runs (that is `--no-compare`). The report says
+the history was not used: its `history.not_used`, a last sentence of
+`replay_message` (`report::HISTORY_NOT_USED`), and the text's line
+`ASM history: N states, not used: …` in place of the states built and the
+items matched. `--no-fallback` (`fallback` off) leaves a failing item out
+(skipped, its reason in the note) instead of putting the file's bodies in
+its place, so with both options the result may differ from the file in
+every way the history would have settled. The defaults, and File › Open
+and Import, use both.
+
+**"Already made by an earlier item".** Without step-by-step history
+(`--no-verify`, or past the history's last state), a fillet or chamfer
+whose decoded edges are missing in the replay is skipped as already made
+when every point the file keeps of its edges (middle and ends) lies
+outside both the replay's bodies and the file's final bodies
+(`Importer::already_made`, mitcad#2930). That shows that the material is
+gone there in both, not which item removed it. Where the replay's bodies
+already differ from the file, as in the reported design below, material
+the replay never had passes the same check. With the history the check is
+not made: the item's edges are looked for through its state.
+
+**The reported design (MitCad Cloud report #1997).** Imported with
+`--no-verify --no-fallback` on 0.89.0, the first extrusion gave a second
+body the file does not have and the main body came out 9 mm too deep
+(+39.9 % in volume, 281 faces against 729). Five chamfers were skipped
+for missing edges, three as already made by the check above, one when its
+time was over, and a later join left a sliver body of its own. The
+reporter's run is `cli.f3d_reported_no_verify`, which checks that the
+report says the history was not used and prints every item's outcome. The
+import with the default options had not been run on dev. Its row
+(`tools/cli/f3d-designs/b8695c61.txt`) is a `diagnosis:` row: the bundle
+check prints each item that falls back or differs, with its trace, without
+failing. The causes of those items are read from that output.
+
+## A shell's inner faces stored as offsets: the rounded shell of rank 104 (mitcad#5236)
+
+The rank 104 design of the backup corpus (content id `cb878d35`) ends with
+Shell2: 2 mm inside, rounded, one plane face removed. Fillet6 before it
+falls back (mitcad#5055), so Shell2 runs on exactly the file's own state.
+After mitcad#5204 Shell2 was parametric with its inputs read but not
+verified. Its state counted as not rebuilt (edge ends up to 0.0166 mm from
+their vertices), and the stored wall was 0.30 % more volume than the
+replay's (12 089.43 against 12 053.40 mm³).
+
+A read of the stored wall (the live bodies of the history blob, 139 faces)
+shows where both come from. 34 inner faces are `off_spl_sur`: offsets of
+the body's faces by 2 mm (distance 0.2 cm), each stored with its
+approximation and that approximation's fit tolerance. The decoder took the
+approximation as the surface. 16 of them have fit tolerances from 0.018 to
+0.072 mm. Their supports are sweeps and lofts stored as approximations (8
+faces), elliptic cylinders (4) and extrusions of an offset ellipse (`cyl_spl_sur`, 4).
+Measured against their supports as MitCad builds them, these
+approximations lie 0.009 to 0.060 mm off the exact 2 mm offset, all on
+the same side. That is the wall's extra volume. The two edge ends 0.0165
+mm off their vertices are on two `par_int_cur` edges: iso-parameter lines
+along the two sweep offsets of fit tolerance 0.018 mm, whose
+approximations take their face's fit tolerance. No other edge end lies
+more than 0.01 mm from its vertex. So the file holds the exact offsets,
+and the difference was the decoder's choice of the approximation.
+
+The reader now keeps an offset's definition beside its approximation.
+Where the approximation's fit tolerance is larger than the import's
+geometric tolerance (0.01 mm, mitcad#224), the converter makes the offset
+from its definition: OCCT's offset surface of the support as built, by the
+distance's size. It does so only where the approximation shows the offset
+(each of nine points across it at the distance from the support, within
+twice its fit tolerance and the import's, all on one side). The
+`par_int_cur` edges along an offset of a B-spline made so are the offset
+along their parameter curve, as a blend's contact curves are on the blend
+(mitcad#622). The format notes say more (ASM_FORMAT.md, "`off_spl_sur`
+with an approximation too far off"). Faces whose approximation is close
+enough keep it, as before. So do faces whose support the converter does
+not offset (spheres, tori, surfaces of revolution, approximations in other
+parameters).
+
+On the design, all 16 faces pass that check (a read of the stored data
+with the converter's rule, before the bundle check). The two gap edges are
+now exact, so the state's edge ends lie within 0.01 mm of their vertices.
+The rule that gaps up to 0.01 mm only widen the tolerances stays as it
+was. Edges along the four `cyl_spl_sur` offsets kept their approximations
+(up to 0.072 mm off their face): the extrusion's parameters are not the
+file's, and their ends lie within 0.01 mm. The builder gave them the
+tolerance they needed, until mitcad#5259 (below) carried the file's
+parameters onto the extrusion.
+
+Tests: `offsets_stored_with_an_approximation_too_far_off_are_made_from_their_definition`
+and `iso_lines_of_offsets_made_from_their_definition_are_on_them`
+(mitcad-asm: B-spline, elliptic cylinder and cylinder supports, either
+side, either sense of the approximation's parameters, approximations close
+enough or not at the distance), the decoder test of offsets stored with
+their approximation, and `cli.f3d_rounded_shell_offsets` on the design
+(skipped without it). The design test expects 13 of 15 items parametric,
+Shell2 parametric with its inputs read and verified, and the final wall at
+its true volume (12 000 to 12 100 mm³). It prints Shell2's outcome,
+inputs, change, faces' verdict, note and the final bodies, and on a
+failure Shell2's lines of the import trace.
+
+## A stored wall with a face the other way round: the rounded shell of rank 104 (mitcad#5204)
+
+The rank 104 design of the backup corpus (content id `cb878d35`, 15 items)
+ends with Shell2: 2 mm inside, rounded, one plane face removed, on the body
+that Fillet6 rounds where its contact line folds over. Port patch 5056
+builds that wall on the file's own state after Fillet6: valid, the file's
+139 faces, 296 edges and 156 vertices, every inner face 2 mm from the body,
+12 055.20 mm³, area 12 354.2 mm².
+
+The file's stored wall after Shell2 was built with one of its faces the
+other way round from its neighbours: the check found the shell's faces
+badly oriented (`BRepCheck_BadOrientationOfSubshape`), and its volume, as
+its faces stood, read 15 072.9 mm³ while its area, 12 350.0 mm², is within
+3.4e-4 of the replay's. The stored body builder keeps the faces' orientation
+as the model gives it, so that the raw volume shows a wrong one, and orients
+only whole solids. No earlier healing step changes a face's orientation
+(the steps for wires touching at a vertex and edges of more than two faces,
+for wires as built and for blends' contact edges on their iso lines). So
+the replay's valid wall could not pair with its state: the measures alone
+were 25 % apart.
+
+`brep::build_body` now heals such a body once more. When a shell's check in
+its solid finds a face oriented against its neighbours, ShapeFix orients
+the faces of each shell alike, and the result is taken when it is valid and
+keeps every face, shell and solid. ShapeFix splits a shell it cannot orient
+whole, and such a result is not taken. The body's note says "healed again
+with the faces of each shell oriented alike". The wall is then compared by
+its own volume. Its geometry is unchanged: its B-spline inner faces are the
+file's approximation of the offset, 1.99 to 2.06 mm from the body, up to
+0.06 mm off the replay's wall, and the import's usual rules judge that
+difference (the bodies' measures within the history's tolerance, the
+change against the file's, and the faces where the volumes do not settle
+it). Nothing is accepted beyond those rules.
+
+Fillet6 still falls back (mitcad#5055), so Shell2 runs on exactly the
+file's state after it. Tests: `geometry.brep_import_misoriented_face` (a
+box whose top is stored facing into it: a third of its volume before, the
+box's own after, and a box stored right is not healed again), and
+`cli.f3d_rounded_shell_wall` on the design (skipped without it).
+
+On the design, the stored wall then measured as a solid: 12 089.43 mm³ and
+12 349.57 mm², against the replay's 12 053.40 mm³ and 12 352.87 mm². Shell2
+was parametric with its inputs read, but not verified, for the two reasons
+below. Since mitcad#5236 (above) both are gone: the stored wall's inner
+faces are the exact offsets, its state counts as rebuilt, and Shell2 is
+verified (`cli.f3d_rounded_shell_offsets`). The two reasons, as they were:
+
+- Its state counts as not rebuilt. `StoredFile::lost_faces` finds 8 edge
+  ends of the stored wall off their vertices, the largest by 0.0166 mm,
+  above `MAX_VERTEX_GAP` (0.01 mm). Otherwise the wall is whole and builds
+  valid with all 139 faces. So Shell2 is taken unchecked, and at the end
+  the file's body replaces its result.
+- Rebuilt, the file's wall would still be 0.30 % more volume than the
+  replay's (3 times the history's 1e-3), because its inner faces
+  approximate the offset up to 0.06 mm. That is 6 times the geometric
+  tolerance (mitcad#224) on main faces, so the rules cannot accept it.
+
+The file holds those faces as exact offsets, which the decoder read only
+as their approximating splines (mitcad#5236).
+
+The design test expects 13 of 15 items parametric, Shell2 parametric with
+its inputs read, and the final wall at its true volume (12 000 to
+12 100 mm³); whether Shell2 is verified is `cli.f3d_rounded_shell_offsets`'
+check. It prints Shell2's outcome, its inputs' provenance, its change
+against the file's, its faces' verdict, its note and the final body's
+deviation, and on a failure Shell2's lines of the import trace. The
+design's row in `tools/cli/f3d-designs/` waits for Fillet6 (mitcad#5055).
+When the row is added, it expects Shell2 parametric.
+
+## Edges along offsets of extrusions on their exact faces: the rounded shell of rank 104 (mitcad#5259)
+
+After mitcad#5236 the rank 104 design's stored wall (content id
+`cb878d35`) has its 16 inner faces stored too far off made as exact
+offsets, and the `par_int_cur` edges along its offsets of B-splines lie on
+them. The edges along its four offsets of extruded ellipses (`cyl_spl_sur`)
+did not. They kept the file's approximating curves, up to 0.072 mm off
+their now exact faces, and healing widened their tolerances to that: more
+than 7 times the import's geometric tolerance (0.01 mm, mitcad#224). The
+first point where the made wall leaves the file was there: an iso-parameter
+line is a straight line in the face's parameters, but the file's `(u, v)`
+of such an offset are the `cyl_spl_sur`'s, `C(u) + v dir`, and the
+extrusion that OCCT builds has its own: the profile's parameter as made
+and the distance along the unit direction. The reader therefore gave those
+edges the approximation's chart, and the converter took their
+approximations.
+
+The converter now carries the file's parameters of an offset onto the
+surface it makes, by an affine map of the parameter curve's poles (exact,
+for rational curves too):
+
+- of a B-spline, the same parameters (as mitcad#5236);
+- of a `cyl_spl_sur`, `(k u, |dir| v)`, `k` the profile's parameter scale
+  as made (negative for a reversed profile) and `|dir|` in model units;
+- of an elliptic cylinder (a cone record of ratio other than 1 and no half
+  angle, made as an extrusion of its ellipse), `(v, s u)`: the cone's `v`
+  is the angle on the ellipse, its `u` runs along the axis by `s = |cos|
+  u_scale`, negated when its u sense is reversed. The reader keeps the
+  cone's chart beside such an offset's definition for that
+  (`SplineGeom::Offset::support_chart`), since the cone record itself
+  does not keep `u_scale`.
+
+The map holds only where the approximation shows it: at nine points across
+the approximation, the offset made at the mapped parameters lies within
+twice the approximation's fit tolerance and the import's tolerance of the
+approximation at the file's. Where it holds, a `par_int_cur` on such an
+offset is the offset along its mapped parameter curve, as on offsets of
+B-splines. Where it does not, or for other supports (a cylinder, made in
+its own angle; spheres, tori, revolutions), the face stays as it is made
+and its curves keep their approximation, as before.
+
+Tests: `iso_lines_of_offsets_of_extrusions_are_on_them` (mitcad-asm: a
+`cyl_spl_sur` of an ellipse and an elliptic cylinder with either u sense,
+iso-lines both ways on the exact offset within 0.000 001 mm; an
+approximation in other parameters and a cone without its chart keep the
+curve's approximation), `surface_curves_on_offsets_of_extrusions_are_on_the_offset`
+(the decoder: a `par_int_cur` on an offset of an elliptic cylinder is on
+the offset, with the cone's chart; on an offset of a sphere, on its
+approximation), and `cli.f3d_rounded_shell_offsets` on the design. The
+stored bodies' build trace (`MITCAD_IMPORT_TRACE`) now ends with the
+largest edge tolerance of the body as healed and of the edges on its
+offsets of extrusions ("largest edge tolerance A mm, on N offsets of
+extrusions B mm"); the design test reads it from the stored wall's builds
+and expects the latter within 0.01 mm. Shell2 stays verified, and the
+other expectations of the test are unchanged.
+
+## A pad's gaps after mitcad#4082: a lost profile, lost references, a pattern's inputs (mitcad#4125)
+
+The design `12ba73d9` (a pad of four components, 115 items) came in after
+mitcad#4082 with 109 items parametric and six gaps. Four of them were
+settled by other tickets on the way: the suppressed Fillet11 (item 104)
+comes in with its definition, its edges found on the replay of the
+suppressed cut before it (mitcad#4363); the top component's body has the
+file's 196 faces (Chamfer1, mitcad#4161); the base has the file's 426
+faces and volume (Fillet10's pins, mitcad#4162 and mitcad#4173; the bosses'
+tori, mitcad#4174; C-Pattern3's roundings on its copies, mitcad#4274; the
+corner bands, mitcad#4363). The face counts on the way are traced
+(`trace_face_counts`). What was left:
+
+- **A profile the sketch no longer has (Extrude4, item 59).** The
+  extrusion has two profiles; the second is one record of a closed curve
+  deleted from the sketch after the extrusion was made (its record names
+  no curve of the sketch, `(656, 0)`). The first profile alone selects the
+  regions of the file's state. The lost profile read nothing (no region by
+  its curves, the regions by curve overlap), so the selection was not
+  exact and the inputs were unknown, although the item gave its state. A
+  profile no record of which names a curve of the sketch is now left out
+  as lost, as a hole whose curves are all gone already was, and the
+  selection of the other profiles stays exact (`profiles::mapped_with`);
+  where every profile is so, none is left out (mitcad#379 counts them).
+  Test: `a_lost_profile_beside_others_is_left_out_exactly`
+  (`mitcad-import-replay`).
+- **A pattern's inputs (C-Pattern3, item 85).** Its inputs were inferred
+  because the definition taken was the one without Fillet4 among its
+  objects (the import's own choice). Since mitcad#4274 the definition that
+  repeats Fillet4 on the copies, the file's selection with every setting
+  read, is the one taken (`read_pattern`), so its inputs are read.
+- **References lost in the file (Fillet2, item 46).** The fillet rounds six
+  arcs round a boss, three pieces of its inner and three of its outer
+  circle. The three outer arcs' names give two faces each that meet in no
+  edge of the state before the item ("no edge between the faces named");
+  the file's state matches the three inner roundings alone within 3.1e-8.
+  The import leaves the three out (`without_stale_edges`), verified
+  against the history, with the inputs inferred. The curves two of the
+  three inputs store lie on no edge of that state, but the third's lies
+  exactly on one (an arc of 34.696 mm): the boss's side face its names
+  give was replaced after the fillet was made, and the file's rounding
+  leaves that edge out all the same. Neither the names (both faces in the
+  state, no edge between them; in other designs the file's reference dumps
+  list such an edge as an input) nor the stored curves (one on an edge)
+  prove from the file that the three are no inputs, so leaving them out is
+  the history's choice and stays inferred. To read them, the decoder
+  would have to show that the file's own resolution of such names drops
+  the edge (mitcad#5287).
+
+| Group (`12ba73d9`) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 110 / 110 (5 occurrences skipped, nothing to build) | |
+| feature inputs read | Extrude4 and C-Pattern3 read; Fillet2 inferred | Fillet2's three lost references (above; mitcad#5287) |
+| suppressed items with their definition | 2 / 2 (Extrude16, Fillet11) | |
+| final bodies: face counts and volumes | the file's (the design's row: `replay matches: yes`) | |
+
+The design's row (`tools/cli/f3d-designs/12ba73d9.txt`) names Fillet11
+parametric and Fillet2 alone inferred; the bundle check's import of it is
+the measurement.
+
+## Rank 153: a frame corner's weighted tangent roundings on the design (mitcad#5042)
+
+Fillet1 (item 37 of `920a1cef`; `6418ebb1` is another version that
+imports the same) rounds the three edges between a frame corner's tubes
+(radius 19.5) with 2 at the tangency weight 2. The file stores the conic
+cross-sections of mitcad#4862, and the three blends cut one another past
+the rod's tip that they consume. The file adds 104.6 mm³ there. Since
+mitcad#4894 that fillet is the rolling ball fillet of the same edges, its
+blends cut by one another (port patch 4821) and re-cut with the conics
+(`reweight_blends`, [dress-ups.md](../../model-api/src/reference/dress-ups.md#weighted-tangent-roundings-that-meet-one-another)
+"Weighted tangent roundings that meet one another"). Before, Fillet1
+took the file's bodies.
+
+The narrow test on the stored design, `cli.f3d_frame_corner_roundings`
+(`tools/cli/f3d-frame-corner-roundings-test.py`), asks for the import to
+reach its end (50 items) and for Fillet1 to be parametric, verified
+against the file's state after it, with its inputs read. Its change must
+be within the import's change tolerance (1 %) of the file's +104.6 mm³,
+and its feature's set must be a constant radius 2 at `tangency_weight` 2.
+The items after it must be as they were with Fillet1 taken from the
+file's bodies: parametric, with Fillet2 (item 40) skipped. Fillet4
+(item 42) belongs to mitcad#5050: its outcome is printed, not checked.
+The test runs in the bundle check (the import lab is out of use). If
+Fillet1 falls back there, a run of the test with `MITCAD_IMPORT_TRACE=1`
+shows the first deviation in `reweight_blends`. The open points that
+mitcad#4894 read from the code are where to look:
+
+- a flat face that crosses a blend near the contact lines, read as a
+  cross-section;
+- the meeting point's Newton steps where two of the three surfaces are
+  almost tangent;
+- the conic of the first blend taken for the shared edge at a joint of
+  one chain.
+
+Items 34 to 42 before and around it (Revolve2, Extrude7, Fillet4) are
+checked in mitcad#5050, which extends the same test.
+
+Its first bundle check (bundle-dev-940): the import reached its end and
+items 38 to 49 were as expected, but Fillet1 fell back with "fillet
+failed; the distances may be too large for the edges". Extrude7 falls
+back before it, so Fillet1 runs on the file's stored state 14, which the
+narrow-face cleaning of mitcad#4822 rebuilt with one face taken out. That
+message is the bevel path's; the rolling ball try that follows it
+(`round_and_blend` in `geometry/src/dressup.cpp`) gives its own reason only
+in the tries' trace. A failing run of the test with
+`MITCAD_IMPORT_TRACE`, `MITCAD_DRESSUP_TRACE` or `MITCAD_DRESSUP_TRIES`
+set prints the import's standard error after its failures.
+
+The traced send-back run (same failure, import 531.6 s) shows where
+Fillet1 stops. The cleaned stored state 14 has the file's faces but one
+(the file's has a plane of 0.017 mm² more; the cleaning took out a band
+0.0059 mm wide and 8.7 mm long). On that body Fillet1's four definitions
+go as follows:
+
+- definition 1 (its three edges between the tubes, 59.7 mm long, the
+  file's set): the bevel path fails. The rolling ball fillet of the three
+  edges is built (in 0.97 s), so port patch 4821 takes the corner. The
+  re-cut with the conics (`reweight_blends`) then fails after 9 s in
+  `common_point`: "fillet blends do not meet where they are cut by one
+  another". Newton's steps found no point within 1 µm (`kOnSurfaces`) of
+  all the surfaces of a corner or of a cut. The trace does not say which
+  corner or cut, or how far off;
+- definition 2 (each edge a set of its own): the rolling ball fillet of
+  one edge is built, but its blend is cut at a corner of other than three
+  faces, which the re-cut refuses;
+- definitions 3 and 4 (the edges split, and the three 1 mm edges of the
+  triangle at the tip): the edges' fillets are wider than the faces, and
+  no ball of radius 2 touches both faces of a 1 mm edge.
+
+So the first deviation is definition 1's re-cut, on the file's own stored
+state before the item. The rolling ball fillet builds there, so the cause
+is not upstream noise and not the bevel path. Since this ticket that
+failure names the corner or cut and the distances (`reference/dress-ups.md`, "Which
+error the fillet gives when the re-cut fails too"), and the fillet gives
+the re-cut's error, not the bevel path's. The next traced run of the
+test shows them. Open: whether a conic surface ends short of where the
+three meet (the conic surfaces span only the rolling ball's walk), or the
+steps do not converge.
+
+bundle-dev-1011 answered it. The re-cut fails at the cut between the blend
+of `E{F37:import(17)|F37:import(18)}` and a face of the rolled body that
+has no name (#6), at the first of 32 points along its 3.38 mm. Newton's
+steps converge (the last step 0.02 µm) to a point 4.8 mm from the rolling
+ball's. That point is 4.95 mm off the new conic surface, whose nearest
+point lies at the surface's first v, the start of the walk. So the conic
+surface ends short of where that face cuts it. The steps converged on the
+tangent plane at the surface's edge, not on the surface.
+
+The fix (`reference/dress-ups.md`, "Past an open end of the walk"): past an open end
+of its walk the conic surface goes on as the rolling ball rolls on. The
+rolled-on places are exact, not extrapolated. The re-cut also traces each
+blend's walk and how far its surface reaches, and each cut's faces and
+ends. The test always runs the import with those traces and prints them
+on a failure, so the next bundle check shows what face #6 is and whether
+the cut now lies on the longer surface.
+
+bundle-dev-1014's trace showed what face #6 is. The longer surface
+brought the point inside both surfaces (0.04 mm off each), but the steps
+did not converge (the last 1.71 mm long). Face #6 is the piece of the
+same rolling ball blend of `E{F37:import(17)|F37:import(18)}` towards the
+corner. Its walked surface runs v [-0.2, 11.6], and face #10's walk (the
+named face) runs [11.6084, 59.77]. The "cut" between them lies at
+v = 11.6084 on #6's surface all along. The kernel built the blend as two
+faces and only one carries its name. So the re-cut looked for the cut
+between the new conic and the old arc, which meet only on the contact
+lines.
+
+The third blend was named `F38:fillet(E{F37:import(10)|F37:import(18)})#0`,
+a piece of a split face. The re-cut did not read that name, so that blend
+kept its arc.
+
+The fix (`reference/dress-ups.md`, "A rolling ball blend the kernel built as several
+faces"): both kinds of piece are re-cut as blends of their edge, and the
+edge between two pieces takes the conic across the walk.
+
+bundle-dev-1021's trace showed the pieces taken as blends of their edge
+and all three cuts at the corner made: each runs 2.29 mm from where two
+contact lines cross to the common point of the three conic surfaces, in
+the middle of each blend, on all of them within 1e-12 mm. The re-cut body
+then came out invalid. The checker calls a plane and a cylinder
+unorientable, and it refused no edge on them. A face is unorientable when
+one of its wires fails its checks (crossing itself, not closed, edges in
+the wrong order), and the trace did not print wire checks. The re-cut
+rebuilds neither face: it replaces only the conic ends on a plane, and on
+the cylinders it keeps the contact edges. Those are shared with the
+rolled body, and adding their curves on the new surfaces changes them in
+place. The weighted fillet's other ways then ran out the item's 60 s, so
+the item fell back on time.
+
+The trace now prints, for a face the checker refuses, each wire's failed
+check, the edges where it crosses itself, and for each edge what the
+re-cut changed on it compared with the rolled body. The next bundle check
+shows which edge and what change breaks the plane's and the cylinder's
+wires.
+
+The bundle-dev-1021 recheck ran a tip without that trace, so it showed
+the same lines. The code explains the two faces. The re-cut leaves the
+cylinders' contact edges geometrically as they were (it adds their curves
+on the new surfaces and only raises tolerances), and a raised tolerance
+cannot make the checker refuse a wire. So the cylinder's fault, and
+likely the plane's, is in the rolled body itself: the stored body the
+rounding ran on was cleaned of a face narrower than the import
+tolerance. The fillet takes a result whose faults lie only in faces it
+left as they were (inherited faults, mitcad#5263), and it took the
+rolling ball body that way. The re-cut alone checked the whole body and
+refused it for them.
+
+The fix: the re-cut takes its body as the rolling ball's result was
+taken. Faults only in faces it left as they were in the rolled body are
+inherited. A fault in a face it made or rebuilt, in an edge beside one,
+or in the shell or solid still refuses it. The trace's last line says
+which applied, and the wire trace above it names the faces' faults.
+
+bundle-dev-1028: Fillet1 is parametric and verified (its new faces on
+the file's within 0.01 mm, its change as the file's), its inputs read.
+The trace showed the two refused faces: a plane and a cylinder of the
+stored state, each with an outline crossing itself (edges 2 and 3), every
+edge unchanged from the rolled body, two vertices of the cylinder at a
+tolerance of 0.458 mm. They were taken as inherited. The next item,
+Extrude8 (item 39, a cut), now runs on Fillet1's body instead of the
+file's state after Fillet1, and fell back: its eight definitions ran out
+of the item's 60 s (77 s in all), where it was parametric on the file's
+body. A body that is not marked as checked valid makes every boolean on
+it check the whole result, and a result with inherited faults is checked
+again for them. The log does not show whether the cuts were refused or
+only slow. Changes: a re-cut found valid is now marked so (not this
+body, which keeps the stored state's faults). The trace now looks up each
+refused face in the rounding's input (refused there too or not, the
+widest vertex tolerance there and here). The test runs the import and
+the booleans with their traces on and prints a failing later item's
+definitions, why each was not taken, and each boolean's phases and time.
+
+bundle-dev-1028 also failed the cleaned stored states' test on item 39.
+A later bundle without the branch shows the comparison. There Fillet1 falls
+back, and Extrude8's first definition cuts the cleaned state 15 in 0.05 s
+and matches its state. On Fillet1's re-cut body all eight definitions ran
+out of time. Both bodies lack the narrow plane (0.017 mm²) the cleaning
+takes out. The re-cut body differs in what the rolling ball and the
+re-cut add: the blend pieces, the conic surfaces and two cylinder
+vertices at 0.458 mm. A rounding's result has such vertices tightened
+only where it is then valid (mitcad#4463: a tolerance that swallows a
+face makes the operations after it fail there), so a body taken with
+inherited faults kept them. The re-cut now tightens them on a copy where
+no face at a tightened vertex gains a fault. Its trace gives each blend
+surface's size and the tolerances before and after. Whether this was the
+cause shows in the next bundle check.
+
+bundle-dev-1034 ran the branch without that last change, and Extrude8
+fell back again in the frame corner test. The traces show where the time
+goes. Each of the cut's booleans on Fillet1's body took 1 to 13 s in the
+operation itself, and the attempts of one definition added up to 15 to
+81 s. Fillet1's body is not marked as checked (it keeps the stored
+state's faults), so each boolean checked the whole result and often made
+it again without its face merge. The cleaned stored states' run with the
+branch names the surfaces. Two pieces of the blend between the walls
+F37:import(10) and F37:import(18) have degrees 6 x 9 with 7 x 147 poles,
+and 15 x 15 with 237 x 908 poles. Degree 15 is 5 tripled, so the rational
+construction through the conic sections must have failed there. The
+fallback construction made the
+sections and contact lines polynomial at degree 5 with many knots, and
+tripled their degree. The run without the branch keeps the same faulty
+bands (0.01148 and 0.03684 mm wide) in state 15. So the stored state's
+faults are not what differs, but the size of the blend surfaces is. The
+re-cut now gives a surface over degree 9 or 5000 poles as a lighter
+B-spline of degree at most 9 with the same parameters, within 1e-6 mm.
+On a failure, the frame corner test now prints the import's own lines on
+the failing item first, then only its booleans of a second or more.
+
+bundle-dev-1039 ran that change, and Extrude8 fell back again. Its trace
+corrects the cause above. Each heavy blend surface is the rational
+construction's own, not the polynomial fallback's: three blends came out
+at degree 15 x 15 with 237 x 1008, 237 x 908 and 237 x 538 poles, a piece
+at 211 x 340. The approximation at degree 9 strayed past 1e-6 mm on every
+one, so each was kept, and the cut's booleans still took 1 to 10 s each.
+The cause is in the network. An end's conic meets the two contact lines
+where they cross its plane, at walk parameters up to 1e-5 apart (A
+0.000117357, B 0.000108833 at one end). The sections between were placed
+at one walk parameter on both lines, so they met the two rails at
+fractions apart by about 1e-7. The surface construction takes a network
+only where those agree within 1e-9. Otherwise it reparametrizes each rail
+exactly by a piecewise linear law, with a knot of full multiplicity at
+every section, and that made the 237 x 1008 poles. The only blend of the
+four whose ends meet the lines at one parameter came out at 7 x 147
+poles of degree 6 x 9.
+
+The fix: each section lies at k / (n + 1) of both contact lines' ranges.
+The rails' rolled-on pieces past an open end are parametrized alike:
+rail B's are rail A's scaled by the ratio of the two ranges. They are
+joined without rescaling, so each section meets both rails at one
+fraction. The lighter-surface step is taken out again, as it never kept
+within its fit.
+
+bundle-dev-1045 ran that, and `geometry.fillet_weighted_meeting`'s new
+size check failed: the synthetic frame corner's three blends were still
+237 x 800 poles of degree 15 x 15. The traced send-back run named the
+real cause. The sections are the exact conics (degree 2, rational), but
+the rails come at degree 12, the kernel's walked surface's degree along
+the walk. With rational sections the surface construction makes a
+surface of three times the curves' degrees, and 3 x 12 is past its limit
+of 25. So it refused ("the rational curves could not be combined"), and
+the next way ran: every curve given as a polynomial curve of degree 5,
+the conics with 17 knots and the rails with 45, which gave the 237 x 800
+poles. The parameter placement above was not what decided it.
+
+The fix: before that way, the rails over degree 8 alone are given as
+polynomial curves within 1e-7 mm (as that way gives them). The degree is
+the one from 3 to 8 whose surface has the fewest poles along the walk, and
+the conics go in exactly: degree 6 and 7 poles across, like the one light
+blend of bundle-dev-1039 (7 x 147, degree 6 x 9). The test now checks
+that each blend surface has at most 7 poles across at degree 6 or less,
+degree 24 or less along, and 20000 poles in all.
+
+bundle-dev-1045 carried the section placement without that fix, and in
+the frame corner test Fillet1 itself fell back. The polynomial way still
+ran, and its surfaces came out heavier (237 x 1325 and 237 x 1218 poles
+where bundle-dev-1039 had 1008 and 908). The re-cut that built took
+35.8 s against 31.3 s, so the item ran past its time (63.5 s) before its
+last pass. The rails' lower degree takes that way out of these blends.
+In the same bundle `geometry.fillet_tube_node` ran past its 300 s (it
+takes 110 to 140 s); its weighted valleys go through the same re-cut,
+and their end planes cut the two contact lines at walk parameters far
+apart, so sections at one fraction of both lines no longer lie across
+the walk. The section placement and the rolled-on rails' parameters are
+taken out again: the run showed they were not the cause, and the rails'
+lower degree alone takes the conics in exactly.
+
+bundle-dev-1050 failed `geometry.suite.dressup`'s G2 rounding over G2
+roundings (a kink of 0.0016 rad at a top rounding's edge to a corner
+rounding, at most 0.001 allowed). The G2 roundings build their surfaces
+in the same function as the weighted re-cut, so the rails' lower degree
+reached them too. There the polynomial way gave them the curvature
+continuity their test asks for, and with the conics' exact surface
+between the sections it no longer held. The rails' lower degree is now
+for the weighted re-cut's blends only, and the G2 roundings make their
+surfaces as before.
+
+## Other chain link 24: the pasted body the design keeps elsewhere (mitcad#5104)
+
+Ranks 134 to 136 of the class list (content id `d03dcc34`, one content
+in three folders) are another save of [link 21's bearing](#other-chain-link-21-a-text-whose-font-is-not-installed-mitcad5030)
+(`11d7acd2`): the same 28 items, the same history state by state. On dev
+of 15.12.2026 (the bundle check's trace of `11d7acd2`) both still fall
+back on Extrude4 (item 17) and CutPasteBodies1 (item 21).
+
+CutPasteBodies1's state adds two equal bodies (818 faces, 528.352 mm³),
+and no body record of the design names either of them: the design keeps
+the body pasted under a record of the blob of the component a later item
+(Body->Comp3) moved it into. The route for bodies cut from another design
+took as the body pasted only a body a record names ("state 36 adds []
+kept in the design and [two] not"). Where no body the item adds is named
+so, each pair of equal bodies it adds whose solid a body of the stored
+design is (a body no body of the state before is) is now a body cut and
+the body pasted, the first of the two in the state the body cut (the
+history cuts before it pastes; where a record names the body pasted, the
+records come in that order too): the body cut leaves the states from the
+item's on and the base feature of the body pasted is the item's
+translation, as for mitcad#4045. A body the item adds that pairs with
+none, or no body of the design that is their solid, leaves the route
+untaken.
+
+Extrude4's text takes the substitute font (the file's font is not
+installed), and link 21's matching of the file's letters in order found
+none ("the file's letters not found in those planes", six outlines in the
+sketch's plane and six 0.01 mm below it, as many as the substitute
+text's contours). The trace now names which of its conditions fails, with
+the places, areas and bounds of the substitute's contours and of the
+file's outlines (`the file's letters not matched in order: …`). A probe
+import with it showed none of the file's outlines within reach: the
+substitute's letters lay inside the text's circle (radius 4 mm), from its
+right point counter-clockwise (x from 2.3 to 4.0 mm), the file's outside
+it, from its left point clockwise (x from -4.8 to -2.8 mm). The path is a
+circle of the profile (no construction circle), and the replay gave the
+file's start (`_f3d.pathStart`) only to construction circles, so Mitcad
+laid the text from 0 degrees.
+
+A first fix took the circle for one turning clockwise (its normal against
+the sketch's) and gave its start to a path circle without a seam of its
+own. The bundle check's trace then had the substitute's letters start at
+the file's start (180 degrees) but still inside the circle, reading
+counter-clockwise: the circle turns counter-clockwise, as the drill
+index's of mitcad#1177 does. The two files agree on one rule: the file
+runs a whole circle from its start against the circle's turning
+(clockwise here), its text on the left of that run (outside). A text above
+reads along the run, upright (this file: outside, clockwise from the
+start); a text below is that text turned round, hanging from the circle
+and reading against the run (the drill index: outside, counter-clockwise,
+ending at the start).
+
+Mitcad's circle turns counter-clockwise from the same start, its text
+above on its left (inside). The replay now gives a path circle without a
+seam of its own the file's start (a circle that makes faces keeps its
+seam), and on a whole circle: a text above a counter-clockwise circle is
+turned half round on Mitcad's circle (both flips toggled: each character
+turned about its place, the order read from the other end) with its ends
+swapped (left and right alignment exchanged); a text below it hangs on
+Mitcad's right with its ends swapped, as before. On a circle turning
+clockwise (`_f3d.pathClockwise`, which the decoder now gives with its
+start) a text above is Mitcad's own and one below hangs on Mitcad's right
+turned half round; no file seen has one. With the letters in place, link
+21's matching takes the file's own letters.
+
+The next bundle check had Extrude4 parametric but its inputs not read
+("text profiles select 3 letters of 11 regions, exact=false"): two of the
+five letters dip below the baseline into the circle they run along (a
+profile circle, not construction geometry), and the sketch's regions cut
+each of them in two along the circle. The selection of a text's letters
+(mitcad#1177) took only regions bounded by letters' outlines alone, so
+those two letters were left out of the cut; the geometric check could not
+tell (the cut is 0.01 mm deep, the geometric tolerance), the change was
+40 % off. The file's text profiles are the whole letters whatever the
+sketch's curves. The selection now also takes a region bounded by a
+contour of the texts whose inner point the letters' contours wind round
+(a piece of a letter; a region round the letters has them as holes, a
+counter winds the other way), and is exact when each region is a letter
+or a piece of one, every letter among them, as many letters as the file's
+profiles.
+
+The bundle check after it selected all seven regions (the two letters'
+pieces, the three letters the circle only touches) as exact, and Extrude4
+fell back: every profile loop through the points where the circle crosses
+those two letters is refused ("it does not connect to the previous
+segment of its loop"), the pieces' own regions and the rest of the
+circle alike, both with and without the healing of gaps up to 1e-5 mm.
+The crossings are shallow (the letters dip about 0.01 mm into the circle
+over a few tenths of a millimetre). The trace now names, for each chosen
+region whose loop does not close, its widest step between pieces and its
+shortest piece, so that a probe import shows whether the loop has a gap
+(and where) or a piece too short for an edge; the design's row is out of
+the test until Extrude4 comes in parametric.
+
+Tests: `a_letter_a_sketch_curve_crosses_is_a_profile_in_its_pieces` in
+`core/import/src/tests/text_letters_tests.rs` (a circle cutting a
+letter's bottom off: both pieces and the other letter are the profiles,
+not the rest of the circle);
+`a_body_cut_from_another_design_is_pasted_where_the_design_keeps_it_elsewhere`
+in `core/import/src/tests/body_tests.rs` (the stored design keeps the
+body pasted in another blob: parametric, read, the body cut left out;
+without that body the route is not taken);
+`a_text_above_a_circle_reads_clockwise_from_its_start` in
+`core/import/src/tests/sketch_tests.rs` (the flips, the alignment and the
+circle's start, above and below circles turning either way); `a_text_reading_clockwise_from_a_circles_start` in
+`core/sketch/src/tests.rs` (the characters outside the circle, clockwise
+from its start); `text_path_constraint_records` in
+`core/f3d-design/src/tests.rs` (a clockwise circle's start and
+`pathClockwise`); the design's row `tools/cli/f3d-designs/d03dcc34.txt`.
+
+## A fin's full round ends otherwise than the file's (mitcad#5353)
+
+A ring with fins (`49ccc315`): the rounding #30 rounds a fin's crest full
+from both sides (three edges each side, the radius 0.75 half the fin's
+thickness, tangent chains on), and the circular pattern #31 repeats it
+with an adjust compute option. By tangency the chains run on over the
+crest's top rounding and along the fin's top edges to the ring, a full
+round of the fin's top too. Every item before #30 lies 0.0000 mm off its
+history state; #30 lies 0.3107 mm (0.75 x (sqrt 2 - 1)) off its own.
+
+For a fillet an adjust pattern repeats, the import offers its tangent
+chains one by one before the whole definition (features.rs). The whole
+definition tried first instead (bundle-dev-1018) does not help: the
+geometry kernel's rounding of all six edges at once is no closed solid,
+none of the ways past narrow faces applies, and the chains are taken as
+before; the order stays as it was. The chains' body differs from the
+file's at the full round's two ends only:
+
+- At the fin's top root, where the full round of the fin's top reaches the
+  ring's top and outer cylinder, the file's ball swings about the root's
+  corner line on one side: a torus of 1.005 mm², its axis vertical on that
+  line, both radii 0.75, its tube's centres 0.75 below the top, through
+  135° from the fin's middle into the ring. The kernel ends the full round
+  on the ring's outer cylinder with a square corner left.
+- At the fin's foot the slope's full round (a cylinder of 0.75 along the
+  slope) runs down 0.33 mm² farther in the file; the kernel ends it with
+  two spline corners of 0.34 mm².
+
+Neither end is the kernel's rounding with other inputs; building them is
+mitcad#5400.
+
+For such a departure the designs test has a row key, `departure fails:
+<items>` (with `deviation trace: yes`): an item more than 0.01 mm off its
+history state fails the test with the departure lines, and the named
+items' bodies (`MITCAD_IMPORT_DUMP_ITEMS`) are kept as
+`<id>.failed.dump/` (state and replay before and after, the definition
+taken). Test: `f3d-design-rows-test.cmake`.

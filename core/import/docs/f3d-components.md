@@ -108,7 +108,7 @@ uses of other components comes along:
 - a combine whose tools are bodies of another component than its target
   (a part cut by another part) goes into the target's component and
   takes those tools by their occurrence links (`tool_links`,
-  `commands.md`, *combine*; mitcad#104): the model reads each tool in its
+  `reference/solid-features.md`, *combine*; mitcad#104): the model reads each tool in its
   component and moves it by the placements at the combine's point of the
   timeline. Such a combine that consumes its tools lists body removals
   in their components instead of body records (`selections.rs`); the
@@ -183,7 +183,7 @@ their files are kept beside it: next to `<design> vN.f3d` a folder
 version the design uses (`<name> v<version>.f3d`), for the whole tree of
 references, and `references.json`, whose tree maps each document's
 version id (the URN the design names it by) to its file (format:
-`core/model-api/src/commands.md`, *Components of other documents*).
+`core/model-api/src/reference/import-export.md`, *Components of other documents in an .f3d design*).
 
 **What the design stores about them** (the decoder's reading,
 `core/import/SCHEMA.md` §5.2):
@@ -385,15 +385,39 @@ places the occurrences where each copy's own would. The outer placements
 are read before the fills for this (`Importer::outer_steps`), and a
 second arrangement not filled yet is read through the component it is
 filled from (its paths then lead into that one's). The copies made for a
-reference's context still copy every component the positions place
-occurrences in (`Linker::copy_also_for_contexts`): they are made once the
-positions are planned, so the plan does not name the occurrences inside
-those copies, which stay where its last placements put them all through
-the timeline; a shared component would take the positions' placements at
-their points instead, a different result. The trace lists the components the rule kept copied, with
+reference's context follow the same rule (`Linker::copy_also_for_contexts`,
+mitcad#5339; before, they named every component the positions place
+occurrences in). They are made once the positions are planned, so the plan
+does not name the occurrences of what they copy, which stay where its last
+placements put them all through the timeline; a shared component keeps the
+original's occurrences, which the plan places at the positions' points
+alike on every path, the copy's path included, and at the end where a
+copy's own would be. Such a copy still copies the components at the
+reference's placement (the occurrences the reference is in): one of them
+that the positions place alike is the case where the reference itself
+needs the copy, and the trace names the reference and the occurrence
+(`keeps a component of their own for reference …`). Before, the trace also
+counted the components placed alike elsewhere as kept for a context,
+although a copy only copies what is below the occurrence it makes unique:
+on the ten-document design of `cli.f3d_relationship_slides_inside_copy`
+each of its five copies for a context copied only the referenced level
+(4 to 10 features), and the 25 repeats counted for a context were made by
+the fill of a second arrangement. The trace lists the components the rule kept copied, with
 their copies (`copies keep a component of their own for the positions
 inside`), and those it let the copies share (`copies share the
-components every copy places the occurrences in alike`).
+components every copy places the occurrences in alike`). It also lists
+them by why the copy that made them kept them (`copies keep a component
+of their own as …`: the positions inside place occurrences in it
+differently along its paths, the design hides occurrences in it, or a
+copy for a reference's context needs it as a reference is in it), and a feature evaluated more than once whose component a rule of
+`copy_also` keeps names that rule (`must differ (a rule of copy_also:
+…)`), so that a design's trace shows which of them keeps its repeats. On
+the ten-document design of `cli.f3d_relationship_slides_inside_copy`
+the first round of this sharing left the count at 288 repeats, 155 of
+them kept by these rules; the test prints them by rule. Since
+mitcad#5363 the test holds both numbers exactly (288 and 155, with none
+counted for a reference's context after mitcad#5339): a count above
+fails as before, one below fails with the number to lower the cap to.
 
 The occurrences inside start
 where the design's captured positions put them: each path's levels
@@ -529,7 +553,7 @@ copies find them as they find those of any other component:
   coordinates).
 - **A plane between faces of components.** A construction plane's
   definition takes faces, edges and vertices of other components' bodies
-  through `links` (`commands.md`, *construction_plane*; one link per body,
+  through `links` (`reference/construction-measure.md`, *construction_plane*; one link per body,
   as an extrusion's `object_links`), so that a midplane between two
   placed faces is made in the plane's component's coordinates where the
   design places them, and follows when they move; before, such a plane
@@ -1196,7 +1220,7 @@ document the design refers to (*Components of other documents* above):
 found, imported from its own file and copied into the design, here as a
 hidden occurrence in the item's component at that placement (the levels
 the body's component sits at inside the copy taken off). The item becomes
-MitCad's `derive` feature (`commands.md`, *derive*): a linked copy of the
+MitCad's `derive` feature (`reference/sketch-projections.md`, *derive*): a linked copy of the
 copy's body that its own import matched to the body object (its
 `_f3d.appearance` body records, `DesignReport::body_entities`), checked
 against the file's history like any other item. A derive whose record
@@ -1295,7 +1319,7 @@ A sketch may lie on a face of a body of another component (a sketch of
 the root on a circuit board's face), and its linked curves (projected
 edges and faces, *Sketch curve flags* below) follow edges of its own
 component or of others. The model keeps both through occurrence links
-(mitcad#100, `commands.md`, *Geometry of other components*); the import
+(mitcad#100, `reference/sketch-projections.md`, *Geometry of other components*); the import
 uses them (`linked.rs`):
 
 - **The plane.** A sketch whose component the decoder gives, and that no
@@ -1409,7 +1433,7 @@ uses them (`linked.rs`):
   linked twin, or on edges of several, stays fixed (`linked::lost_links`).
 
 A linked circle keeps where the file starts it (its `start_angle`, the
-seam of what is made from it) when it follows its edge (`commands.md`).
+seam of what is made from it) when it follows its edge (`reference/README.md`).
 A sketch with such links stays in its own component (the bodies its
 links name are not its component's).
 
@@ -1661,7 +1685,7 @@ none got worse (the final bodies of all still agree with the file's).
   in direction one, with 5 and 11 instances; none is in direction two). A
   symmetric direction has the originals as its middle instance, so the
   copies lie on both sides: `patterns[].symmetric` in the sketch (model,
-  [commands.md](../../model-api/src/commands.md), *sketch*), the copies'
+  [reference/sketch-geometry.md](../../model-api/src/reference/sketch-geometry.md), *sketch*), the copies'
   indices counting from the end against the direction. An even count
   stays an error. 3 imports' sketches came in whole.
 - **An offset without curves** (the stored list of its offset curves is
@@ -1672,7 +1696,7 @@ none got worse (the final bodies of all still agree with the file's).
 
 `joints.rs` translates what the decoder reads of joints, as-built joints,
 joint origins, rigid groups and ground items (mitcad#55, mitcad#81,
-SCHEMA.md §5.3) into MitCad's joint features (`commands.md`, *Joints*),
+SCHEMA.md §5.3) into MitCad's joint features (`reference/assemblies.md`, *Joints*),
 and `captures.rs` the captured positions (mitcad#75). Their occurrence
 paths (object ids from the joint's component down) become paths of the
 occurrences the tree made, those of components of other documents
@@ -1876,7 +1900,7 @@ name).
 ## Assembly relationships
 
 `relationships.rs` (mitcad#155) brings the file's assembly relationships
-in as MitCad's constraint sets (`commands.md`, *Assembly constraints*):
+in as MitCad's constraint sets (`reference/assemblies.md`, *Assembly constraints*):
 what the decoder reads of them (`core/f3d-design/src/build/relationships.rs`,
 SCHEMA.md §5.3 `GeometricRelationship`, `TangentRelationship`).
 
@@ -1986,7 +2010,7 @@ position put it) but holds where the design's next captured position
 places it inside (`Captures::next_in_copy`), the row is measured there, and
 the occurrence placing the copy (each level of the path above the part)
 is made flexible before the set is added ([Flexible
-subassemblies](../../model-api/src/commands.md#flexible-subassemblies-mitcad1793)):
+subassemblies](../../model-api/src/reference/assemblies.md#flexible-subassemblies)):
 the set's solve moves the part inside it, as the file's relationship
 does, not the whole occurrence, and the item's note says so. Before, such a
 row was measured with the part where the earlier captured position had it
@@ -2037,7 +2061,7 @@ from then on. With the frame made flexible, its parts' rows (which
 disagree by up to 2.5e-4 mm in the file) came into the solve and were
 left 5e-4 to 6e-4 mm off, within the solver's tolerance but not the row
 check's, until a row holds as well as the solve that placed it has it
-([A row holds as well as its solve has it](../../model-api/src/commands-3.md#a-row-holds-as-well-as-its-solve-has-it-mitcad4511)).
+([A row holds as well as its solve has it](../../model-api/src/reference/assemblies.md#how-constraint-sets-recompute)).
 Now the set comes in whole, the frame flexible for it.
 
 **Checked when added.** The set is added; every occurrence must stay
@@ -2049,7 +2073,7 @@ that move an occurrence, or that the joint solver cannot hold together
 with the earlier ones, are left out with the reason. The set's solve
 starts where the replay has the occurrences before the item; rows of
 earlier sets that a captured position after them moved off are not
-solved again by it (`core/model-api/src/commands.md`, "Later solves
+solved again by it (`core/model-api/src/reference/assemblies.md`, "Later solves
 leave rows moved off where the Move put them"), so an occurrence the
 captured position placed stays there. Until mitcad#4006 they were, and
 every set after the captured position pulled a frame and its profiles
@@ -3186,7 +3210,7 @@ file's bodies. Each now comes in parametric, measured in the import lab
 | item | cause | now |
 |---|---|---|
 | the base's mirror (Mirror4) | its object, a cut that changed nothing in the file, is held by an earlier cut's tool (mitcad#2711); the file keeps the mirror's join flag set, and the held-tool candidates passed it on, which MitCad's mirror of features refuses ("combine applies to bodies and patterns of bodies only") | the held-tool candidates join no body (their objects are features): Identical reproduces the file's state after it (6.6e-9) |
-| a circular pattern of faces (C-Pattern3) | the three walls of a notch in the side of a ring: their opening runs over the ring's top, its bottom and its round side, and the pattern of faces capped openings with planes only | an opening on one curved face of the body is capped with that face's surface; one over several faces takes the body with the faces removed (its neighbours extended over the gap, as Delete Face does) less the body (`commands.md`, *Patterns of faces whose openings lie on a curved face*): verified |
+| a circular pattern of faces (C-Pattern3) | the three walls of a notch in the side of a ring: their opening runs over the ring's top, its bottom and its round side, and the pattern of faces capped openings with planes only | an opening on one curved face of the body is capped with that face's surface; one over several faces takes the body with the faces removed (its neighbours extended over the gap, as Delete Face does) less the body (`reference/solid-features.md`, *Patterns of faces whose openings lie on a curved face*): verified |
 | an electronics board (Item1) | the board item has no item tail and was not translated | its record names the board's own extrusion first (an extrusion record no timeline item lists, with the tail the history numbers the board by, named `Board`: the outline sketch's profile by the board's 1.20 mm); the decoder gives the item as that extrusion at its place, its outline sketch as a sketch item before it (`build/boards.rs`), on the plane its own sketch feature's plane input names (mitcad#3162; before, on a fixed plane in its place): verified. The packages on the board come as their own extrusions (each in its package's component, the board item's parts in the table of item parts, with its outline sketch before it; mitcad#3516; before, from the stored design) |
 | a component mirror (MirrorComponent1) | not translated | below |
 
@@ -3542,7 +3566,7 @@ their names what is still there:
   Fillet3 found them in the recompute before the change: each evaluation
   records the edges it found by their names, and the document's result
   cache keeps them per feature for the session (`Cache::found_edges`,
-  `core/model/src/recompute.rs`; [the refusal](../../model-api/src/commands-3.md#an-edge-gone-because-its-faces-no-longer-meet-mitcad3673)).
+  `core/model/src/recompute.rs`; [the refusal](../../model-api/src/reference/core.md#an-edge-gone-because-its-faces-no-longer-meet)).
   The change runs on the opened design, whose first recompute finds them.
   **Fillet4** rounds edges of Fillet3's faces and fails with it ("an edge
   does not exist because Fillet3 failed").
@@ -3737,7 +3761,7 @@ real route:
 2. A primitive had no way to read another component's body: the model's
    box, cylinder, cone, sphere and torus take `links` now, as a
    construction plane does (`core/model/src/features/primitive.rs`;
-   commands.md "A primitive on a face of another component's body"). The
+   reference/solid-features.md "box, cylinder, cone, sphere, torus"). The
    import gives them (`Importer::primitive_links`).
 3. A definition goes into the component of the bodies it names
    (`def_component`); with the plane's body in the inserted design, each
@@ -3854,3 +3878,187 @@ stored body but the four flat patterns), `a_hole_point_given_twice_is_one_hole`
 (`core/f3d-design/src/build/selections.rs`),
 `a_state_that_keeps_every_body_and_adds_some_only_adds`
 (`core/import-replay/src/features.rs`).
+
+## Relationship sides read from the file's references (mitcad#4985)
+
+Every relationship set came in with its inputs `inferred`: a side's face
+or edge was found by the row's frame alone (the planar faces through the
+frame's origin across its z axis, the cylinders about it, the circular
+edges centred on it), the one nearest the point the file records first.
+Two relationship items of two versions of one design (ranks 158 and 161
+of the fillet-chamfer class, content ids `de7b8b9d` and `a9e82a9a`, items
+152 and 196) came in parametric so, holding where the file places the
+occurrences.
+
+**What the file stores of a side.** Besides the frame and the picked
+point, each row keeps the side's face or edge as a reference of its own
+(`entitiesOne`, `entitiesTwo`): the reference object and the recipe of
+names the bodies carry (each entity's tag and the operations that made and
+changed it, an edge's two faces and the faces at its ends), and, where the
+side is inside a component of another document, the placement it was
+picked in (`_f3d.context`). The decoder gave these names alone: it looked
+names up in the history only for the features' inputs, so the import had
+nothing but the frame to find a side by. In the two items: item 152 makes
+two circle edges coaxial, one of a body of an inserted component's
+occurrence, one of the design's own body (both edges by their two faces'
+names); item 196 puts the axes of two cylindrical faces at an angle, one
+on a part's occurrence, one of the design's own body (each face by its
+names).
+
+**Now.** The decoder looks the side references' names up as it looks a
+sketch's face up (`resolve_relationship_sides`,
+`core/f3d-design/src/inputs.rs`): an assembly item has no state of its
+own, so in every component's history at the item's point of the timeline.
+A face found gets its geometry and a point on it, an edge its middle,
+length and ends, both the component whose history has them
+(`_f3d.component`), in whose coordinates they are; what is not found keeps
+why (`_f3d.found`). The import finds that face or edge among the side's
+bodies as a feature's input is found (through the point, within the
+import's geometric tolerance; `file_geometry`,
+`core/import-joints/src/relationships.rs`), and where it is among those
+that give the frame, the side goes on it. A set is `read` where every row
+of the item came in, every side on the file's own face or edge, each flip
+and offset sense the only one that holds where the file places the
+occurrences (an angle that holds both ways round, or an offset that holds
+in both senses, is a choice), and no occurrence was made flexible for it
+(`set_provenance`). Otherwise it stays `inferred`, and its note says for
+each side found by its frame alone what the file lacks for it: the
+reference is not decoded, its names are in none of the histories the file
+keeps (a face or edge of another document's component: its history is in
+that document's own file),
+they are in another component's history than the side's, or the face or
+edge they name is not on the side's bodies here or does not give the
+frame. Tangent relationships are as before.
+
+Tests: `a_relationships_side_references_are_looked_for_and_written_back`
+(`core/f3d-design/src/inputs.rs`), `a_set_is_read_where_its_rows_are_the_files_own`
+(`core/import-joints/src/relationships.rs`, ctest `core.import-joints`),
+`a_plane_on_a_plane_comes_in_where_it_holds` (extended: sides on fixed
+geometry are inferred, the note saying why), and
+`cli.f3d_relationship_sides_read_de7b8b9d` and `_a9e82a9a` (items 152 and
+196 parametric; see below for what each reads).
+
+**The bundle check's run.** In `de7b8b9d`:
+- Item 196's side two is a face of a component of another document. The
+  decoder finds its names in none of the design's histories: the design's
+  file keeps the face's names, but that document's history is in the
+  document's own file (which the import reads on its own to fill the
+  component, `crate::references`), and the relationship pass does not look
+  into that file. So the side is found by its frame, and the item stays
+  `inferred` with a note naming exactly that. The cli test expects this.
+  Reading such a side would take looking its names up in that other
+  document's decoded history, at the version the design inserts.
+  (mitcad#5238, below: the side is on one of the design's own components;
+  the note's "another document" came from a GUID every reference carries.)
+- Item 152's side one is a circle edge the decoder does find in a
+  component's history, but the import found no edge of the side's bodies
+  through its middle. A closed edge's middle is half way along its
+  parameter, opposite its seam, and the replay's seam is often elsewhere.
+  Such an edge is now found as a datum's or a fillet's edge is
+  (`resolve_file_edge_where`, `core/import-replay/src/refs.rs`: the one edge
+  of its length on its circle). The cli test expects item 152 `read`; on a
+  failure it prints the relationship-side trace
+  (`MITCAD_TRACE_RELATIONSHIP_SIDES`), which gives what the file stores of
+  the edge (middle, length, ends, seam, its component) and, for the side's
+  bodies, their distance and nearest edges.
+
+### A side on another document's component, and the side's own history (mitcad#5238)
+
+**Which document a side is on.** Item 196's note said its side two was a
+face of a component of another document. That was read from the face
+reference's document GUID (`_f3d.document`). But the decoder gives every
+face and edge reference such a GUID: the design's own entities carry one of
+the design's own (`recipe::owner_guid`). So the note was given to any side
+the decoder did not find. The reports of both versions show that this side
+is on one of the design's own components. The copy under
+`MITCAD_F3D_CORPUS` has neither of its other documents at hand (both
+`missing`, their components empty). A side on such a component would be
+fixed geometry, counted among the sides on components of other documents.
+Instead it was found by its frame on a component's bodies, with no side
+counted there, and its note was the same.
+
+Now a side is on another document's component only where its GUID is one
+of the documents the design places components of (`_f3d.
+external_documents`: their `document_guid` or a GUID before their URN;
+`of_other_document`, `core/import-joints/src/relationships.rs`). For such
+a side the existing pass for entities of other documents applies
+(`resolve_external`, `core/f3d-design/src/inputs.rs`). Where that
+document's file is here, it looks the side's names up in the history the
+other import decodes, at the version at hand (the last state first, then
+earlier ones), and gives the face its geometry and point in that
+document's coordinates. The relationship pass then finds the face among
+the side's bodies, in the occurrence's component, within the import's
+geometric tolerance (`file_geometry`), as for the design's own faces. A
+side found so counts as read under the same rule as item 152
+(`set_provenance`). The note of a side not found now says which case it
+is (`unplaced`):
+- the design's own face or edge is not found in the history the file
+  keeps;
+- it is on a component of another document and not found in that
+  document's history;
+- it is on a component of another document whose file is not here (the
+  design's file keeps its names only).
+
+**The side's own component's history.** The decoder looked a side up in
+the histories that `Timeline::links` ties to components, each at the
+item's point of the timeline. A blob is tied to a component only where no
+other blob holds as many of that component's operations. The operation
+numbers count per component, so the main body's long history also holds
+the few numbers of a component of two or three items, and that
+component's blob may stay unlinked. Its faces were then never looked
+into. The decoder now writes the component of this design that each
+side's occurrence path ends in (`occurrenceOne`/`Two`,
+`_f3d.component_object`; the item's own component for an empty path). A
+side the linked histories do not have is looked for in that component's
+history at the item's point, among the blobs no component is linked to
+(`find_in_side_components`). The state is the one after the component's
+last item before the relationship whose operation the blob holds
+(`Timeline::state_of`), else up to 24 states before it. A face found there
+gets the component, in whose coordinates its geometry is. The import
+takes it only where it is on the side's bodies and gives the row's frame,
+so a coincidence of names in another history does not pass.
+
+**Names from after the item.** The decode trace
+(`MITCAD_TRACE_RELATIONSHIP_SIDES`) now also prints, for each side not
+found, its component and that component's state at the item in every blob
+that holds its operations, beside the decoder's reason and the blobs whose
+newest states have its names. The bundle run's trace answered where item
+196's side two is. Its component's history is linked. At the item that
+history is two states before its newest, and the side's names are in none
+of the states at or before the item, only in the newest one. A
+relationship keeps its sides' names as the component's geometry had them
+when it was last solved, and later items of that component had renamed
+the face by then. So a side still not found is also looked for in the
+states after the item in its component's histories (the linked ones too),
+the nearest first, up to 24 states after the item and the newest state
+(`later_views`). Its note says how many states after the item it was found
+in. The import's check is the same: the face must lie on the side's bodies
+at the item and give the row's frame within the tolerance, so a face that
+a later item moved or reshaped is not taken.
+
+**Names that fit several faces.** The bundle run still left item 196's
+side two unread, and the per-state trace (`trace_side_states`) showed why.
+The side is named by its face's own name alone (one entity, one name, no
+faces around it). At the item, two faces of its component's history carry
+exactly that name, and three in the two states after it. They are not on
+one surface, so the face lookup (`find_face_surface`) answered "2 faces
+fit the names" in each state. This is the case of a vertex whose names fit
+several vertices (mitcad#4134), where the plane the file stores picks
+one. Here the row's frame picks. The decoder keeps the geometry of each face
+that carries every name of the recipe's first entity (and is next to the
+most faces it lists around it; `fitting_faces`, `side_candidates`) in
+`_f3d.candidates`. It takes them from the first state that has two or more:
+the item's state, then the states after it. The note says which state, and
+how many faces. The import (`file_geometry`) finds each among the side's
+bodies by its own geometry. `reference` then takes the one of them that
+gives the row's frame (`one_giving_frame`), exactly or within the
+tolerance. Only that face counts as the file's own reference, and the
+side is then read. Where none of them gives the frame, or several do, the
+side stays found by its frame alone, and its note says which case it is.
+
+Tests: `a_side_is_on_another_document_only_by_its_documents_guid`
+(`core/import-joints/src/relationships.rs`, ctest `core.import-joints`),
+`a_relationship_sides_component_history_is_looked_into`
+(`core/f3d-design/src/inputs.rs`), and
+`cli.f3d_relationship_sides_read_de7b8b9d` and `_a9e82a9a` (items 152 and
+196 parametric with their inputs read).

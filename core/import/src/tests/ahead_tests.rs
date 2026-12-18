@@ -462,7 +462,11 @@ fn a_read_definition_slower_than_its_share_is_taken_over_an_inferred_one() {
                 "{threads} {known}: {def}"
             );
             assert_ne!(def["flip"], true, "{threads} {known}: {def}");
-            assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
+            mitcad_test_time::assert_within(
+                &format!("the import ({threads} threads, known {known})"),
+                std::time::Duration::from_secs_f64(elapsed),
+                std::time::Duration::from_secs(20),
+            );
         }
     }
 }

@@ -86,7 +86,7 @@ New-Item -ItemType Directory -Force (Join-Path $team 'bolts') | Out-Null
 $hex = Join-Path $team 'bolts\hex-bolt.mitcad'
 Invoke-Cli @('run', $design, '--save', $hex)
 Invoke-Cli @('version', 'save', $hex, '-m', 'Add the bolt', '--author', $author)
-# Team's display name on this computer (commands.md, "The display name"):
+# Team's display name on this computer (reference/documents.md, "The display name"):
 # written as the file it is kept in, since Windows PowerShell drops the
 # quotes of a JSON argument to a program.
 $local = Join-Path $team '.mitcad\local'

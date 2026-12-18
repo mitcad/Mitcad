@@ -2,7 +2,7 @@
 //! Commands and queries of materials (mitcad#640, `document/materials.rs`):
 //! the document's own materials, components' default materials, what a
 //! body is made of, and the print key map (`mitcad_model::print_keys`). See
-//! `commands.md`, "Materials".
+//! `reference/app-and-agents.md`, "Materials".
 
 use std::path::Path;
 

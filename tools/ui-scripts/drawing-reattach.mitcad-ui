@@ -19,6 +19,22 @@
 #      broken; its panel's Re-attach... asks the pick its view no longer
 #      finds first (pick 2 of 2, nothing marked), a click on B's new right
 #      side takes it, Enter keeps pick 1: 5.
+# Then (mitcad#5246; view 2 is the top view, the model's (x, y) on the
+# sheet at (120 + x, 215 + y)) a hole of 7 through C along y (its circle
+# at (175, 150) in view 1) and a notch of 7 under C (an arc about
+# (175, 140)) are cut:
+#   6. Dimension 1's Re-attach... from its panel: its Type starts at Auto,
+#      and the pointer over an edge, the hole's circle, the notch's arc and
+#      a corner is answered as the Dimension tool's hover answers it.
+#   7. With Auto, the hole clicked and then a click away from the
+#      geometry: it dimensions the hole alone, a Diameter, 2 x Ø7 +-0.1
+#      (its text and tolerance kept); one Undo: 2 x 50 again.
+#   8. By its menu, with Auto, C's right side alone: its length, 2 x 20.
+#   9. Dimension 4 re-attached on the top view: the first click there
+#      moves it, Enter keeps nothing of the front view, a click back on
+#      the front view is refused, B's right side there: 5 on view 2, one
+#      undo step.
+#  10. The note by its menu to A's front edge on the top view.
 # Run by tools/ui-drawing-reattach-test.sh (Linux).
 wait-idle
 mark
@@ -152,4 +168,177 @@ wait-log '^Drawing Re-attach ended: annotation 4$'
 wait-log '^Drawing annotations drawn: .*[|] 4 = 5$'
 expect-no-log '^Drawing command refused'
 wait-idle
+
+# The hole through C and the notch under it (mitcad#5246).
+mark
+model-command '{"cmd":"add_feature","def":{"type":"cylinder","plane":{"type":"fixed","origin":[55,-5,10],"normal":[0,1,0],"x_axis":[1,0,0]},"center":[0,0],"diameter":7,"height":40,"operation":"cut"}}'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"cylinder","plane":{"type":"fixed","origin":[55,-5,0],"normal":[0,1,0],"x_axis":[1,0,0]},"center":[0,0],"diameter":7,"height":40,"operation":"cut"}}'
+wait-idle
+
+# 6. Dimension 1's Re-attach... from its panel: Type Auto, and its hover
+# answers what a click would pick, as the Dimension tool's.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel drawingAnnotationReattach at '
+wait-idle
+capture-undo-depth typed
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach: annotation 1 from pick 1 of 2 on view 1$'
+wait-log '^Drawing Re-attach type: auto$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+# Inside A, nothing; C's right side, an edge; the hole's top, a circle;
+# C's right side again, below the end of the hole's centre mark (whose
+# end, a point, is picked first within 2 mm); the notch's top, an arc;
+# C's upper right corner.
+mark
+drawing-sheet-move 130 150
+wait-log '^Drawing hover: nothing at .* on view 1$'
+wait-idle
+mark
+drawing-sheet-move 180 155
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-log '^Drawing hover outline: F[0-9]+[.]b[0-9]+ [(]'
+wait-log '^Drawing hover words: .+'
+wait-idle
+mark
+drawing-sheet-move 177.5 152.5
+wait-log '^Drawing hover: circle at .* on view 1$'
+wait-idle
+mark
+drawing-sheet-move 180 147
+wait-log '^Drawing hover: line at .* on view 1$'
+wait-idle
+mark
+drawing-sheet-move 177.5 142.5
+wait-log '^Drawing hover: circle at .* on view 1$'
+wait-idle
+mark
+drawing-sheet-move 180 160
+wait-log '^Drawing hover: point at .* on view 1$'
+wait-log '^Drawing hover words: .+'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 7. Auto: the hole, then a click inside A, away from the geometry: the
+# hole's diameter alone, its text and tolerance kept; one undo step.
+mark
+drawing-sheet-click 177.5 152.5
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach: pick 1 of annotation 1 dimensions alone$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 130 150
+wait-log '^Drawing Re-attach: annotation 1 dimensions its first pick alone$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"type":"dimension")'
+wait-log '^Drawing Re-attach done: annotation 1 diameter on view 1 = 2 x .7 .0[.]1$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing annotations drawn: 1 = 2 x .7 .0[.]1 [|]'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing command: .*"tolerance"'
+wait-idle
+expect-undo-depth ${typed} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 2 x 50 .0[.]1 [|]'
+wait-idle
+expect-undo-depth ${typed} 0
+
+# 8. By its menu, Auto: C's right side alone, its length. Dimension 1 is
+# still selected from step 6 (the undo keeps it), so its click logs no
+# new selection.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach type: auto$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 180 155
+wait-log '^Drawing Re-attach: pick 1 of annotation 1 dimensions alone$'
+wait-idle
+mark
+drawing-sheet-click 130 150
+wait-log '^Drawing command: (?=.*"annotation":1[,}])(?=.*"type":"dimension")'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 2 x 20 .0[.]1$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing annotations drawn: 1 = 2 x 20 .0[.]1 [|]'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${typed} 1
+
+# 9. Dimension 4 to the top view: the first click there moves it.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing annotation 4 selected'
+wait-log '^Drawing panel drawingAnnotationReattach at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach: annotation 4 from pick 1 of 2 on view 1$'
+wait-idle
+mark
+drawing-sheet-move 150 230
+wait-log '^Drawing hover: line at .* on view 2$'
+wait-idle
+mark
+drawing-sheet-click 150 230
+wait-log '^Drawing Re-attach: annotation 4 moves to view 2$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 4: not shown$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach: pick 2 of annotation 4 has nothing to keep$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 160 150
+wait-log '^Drawing Re-attach: a click on view 1 refused, its picks are on view 2$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 155 230
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"view":2)'
+# Its value stays 5 (B's left side to the cut), so the annotations
+# drawn are not logged again (they are only when their text changes):
+# the Re-attach's own completion line says where it is now.
+wait-log '^Drawing Re-attach done: annotation 4 linear on view 2 = 5$'
+wait-log '^Drawing Re-attach ended: annotation 4$'
+wait-log '^Drawings card sheet 1: .*Base View 1 \[Dimension 1, Note 2, Weld Symbol 3\] [|] Base View 2 \[Dimension 4\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${typed} 2
+
+# 10. The note by its menu to A's front edge on the top view: its text
+# stays.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach: annotation 2 from pick 1 of 1 on view 1$'
+wait-idle
+expect-no-log '^Drawing Re-attach type: '
+mark
+drawing-sheet-move 130 215
+wait-log '^Drawing hover: line at .* on view 2$'
+wait-idle
+mark
+drawing-sheet-click 130 215
+wait-log '^Drawing Re-attach: annotation 2 moves to view 2$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2[,}])(?=.*"view":2)'
+wait-log '^Drawing Re-attach done: annotation 2 note on view 2 = DEBURR$'
+wait-log '^Drawing Re-attach ended: annotation 2$'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing command: .*"text"'
+wait-idle
+expect-undo-depth ${typed} 3
 expect-never 'TestDriver: FAIL'

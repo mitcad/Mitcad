@@ -572,7 +572,7 @@ int import_ipt(const std::vector<std::string>& args) {
 int import_iam(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
-  if (!parse_arguments(args, {"--save", "--report", "--search", "--time-limit", "--file", "--locate"},
+  if (!parse_arguments(args, {"--save", "--report", "--search", "--time-limit", "--hang-limit", "--file", "--locate"},
                        {"--json", "--history", "--no-verify", "--no-fallback", "--no-compare", "--list-files"}, a,
                        problem)) {
     return usage(problem);
@@ -620,6 +620,14 @@ int import_iam(const std::vector<std::string>& args) {
       return usage("--time-limit needs a number");
     }
     options += R"(, "time_limit": )" + *limit;
+  }
+  // Each part's replay watched as import-ipt's (mitcad#5352): the app gives
+  // its parts the same limit.
+  if (const std::string* limit = a.option("--hang-limit")) {
+    if (!is_number(*limit)) {
+      return usage("--hang-limit needs a number");
+    }
+    options += R"(, "hang_limit": )" + *limit;
   }
   if (const std::string* path = a.option("--report")) {
     options += R"(, "report_path": )" + json_string(*path);

@@ -71,6 +71,11 @@ pub fn spawn(spec: &Spec) -> io::Result<Process> {
         .stdout(log)
         .stderr(errors)
         .process_group(0);
+    // `systemd-run --scope` runs the test in its own process, so the
+    // test keeps this folder too.
+    if let Some(cwd) = &spec.cwd {
+        command.current_dir(cwd);
+    }
     let child = command.spawn()?;
     let pid = child.id() as i32;
     Ok(Process {

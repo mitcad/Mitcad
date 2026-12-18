@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Show dimensions and Show constraints are saved
+# (mitcad#5365, GitHub mitcad/Mitcad#1718), the first start on an untouched
+# settings profile, on sketch-show-annotations.json (Sketch1: two fixed
+# points, the line c5 with Horizontal k6 and its length k7):
+#   1. Sketch1 opens with both boxes checked, its value and its symbols
+#      drawn (nothing saved yet: both on).
+#   2. Show dimensions unchecked: saved off, the value no longer drawn.
+#   3. Show constraints unchecked: saved off, no symbol drawn.
+#   4. Another design (other.mitcad, made from the same JSON) opens in a
+#      window of its own; its Sketch1 opens with both unchecked.
+#   5. With Sketch1 open in both windows: Show dimensions checked in the
+#      first, the other window's box is checked too; unchecked in the other,
+#      the first's is unchecked too. The same for Show constraints, each
+#      window's overlay drawing its symbols or none.
+# Left unchecked, which the next start reads
+# (sketch-show-annotations-restart.mitcad-ui).
+# Run by tools/ui-sketch-show-annotations-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+capture-document-window first
+
+# 1. Both checked, the value and the symbols drawn.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show dimensions on$'
+expect-log '^Sketch Sketch1 opens with Show constraints on$'
+command view.fit
+wait-idle
+wait-log '^Sketch dimension halos: 1 (dark|light)$' 10
+wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-on.png'
+
+# 2. Show dimensions unchecked: saved.
+mark
+button '^Show dimensions$' paletteDimensions
+wait-log '^Show dimensions off$'
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked true
+expect-setting sketch/showDimensions false
+
+# 3. Show constraints unchecked: saved, no symbol drawn.
+mark
+button '^Show constraints$' paletteConstraints
+wait-log '^Show constraints off$'
+wait-log '^Sketch symbols drawn: none$' 10
+wait-idle
+expect-widget-property paletteConstraints checked false
+expect-setting sketch/showConstraints false
+screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-off.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Another design in a window of its own opens with both unchecked.
+mark
+open-file '${MITCAD_TEST_WORK}/other.mitcad'
+wait-idle 30
+expect-document-windows 2
+focus-document-path "${MITCAD_TEST_WORK}/other.mitcad"
+wait-idle
+capture-document-window other
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show dimensions off$'
+wait-log '^Sketch Sketch1 opens with Show constraints off$'
+wait-log '^Sketch symbols drawn: none$' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+expect-no-log '^Sketch dimension halos: '
+
+# 5. Sketch1 open in both windows: a change in either is followed at once
+#    by the other.
+focus-document-window first
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show dimensions off$'
+wait-log '^Sketch Sketch1 opens with Show constraints off$'
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+mark
+button '^Show dimensions$' paletteDimensions
+wait-log '^Show dimensions on$'
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-setting sketch/showDimensions true
+mark
+button '^Show constraints$' paletteConstraints
+wait-log '^Show constraints on$'
+wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
+wait-idle
+expect-widget-property paletteConstraints checked true
+expect-setting sketch/showConstraints true
+focus-document-window other
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+mark
+button '^Show dimensions$' paletteDimensions
+wait-log '^Show dimensions off$'
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-setting sketch/showDimensions false
+mark
+button '^Show constraints$' paletteConstraints
+wait-log '^Show constraints off$'
+wait-log '^Sketch symbols drawn: none$' 10
+wait-idle
+expect-widget-property paletteConstraints checked false
+expect-setting sketch/showConstraints false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+focus-document-window first
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-setting sketch/showDimensions false
+expect-setting sketch/showConstraints false
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

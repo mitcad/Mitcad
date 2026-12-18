@@ -5,7 +5,7 @@
 //! hole tables and parts lists, a frame and a title block from a sheet
 //! template on a sheet, written as PDF, SVG, DXF or DWG (the
 //! `export_drawing` command and the drawings kept in the design,
-//! `model-api/src/drawing.rs` and `drawings.rs`, commands.md).
+//! `model-api/src/drawing.rs` and `drawings.rs`, reference/drawing-views.md).
 //!
 //! The kernel projects the views (`Kernel::project_view`) and finds the
 //! round holes (`Kernel::round_holes`); this crate lays them out on the
@@ -94,6 +94,22 @@ mod extension_gap_4359_tests;
 // Supplementary Angle (mitcad#4500).
 #[cfg(test)]
 mod angle_sector_4500_tests;
+// A shaded view's faces painted so that the nearest face shows at each
+// point (mitcad#5141).
+pub mod shade_order;
+#[cfg(test)]
+mod shade_order_5141_tests;
+// A planar face's own outline as Export Face as DXF's This face only
+// writes it (mitcad#5281).
+pub mod face_outline;
+// A tangent edge through a point where another ends on it drawn whole
+// (mitcad#5396).
+#[cfg(test)]
+mod tangent_run_on_5396_tests;
+// A linear dimension parallel or perpendicular to a reference edge
+// (mitcad#5429).
+#[cfg(test)]
+mod edge_direction_5429_tests;
 
 use std::sync::Arc;
 
@@ -229,6 +245,10 @@ pub struct LinkedDrawn {
     pub sheet: usize,
     /// The scale it was drawn at.
     pub scale: f64,
+    /// That scale as an architectural scale (mitcad#5188), `5/8" =
+    /// 1'-0"`: the one chosen for it on the sheet that shows it, else its
+    /// view's own in its drawing; None for a ratio.
+    pub scale_notation: Option<String>,
     /// Its sheet's warnings about this view, as its design gives them.
     pub warnings: Vec<String>,
     /// The model strokes its design leaves off `groups` where the view is

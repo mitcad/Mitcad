@@ -2,7 +2,7 @@
 #pragma once
 
 // Draft Analysis (mitcad#2166, app/COMMANDS.md "Draft Analysis"): the
-// analysis' definition, the model's `draft_analysis` query (commands.md,
+// analysis' definition, the model's `draft_analysis` query (reference/construction-measure.md,
 // "Draft analysis") and its answer in words, in the log's line and as what
 // the view draws over the bodies (the Print Analysis overlay's draft part,
 // PrintAnalysis.hpp). Plain Qt: the command (InspectCommands.cpp), the
@@ -24,7 +24,7 @@ namespace mitcad {
 // The least draft a face needs when none is given, degrees.
 constexpr double kDefaultDraftAngle = 1.0;
 
-// The definition (commands.md, "Analyses"): {"type": "draft", "bodies",
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "draft", "bodies",
 // "pull" (a plane or line reference, or null for the design's +Z),
 // "occurrence" (the pull reference's, when not empty), "flip", "angle"}.
 QJsonObject draftAnalysisDef(const QJsonArray& bodies, const QJsonValue& pull, const QString& occurrence,

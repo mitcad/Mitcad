@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// A sketch on a cylindrical or conical face (mitcad#1768, commands.md
+// A sketch on a cylindrical or conical face (mitcad#1768, reference/sketch-geometry.md
 // "Sketches on cylindrical and conical faces", app/COMMANDS.md "Sketches on
 // curved faces"). The sketch lies in the face's developed coordinates: on a
 // cylinder the length around it and the distance along its axis, on a cone

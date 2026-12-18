@@ -341,3 +341,361 @@ fn a_joined_roll_starts_where_its_bend_ends() {
     .unwrap();
     assert!(error.contains("flip the roll's side"), "{error}");
 }
+
+/// A roll along a path (mitcad#5243), the reporter's case on the mock
+/// kernel: rules t 2, bend radius 3, K 0.5. The profile sketch on the YZ
+/// plane (sketch u along -Z, v along +Y): a U channel whose section in the
+/// path's coordinates (a along +Y, the path's left; b along +Z) runs from
+/// the flange tip (0, 15) to (-20, 15), down the web to (-20, -15) and out
+/// to (0, -15); the material on its right, outside the channel, so the
+/// web lies from a = -22 to -20 and its corners bend at 3 inside. The path
+/// on the XY plane leaves the origin along +X: a line of 100, a quarter arc
+/// to the left of radius 200 about (100, 200), a line of 100 along +Y. The
+/// web is at the arc's outside: the section lies 200 (the flange tips) to
+/// 222 (the web's back) from the arc's axis.
+struct PathCase {
+    doc: Document<MockKernel>,
+    rules: String,
+    profile: String,
+    path: String,
+}
+
+fn path_case(section: serde_json::Value, path: serde_json::Value) -> PathCase {
+    let mut doc = Document::new(MockKernel::default());
+    let rules = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
+                "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
+                "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
+                "corner_relief": {"type": "round", "width": 2, "depth": 3}}),
+            ),
+            None,
+        )
+        .unwrap();
+    let profile = doc
+        .add_feature(
+            &def(json!({"type": "sketch", "plane": "yz", "entities": section})),
+            None,
+        )
+        .unwrap();
+    let route = doc
+        .add_feature(
+            &def(json!({"type": "sketch", "plane": "xy", "entities": path})),
+            None,
+        )
+        .unwrap();
+    PathCase {
+        doc,
+        rules: rules.uid.to_string(),
+        profile: profile.uid.to_string(),
+        path: route.uid.to_string(),
+    }
+}
+
+/// The U channel's profile: sketch (u, v) is the section's (-b, a).
+fn u_channel() -> serde_json::Value {
+    json!([{"id": "p1", "type": "point", "at": [-15, 0]},
+           {"id": "p2", "type": "point", "at": [-15, -20]},
+           {"id": "p3", "type": "point", "at": [15, -20]},
+           {"id": "p4", "type": "point", "at": [15, 0]},
+           {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+           {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
+           {"id": "c7", "type": "line", "start": "p3", "end": "p4"}])
+}
+
+/// Line, quarter arc to the left of radius 200, line.
+fn line_arc_line() -> serde_json::Value {
+    json!([{"id": "p1", "type": "point", "at": [0, 0]},
+           {"id": "p2", "type": "point", "at": [100, 0]},
+           {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+           {"id": "p4", "type": "point", "at": [100, 200]},
+           {"id": "p5", "type": "point", "at": [300, 200]},
+           {"id": "c6", "type": "arc", "center": "p4", "start": "p2", "end": "p5"},
+           {"id": "p7", "type": "point", "at": [300, 300]},
+           {"id": "c8", "type": "line", "start": "p5", "end": "p7"}])
+}
+
+impl PathCase {
+    fn roll(&self, curves: &[&str], path: &[&str], extra: serde_json::Value) -> serde_json::Value {
+        let mut d = json!({"type": "sheet_contour_roll", "rules": self.rules,
+                           "sketch": self.profile, "curves": curves,
+                           "path": {"sketch": self.path, "curves": path}});
+        for (k, v) in extra.as_object().unwrap() {
+            d[k] = v.clone();
+        }
+        d
+    }
+
+    /// The roll's chart: its runs and the blank's width.
+    fn rolled(&self, uid: FeatureUid) -> (Vec<serde_json::Value>, f64) {
+        let state = self
+            .doc
+            .sheet_state_json(Some(crate::ids::BodyUid::new(uid, 0)));
+        assert_eq!(state["status"], "valid", "{state}");
+        assert_eq!(state["charts"].as_array().unwrap().len(), 1, "{state}");
+        let e = &state["charts"][0]["embedding"];
+        assert_eq!(e["type"], "rolled", "{state}");
+        let pieces = e["pieces"].as_array().unwrap();
+        let width = pieces.last().unwrap()["to"].as_f64().unwrap();
+        (e["path"].as_array().unwrap().clone(), width)
+    }
+}
+
+/// The reporter's case: one sheet, one blank whose length is the straight
+/// runs plus the arc at the neutral radius of the unroll method.
+#[test]
+fn a_u_channel_runs_along_a_path_of_line_arc_line() {
+    let mut case = path_case(u_channel(), line_arc_line());
+    let curves = ["c5", "c6", "c7"];
+    let path = ["c3", "c6", "c8"];
+    let added = case
+        .doc
+        .add_feature(
+            &def(case.roll(
+                &curves,
+                &path,
+                json!({"unroll": "section_k_factor", "section_k_factor": 0.85}),
+            )),
+            None,
+        )
+        .unwrap();
+    assert_eq!(case.doc.bodies().len(), 1);
+    let (runs, width) = case.rolled(added.uid);
+    // Across: 17 + 24 + 17 of the lines, two quarter bends at 3 + 0.5 t.
+    assert!(close(width, 58.0 + 4.0 * PI), "{width}");
+    assert_eq!(runs.len(), 3);
+    let (inside, outside) = (200.0, 222.0);
+    let arc = &runs[1];
+    assert!(close(arc["inside"].as_f64().unwrap(), inside), "{arc}");
+    assert!(close(arc["outside"].as_f64().unwrap(), outside), "{arc}");
+    assert!(close(arc["turn"].as_f64().unwrap(), FRAC_PI_2), "{arc}");
+    // Section K 0.85: 0.85 of the section's radial depth from the inside.
+    let neutral = inside + 0.85 * (outside - inside);
+    assert!(
+        close(arc["neutral_radius"].as_f64().unwrap(), neutral),
+        "{arc}"
+    );
+    let length = runs[2]["to"].as_f64().unwrap();
+    assert!(
+        close(length, 100.0 + 100.0 + FRAC_PI_2 * neutral),
+        "{length}"
+    );
+    // The section's start and the arc's start along the blank.
+    assert!(close(runs[0]["to"].as_f64().unwrap(), 100.0));
+    assert!(close(runs[1]["from"].as_f64().unwrap(), 100.0));
+    // Section K-Factor without a value: 0.85 too.
+    case.doc
+        .edit_feature(
+            added.uid,
+            &def(case.roll(&curves, &path, json!({"unroll": "section_k_factor"}))),
+        )
+        .unwrap();
+    let (runs, _) = case.rolled(added.uid);
+    assert!(close(runs[1]["neutral_radius"].as_f64().unwrap(), neutral));
+    // The K-factor: the mean distance from the arc's axis of the neutral
+    // line, 200 - a: the flanges' middles 208.5, the web's neutral line
+    // 221 (K 0.5 from its front at 220), the bends' neutral arcs of radius
+    // 4 about a = -17 at a mean of 217 + 8/π.
+    case.doc
+        .edit_feature(added.uid, &def(case.roll(&curves, &path, json!({}))))
+        .unwrap();
+    let (runs, width) = case.rolled(added.uid);
+    let moment = 2.0 * 17.0 * 208.5 + 24.0 * 221.0 + 4.0 * PI * (217.0 + 8.0 / PI);
+    assert!(
+        close(runs[1]["neutral_radius"].as_f64().unwrap(), moment / width),
+        "{}",
+        runs[1]
+    );
+    // A developed length: the arc takes what the lines leave.
+    case.doc
+        .edit_feature(
+            added.uid,
+            &def(case.roll(
+                &curves,
+                &path,
+                json!({"unroll": "developed_length", "developed_length": 550}),
+            )),
+        )
+        .unwrap();
+    let (runs, _) = case.rolled(added.uid);
+    assert!(close(runs[2]["to"].as_f64().unwrap(), 550.0), "{}", runs[2]);
+    assert!(close(
+        runs[1]["neutral_radius"].as_f64().unwrap(),
+        350.0 / FRAC_PI_2
+    ));
+    // The path picked from its other end runs from the profile's plane.
+    case.doc
+        .edit_feature(
+            added.uid,
+            &def(case.roll(&curves, &["c8", "c6", "c3"], json!({}))),
+        )
+        .unwrap();
+    let (reversed, _) = case.rolled(added.uid);
+    assert!(close(reversed[0]["to"].as_f64().unwrap(), 100.0));
+    assert!(reversed[1]["turn"].as_f64().unwrap() > 0.0);
+}
+
+/// An L section (the top flange and the web) along the same path: the
+/// section from 200 to 222 from the arc's axis again.
+#[test]
+fn an_l_section_runs_along_a_path() {
+    let section = json!([{"id": "p1", "type": "point", "at": [-15, 0]},
+                         {"id": "p2", "type": "point", "at": [-15, -20]},
+                         {"id": "p3", "type": "point", "at": [15, -20]},
+                         {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+                         {"id": "c6", "type": "line", "start": "p2", "end": "p3"}]);
+    let mut case = path_case(section, line_arc_line());
+    let added = case
+        .doc
+        .add_feature(
+            &def(case.roll(
+                &["c5", "c6"],
+                &["c3", "c6", "c8"],
+                json!({"unroll": "section_k_factor", "section_k_factor": 0.9}),
+            )),
+            None,
+        )
+        .unwrap();
+    let (runs, width) = case.rolled(added.uid);
+    // 17 of the flange, the web 27 from its bend to the end, one bend.
+    assert!(close(width, 44.0 + 2.0 * PI), "{width}");
+    let neutral = 200.0 + 0.9 * 22.0;
+    assert!(close(runs[1]["neutral_radius"].as_f64().unwrap(), neutral));
+    assert!(close(
+        runs[2]["to"].as_f64().unwrap(),
+        200.0 + FRAC_PI_2 * neutral
+    ));
+}
+
+/// A path with two arcs, to the left and then to the right (an S): one
+/// sheet, each arc at its own neutral radius by one K; a sharp corner in
+/// the path, a path off the profile's plane and the Neutral Radius method
+/// along a path are refused in words.
+#[test]
+fn a_path_of_two_arcs_rolls_each_about_its_centre() {
+    let path = json!([{"id": "p1", "type": "point", "at": [0, 0]},
+                      {"id": "p2", "type": "point", "at": [100, 0]},
+                      {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+                      {"id": "p4", "type": "point", "at": [100, 200]},
+                      {"id": "p5", "type": "point", "at": [300, 200]},
+                      {"id": "c6", "type": "arc", "center": "p4", "start": "p2", "end": "p5"},
+                      {"id": "p7", "type": "point", "at": [450, 200]},
+                      {"id": "p8", "type": "point", "at": [450, 350]},
+                      {"id": "c9", "type": "arc", "center": "p7", "start": "p8", "end": "p5"},
+                      {"id": "p10", "type": "point", "at": [550, 350]},
+                      {"id": "c11", "type": "line", "start": "p8", "end": "p10"},
+                      {"id": "p12", "type": "point", "at": [100, 100]},
+                      {"id": "c13", "type": "line", "start": "p2", "end": "p12"},
+                      {"id": "p14", "type": "point", "at": [10, 50]},
+                      {"id": "p15", "type": "point", "at": [100, 50]},
+                      {"id": "c16", "type": "line", "start": "p14", "end": "p15"}]);
+    let mut case = path_case(u_channel(), path);
+    let curves = ["c5", "c6", "c7"];
+    let added = case
+        .doc
+        .add_feature(
+            &def(case.roll(
+                &curves,
+                &["c3", "c6", "c9", "c11"],
+                json!({"unroll": "section_k_factor"}),
+            )),
+            None,
+        )
+        .unwrap();
+    assert_eq!(case.doc.bodies().len(), 1);
+    let (runs, _) = case.rolled(added.uid);
+    assert_eq!(runs.len(), 4);
+    // To the right about (450, 200): the web nearest its axis, the
+    // section from 150 - 22 = 128 to 150.
+    let right = &runs[2];
+    assert!(right["turn"].as_f64().unwrap() < 0.0, "{right}");
+    assert!(close(right["inside"].as_f64().unwrap(), 128.0), "{right}");
+    assert!(close(right["outside"].as_f64().unwrap(), 150.0), "{right}");
+    let (first, second) = (200.0 + 0.85 * 22.0, 128.0 + 0.85 * 22.0);
+    assert!(close(right["neutral_radius"].as_f64().unwrap(), second));
+    assert!(close(
+        runs[3]["to"].as_f64().unwrap(),
+        200.0 + FRAC_PI_2 * (first + second)
+    ));
+    // The feature's checks refuse the edit itself; what the path's geometry
+    // refuses fails the roll's recompute, its status carrying the words.
+    let refused = |case: &mut PathCase, path: &[&str], extra: serde_json::Value, words: &str| {
+        let roll = def(case.roll(&curves, path, extra));
+        let error = match case.doc.edit_feature(added.uid, &roll) {
+            Err(error) => error.to_string(),
+            Ok(_) => case
+                .doc
+                .status(added.uid)
+                .and_then(|status| status.error())
+                .unwrap_or_default()
+                .to_string(),
+        };
+        assert!(error.contains(words), "{error}");
+    };
+    // A sharp corner between the first line and the line square to it.
+    refused(
+        &mut case,
+        &["c3", "c13"],
+        json!({}),
+        "the path turns a sharp corner where its curves 1 and 2 meet",
+    );
+    // A path whose ends both lie off the profile's plane.
+    refused(
+        &mut case,
+        &["c16"],
+        json!({}),
+        "the path does not start on the profile's plane",
+    );
+    refused(
+        &mut case,
+        &["c3"],
+        json!({"unroll": "neutral_radius", "neutral_radius": 50}),
+        "each arc of a path has its own radius",
+    );
+}
+
+/// Section K-Factor on a roll about an axis (mitcad#5243): the line 50
+/// from the axis and its thickness to 52, K 0.85: 51.7.
+#[test]
+fn the_section_k_factor_places_an_axis_rolls_neutral_radius() {
+    let mut doc = Document::new(MockKernel::default());
+    let rules = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
+                "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
+                "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
+                "corner_relief": {"type": "round", "width": 2, "depth": 3}}),
+            ),
+            None,
+        )
+        .unwrap();
+    let sketch = doc
+        .add_feature(
+            &def(json!({"type": "sketch", "plane": "xy",
+               "entities": [{"id": "p1", "type": "point", "at": [0, 0]},
+                            {"id": "p2", "type": "point", "at": [0, 40]},
+                            {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+                            {"id": "p4", "type": "point", "at": [50, 0]},
+                            {"id": "p5", "type": "point", "at": [50, 40]},
+                            {"id": "c6", "type": "line", "start": "p4", "end": "p5"}]})),
+            None,
+        )
+        .unwrap();
+    let added = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_contour_roll", "rules": rules.uid.to_string(),
+                        "sketch": sketch.uid.to_string(), "curves": ["c6"], "axis": "c3",
+                        "angle": FRAC_PI_2, "unroll": "section_k_factor"}),
+            ),
+            None,
+        )
+        .unwrap();
+    let state = doc.sheet_state_json(Some(crate::ids::BodyUid::new(added.uid, 0)));
+    let e = &state["charts"][0]["embedding"];
+    assert!(e.get("path").is_none(), "{state}");
+    let radius = e["neutral_radius"].as_f64().unwrap();
+    assert!(close(radius, 50.0 + 0.85 * 2.0), "{radius}");
+}

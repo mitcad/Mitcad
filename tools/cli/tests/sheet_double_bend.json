@@ -24,7 +24,7 @@
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"body":"F3.b0","status":"valid","bends":[{"id":{"feature":"F7","slot":0},"signed_angle":0.7853981633974483,"radius":2},{"id":{"feature":"F7","slot":1},"signed_angle":-0.7853981633974483,"radius":2}]}}},
   {"expect":{"query":{"query":"sheet_state","body":"F5.b0"},"result":{"status":"unavailable"}}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1233.9768674488455,"volume":1233.9768674488455,"bounds":{"min":[-30,0],"max":[31.698843372442286,20]},"regions":[{}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1233.9768674488455,"volume":1233.9768674488455,"bounds":{"min":[-31.698843372442286,0],"max":[30,20]},"regions":[{}]}}},
   {"comment":"Undo/Redo restores and consumes the moving body once."},
   {"cmd":"undo"},
   {"cmd":"undo"},

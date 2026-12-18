@@ -281,6 +281,57 @@ void test_faces_are_offset_into_a_surface() {
   CHECK(named(*out, "F3:offset(F2:side(c1))") == 1);
 }
 
+// An inward offset that closes a face (mitcad#5408, GitHub #1736): a U
+// sheet, the lines (0, 10) to (0, 0) to (2, 0) to (2, 10) (c1, c2, c3)
+// swept 10 up, offset toward the inside of the U. Up to 1 the bottom c2
+// narrows; from 1 nothing of it is left, and the offset is refused naming
+// it instead of returning the walls' untrimmed planes.
+void test_an_offset_that_closes_a_face_is_refused() {
+  const g::Path u = {line("c1", gp_Pnt(0, 10, 0), gp_Pnt(0, 0, 0)), line("c2", gp_Pnt(0, 0, 0), gp_Pnt(2, 0, 0)),
+                     line("c3", gp_Pnt(2, 0, 0), gp_Pnt(2, 10, 0))};
+  const g::ShapePtr sheet = g::extrude_sheet("F2", {u}, gp_Vec(), gp_Dir(0, 0, 1), 10.0, 0.0);
+  CHECK_NEAR(area(*sheet), 220.0);
+  // The side the faces' normals take: inward gives 200, outward 240.
+  const double in = area(*g::offset_surface("F3", *sheet, {}, 0.5, false)) < 220.0 ? 1.0 : -1.0;
+  const g::ShapePtr half = g::offset_surface("F3", *sheet, {}, 0.5 * in, false);
+  CHECK(half->face_count() == 3);
+  CHECK_NEAR_TOL(area(*half), 200.0, 1e-6);
+  // 0.9 in: walls at x 0.9 and 1.1 from y 0.9 up, a bottom 0.2 wide.
+  const g::ShapePtr narrow = g::offset_surface("F3", *sheet, {}, 0.9 * in, false);
+  CHECK(narrow->face_count() == 3);
+  CHECK_NEAR_TOL(area(*narrow), 184.0, 1e-6);
+  CHECK(named(*narrow, "F3:offset(F2:side(c2))") == 1);
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(narrow->occt(), box, false, false);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  CHECK_NEAR_TOL(x0, 0.9, 1e-4);
+  CHECK_NEAR_TOL(x1, 1.1, 1e-4);
+  CHECK_NEAR_TOL(y1, 10.0, 1e-4);
+  // 1, 1.1 and 3 in: the bottom is closed; refused, the face named.
+  for (const double d : {1.0, 1.1, 3.0}) {
+    const auto offset = [&] { g::offset_surface("F3", *sheet, {}, d * in, false); };
+    CHECK(throws_with(offset, "the distance closes a face 2 mm wide"));
+    CHECK(throws_with(offset, "closes face F2:side(c2)"));
+    try {
+      offset();
+    } catch (const std::exception& error) {
+      // The person's message names no face.
+      CHECK(g::error_message(error.what()).find("F2:") == std::string::npos);
+    }
+  }
+  // Outward the bottom widens, every face kept: 2 10.5 10 + 3 10 = 240,
+  // then 260 and 340.
+  CHECK_NEAR_TOL(area(*g::offset_surface("F3", *sheet, {}, -0.5 * in, false)), 240.0, 1e-6);
+  CHECK_NEAR_TOL(area(*g::offset_surface("F3", *sheet, {}, -1.0 * in, false)), 260.0, 1e-6);
+  const g::ShapePtr out = g::offset_surface("F3", *sheet, {}, -3.0 * in, false);
+  CHECK(out->face_count() == 3);
+  CHECK_NEAR_TOL(area(*out), 340.0, 1e-6);
+  // The bottom alone moves inward any distance: nothing closes it.
+  const g::ShapePtr bottom = g::offset_surface("F3", *sheet, {"F2:side(c2)"}, 3.0 * in, false);
+  CHECK_NEAR_TOL(area(*bottom), 20.0, 1e-6);
+}
+
 void test_strips_are_ruled_off_edges() {
   const g::ShapePtr solid_box = box();
   g::RuledSpec spec;
@@ -753,6 +804,124 @@ void test_surfaces_are_trimmed() {
   g::TrimInput above;
   above.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1)));
   CHECK(throws_with([&] { g::trim_surface(*sheet, above, {gp_Pnt(0, 0, 0)}); }, "does not cut"));
+}
+
+// --- Cutting along curves that lie on the surface: a curve feature's curve
+// as Trim's and Split Face's tool (mitcad#5358, GitHub mitcad/Mitcad#1727)
+
+// A circle of `radius` about the z axis at height z.
+g::PathCurve circle(const std::string& name, double radius, double z) {
+  g::PathCurve piece;
+  piece.name = name;
+  piece.curve.kind = g::ModelCurveKind::Conic;
+  piece.curve.center = gp_Pnt(0, 0, z);
+  piece.curve.normal = gp_Dir(0, 0, 1);
+  piece.curve.x_axis = gp_Dir(1, 0, 0);
+  piece.curve.major = radius;
+  piece.curve.minor = radius;
+  piece.curve.first = 0.0;
+  piece.curve.last = 2.0 * kPi;
+  piece.curve.closed = true;
+  return piece;
+}
+
+// A cylinder F2 of radius 10 about the z axis from z 0 to 20, its side
+// F2:side(c1); with `open` its side alone, a surface body.
+g::ShapePtr cylinder(bool open) {
+  g::ExtrudeSpec spec;
+  spec.feature = "F2";
+  g::Region r = g::circle_region(0, 0, 10);
+  r.name = "r1";
+  r.loops.front().segments.front().name = "c1";
+  spec.regions = {r};
+  spec.end = 20.0;
+  const g::ShapePtr made = g::extrude(spec);
+  return open ? g::open_faces(*made, "F2", {"start", "end"}) : made;
+}
+
+void test_curves_on_a_surface_trim_it() {
+  // The flat sheet in the plane y = 0 (x 0..20, z 0..10; its parameters
+  // turned against x and z). A line on it from its bottom edge to its top
+  // edge: the half with the point kept, not swept.
+  const g::ShapePtr flat = plane_sheet({{0, 0}, {20, 0}, {20, 10}, {0, 10}});
+  g::TrimInput across;
+  across.on_surface = true;
+  across.chains = {{line("c1", gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 10))}};
+  const g::ShapePtr left = g::trim_surface(*flat, across, {gp_Pnt(2, 0, 2)});
+  CHECK(!solid(*left));
+  CHECK_NEAR_TOL(area(*left), 100.0, 1e-6);
+  CHECK(named(*left, "F2:side(c1)") == 1);
+  // A line in the middle that reaches neither edge: lengthened along the
+  // sheet to both (Extend Trimming Tool), the same cut; not lengthened, it
+  // cuts nothing apart, said in words.
+  g::TrimInput inside;
+  inside.on_surface = true;
+  inside.chains = {{line("c1", gp_Pnt(10, 0, 3), gp_Pnt(10, 0, 7))}};
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, inside, {gp_Pnt(2, 0, 2)})), 100.0, 1e-6);
+  inside.extend = false;
+  CHECK(throws_with([&] { g::trim_surface(*flat, inside, {gp_Pnt(2, 0, 2)}); }, "does not cut the surface apart"));
+  // A slanting one lengthened along its own direction: from corner to
+  // corner, half the sheet below it.
+  g::TrimInput slanting;
+  slanting.on_surface = true;
+  slanting.chains = {{line("c1", gp_Pnt(8, 0, 4), gp_Pnt(12, 0, 6))}};
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, slanting, {gp_Pnt(15, 0, 2)})), 100.0, 1e-5);
+  // Two crossing lines on it: a quarter.
+  g::TrimInput crossing;
+  crossing.on_surface = true;
+  crossing.chains = {g::Path{line("c7", gp_Pnt(0, 0, 5), gp_Pnt(20, 0, 5))},
+                     g::Path{line("c8", gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 10))}};
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, crossing, {gp_Pnt(2, 0, 2)})), 50.0, 1e-6);
+  // A line 5 micrometres off the sheet is on it (within 0.01 mm); one
+  // 1 mm off is refused in words, naming no face.
+  g::TrimInput near_it;
+  near_it.on_surface = true;
+  near_it.chains = {{line("c1", gp_Pnt(10, 0.005, 0), gp_Pnt(10, 0.005, 10))}};
+  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, near_it, {gp_Pnt(2, 0, 2)})), 100.0, 0.5);
+  g::TrimInput off;
+  off.on_surface = true;
+  off.chains = {{line("c1", gp_Pnt(10, 1, 0), gp_Pnt(10, 1, 10))}};
+  CHECK(throws_with([&] { g::trim_surface(*flat, off, {gp_Pnt(2, 0, 2)}); }, "does not lie on the surface"));
+  // A circle round a cylinder's side (an Offset Curve of a circle round
+  // it): the band above it kept.
+  const g::ShapePtr side = cylinder(true);
+  g::TrimInput around;
+  around.on_surface = true;
+  around.chains = {{circle("c1", 10.0, 12.0)}};
+  const g::ShapePtr upper = g::trim_surface(*side, around, {gp_Pnt(10, 0, 18)});
+  CHECK_NEAR_TOL(area(*upper), 2.0 * kPi * 10.0 * 8.0, 1e-3);
+  CHECK_NEAR_TOL(z_range(*upper).first, 12.0, 1e-6);
+  CHECK(named(*upper, "F2:side(c1)") == 1);
+}
+
+void test_curves_on_faces_split_them() {
+  // A solid cylinder's side split along a circle round it: two faces of
+  // its name, the body as before.
+  const g::ShapePtr whole = cylinder(false);
+  const g::ShapePtr split = g::split_faces_along_curves(*whole, {"F2:side(c1)"}, {{circle("c1", 10.0, 12.0)}});
+  CHECK(solid(*split));
+  CHECK(named(*split, "F2:side(c1)") == 2);
+  CHECK(split->face_count() == whole->face_count() + 1);
+  CHECK_NEAR_TOL(area(*split), area(*whole), 1e-4);
+  // The walls' front (y = 0) split along a line on it that reaches neither
+  // edge, lengthened along the face to both; the other walls stay whole.
+  const g::ShapePtr box_walls = walls();
+  const g::Path short_line = {line("c9", gp_Pnt(10, 0, 1), gp_Pnt(10, 0, 4))};
+  const g::ShapePtr halves = g::split_faces_along_curves(*box_walls, {"F2:side(c1)"}, {short_line});
+  CHECK(named(*halves, "F2:side(c1)") == 2);
+  CHECK(named(*halves, "F2:side(c2)") == 1);
+  CHECK(halves->face_count() == box_walls->face_count() + 1);
+  CHECK_NEAR_TOL(area(*halves), area(*box_walls), 1e-6);
+  // Not lengthened, it splits nothing: said in words.
+  CHECK(throws_with([&] { g::split_faces_along_curves(*box_walls, {"F2:side(c1)"}, {short_line}, false); },
+                    "does not split"));
+  // On another face than the one to split, and off the body: refused.
+  const g::Path front = {line("c9", gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 5))};
+  CHECK(throws_with([&] { g::split_faces_along_curves(*box_walls, {"F2:side(c2)"}, {front}); },
+                    "does not lie on the faces to split"));
+  const g::Path away = {line("c9", gp_Pnt(10, -1, 0), gp_Pnt(10, -1, 5))};
+  CHECK(throws_with([&] { g::split_faces_along_curves(*box_walls, {"F2:side(c1)"}, {away}); },
+                    "does not lie on the surface"));
 }
 
 // A 20 x 10 x 5 box F2 with a round hole of radius 2 (c5) through it.
@@ -1859,6 +2028,10 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
                 test::test_a_loop_of_the_edges_of_several_bodies_is_filled);
   test::guarded("test_a_loop_of_two_chains_of_several_curves_closes",
                 test::test_a_loop_of_two_chains_of_several_curves_closes);
+  test::guarded("test_an_offset_that_closes_a_face_is_refused", test::test_an_offset_that_closes_a_face_is_refused);
+  // A curve feature's curve as Trim's and Split Face's tool (mitcad#5358).
+  test::guarded("test_curves_on_a_surface_trim_it", test::test_curves_on_a_surface_trim_it);
+  test::guarded("test_curves_on_faces_split_them", test::test_curves_on_faces_split_them);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

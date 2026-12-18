@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Laser sheet's joints (mitcad#1939; commands.md "Finger Joint", "T-Nut
+//! Laser sheet's joints (mitcad#1939; reference/sheet-metal.md "Finger Joint", "T-Nut
 //! Slot", "Flat Pack") in documents with the mock kernel: the plates keep
 //! their ids, the refusals in words, a flat pack's six plates. The
 //! volumes are checked with OCCT in `cli.sheet_laser_joints`

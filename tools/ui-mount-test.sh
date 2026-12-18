@@ -447,6 +447,11 @@ ui_expect_new "Inserted component Lamp (linked) from test-mounts" "the lamp drop
 ui_expect_new "mount frames base (face)" "its frame is a joint origin of its component"
 DROPPED=$(bodies_of 'Inserted component Lamp')
 ui_step "close (Escape)"                   ui_key Escape
+# The inserted component's rows come in folded (mitcad#5418): its row and
+# its Joints folder are opened to reach the frame.
+ui_expect_log "Browser inserted rows folded: Root/Lamp:1" "the lamp's rows folded"
+ui_step "open the lamp's row"              ui_click_logged "Browser arrow Root/Lamp:1"
+ui_step "open its joints"                  ui_click_logged "Browser arrow Root/Lamp:1/Joints"
 ui_mark
 ui_step "joint (J)"                        ui_key j
 ui_expect_new "Command Joint started" "Joint started"

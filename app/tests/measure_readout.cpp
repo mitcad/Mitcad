@@ -10,6 +10,7 @@
 // move, and a dragged one keeps its own.
 // A callout's values on one decimal axis with the units in a column of
 // their own (mitcad#4540), each under its name where the view is narrow.
+// The Axis distance's own callout at its segment's middle (mitcad#5213).
 #include "UnitTests.hpp"
 #include "framework/AlignedValues.hpp"
 #include "framework/MeasureReadout.hpp"
@@ -373,7 +374,40 @@ void calloutAxis() {
   CHECK(narrow.size.height() == 4.0 * narrow.line + gap);
 }
 
+// The Axis distance's callout (mitcad#5213): two parallel holes 100 mm
+// apart on axis, their walls 82 mm apart along X. Beside the distance's
+// callout (the main value, first), keyed "axis", its row as given (the
+// panel row's key), at the dashed segment's middle, not a component; with
+// coaxial axes at the one point.
+void axisCallout() {
+  const gp_Pnt p(9, 0, 5);
+  const gp_Pnt q(91, 0, 5);
+  const auto components = mitcad::measureComponents(p, q, kMillimetres);
+  mitcad::MeasureReadout readout;
+  mitcad::addDistanceReadout(readout, p, q, distanceRow(QStringLiteral("82 mm")), components);
+  mitcad::MeasureReadoutRow axis;
+  axis.name = QStringLiteral("Axis distance");
+  axis.value = QStringLiteral("100 mm (3.937 in)");
+  axis.key = axis.name;
+  mitcad::addAxisReadout(readout, gp_Pnt(0, 0, 10), gp_Pnt(100, 0, 10), axis);
+  CHECK(readout.callouts.size() == 2);
+  CHECK(readout.callouts.front().key == QStringLiteral("distance"));
+  const mitcad::MeasureCallout* shown = callout(readout, "axis");
+  CHECK(shown != nullptr && !shown->component && shown->rows.size() == 1);
+  CHECK(shown != nullptr && same(shown->anchor, gp_Pnt(50, 0, 10)));
+  CHECK(shown != nullptr && shown->rows.front().key == QStringLiteral("Axis distance"));
+  CHECK(shown != nullptr && shown->rows.front().value == QStringLiteral("100 mm (3.937 in)"));
+  CHECK(shown != nullptr && !shown->rows.front().component);
+  // Coaxial: the zero at the one point.
+  mitcad::MeasureReadout coaxial;
+  axis.value = QStringLiteral("0 mm");
+  mitcad::addAxisReadout(coaxial, gp_Pnt(1, 2, 3), gp_Pnt(1, 2, 3), axis);
+  CHECK(coaxial.callouts.size() == 1 && same(coaxial.callouts.front().anchor, gp_Pnt(1, 2, 3)));
+  CHECK(!coaxial.first && !coaxial.second && coaxial.segments.empty());
+}
+
 int measureReadoutTests() {
+  axisCallout();
   otherUnit();
   sketchAxes();
   boxCorners();

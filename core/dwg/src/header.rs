@@ -19,6 +19,8 @@ pub struct HeaderVars {
     pub extmax: Option<[f64; 3]>,
     /// The next free handle (`$HANDSEED`).
     pub handseed: Option<u64>,
+    /// Line weights shown on screen (`$LWDISPLAY`, R2000 on; mitcad#5403).
+    pub lwdisplay: Option<bool>,
 }
 
 /// The maintenance release the test files claim (the writers of the
@@ -350,7 +352,9 @@ fn walk(r: &mut BitReader, v: Version) -> Result<HeaderVars, DwgError> {
         w.h(1)?;
     }
     if v >= R2000 {
-        w.bl(1)?;
+        // The flags: `$LWDISPLAY` is on when 0x0200 is clear.
+        let flags = w.r.bl()?;
+        out.lwdisplay = Some(flags & 0x0200 == 0);
         let units = w.r.bs()?;
         if !(0..=24).contains(&units) {
             return Err(DwgError::Corrupt(format!("$INSUNITS {units}")));

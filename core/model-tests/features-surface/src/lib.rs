@@ -55,3 +55,9 @@ mod boundary_network_continuity_4571_tests;
 // Boundary Surface's Fill a Loop through the curves of Blend Curves and
 // other curve features, as boundary curves and guides (mitcad#4714).
 mod boundary_loop_feature_curves_4714_tests;
+// Surface Extrude, Surface Revolve and Surface Loft of a curve feature's
+// curve (mitcad#5021).
+mod curve_feature_sheets_5021_tests;
+// Trim and Split Face by a curve feature's curve on the surface
+// (mitcad#5358).
+mod curve_feature_cut_5358_tests;

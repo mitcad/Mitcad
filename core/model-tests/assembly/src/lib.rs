@@ -155,3 +155,11 @@ mod project_policy_4973_tests;
 // places alike in every copy, and keep apart those placed differently
 // (mitcad#5174).
 mod shared_copies_5174_tests;
+
+// Undo and redo under a project's enforced design policy, and
+// create_component with the presets the project stores (mitcad#5176).
+mod project_policy_5176_tests;
+
+// A copy made for a reference's context shares a component placed alike
+// and keeps apart one placed differently (mitcad#5339).
+mod shared_copies_5339_tests;

@@ -1172,16 +1172,17 @@ impl PathRef {
                 }
                 Ok(())
             }
-            // Intersection curves (mitcad#1405).
+            // A feature's curve (mitcad#1405, mitcad#1777): every feature
+            // that makes one is taken (`FeatureDef::makes_curve`).
             Self::FeatureCurve(feature) => {
                 let entry = ctx.feature(*feature)?;
-                // Or a Helix Curve (mitcad#1777).
                 if entry.def.makes_curve() {
                     Ok(())
                 } else {
                     Err(format!(
-                        "{} ({feature}) makes no curve: a path names an intersection curve \
-                         or a helix curve",
+                        "{} ({feature}) makes no curve: a path names a feature that makes one, \
+                         a curve feature (an intersection, helix, equation, offset or composite \
+                         curve and the other curve tools), a cosmetic weld or a Move of curves",
                         entry.name
                     ))
                 }

@@ -88,6 +88,10 @@ public:
   void setLockText(const QString& text);
   void setLiveText(const QString& text);
   void setLockActions(const QList<QAction*>& actions);
+  // The window's movement level after the lock's text (mitcad#5279: "Mode:
+  // Play", "Mode: Joints"; "" at Full, which shows nothing), with what it
+  // allows for the tooltip.
+  void setModeText(const QString& text, const QString& tip);
   // The debug log (mitcad#269): "Debug log on" ("" off) with its tooltip, and
   // its entries at the end of the menu (Open Log Folder, Turn Off Debug Log).
   void setDebugLog(const QString& text, const QString& tip);
@@ -122,6 +126,8 @@ private:
   Cloud m_cloud;
   QString m_lockText;
   QString m_liveText;
+  QString m_modeText;
+  QString m_modeTip;
   QList<QPointer<QAction>> m_lockActions;
   QString m_debugLogText;
   QString m_debugLogTip;

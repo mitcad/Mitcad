@@ -12,6 +12,8 @@ mod spaces;
 mod tutorials;
 // The Community library (mitcad#2776).
 mod libraries;
+// Open from the Community without an account or a fork (mitcad#2983).
+mod community_open;
 
 pub use activity::seeded_activity;
 pub use community::{seeded_community, seeded_links};
@@ -686,6 +688,9 @@ impl World {
         // The Community library's tree, catalogue and pages are public
         // (mitcad#2776).
         if let Some(response) = self.libraries_public(request, &parts) {
+            return response;
+        }
+        if let Some(response) = self.public_feedback_policy(request, &parts) {
             return response;
         }
         let Some(me) = self.caller(request) else {

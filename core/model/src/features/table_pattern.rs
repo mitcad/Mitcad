@@ -437,8 +437,11 @@ fn truth(cell: &TableCell) -> Option<f64> {
 /// The values one row gives its copy: the design's parameters with the
 /// row's cells set, and the sketches solved again with them.
 pub(crate) struct RowValues {
-    /// The row as messages name it: `3 (M5)`.
+    /// The row as messages name it: `3 (M5)`; a pattern's copy's number.
     label: String,
+    /// The values of a pattern's copy that steps parameters (mitcad#5440,
+    /// `pattern_steps`), which messages call a copy, not a row.
+    copy: bool,
     params: Parameters,
     /// The design's sketches with those solved again; None when none was.
     sketches: Option<BTreeMap<FeatureUid, Versioned<Arc<SketchOutput>>>>,
@@ -451,12 +454,37 @@ pub(crate) struct RowValues {
 impl RowValues {
     /// Why the row makes no copy, in words.
     pub(crate) fn failed(&self, why: &str) -> String {
-        no_copy(&self.label, why)
+        if self.copy {
+            format!("copy {} is left out: {why}", self.label)
+        } else {
+            no_copy(&self.label, why)
+        }
     }
 
     /// Why the row's copy is without one of the features, in words.
     pub(crate) fn without(&self, why: &str) -> String {
-        format!("row {}: {why}, so its copy is without it", self.label)
+        if self.copy {
+            format!("copy {}: {why}, so it is without it", self.label)
+        } else {
+            format!("row {}: {why}, so its copy is without it", self.label)
+        }
+    }
+
+    /// The design's parameters with the row's values set (mitcad#5454: a
+    /// stepped pattern's copy's values are set on them).
+    pub(crate) fn params(&self) -> &Parameters {
+        &self.params
+    }
+
+    /// The parameters whose values the row changed.
+    pub(crate) fn changed(&self) -> &BTreeSet<ParamId> {
+        &self.changed
+    }
+
+    /// The row or copy as a message starts with it: `row 3 (M5)`, `copy 4`.
+    fn named(&self) -> String {
+        let noun = if self.copy { "copy" } else { "row" };
+        format!("{noun} {}", self.label)
     }
 }
 
@@ -671,7 +699,7 @@ pub(crate) fn row_tool<K: Kernel>(
     adopt(ctx, reads);
     ctx.unpack_time += unpack;
     for warning in warnings {
-        ctx.warn(format!("row {}: {warning}", row.label));
+        ctx.warn(format!("{}: {warning}", row.named()));
     }
     if tool.is_none() {
         warn_kept_sizes(ctx, row, entry);
@@ -692,8 +720,13 @@ pub(crate) fn warn_kept_sizes<K: Kernel>(
     let uses = references.params.iter().any(|p| row.changed.contains(p))
         || references.features.iter().any(|f| row.redone.contains(f));
     if uses {
+        let values = if row.copy {
+            "stepped values"
+        } else {
+            "a row's values"
+        };
         ctx.warn(format!(
-            "{} cannot be built again with a row's values: its copies keep its own sizes",
+            "{} cannot be built again with {values}: its copies keep its own sizes",
             entry.name
         ));
     }
@@ -702,7 +735,7 @@ pub(crate) fn warn_kept_sizes<K: Kernel>(
 /// The sketches whose profiles the features take (those of the features
 /// of patterns among them too), in timeline order: a row's values solve
 /// them again.
-fn sketches_of<K: Kernel>(
+pub(crate) fn sketches_of<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     objects: &PatternObjects,
 ) -> Vec<Arc<FeatureEntry>> {
@@ -771,6 +804,44 @@ fn row_values<K: Kernel>(
         };
         changed.extend(set.map_err(|e| format!("{name}: {e}"))?);
     }
+    solved_values(ctx, label, false, params, changed, sketches)
+}
+
+/// The values of a pattern's copy that steps parameters (mitcad#5440):
+/// `params` the design's with the stepped values set (`changed` the
+/// parameters that changed with them), the sketches that use a changed
+/// parameter solved again. Messages name it `copy <label>`.
+pub(crate) fn copy_values<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    label: &str,
+    params: Parameters,
+    changed: BTreeSet<ParamId>,
+    sketches: &[Arc<FeatureEntry>],
+) -> Result<RowValues, String> {
+    solved_values(ctx, label.to_owned(), true, params, changed, sketches)
+}
+
+/// A table pattern's values of a pattern's copies by element number
+/// (mitcad#5440): no feature left out of any copy.
+pub(crate) fn stepped_rows(values: BTreeMap<u32, RowValues>) -> Rows {
+    Rows {
+        values,
+        left_out: BTreeMap::new(),
+        nowhere: BTreeSet::new(),
+    }
+}
+
+/// A row's or a copy's values: the sketches that use a changed parameter
+/// solved again with `params`.
+fn solved_values<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    label: String,
+    copy: bool,
+    params: Parameters,
+    changed: BTreeSet<ParamId>,
+    sketches: &[Arc<FeatureEntry>],
+) -> Result<RowValues, String> {
+    let named = if copy { "copy" } else { "row" };
     let mut map: Option<BTreeMap<FeatureUid, Versioned<Arc<SketchOutput>>>> = None;
     let mut redone = BTreeSet::new();
     for entry in sketches {
@@ -796,7 +867,7 @@ fn row_values<K: Kernel>(
         adopt(ctx, reads);
         ctx.unpack_time += unpack;
         for warning in warnings {
-            ctx.warn(format!("row {label}: {}: {warning}", entry.name));
+            ctx.warn(format!("{named} {label}: {}: {warning}", entry.name));
         }
         let output = result
             .map_err(|e| format!("{}: {e}", entry.name))?
@@ -814,6 +885,7 @@ fn row_values<K: Kernel>(
     }
     Ok(RowValues {
         label,
+        copy,
         params,
         sketches: map,
         changed,

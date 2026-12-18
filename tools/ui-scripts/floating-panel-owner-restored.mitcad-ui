@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The floated panels owned by the main window as the window system holds
+# them (mitcad#4368, after mitcad#4326; GitHub mitcad/Mitcad#1488), the
+# start after floating-panel-owner-float.mitcad-ui, Docked: the kept
+# arrangement restores the Browser, the Command panel and the Timeline
+# floating (restored before the main window has a native window, owned once
+# it has one). Each panel's native window is owned by the main window's,
+# out of the task bar, and a normal window (expect-dock-owned). The script
+# then waits for the file ${MITCAD_PANEL_OWNER_READ}/restored: the Linux
+# runner makes it once it has read the same windows again with xprop, the
+# Windows runner before the start.
+# Run by tools/ui-floating-panel-owner-test.sh (Linux) and
+# tools/ui-windows-floating-panel-owner-test.ps1 (Windows).
+expect-ever '^Dock state restored: ' 20
+expect-ever 'View area' 30
+wait-idle
+sleep 500
+wait-idle
+
+expect-dock-area browserDock floating
+expect-dock-area commandDock floating
+expect-dock-area timelineDock floating
+expect-dock browserDock shown
+expect-dock commandDock shown
+expect-dock timelineDock shown
+
+# Each one's native window as the window system holds it.
+expect-dock-owned browserDock
+expect-dock-owned commandDock
+expect-dock-owned timelineDock
+expect-file '${MITCAD_PANEL_OWNER_READ}/restored' 30
+expect-never 'TestDriver: FAIL'

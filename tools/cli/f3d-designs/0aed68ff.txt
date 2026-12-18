@@ -2,8 +2,8 @@
 # An enclosure of two halves round a circuit board and a plug for the lid,
 # another version of 66684457's design (112 items, three components of its
 # own, two designs referred to; mitcad#5059, the twenty-second link of the
-# other fallback chain). Out of the test while one of its items falls back
-# (mitcad#2739, mitcad#5064); it returns with port patch 5029 and
+# other fallback chain). It was out of the test while one of its items fell
+# back (mitcad#2739, mitcad#5064); it is back with port patch 5029 and
 # mitcad#5083, which import it whole and name what is left.
 # The lid's Extrude6 (#27) joins a post up to the top face of a switch the
 # board places twice, as 66684457's #27 does (mitcad#4996: linked through
@@ -18,7 +18,25 @@
 # (`curves::closed_apart`, mitcad#5059); its selection is inferred.
 # Fillet7 (#77), a 2.5 mm rounding along two pocket corners of 2 mm radius
 # above two small caps, is 66684457's #75 with a longer cap: the port's
-# blend fails on the file's own state (kernel work, port patch 5029).
+# blend failed on the file's own state; port patch 5029 runs the rounding
+# on straight past each cap, and the design is back in the test
+# (mitcad#5083). The file stores the rounding over each cap as two faces
+# (13.69 and 4.31 mm²), the replay as one, within 0.0003 mm.
+# The caps (Extrude19, #76): each loop names an arc the sketch drew again
+# when the strip was lengthened, and its wall line in two pieces; the one
+# curve of the sketch across the loop's gap stands in for the arc, and the
+# selection is read (`profiles::remade`, mitcad#5083).
+# The lid's last rounding, Fillet8 (#108, 1 mm along the inside corners of
+# its top), runs past two posts of 1 mm radius that Combine1 (#105) leaves
+# hanging from the top 0.5 mm from the lid's long side, inside the
+# rounding's band. The file runs the rounding on straight, cut by the
+# posts (one face of 79.25 mm²). The kernel walked round each post's foot
+# in two corner patches, the top kept 0.134 mm off the file's rounding
+# there (1 − cos 30° of its radius), the same on the file's own state.
+# Port patch 5126 runs it on straight, cut by the posts (mitcad#5126): on
+# the file's state the result is the file's (164 faces, the symmetric
+# difference 0.0000 mm³); the lid then has Fillet7's two faces fewer, the
+# file's own splits.
 # The inserts, rigid groups and occurrences (#0 to #3, #5, #6, #82) have no
 # geometry. The plug's suppressed Fillet1 (#93) is skipped: its edges are
 # not on the model as it is now (mitcad#5127). Each of its four 0.4 mm
@@ -34,7 +52,12 @@
 # over the bumps. Resolving the names cannot help: one of each edge's two
 # faces does not exist.
 # The inputs of #4, #35, #37, #55 and #94 were inferred in a run of
-# 8.12.2026, #33's selection since mitcad#5059.
+# 8.12.2026, #33's selection since mitcad#5059. The plug's Extrude3 (#97),
+# suppressed in the file, is an extrusion of a sketch edited after it:
+# four records of each loop name curves the sketch no longer has, and two
+# of its lines are cut otherwise than the file counts; its loops, closed
+# with lines, select the two regions (40 and 77 mm²) the file's own
+# record of its profiles gives, inferred.
 parametric: #4,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#83,#84,#85,#86,#87,#88,#89,#90,#91,#92,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111
-inferred: #4,#33,#35,#37,#55,#94
-out of the test: item #77 falls back until port patch 5029 (mitcad#5029, mitcad#5083)
+inferred: #4,#33,#35,#37,#55,#94,#97
+check time: 41

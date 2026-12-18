@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Copy and Paste of bodies between designs (mitcad#4094, see
-//! `commands.md`, "Copy and Paste of bodies between designs"): the query
+//! `reference/solid-features.md`, "copy_bodies" and "paste_bodies"): the query
 //! `copy_bodies`, answered by `Document::copy_bodies`, and the command
 //! `paste_bodies`, run by `Document::paste_bodies`.
 

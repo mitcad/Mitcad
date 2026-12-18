@@ -377,49 +377,93 @@ pub fn spot_depth(tool: &CamTool, diameter: f64) -> Option<f64> {
     (diameter > tip + EPS).then(|| (diameter - tip) / 2.0 / half.tan())
 }
 
+/// The flute length a spotting tool needs for a spot of `diameter` whose
+/// top is `above` under the stock top (mitcad#5406): Generate measures a
+/// Spot's depth from its Top, the stock top when not set, so the stock
+/// over the holes counts with the cone.
+pub fn spot_flute_needed(tool: &CamTool, diameter: f64, above: f64) -> Option<f64> {
+    spot_depth(tool, diameter).map(|depth| depth + above.max(0.0))
+}
+
 /// Make Hole Operations' spot tool (HR2, user 2026-12-14): the tool that
 /// spots every hole to `diameter` to start its drill. A tool at hand
 /// first (this setup's, the machine's, the crib's), and of those a spot
 /// drill before a chamfer mill; then the libraries' the same way. Of
 /// several, the place's order, then the smallest. Its tip must be under
-/// the spot and its body over it.
-pub fn spot_pick(places: &[Place], search: &ToolSearch, diameter: f64) -> Value {
+/// the spot and its body over it, and its flutes must reach from the
+/// stock top to the spot's bottom, the holes' top being `above` under
+/// the stock top (mitcad#5406): a tool too short is passed over (`short`,
+/// named in the message), and without another one `make` says the flute
+/// length a spot drill made for it needs.
+pub fn spot_pick(places: &[Place], search: &ToolSearch, diameter: f64, above: f64) -> Value {
+    let above = above.max(0.0);
     let at_hand = |p: &Place| matches!(p.key.as_str(), "setup" | "machine" | "crib");
     let spot = |t: &CamTool| matches!(t.shape, ToolKind::SpotDrill { .. });
     let fits = |t: &CamTool| {
         spot_cone(t).is_some_and(|(_, tip)| tip < diameter - EPS) && t.diameter > diameter - EPS
     };
-    let mut best: Option<Found> = None;
-    for (rank, p) in places
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| !search.skip.contains(&p.key))
-    {
-        for t in p.tools.iter().filter(|t| fits(&t.tool)) {
-            let f = Found {
-                place: p,
-                rank,
-                tool: t,
-            };
-            let better = match &best {
-                None => true,
-                Some(b) => {
-                    let key = |x: &Found| (!at_hand(x.place), !spot(&x.tool.tool), x.rank);
-                    let (fk, bk) = (key(&f), key(b));
-                    if fk != bk {
-                        fk < bk
-                    } else {
-                        f.tool.tool.diameter < b.tool.tool.diameter - EPS
+    let need = |t: &CamTool| spot_flute_needed(t, diameter, above).unwrap_or(above);
+    let long = |t: &CamTool| t.flute_length + EPS >= need(t);
+    let key = |x: &Found| (!at_hand(x.place), !spot(&x.tool.tool), x.rank);
+    // The best of the fitting tools long enough (`long`) or too short.
+    let best_of = |long_enough: bool| -> Option<Found> {
+        let mut best: Option<Found> = None;
+        for (rank, p) in places
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !search.skip.contains(&p.key))
+        {
+            for t in p
+                .tools
+                .iter()
+                .filter(|t| fits(&t.tool) && long(&t.tool) == long_enough)
+            {
+                let f = Found {
+                    place: p,
+                    rank,
+                    tool: t,
+                };
+                let better = match &best {
+                    None => true,
+                    Some(b) => {
+                        let (fk, bk) = (key(&f), key(b));
+                        if fk != bk {
+                            fk < bk
+                        } else {
+                            f.tool.tool.diameter < b.tool.tool.diameter - EPS
+                        }
                     }
+                };
+                if better {
+                    best = Some(f);
                 }
-            };
-            if better {
-                best = Some(f);
             }
         }
-    }
+        best
+    };
+    let best = best_of(true);
+    let short = best_of(false);
     let dw = number_words(diameter);
-    match best {
+    // Why a tool too short is passed over, in words.
+    let short_words = |f: &Found| {
+        if above > EPS {
+            format!(
+                "{} has {} mm of flute, the spot needs {} mm from the stock top, {} mm over the holes' top.",
+                where_words(f),
+                number_words(f.tool.tool.flute_length),
+                number_words(need(&f.tool.tool)),
+                number_words(above)
+            )
+        } else {
+            format!(
+                "{} has {} mm of flute, the spot needs {} mm.",
+                where_words(f),
+                number_words(f.tool.tool.flute_length),
+                number_words(need(&f.tool.tool))
+            )
+        }
+    };
+    let mut answer = match &best {
         Some(f) => {
             let depth = spot_depth(&f.tool.tool, diameter).unwrap_or(0.0);
             let kind = if spot(&f.tool.tool) {
@@ -427,25 +471,52 @@ pub fn spot_pick(places: &[Place], search: &ToolSearch, diameter: f64) -> Value 
             } else {
                 "chamfer mill"
             };
+            let mut words = format!(
+                "{} Ø{} {kind} spots every hole to Ø{dw} ({} mm deep).",
+                where_words(f),
+                number_words(f.tool.tool.diameter),
+                number_words(depth)
+            );
+            // A tool too short that would have come first: said why not.
+            if let Some(s) = &short {
+                let (sk, bk) = (key(s), key(f));
+                if sk < bk || (sk == bk && s.tool.tool.diameter < f.tool.tool.diameter - EPS) {
+                    words.push_str(&format!(" Not {}: {}", where_words(s), short_words(s)));
+                }
+            }
             json!({
-                "pick": found_json(&f, depth),
+                "pick": found_json(f, need(&f.tool.tool)),
                 "diameter": diameter,
                 "depth": (depth * 1000.0).round() / 1000.0,
-                "message": format!(
-                    "{} Ø{} {kind} spots every hole to Ø{dw} ({} mm deep).",
-                    where_words(&f),
-                    number_words(f.tool.tool.diameter),
-                    number_words(depth)
-                ),
+                "message": words,
             })
         }
-        None => json!({
-            "diameter": diameter,
-            "message": format!(
-                "No spot drill or chamfer mill for a Ø{dw} spot in the places searched: the spotting is made without a tool."
-            ),
-        }),
+        None => {
+            let words = match &short {
+                Some(s) => format!(
+                    "No spot drill or chamfer mill with flutes long enough for a Ø{dw} spot: {}",
+                    short_words(s)
+                ),
+                None => format!(
+                    "No spot drill or chamfer mill for a Ø{dw} spot in the places searched: the spotting is made without a tool."
+                ),
+            };
+            // A 90° spot drill's cone is half the spot deep.
+            let needed = above + diameter / 2.0;
+            json!({
+                "diameter": diameter,
+                "message": words,
+                "make": {"flute_length": (needed * 10.0).ceil() / 10.0},
+            })
+        }
+    };
+    if let Some(s) = &short {
+        answer["short"] = found_json(s, need(&s.tool.tool));
     }
+    if above > EPS {
+        answer["stock_above"] = json!((above * 1000.0).round() / 1000.0);
+    }
+    answer
 }
 /// The `cam_hole_plan` query's asks (Make Hole Operations…, HR2): the
 /// diameters taken (a Drill panel's Diameter Range), HR1's search, Spot +
@@ -736,6 +807,58 @@ mod tests {
             "{a}"
         );
         assert_eq!(a["message"], words);
+    }
+
+    fn spot_drill(number: u32, d: f64, flutes: f64) -> PlaceTool {
+        let tool: CamTool = serde_json::from_value(json!({
+            "number": number,
+            "name": format!("{d} spot drill"),
+            "shape": {"kind": "spot_drill", "point_angle": 90.0},
+            "diameter": d,
+            "flute_length": flutes,
+            "length": flutes + 20.0,
+        }))
+        .unwrap();
+        PlaceTool {
+            tool,
+            library_tool: None,
+        }
+    }
+
+    /// mitcad#5406: a spot's flutes reach from the stock top, `above` the
+    /// holes' top; a tool at hand too short is passed over and named.
+    #[test]
+    fn a_spot_tool_reaches_from_the_stock_top() {
+        let places = vec![
+            place("machine", vec![spot_drill(4, 6.0, 3.0)]),
+            place("user/shop", vec![spot_drill(1, 8.0, 6.0)]),
+        ];
+        // Flush with the stock top: the cone's 2.5 mm, as before.
+        let a = spot_pick(&places, &ToolSearch::default(), 5.0, 0.0);
+        assert_eq!(a["pick"]["number"], 4, "{a}");
+        assert_eq!(a["pick"]["flute_needed"], 2.5, "{a}");
+        assert!(a.get("short").is_none() && a.get("stock_above").is_none());
+        // 1 mm under it: 3.5 mm, the library's spot drill.
+        let a = spot_pick(&places, &ToolSearch::default(), 5.0, 1.0);
+        assert_eq!(a["pick"]["from"], "user/shop", "{a}");
+        assert_eq!(a["pick"]["flute_needed"], 3.5, "{a}");
+        assert_eq!(a["depth"], 2.5, "{a}");
+        assert_eq!(a["short"]["number"], 4, "{a}");
+        assert_eq!(a["stock_above"], 1.0, "{a}");
+        assert!(
+            a["message"].as_str().unwrap().ends_with(
+                " Not T4: T4 has 3 mm of flute, the spot needs 3.5 mm from the stock top, 1 mm over the holes' top."
+            ),
+            "{a}"
+        );
+        // None long enough: no pick, the flutes one made needs.
+        let a = spot_pick(&places[..1], &ToolSearch::default(), 5.0, 1.0);
+        assert!(a.get("pick").is_none(), "{a}");
+        assert_eq!(a["make"]["flute_length"], 3.5, "{a}");
+        assert_eq!(
+            a["message"],
+            "No spot drill or chamfer mill with flutes long enough for a Ø5 spot: T4 has 3 mm of flute, the spot needs 3.5 mm from the stock top, 1 mm over the holes' top."
+        );
     }
 
     #[test]

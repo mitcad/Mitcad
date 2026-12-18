@@ -2,7 +2,7 @@
 #pragma once
 
 // Minimum Distance (mitcad#2519, app/COMMANDS.md "Minimum Distance"): the
-// analysis' definition, the model's `minimum_distance` query (commands.md,
+// analysis' definition, the model's `minimum_distance` query (reference/construction-measure.md,
 // "Minimum distance") and its answer in words, in the log's line and as
 // what the view draws (the Print Analysis overlay's line between the
 // closest points with its value, PrintAnalysis.hpp). Plain Qt: the command
@@ -23,7 +23,7 @@
 
 namespace mitcad {
 
-// A selection's items as the analysis' picks (commands.md, "Minimum
+// A selection's items as the analysis' picks (reference/construction-measure.md, "Minimum
 // distance"): a body {"body", "occurrence"}, a face, edge or vertex with
 // its body ({"body", "face"}, ...), a component as the occurrence it was
 // picked through ({"occurrence"} alone: every body in it); the occurrence
@@ -34,7 +34,7 @@ QJsonArray distancePicks(const Selection& items);
 // component's uid (InspectCommands.cpp).
 SelectionItem distancePickItem(const QJsonObject& pick);
 
-// The definition (commands.md, "Analyses"): {"type": "minimum_distance",
+// The definition (reference/construction-measure.md, "Analyses"): {"type": "minimum_distance",
 // "first", "second", "clearance" (mm, when one is given)}.
 QJsonObject minimumDistanceDef(const QJsonArray& first, const QJsonArray& second, std::optional<double> clearance);
 // A definition's clearance, when it has one greater than zero.

@@ -13,6 +13,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDialog>
@@ -194,7 +195,7 @@ void CamInsertPicture::paintEvent(QPaintEvent* /*event*/) {
 
 namespace {
 
-QString tr(const char* text) { return CamMachinesDialog::tr(text); }
+QString tr(const char* text) { return QCoreApplication::translate("mitcad", text); }
 
 // The milling kinds, in the order the Kind list shows them.
 const QStringList& millingKinds() {

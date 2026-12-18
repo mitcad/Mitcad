@@ -231,7 +231,9 @@ model.
   nothing points to it, and readers find the sections by the locators.
 - **The header variables:** every variable of chapter 9 for R2000, with
   the defaults of a metric drawing (ISO dimension values, `LUNITS` 2,
-  `LUPREC` 4), `INSUNITS` and `MEASUREMENT` from the drawing's units, the
+  `LUPREC` 4), `INSUNITS` and `MEASUREMENT` from the drawing's units, line
+  weights shown (`LWDISPLAY` on, so the layers' weights show when the file
+  is opened, mitcad#5403), the
   extents of what it holds, the paper as the limits, the creation and
   update dates, the handles of the tables, dictionaries, blocks and line
   types below, and identifiers made from the drawing's content and date.
@@ -240,12 +242,18 @@ model.
   viewport entity headers); layer `0` and the drawing's layers (a layer
   that is off has its colour negated and the 2 bit of its flags set, which
   the specification calls "on" but drawings leave clear on layers that
-  are on); the text style `Standard` (font `txt`) and, for texts with Hangul, kana
+  are on; each layer's line weight, the nearest standard weight of
+  `Layer::lineweight`, as its index in the flags' bits `0x03E0`, the
+  default index 31 only for a layer without one, and a pointer to its line
+  type, mitcad#5403); the text style `Standard` (font `txt`) and, for texts with Hangul, kana
   or other full-width characters, a style with a TrueType font of their
   script (`Korean`: `malgun.ttf`, `Japanese`: `msgothic.ttc`, `Chinese`:
   `simsun.ttc`; `mitcad_dxf::TextStyle`, mitcad#4020), the DXF export's
   choice; the line types
-  `ByBlock`, `ByLayer`, `Continuous`; the application `ACAD`; the
+  `ByBlock`, `ByLayer`, `Continuous` and the drawing's own
+  (`Drawing::linetypes`: the drawing export's `DASHED`, `CHAIN`,
+  `PHANTOM`), each with its dashes as plain dashes, as the DXF writer
+  writes them (mitcad#5403); the application `ACAD`; the
   dimension style `Standard`; the viewport `*Active` showing the whole
   drawing; the named objects dictionary with `ACAD_GROUP`, `ACAD_LAYOUT`
   (`Model`, `Layout1`), `ACAD_MLINESTYLE` (`Standard`),
@@ -270,8 +278,13 @@ model.
 
 The reader decodes `LINE`, `ARC`, `CIRCLE`, `POINT`, `ELLIPSE` and `TEXT`
 (`objects::EntityData`; one that does not read stays undecoded, as other
-2D entities), and `flat::drawing` gives a drawing's model space back as a
-`mitcad_dxf::Drawing`: the tests read what the writer writes. The import
+2D entities), a layer's line weight (R2000 on, from its flags) and line
+type handle (`objects::Layer`), the line types with their dashes
+(`objects::LineType`; one that does not read stays an object of its own)
+and `$LWDISPLAY` (`HeaderVars::lwdisplay`, mitcad#5403), and
+`flat::drawing` gives a drawing's model space back as a
+`mitcad_dxf::Drawing` with its layers' weights and line types and its own
+line types: the tests read what the writer writes. The import
 leaves 2D entities out as before. `flat::sheet_drawing` (mitcad#3855,
 Import Template…) gives the paper space's entities when it has any, else
 the model space's, and counts the entities of that space it leaves out
@@ -286,7 +299,9 @@ words them.
   (one off), the entities' links, the geometry exactly and the texts with
   their characters; the file header's CRC, each object's CRC, the free
   space record, the template record and the preview; an empty drawing;
-  invalid geometry refused.
+  invalid geometry refused; the layers' line weights and line types and
+  the drawing's own line types with their dashes, line weights shown
+  (`layers_keep_their_line_weights_and_line_types`, mitcad#5403).
 - `core.dwg`: the bit codes (the specification's examples), the CRCs, both
   compressions, the object map and the data storage round trips, and a
   test drawing (`testfile`: a small truss of blocks, solids in both forms,

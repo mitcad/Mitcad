@@ -113,7 +113,12 @@ private:
 // process), "3D mouse: button <n> runs <command>" (debug;
 // "3D mouse: button <n> has no command"), "3D mouse axes: tx …, ty …, tz …,
 // rx …, ry …, rz …; strongest <axis>: in Object mode the model …" (debug,
-// when the cap comes to rest; mitcad#1720), "3D mouse: rotation locked"
+// when the cap comes to rest; mitcad#1720) and after it "3D mouse axes at
+// once: up to <n> sent, <n> moved the view" (debug, mitcad#5095),
+// "3D mouse: the device's axes came one at a time in 2 motions along
+// several axes; its driver may keep only the axis moved most (its
+// Dominant setting)" and "3D mouse: the device's axes came several at
+// once again" (mitcad#5095), "3D mouse: rotation locked"
 // and "3D mouse: rotation unlocked" (debug, Lock Rotation; " in the
 // sketch" in a sketch), "3D mouse: button <n> runs <command> by default"
 // (a device's known labeled keys; mitcad#1910, mitcad#2642), "3D mouse:
@@ -298,6 +303,13 @@ private:
   SpaceMouseMemory m_navigateMemory;
   QTimer* m_navigateTimer = nullptr;
   bool m_moving = false;
+  // Whether the device's driver keeps only the axis moved most
+  // (mitcad#5095), read from the device's own motions: every frame of the
+  // motion being logged came from the device (not the test driver's or
+  // another program's input), and the evidence of the motions so far,
+  // afresh for each device that connects.
+  bool m_motionFromDevice = true;
+  SpaceMouseOneAxisEvidence m_oneAxis;
 };
 
 } // namespace mitcad

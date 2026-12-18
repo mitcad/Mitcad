@@ -13,8 +13,8 @@
 # publication's Open fetches it into the cache of Community parts and opens
 # it read-only, an edit refused with Copy to My Projects offered; opened
 # again from the cache; Open Project… lists Browse Community… while on and
-# not once signed out. Then the cache holds the part, and Ada has no copy
-# opened as a project.
+# not once signed out. Then the cache holds the part, and the service has
+# the projects it had before and no fork (mitcad#2983).
 # Usage: tools/ui-start-community-open-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -41,6 +41,12 @@ done
 [ -s "$WORK/address" ] || { cat "$WORK/server.log"; ui_fail "the stand-in service did not start"; }
 SERVICE=$(cat "$WORK/address")
 echo "ok   the stand-in service at $SERVICE"
+# The service's projects, every account's, as its state lists them.
+service_projects() {
+  curl -s -X POST "$SERVICE/fake/state" | python3 -I -c 'import json, sys; print("\n".join(sorted(json.load(sys.stdin)["projects"])))'
+}
+projects=$(service_projects)
+[ -n "$projects" ] || ui_fail "the stand-in service lists no projects"
 
 export MITCAD_START_PAGE=1 MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
@@ -76,6 +82,11 @@ if grep -qE 'Cloud community: (copying|copied)' "$UI_LOG"; then
   ui_fail 'Open made a copy in the projects'
 fi
 echo "ok   nothing copied into the projects"
+[ "$(service_projects)" = "$projects" ] || ui_fail "Open changed the projects in MitCad Cloud: $(service_projects)"
+echo "ok   no project added to the account"
+forks=$(curl -s -X POST "$SERVICE/fake/community" | python3 -I -c 'import json, sys; c = json.load(sys.stdin); print(len(c["forks"]), c["opens"])')
+[ "$forks" = "0 1" ] || ui_fail "forks and opens: $forks, expected 0 1"
+echo "ok   opened once from the service, without a fork"
 if grep -qE 'refresh_token|access_token|Bearer ' "$UI_LOG"; then
   ui_fail 'a token is in the log'
 fi

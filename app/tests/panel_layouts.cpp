@@ -505,6 +505,12 @@ void tagTests(const QString& folder) {
   CHECK(!savedDesignTabColor(settings, path).isValid());
   saveDesignTabColor(settings, QString(), custom);
   CHECK(settings.allKeys().isEmpty());
+
+  // A window's title naming its design (mitcad#5185): the floated panels'
+  // separator, its own title alone without a name.
+  CHECK(designCueTitle(text("Parameters"), text("Bracket")) == QStringLiteral("Parameters — Bracket"));
+  CHECK(designCueTitle(text("Browser"), text("Untitled 2")) == QStringLiteral("Browser — Untitled 2"));
+  CHECK(designCueTitle(text("Parameters"), QString()) == text("Parameters"));
 }
 
 QImage renderTitle(QWidget& title) {

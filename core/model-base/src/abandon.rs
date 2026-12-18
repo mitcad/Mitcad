@@ -135,14 +135,40 @@ fn setting(value: &AtomicU64, variable: &str, default: Duration) -> Option<Durat
 /// How long a kernel call run by [`abandonable`] may take before it is given
 /// up and fails with [`time_limit_message`]; None for no limit. From
 /// [`TIME_LIMIT_VARIABLE`] (seconds, 0 for none), else
-/// [`DEFAULT_TIME_LIMIT`], unless [`set_kernel_time_limit`] set it. On the
+/// [`default_time_limit`], unless [`set_kernel_time_limit`] set it. On the
 /// wall clock: a hard limit a person can count on, far above what a call
 /// that returns takes on a busy machine too.
 pub fn kernel_time_limit() -> Option<Duration> {
     THREAD_SETTINGS.with(|s| s.get()).map_or_else(
-        || setting(&LIMIT_MS, TIME_LIMIT_VARIABLE, DEFAULT_TIME_LIMIT),
+        || setting(&LIMIT_MS, TIME_LIMIT_VARIABLE, default_time_limit()),
         |(limit, _)| limit,
     )
+}
+
+/// The kernel's time limit when [`TIME_LIMIT_VARIABLE`] sets none:
+/// [`DEFAULT_TIME_LIMIT`] times [`test_time_scale`]. A limit set by
+/// [`TIME_LIMIT_VARIABLE`] or [`set_kernel_time_limit`] stays as set.
+pub fn default_time_limit() -> Duration {
+    DEFAULT_TIME_LIMIT * test_time_scale()
+}
+
+/// The time scale of a slower machine's tests (`MITCAD_TEST_TIME_SCALE`,
+/// mitcad#2683) of this process's environment: [`test_time_scale_of`] its
+/// value. On the product's own time limits that a test on a slower machine
+/// would otherwise run into on the machine's speed alone (the kernel's
+/// default time limit, the `.f3d` import's item time): an operation that
+/// takes 120 s on the usual machines and 320 s there is not given up at
+/// 300 s. A user's environment never has the variable: 1.
+pub fn test_time_scale() -> u32 {
+    test_time_scale_of(std::env::var(mitcad_test_time::VARIABLE).ok().as_deref())
+}
+
+/// The factor a value of `MITCAD_TEST_TIME_SCALE` gives the product's
+/// limits: parsed as the tests parse it (`mitcad_test_time::parse`), 1 for
+/// none, and 1 for a value the tests' helper refuses (the tests fail on
+/// that value themselves; the product never stops on it).
+pub fn test_time_scale_of(value: Option<&str>) -> u32 {
+    mitcad_test_time::parse(value).unwrap_or(1)
 }
 
 /// Milliseconds of a setting, 0 for none.
@@ -1177,5 +1203,23 @@ mod tests {
             "{took:?}"
         );
         assert!(calls.is_empty(), "a call given up leaves");
+    }
+
+    /// The default time limit takes a slower machine's test time scale
+    /// (mitcad#2683): none or empty is 1 (a user's environment), 3 is 3,
+    /// and a value the tests' helper refuses is 1, never a panic.
+    #[test]
+    fn the_default_time_limit_takes_the_test_time_scale() {
+        assert_eq!(test_time_scale_of(None), 1);
+        assert_eq!(test_time_scale_of(Some("")), 1);
+        assert_eq!(test_time_scale_of(Some("1")), 1);
+        assert_eq!(test_time_scale_of(Some("3")), 3);
+        assert_eq!(test_time_scale_of(Some("100")), 100);
+        for refused in ["0", "101", "03", "-3", " 3", "1.5", "three"] {
+            assert_eq!(test_time_scale_of(Some(refused)), 1, "{refused}");
+        }
+        let scale = test_time_scale_of(std::env::var(mitcad_test_time::VARIABLE).ok().as_deref());
+        assert_eq!(test_time_scale(), scale);
+        assert_eq!(default_time_limit(), DEFAULT_TIME_LIMIT * scale);
     }
 }

@@ -73,6 +73,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <TopoDS_Shape.hxx>
@@ -182,6 +183,12 @@ struct BuildOptions {
   // iso line as their curve on the face, not healing's projection (set by
   // the builder for a body that is not valid otherwise, mitcad#2929).
   bool contact_isos = false;
+  // With `measure`: fill the report's box (BuildReport::bbox), OCCT's
+  // optimal box of every face. Its callers that keep only the report's
+  // volumes, area and validity leave it out (mitcad#5286: on a shell's
+  // inner faces made as offset surfaces the optimal box samples each
+  // face's whole parameter rectangle and refines it near its extremes).
+  bool box = true;
 };
 
 struct BuildReport {
@@ -223,6 +230,18 @@ struct BuildReport {
   // counted in the body's first build).
   int walked_curves = 0;
   std::vector<std::string> messages;
+  // What each step of the build took (seconds), in the steps' order: built,
+  // healed, oriented, checked, healed again, measured, boxed, checked again,
+  // those that ran (mitcad#5286: the imports' reports carry them, so that a
+  // slower build shows which step).
+  std::vector<std::pair<std::string, double>> steps;
+  // Where the build went, in words: each step's seconds (built, healed,
+  // checked, measured), the build before healing split into its curves,
+  // surfaces, rolling-ball blends walked and faces' loops walked, and the
+  // edges healing projects by surface kind (mitcad#4954). Kept whether the
+  // import's trace is on or not, so that a slow body names its slow step
+  // in every run; the trace prints it too.
+  std::string build_steps;
 };
 
 struct BuildResult {

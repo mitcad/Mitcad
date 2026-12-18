@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The middle of a free stretch of a side (mitcad#1401; `commands.md`,
+//! The middle of a free stretch of a side (mitcad#1401; `reference/build.md`,
 //! "BUILD: profile assemblies", *Middle of Gap*): the profiles standing on
 //! a side's slot split it into free stretches, each from the far face of
 //! the profile towards end A (or end A) to the near face of the one

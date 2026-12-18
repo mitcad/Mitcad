@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The Center of Mass marker (mitcad#1094; commands.md "Center of Mass"):
+//! The Center of Mass marker (mitcad#1094; reference/construction-measure.md "Center of Mass"):
 //! the `center_of_mass` query, the center of mass of the design's bodies
 //! as they are placed. A body counts once per occurrence that places it,
 //! at the occurrence's place in the design and with the material it has

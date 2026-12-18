@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Dense DXF drawings and a design with a long outline, each stage timed
+# (mitcad#4966; dense-dxf-timing-test.py): a generated drawing of 22571
+# polyline vertices inserted (Insert DXF, the sketch and profiles queries),
+# exactly its lines and arcs and 203 profiles; a generated design of a
+# 777-segment outline with two pockets: each pocket's depth edited, two new
+# sketches, a line and the top face's outline projected; with the reported
+# files under MITCAD_MITCAD_REPORTED the same on them. Every stage's time
+# is printed; each has a limit, the most a person waits for it. Timed
+# alone.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME cli.dense_dxf_timing
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dense-dxf-timing-test.py"
+            --cli "$<TARGET_FILE:mitcad-cli>"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/dense-dxf-timing")
+  set_tests_properties(cli.dense_dxf_timing PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
+    LABELS timing ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  if(WIN32)
+    set_property(TEST cli.dense_dxf_timing APPEND PROPERTY ENVIRONMENT_MODIFICATION
+      "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+  endif()
+endif()

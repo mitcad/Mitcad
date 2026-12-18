@@ -21,10 +21,12 @@ import unittest
 from xml.etree import ElementTree
 import zipfile
 
+import test_time_scale
+
 
 CLI = str(Path(sys.argv[1]).resolve())
 WORK = Path(sys.argv[2]).resolve()
-TIMEOUT = 20
+TIMEOUT = test_time_scale.limit(20)
 PROTOCOL = "2025-11-25"
 TOOLS = {"document_create", "document_open", "document_list", "document_close",
          "model_command", "model_query", "document_save", "model_export", "model_reference",
@@ -233,11 +235,13 @@ def make_private(path, directory):
 class Session:
     """Reader thread gives pipe reads a timeout on Windows as well as Unix."""
 
-    def __init__(self, workspace, read_only=False, connect=False, env=None):
+    def __init__(self, workspace, read_only=False, connect=False, env=None, instance=None):
         self.stderr = tempfile.TemporaryFile(dir=workspace)
         # connect: the bridge to a window (mcp --connect) in place of the
-        # headless server.
+        # headless server; instance: to that one (--instance).
         args = [CLI, "mcp", "--connect"] if connect else [CLI, "mcp", "--workspace", str(workspace)]
+        if connect and instance:
+            args += ["--instance", instance]
         if read_only:
             args.append("--read-only")
         self.process = subprocess.Popen(args, stdin=subprocess.PIPE, env=env,
@@ -431,13 +435,17 @@ class FakeWindow:
     It answers initialize, subscriptions and every tool call (with its own
     instance id), and records each message it got. With refuse, it answers
     initialize with that error and closes the connection, as a window does
-    for an assistant disconnected there (mitcad#1289).
+    for an assistant disconnected there (mitcad#1289). While full is set,
+    it refuses each authentication as the listener does with all its client
+    slots taken (mitcad#5208).
     """
 
-    def __init__(self, discovery, instance, refuse=None):
+    def __init__(self, discovery, instance, refuse=None, full=False):
         self.instance = instance
         self.token = instance[0] * 64
         self.refuse = refuse
+        self.full = full
+        self.refused_full = 0
         self.messages = []
         self.errors = []
         self.connections = []
@@ -495,6 +503,12 @@ class FakeWindow:
             source = connection.makefile("rb")
             if json.loads(source.readline()) != {"mitcadAuth": self.token}:
                 raise AssertionError("Unexpected authentication frame")
+            if self.full:
+                with self.lock:
+                    self.refused_full += 1
+                connection.sendall(b'{"authenticated":false,"error":"too many clients"}\n')
+                connection.shutdown(socket.SHUT_RDWR)
+                return
             connection.sendall(b'{"authenticated":true}\n')
             for line in source:
                 message = json.loads(line)
@@ -646,6 +660,7 @@ class McpTest(unittest.TestCase):
             elapsed = time.monotonic() - started
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, b"")
+            # Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the two connect timeouts' 10 s.
             self.assertLess(elapsed, 9, "The discovery records were probed one after the other")
             self.assertNotIn(b"QSocketNotifier", result.stderr)
             self.assertEqual((live.connections(), first.connections(), second.connections()), (2, 1, 1))
@@ -777,6 +792,80 @@ class McpTest(unittest.TestCase):
                                  ["initialize", "notifications/initialized", "resources/subscribe"])
                 client.finish()
             self.assertFalse(refusing.errors + second.errors, refusing.errors + second.errors)
+
+    def test_a_full_window_is_told_as_full_not_as_not_running(self):
+        # mitcad#5208: a window whose 8 client slots are all taken refuses
+        # the probe "too many clients". It runs: the listing shows it as
+        # full, a bridge without --instance answers the calls with the
+        # words "too many assistants", never "MitCad is not running", and
+        # keeps looking until a place is free.
+        discovery, env = self.private_discovery()
+        too_many = "MitCad has too many assistants connected (8 at most)"
+        with FakeWindow(discovery, "a" * 32, full=True) as window:
+            listed = subprocess.run([CLI, "mcp", "--list-instances"], env=env,
+                                    capture_output=True, timeout=TIMEOUT)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            self.assertEqual([(item["instance"], item.get("full")) for item in json.loads(listed.stdout)["instances"]],
+                             [(window.instance, True)])
+            with Session(self.workspace, connect=True, env=env) as client:
+                info = client.initialize()
+                self.assertEqual(info["serverInfo"]["name"], "mitcad")
+                for _ in range(2):
+                    response = client.request("tools/call", {"name": "document_list", "arguments": {}})
+                    self.assertNotIn("error", response)
+                    result = response["result"]
+                    self.assertTrue(result["isError"], result)
+                    text = result["content"][0]["text"]
+                    self.assertIn(too_many, text)
+                    self.assertIn("assistant indicator", text)
+                    self.assertNotIn("not running", text)
+                    time.sleep(0.3)
+                client.stderr.seek(0)
+                said = client.stderr.read().decode("utf-8")
+                self.assertIn(too_many, said)
+                self.assertNotIn("not running", said)
+                # A place is free: the bridge that kept looking connects.
+                window.full = False
+                deadline = time.monotonic() + TIMEOUT
+                while True:
+                    result = client.request("tools/call", {"name": "document_list", "arguments": {}})["result"]
+                    if not result.get("isError"):
+                        self.assertEqual(result["structuredContent"], {"window": window.instance})
+                        break
+                    self.assertIn(too_many, result["content"][0]["text"])
+                    self.assertLess(time.monotonic(), deadline, "The bridge did not connect once a place was free")
+                    time.sleep(0.2)
+                self.assertEqual(window.methods()[:2], ["initialize", "notifications/initialized"])
+                client.finish()
+            self.assertGreater(window.refused_full, 0)
+        self.assertFalse(window.errors, window.errors)
+
+    def test_a_bridge_for_one_window_answers_its_client_when_the_window_is_full(self):
+        # mitcad#5208: with --instance (as the chat panel's agent and a
+        # command copied for one window start it) a full window's refusal
+        # answers the client's initialize as a JSON-RPC error in words,
+        # instead of the bridge closing during the client's handshake.
+        discovery, env = self.private_discovery()
+        with FakeWindow(discovery, "b" * 32, full=True) as window:
+            with Session(self.workspace, connect=True, env=env, instance=window.instance) as client:
+                response = client.request("initialize", {
+                    "protocolVersion": PROTOCOL, "capabilities": {},
+                    "clientInfo": {"name": "mitcad-integration-test", "version": "1"}})
+                self.assertNotIn("result", response)
+                self.assertEqual(response["error"]["code"], -32001)
+                message = response["error"]["message"]
+                self.assertIn("MitCad has too many assistants connected (8 at most)", message)
+                self.assertNotIn("not running", message)
+                # Every request gets the same answer; a notification none.
+                client.notify("notifications/initialized")
+                listed = client.request("tools/list")
+                self.assertEqual(listed["error"]["message"], message)
+                client.process.stdin.close()
+                self.assertEqual(client.process.wait(timeout=TIMEOUT), 1)
+                client.stderr.seek(0)
+                self.assertIn("too many assistants", client.stderr.read().decode("utf-8"))
+            self.assertEqual(window.methods(), [])
+        self.assertFalse(window.errors, window.errors)
 
     def test_connect_ends_after_a_request_with_an_unusable_id(self):
         # mitcad#1317: the window answers a request whose id is neither a
@@ -2397,11 +2486,13 @@ class McpTest(unittest.TestCase):
             brief = client.tool("model_reference", {"section": "Feature definitions"})
             self.assertTrue(brief["brief"])
             self.assertIn("extended: true", brief["note"])
-            long = client.tool("model_reference", {"section": "Feature definitions",
+            # A section longer than one part (mitcad#5291: Feature definitions
+            # is now a short hub; its entries are in the topic files).
+            long = client.tool("model_reference", {"section": "Import and export",
                                                    "extended": True})
             self.assertTrue(long["truncated"])
             self.assertLessEqual(len(long["text"].encode("utf-8")), 64 * 1024)
-            rest = client.tool("model_reference", {"section": "Feature definitions",
+            rest = client.tool("model_reference", {"section": "Import and export",
                                                    "offset": long["next_offset"],
                                                    "extended": True})
             self.assertTrue(rest["text"])

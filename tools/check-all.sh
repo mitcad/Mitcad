@@ -30,6 +30,7 @@
 #          [--corpus auto|always|never] [--corpus-tests N] [--corpus-jobs N]
 #          [--memory SIZE|auto] [--overlap auto|off] [--node-steps auto|off] [--fresh] [--only STEP,...]
 #          [--release-passed DIR --release-tag X.Y.Z-rcN [--all-geometry]]
+#          [--extra-slow | --only-extra-slow]
 #   --full          the full check, before a release build: --ctest all,
 #                   --corpus always, --ui all (--release is the same), and
 #                   at the end each fuzz target of core/fuzz for 60 s
@@ -109,6 +110,41 @@
 #                   tests run only with "all". --only ctest:<name> runs that
 #                   test whatever changed (with "ctest" also the others
 #                   that changed).
+#   --extra-slow, --only-extra-slow
+#                   the ctests labelled extra-slow (mitcad#5264), which
+#                   every check leaves out, scoped, --full, --fresh and a
+#                   release's alike (a scoped check that would run one by
+#                   its changed sources says so in one line, "left out:
+#                   extra-slow ..."): --extra-slow plans them as the other
+#                   tests (run when changed, every one with --full);
+#                   --only-extra-slow runs only them, whatever changed, and
+#                   without --only only the configure, build and ctest
+#                   steps. Both pass through to the test runner
+#                   (mitcad-testrun --extra-slow, --only-extra-slow), and
+#                   ctest -j without it gets -LE extra-slow or -L
+#                   extra-slow. --only ctest:<name> runs a named one too.
+#   --categories LIST
+#                   only the tests of these categories (mitcad#4909;
+#                   comma-separated: bundle, twice-daily), for the ctests
+#                   and the UI tests alike, before --ctest and --ui ask
+#                   their mode (so --ctest all --ui all --categories
+#                   twice-daily runs exactly that category). A test's
+#                   category is its line in tools/test-categories.tsv as
+#                   $MITCAD_TEST_CATEGORIES_REF (default origin/dev) has
+#                   it, never the checked tree's own (a branch does not
+#                   move its own test), or $MITCAD_TEST_CATEGORIES_FILE
+#                   (a tree without git); a test not in the file is in
+#                   "bundle", and without any file a run without
+#                   "bundle" is refused. A test of another category still runs when
+#                   it is named in --only or when the checked tree changes
+#                   its own files against that ref (a ctest: the files its
+#                   command names, its registration; a UI test: its script
+#                   and tools/ui-scripts/<name>.*). When the checked tree
+#                   changes tools/test-categories.tsv itself, every
+#                   category runs. The log says which file it read
+#                   ("== categories: ...") and what it left out. Not with
+#                   --full (the full and release checks run every
+#                   category); the corpus group has no category.
 #   --ctest-jobs N  the most ctests at once (default: the test runner
 #                   decides by memory and CPU; ctest -j without it: the
 #                   cores / 4).
@@ -608,6 +644,12 @@ ONLY=""
 RELEASE_PASSED=""
 RELEASE_TAG=""
 ALL_GEOMETRY=0
+# The ctests labelled extra-slow (mitcad#5264): leave (the default), add or
+# only (--extra-slow, --only-extra-slow).
+EXTRA_SLOW=leave
+EXTRA_SLOW_LABEL=extra-slow
+# The test categories that run (mitcad#4909, --categories): empty is every one.
+CATEGORIES=""
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case $1 in
@@ -631,6 +673,9 @@ while [ $# -gt 0 ]; do
     --release-passed) RELEASE_PASSED=$2; shift 2 ;;
     --release-tag) RELEASE_TAG=$2; shift 2 ;;
     --all-geometry) ALL_GEOMETRY=1; shift ;;
+    --extra-slow) EXTRA_SLOW=add; shift ;;
+    --only-extra-slow) EXTRA_SLOW=only; shift ;;
+    --categories) CATEGORIES=$2; shift 2 ;;
     -h | --help) sed -n '3,/^set -uo/{/^set -uo/d;s/^# \{0,1\}//;p}' "$SELF"; exit 0 ;;
     *) echo "unknown option $1 (--help)" >&2; exit 2 ;;
   esac
@@ -643,10 +688,20 @@ case $OVERLAP in auto | off) ;; *) echo "--overlap auto or off" >&2; exit 2 ;; e
 case $QUEUE_MODE in auto | off) ;; *) echo "--queue auto or off" >&2; exit 2 ;; esac
 case $NODE_STEPS_MODE in auto | off) ;; *) echo "--node-steps auto or off" >&2; exit 2 ;; esac
 [[ $UI_RETRY_JOBS =~ ^[1-9][0-9]*$ ]] || { echo "--ui-retry-jobs a number of at least 1" >&2; exit 2; }
+if [ -n "$CATEGORIES" ]; then
+  [[ ,$CATEGORIES, =~ ^,((bundle|twice-daily),)+$ ]] ||
+    { echo "--categories a comma-separated list of bundle, twice-daily" >&2; exit 2; }
+  [ "$FULL" = 0 ] || { echo "--categories is not for --full: the full and release checks run every category" >&2; exit 2; }
+fi
 if [ "$FULL" = 1 ]; then
   CTEST=all
   CORPUS=always
   UI=all
+fi
+# Only the extra-slow ctests (mitcad#5264): without --only, the steps that
+# build them and the ctest step.
+if [ "$EXTRA_SLOW" = only ] && [ -z "$ONLY" ]; then
+  ONLY=configure,build,ctest
 fi
 # The test runner's arguments of a release gate's ctest step.
 RELEASE_ARGS=()
@@ -925,6 +980,86 @@ if [ -f "$HISTORY" ]; then
 fi
 printf 'step\tseconds\tresult\n' > "$TIMINGS"
 
+# The test categories (--categories, mitcad#4909): the categories file of
+# $MITCAD_TEST_CATEGORIES_REF (origin/dev unless set), never the checked
+# tree's, into check-logs/test-categories.tsv; what the tree changes against
+# that ref (check-logs/category-changes.diff, git diff -U0, and the changed
+# paths, category-changed.txt), for the tests whose own files changed; and
+# UI_CATEGORY, each listed UI test's category (a UI test not listed is in
+# "bundle"). MITCAD_TEST_CATEGORIES_FILE names the file instead of the ref (a
+# tree without git, as a release root's mirror; mitcad#4909). A tree that
+# changes the file itself runs every category (CATEGORIES emptied), so that no
+# branch moves its own test out of its own check. Without a file, every test
+# is in "bundle": a run without "bundle" in --categories is refused (exit 2),
+# since it would run nothing and pass.
+CATEGORY_FILE=""
+CATEGORY_CHANGES=""
+CATEGORY_CHANGED=""
+declare -A UI_CATEGORY=()
+# BEGIN category functions (tools/test_ctest_fingerprints.py sources this block)
+# category_ui_load file: UI_CATEGORY from a categories file's ui-<name> lines.
+category_ui_load() {
+  local name word
+  UI_CATEGORY=()
+  while IFS=$'\t' read -r name word _; do
+    case $name in ui-*) ;; *) continue ;; esac
+    case $word in bundle | twice-daily) UI_CATEGORY[${name#ui-}]=$word ;; esac
+  done < "$1"
+}
+# ui_category_out name: the UI test's category (its line, else "bundle") is
+# not among CATEGORIES (comma-separated; empty: every category runs).
+ui_category_out() {
+  [ -n "$CATEGORIES" ] || return 1
+  [[ ",$CATEGORIES," != *",${UI_CATEGORY[$1]:-bundle},"* ]]
+}
+# END category functions
+categories_setup() {
+  local ref=${MITCAD_TEST_CATEGORIES_REF:-origin/dev} from at
+  CATEGORY_FILE=$LOGS/test-categories.tsv
+  CATEGORY_CHANGES=$LOGS/category-changes.diff
+  CATEGORY_CHANGED=$LOGS/category-changed.txt
+  : > "$CATEGORY_CHANGES"
+  : > "$CATEGORY_CHANGED"
+  at=$(git rev-parse -q --verify "$ref^{commit}" 2> /dev/null) || at=""
+  if [ -n "${MITCAD_TEST_CATEGORIES_FILE:-}" ] && [ -s "$MITCAD_TEST_CATEGORIES_FILE" ]; then
+    cp "$MITCAD_TEST_CATEGORIES_FILE" "$CATEGORY_FILE"
+    from="$MITCAD_TEST_CATEGORIES_FILE"
+  elif [ -n "$at" ] && git show "$at:tools/test-categories.tsv" > "$CATEGORY_FILE" 2> /dev/null; then
+    from="$ref at ${at:0:9}"
+  else
+    : > "$CATEGORY_FILE"
+    from=""
+  fi
+  if [ -n "$at" ]; then
+    git diff -U0 --no-color --no-ext-diff "$at...HEAD" > "$CATEGORY_CHANGES" 2> /dev/null || : > "$CATEGORY_CHANGES"
+    git diff --name-only --no-color "$at...HEAD" > "$CATEGORY_CHANGED" 2> /dev/null || : > "$CATEGORY_CHANGED"
+  fi
+  if [ -z "$from" ]; then
+    # No file (a clone without the ref, a dev before the file): every test is
+    # in bundle. Only a run of bundle may go on; any other would run nothing.
+    if [[ ",$CATEGORIES," != *",bundle,"* ]]; then
+      echo "== categories: no tools/test-categories.tsv ($ref or MITCAD_TEST_CATEGORIES_FILE): --categories $CATEGORIES would run nothing" >&2
+      exit 2
+    fi
+    from="none: $ref has no tools/test-categories.tsv"
+  fi
+  if grep -qxF tools/test-categories.tsv "$CATEGORY_CHANGED"; then
+    echo "== categories: every category runs: the checked tree changes tools/test-categories.tsv against $ref"
+    CATEGORIES=""
+    return 0
+  fi
+  category_ui_load "$CATEGORY_FILE"
+  echo "== categories: $CATEGORIES (tools/test-categories.tsv of $from); a test of another category runs" \
+    "only when named in --only or when this tree changes its own files"
+}
+[ -z "$CATEGORIES" ] || categories_setup
+# ui_own_changed name: the checked tree changes the UI test's own files (its
+# script, tools/ui-scripts/<name>.*) against the categories' ref.
+ui_own_changed() {
+  [ -s "$CATEGORY_CHANGED" ] || return 1
+  grep -qE "^tools/(ui-$1-test\.sh|ui-scripts/$1\.)" "$CATEGORY_CHANGED"
+}
+
 # record step seconds result: a row of the table; "ok", "ok-again" (a UI
 # test that passed when run again alone, mitcad#657), "written" (a list a
 # test wrote, to be committed with the change: the command walk's lookups,
@@ -1182,8 +1317,9 @@ corpus_plan() {
 # path: tools/check-step-order.sh's step_order_files_digest, which its
 # self-test checks. Python's caches and Markdown documents are left out:
 # neither the corpus nor a UI test reads them, so editing a README or
-# commands.md reruns neither. (The MCP server embeds commands.md: the
-# ctests' fingerprints count the files a crate includes, core.mcp's that.)
+# an API reference topic file reruns neither. (The MCP server embeds the
+# topic files: the ctests' fingerprints count the files a crate includes,
+# core.mcp's those.)
 # A patch counts by the part patch applies, not its description
 # (mitcad#4804).
 files_digest() { step_order_files_digest "$@"; }
@@ -1491,13 +1627,62 @@ ui_fingerprint() {
 # mitcad#2886), into check-logs/<name>.tsv and .log instead.
 ctest_plan() {
   local name plan=${1:-ctest-plan} args=(--source "$ROOT" --build "$BUILD" --passed "$CTEST_PASSED" --mode "$CTEST"
-    --exclude "$CORPUS_TESTS")
+    --exclude "$CORPUS_TESTS" --extra-slow "$EXTRA_SLOW")
   while read -r name; do
     [ -n "$name" ] && args+=(--force "$name")
   done < <(ctest_named)
   wanted ctest || args+=(--forced-only)
+  # The categories (mitcad#4909) only to a planner that has them: the
+  # checked tree's own copy runs, and a tree from before them would stop on
+  # the option; without it every category runs, as before (category_note).
+  if [ -n "$CATEGORIES" ] && grep -q -- '--categories' tools/ctest-fingerprints.py; then
+    args+=(--categories "$CATEGORIES" --categories-file "$CATEGORY_FILE" --changes "$CATEGORY_CHANGES")
+  fi
   python3 tools/ctest-fingerprints.py plan "${args[@]}" > "$LOGS/$plan.tsv" 2> "$LOGS/$plan.log"
 }
+
+# category_left_out plan.tsv: one line on the ctests the plan left out by
+# their category (mitcad#4909) and those of another category it runs since
+# their own files changed; or that the tree's planner cannot leave any out.
+category_left_out() {
+  [ -n "$CATEGORIES" ] || return 0
+  if ! grep -q -- '--categories' tools/ctest-fingerprints.py; then
+    echo "== ctest: categories: the tree's tools/ctest-fingerprints.py has no --categories: every category runs"
+    return 0
+  fi
+  awk -F'\t' '$4 ~ /^category / { if ($2 == "skip") out++; else own++ }
+    END { printf "== ctest: categories: %d tests of another category left out, %d run as their own files changed\n", out, own }' "$1"
+}
+
+# extra_slow_left_out plan.tsv: one line naming the ctests labelled
+# extra-slow that the plan left out (mitcad#5264), each with what the plan
+# would have done without the label ("changed": a scoped check would have
+# run it); nothing when none was.
+extra_slow_left_out() {
+  awk -F'\t' '$2 == "skip" && $4 ~ /^extra-slow \(/ {
+      why = $4; sub(/^extra-slow \(/, "", why); sub(/\)$/, "", why)
+      names = names (names == "" ? "" : ", ") $1 " (" why ")"
+    }
+    END {
+      if (names != "") print "== ctest: left out: extra-slow " names "; on request: --extra-slow or --only-extra-slow"
+    }' "$1"
+}
+
+# BEGIN plan summary functions (tools/test_ctest_fingerprints.py sources this block)
+# skipped_left_out plan.tsv: a line per reason of the ctests the plan skips
+# ("passed with these sources", "full check only"), naming them in the
+# plan's order, so that the log keeps why a test did not run: the slot's
+# check-logs/ctest-plan.tsv is overwritten by its next check. The extra-slow
+# and category skips have lines of their own (extra_slow_left_out,
+# category_left_out).
+skipped_left_out() {
+  awk -F'\t' '$2 == "skip" && $4 != "" && $4 !~ /^extra-slow \(/ && $4 !~ /^category / {
+      if (!($4 in names)) order[++n] = $4
+      names[$4] = names[$4] " " $1
+    }
+    END { for (i = 1; i <= n; i++) print "== ctest: skipped, " order[i] ":" names[order[i]] }' "$1"
+}
+# END plan summary functions
 
 # ctest_names file: the tests of the plan that run, one name a line, into
 # the file (for mitcad-testrun --tests-from and ctest --tests-from-file):
@@ -1613,6 +1798,20 @@ test_step() {
     fallback=(--tests-from-file "$TESTRUN_NAMES")
   fi
   [ -z "${TESTRUN_EXPECT:-}" ] || fallback+=(--no-tests=error)
+  # The ctests labelled extra-slow (EXTRA_SLOW, mitcad#5264): left out by
+  # the runner unless asked for, and by ctest -j with -LE. Only the ctest
+  # step runs only them; another step (the corpus) runs its own with the
+  # rest when they are asked for.
+  local slow=$EXTRA_SLOW slow_args=()
+  [ "$name" = ctest ] || [ "$slow" != only ] || slow=add
+  case $slow in
+    add) slow_args=(--extra-slow) ;;
+    only)
+      slow_args=(--only-extra-slow)
+      fallback+=(-L "$EXTRA_SLOW_LABEL")
+      ;;
+    *) fallback+=(-LE "$EXTRA_SLOW_LABEL") ;;
+  esac
   if [ "$TESTRUN" != off ] && [ -x "$TESTRUN_BIN" ]; then
     start=$(now_us)
     echo "== $name (mitcad-testrun --schedule; build/dev/testrun/$name)"
@@ -1627,7 +1826,7 @@ test_step() {
     fi
     runner=("$TESTRUN_BIN" --build "$BUILD" --schedule --out "$out" ${TESTRUN_JOBS:+-j "$TESTRUN_JOBS"}
       ${TESTRUN_CORPUS:+--corpus-children} ${RUNNER_MEMORY[@]+"${RUNNER_MEMORY[@]}"} "${changed[@]}"
-      ${release[@]+"${release[@]}"} ${names[@]+"${names[@]}"})
+      ${release[@]+"${release[@]}"} ${names[@]+"${names[@]}"} ${slow_args[@]+"${slow_args[@]}"})
     # The corpus run on a cluster node (TESTRUN_ON_NODE, mitcad#2995): its
     # runner there runs the tests on that node, without the queue (its
     # socket is this machine's) and the other nodes, with the nodes'
@@ -1670,6 +1869,8 @@ test_step() {
     fi
     if grep -q '^finished' "$out/status.txt" && [ -f "$out/results.tsv" ]; then
       testrun_lines "$out/results.tsv" "$out/logs" >> "$LOGS/$name.log"
+      # The extra-slow tests the runner left out (mitcad#5264), in its line.
+      sed -n "s/^testrun: left out: /   $name: left out: /p" "$LOGS/$name.log" | head -n 1
       # The corpus step, passed or not: each f3d designs part's header line
       # from its own log, to standard output only (corpus.out or the check
       # log), not to the step's log, which ctest_rows reads.
@@ -1831,6 +2032,9 @@ ctest_step() {
     ctest_names "$ctest_list" || ctest_tests=""
     echo "== ctest: $(grep -c $'\trun\t' "$LOGS/ctest-plan.tsv") of $(wc -l < "$LOGS/ctest-plan.tsv") tests" \
       "run, the others are skipped (check-logs/ctest-plan.tsv)"
+    extra_slow_left_out "$LOGS/ctest-plan.tsv"
+    category_left_out "$LOGS/ctest-plan.tsv"
+    skipped_left_out "$LOGS/ctest-plan.tsv"
   else
     echo "== ctest: no plan (check-logs/ctest-plan.log); every test runs"
     : > "$LOGS/ctest-plan.tsv"
@@ -1936,6 +2140,13 @@ queue_up() {
   export MITCAD_QUEUE_CHECK=${MITCAD_QUEUE_CHECK:-$branch@$$}
   export MITCAD_QUEUE_SINCE=${MITCAD_QUEUE_SINCE:-$((RUN_START / 1000000))}
   echo "== tests through the cluster's test queue as $MITCAD_QUEUE_CHECK (mitcad#2906): $(head -n 1 "$LOGS/queue.log")"
+  # The ping's second line, when the queue decides by other placement rules
+  # than this check's runner (mitcad#4054): this check's tests are placed by
+  # the queue's rules, not by the runner it runs (mitcad#4946: a pin on trial
+  # was read as its rules' result while the queue ran the confirmed pin's).
+  local note
+  note=$(sed -n 2p "$LOGS/queue.log")
+  [ -z "$note" ] || echo "== $note"
 }
 # ctest_queued: the ctest step in the background beside the build step (from
 # the configure on, mitcad#2964) or beside the corpus step and the UI tests,
@@ -2976,6 +3187,10 @@ ui_round_queue() {
 
 UI_TESTS=()
 UI_SKIPPED=()
+# The UI tests left out by their category, and those of another category run
+# since their own files changed (mitcad#4909).
+UI_CATEGORY_OUT=()
+UI_CATEGORY_OWN=()
 UI_BASE_FINGERPRINT=""
 UI_COMMON_FINGERPRINT=""
 UI_LAYOUT_FINGERPRINT=""
@@ -2989,7 +3204,7 @@ UI_CLI_FINGERPRINT=""
 # (mitcad#2886).
 UI_PLANNED=0
 ui_plan() {
-  local test name source sources=()
+  local test name source sources=() own
   [ "$UI_PLANNED" = 0 ] || return 0
   UI_PLANNED=1
   for test in tools/ui-*-test.sh; do
@@ -3007,6 +3222,19 @@ ui_plan() {
         record "ui-$name sources" - "FAIL($source)"
       fi
     done
+    # Its category (--categories, mitcad#4909) before the mode: left out
+    # unless named in --only or its own files changed (then it runs).
+    own=0
+    if ! ui_named "$name" && ui_category_out "$name"; then
+      if ui_own_changed "$name"; then
+        own=1
+        UI_CATEGORY_OWN+=("$name")
+      else
+        UI_CATEGORY_OUT+=("$name")
+        record "ui-$name" 0 skipped
+        continue
+      fi
+    fi
     if [ -z "$UI_BASE_FINGERPRINT" ]; then
       ui_test_deps
       UI_OCCT_MODELLING=$(ui_occt_modelling)
@@ -3029,7 +3257,7 @@ ui_plan() {
     fi
     UI_FINGERPRINTS[$name]=$(ui_fingerprint "$name" "$UI_BASE_FINGERPRINT" "$UI_COMMON_FINGERPRINT" \
       "$UI_LAYOUT_FINGERPRINT")
-    if [ "$UI" = auto ] && ! ui_named "$name" && [ "$UI_LAYOUT_FINGERPRINT" != unknown ] &&
+    if [ "$UI" = auto ] && ! ui_named "$name" && [ "$own" = 0 ] && [ "$UI_LAYOUT_FINGERPRINT" != unknown ] &&
       grep -qxF "${UI_FINGERPRINTS[$name]}" "$UI_PASSED/$name" 2> /dev/null; then
       UI_SKIPPED+=("$name")
       record "ui-$name" 0 skipped
@@ -3039,6 +3267,10 @@ ui_plan() {
   done
   if [ ${#UI_SKIPPED[@]} -gt 0 ]; then
     echo "== UI tests skipped, their sources are those of a run in which they passed: ${UI_SKIPPED[*]}"
+  fi
+  if [ -n "$CATEGORIES" ]; then
+    echo "== ui: categories: ${#UI_CATEGORY_OUT[@]} tests of another category left out," \
+      "${#UI_CATEGORY_OWN[@]} run as their own files changed${UI_CATEGORY_OWN[*]:+: ${UI_CATEGORY_OWN[*]}}"
   fi
 }
 

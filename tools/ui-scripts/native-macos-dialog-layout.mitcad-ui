@@ -18,7 +18,7 @@ focus-main
 mark
 native-action solid.parameters
 expect-log 'Parameters dialog opened'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-native-bounds parametersLimitedOnly 60
 expect-native-bounds parametersFilter 180
 # The Parameters tab keeps its helpers in its own row; OK has the dialog's
@@ -44,7 +44,7 @@ key Ctrl+a
 key Backspace
 screenshot '${MITCAD_TEST_WORK}/parameters-narrow-${MITCAD_TEST_APPEARANCE}.png'
 native-pointer-button '^OK$'
-expect-native-dialog-gone '^Parameters$'
+expect-native-dialog-gone '^Parameters( |$)'
 focus-main
 
 # New Project: Author's name and email share their row; Tab moves from one
@@ -326,12 +326,12 @@ focus-main
 native-resize 900 640
 mark
 native-action solid.parameters
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 expect-native-bounds parametersFilter 180
 expect-native-button-order '^Import' '^Export' '^Edit Formula'
 expect-native-button-order '^OK$'
 native-pointer-button '^OK$'
-expect-native-dialog-gone '^Parameters$'
+expect-native-dialog-gone '^Parameters( |$)'
 focus-main
 native-action file.new_project
 focus-dialog '^New Project$'

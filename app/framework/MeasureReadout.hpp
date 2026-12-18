@@ -12,8 +12,10 @@
 //     kComponentTolerance is left out;
 //   - the marks "1" and "2" at the distance's first and second point;
 //   - callouts: a name tag and a value for each shown segment and the main
-//     distance on a thin leader to the segment's middle, and one for the
-//     last pick at its click.
+//     distance on a thin leader to the segment's middle, one for the Axis
+//     distance at its dashed segment's middle (mitcad#5213), and one for
+//     each pick at its click ("pick1", "pick2"; mitcad#5213: the first
+//     pick's stays after the second).
 //
 // Plain Qt Core and OCCT's points, without the view: InspectCommands
 // builds it, view/MeasureReadoutOverlay draws it and takes the mouse on it,
@@ -57,8 +59,9 @@ struct MeasureReadoutRow {
 };
 
 struct MeasureCallout {
-  // Which callout it is ("distance", "dx", "dy", "dz", "pick"): its place
-  // on the screen is kept by it while the measurement is shown.
+  // Which callout it is ("distance", "dx", "dy", "dz", "axis", "pick1",
+  // "pick2"): its place on the screen is kept by it while the measurement
+  // is shown.
   QString key;
   // Where its leader points, in the design.
   gp_Pnt anchor;
@@ -117,6 +120,13 @@ int retainedComponents(const std::array<MeasureComponent, 3>& components);
 // one point, without marks.
 void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& distance,
                         const std::array<MeasureComponent, 3>& components);
+
+// Adds the Axis distance's callout (mitcad#5213), keyed "axis": its row on
+// a leader to the middle of the dashed axis-distance segment from `p` to
+// `q`, at the one point where the axes coincide (0); never a component, so
+// Show Δx Δy Δz in the View does not hide it. Added beside the main
+// distance's callouts, which stay the main value.
+void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& axis);
 
 // Placing the callouts on the screen (MeasureReadoutOverlay): each box
 // near its anchor, inside `view` and clear of the boxes placed before it,

@@ -18,6 +18,7 @@
 
 #include "../files/RemoteTask.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/OutsideProgram.hpp"
 #include "CloudService.hpp"
 #include "mitcad_bridge/lib.h"
 
@@ -212,7 +213,8 @@ bool openCloudSignInPage(const QString& url) {
     const QString executable = arguments.isEmpty() ? QString() : arguments.takeFirst();
     arguments << url;
     qInfo().noquote() << QStringLiteral("MitCad Cloud: sign-in page opened with the test's program %1").arg(executable);
-    return QProcess::startDetached(executable, arguments);
+    // The user's environment, as a browser of theirs gets (mitcad#4099).
+    return startOutsideProgram(executable, arguments);
   }
   return QDesktopServices::openUrl(QUrl(url));
 }

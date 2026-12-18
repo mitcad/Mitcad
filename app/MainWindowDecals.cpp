@@ -5,7 +5,7 @@
 // Aspect, opacity) with the live result drawn on the face and handles that
 // move, turn and scale it; the decals drawn in the view after each
 // refresh; and the decal under a right click on its face, for the view's
-// menu (core/model-api/src/commands.md, "Decals").
+// menu (core/model-api/src/reference/app-and-agents.md, "Decals").
 #include "MainWindow.hpp"
 
 #include <algorithm>

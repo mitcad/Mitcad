@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Builds the generated API reference (mitcad#2606): static HTML and
-# Markdown pages of the model API from core/model-api/src/commands.md, the
+# Markdown pages of the model API from core/model-api/src/reference/, the
 # commands' JSON Schemas and the names model_reference lists. Needs no
 # network beyond what cargo needs to build (with --offline nothing is
 # fetched).

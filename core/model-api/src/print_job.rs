@@ -9,7 +9,7 @@
 //! `choose`, a choice in the list made by the rules of
 //! `mitcad_model::print_files::choose`; a refused one leaves the materials
 //! as they were and says why in `refused`, in plain words. See
-//! `commands.md`, "Print jobs: geometry only or a print project".
+//! `reference/printing.md`, "Print jobs: geometry only or a print project".
 
 use std::collections::BTreeMap;
 

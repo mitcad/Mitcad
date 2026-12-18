@@ -1,0 +1,83 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings whose contacts on a face cross near the end of one
+of them are no ride: the check that the contacts pass each other all along
+looks at the contacts' ends too (mitcad#5271, follow-up of mitcad#5010).
+
+The case: an arm's end face U whose outline is rounded with 3 (the top, a
+chamfer of 1.9 between the top and the side, the chamfer's foot rounded
+with 2, the side, the bottom chamfer and the bottom; not the edge at the
+arm's back). The chain of the chamfer, the foot rounding and the side is
+split at the foot rounding, which is tighter than the ball (port patch
+4702: an angled corner, closed by the vertex blend of the ball touching U,
+the chamfer and the side). The chamfer's piece is then a stripe of its
+own, one SurfData long, walked from the foot's ball (its contact on U at
+D) on past the top's corner up to U's edge with the top. Its contact on U
+crosses that of the top's rounding 0.2 from D, within the first twentieth
+of the piece's contact.
+
+contactsPassAllAlong (port patch 1722) decides whether such a pair rides,
+the contacts passing each other on their common face all along without
+crossing; it sampled the rider's contact at 19 inner points only, all of
+which lie on the far side of the crossing here. The pair was taken as a
+ride, RideOnBlend failed, the stripes were walked again and the walk threw:
+the whole rounding failed ("0 faulty vertices; 0 faulty contours"), on the
+design's own state as on the replay's. Before port patch 4702 the chain
+was not split there and the pair never came to the check.
+
+- contactsPassAllAlong: also each end of the rider's contact that
+  projects onto the other's contact must lie no farther from the other's
+  edge than that contact, within the same tolerance; an end that projects
+  onto it nowhere lies past it and is left as before.
+
+Where the top's rounding came after the chain in the list of contours the
+pair was checked the other way round and refused by the check that each
+contact's ends lie at the other's ends; the result then was the same as
+now with either order.
+
+In the OCCT lab on the design's own state before the rounding (648b0272
+#6, 6 edges of radius 3) the rounding builds valid, 114 faces as the
+file's state after it, removing 49.27 mm³ (the file's measured change
+49.13 mm³, from a measure of other precision); the result is the one of
+the chain before port patch 4702, face for face. Of the lab's shared set
+(392 cases) only this patch's case and the same section's case recorded
+under mitcad#5010 change (both failed, both valid now), besides a case's
+known run-to-run variation and a time line; OCCT's blend and chamfer
+groups are the same with and without the patch (670 alike, 37 failing
+both ways, 47 skipped). The test:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5271.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index de4cff06..5e345455 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -4042,5 +4042,28 @@ static bool contactsPassAllAlong(const TopOpeBRepDS_DataStructure& DStr,
+     }
+     aBeyond = aBeyond || dB < dA - 10. * Tol;
+   }
++  // (B's ends too, mitcad#5271: a contact that crosses A's within the first
++  // or last twentieth of its length crosses it all the same. The chamfer's
++  // piece of a chain split at a foot rounding tighter than the ball
++  // (SplitAtTightCorners) ends at the corner's ball, 0.14 beyond the
++  // contact of the rounding along the top it meets at its other end; seen
++  // as passing, it was ridden on, the ride failed and the rounding with
++  // it. An end that projects onto A's contact nowhere lies past it, not
++  // across it.)
++  for (const double t : {bLo, bHi})
++  {
++    const gp_Pnt                X = CB->Value(t);
++    GeomAPI_ProjectPointOnCurve aPr(X, CA, aLo, aHi);
++    if (aPr.NbPoints() == 0)
++    {
++      continue;
++    }
++    const double dB = distanceToEdge(X, EA);
++    const double dA = distanceToEdge(aPr.NearestPoint(), EA);
++    if (dB != RealLast() && dA != RealLast() && dB > dA + 10. * Tol)
++    {
++      return false;
++    }
++  }
+   return aBeyond;
+ }

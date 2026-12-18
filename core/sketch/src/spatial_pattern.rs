@@ -67,7 +67,7 @@ pub enum SpatialPatternRef {
     /// plane, `y` its ZX plane).
     Frame(SpatialAxis),
     /// A reference of the sketch's component as the body commands take it
-    /// (`{"reference": "yz"}`, `commands.md` "References to geometry"):
+    /// (`{"reference": "yz"}`, `reference/core.md` "References to geometry"):
     /// an origin or construction plane or axis, a planar face, a straight
     /// or circular edge, a face of revolution, another sketch's line. The
     /// model reads and finds it.

@@ -14,8 +14,10 @@ use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::sweeps::PathCurve;
 
-/// An Intersection Curve's curve (mitcad#1405), its pieces in order along
-/// it, in its component's coordinates.
+/// The curve of a feature that makes one (an Intersection Curve's,
+/// mitcad#1405, or any other curve feature's, see
+/// [`Document::feature_curves`]), its pieces in order along it, in its
+/// component's coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeatureCurveView {
     pub uid: FeatureUid,
@@ -53,9 +55,10 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
-    /// The curve of an Intersection Curve before the marker (mitcad#1405),
-    /// its pieces in order along it, in its component's coordinates; None
-    /// when it did not evaluate or failed.
+    /// The curve of a feature that makes one before the marker (an
+    /// Intersection Curve, mitcad#1405, or another curve feature, see
+    /// [`Document::feature_curves`]), its pieces in order along it, in its
+    /// component's coordinates; None when it did not evaluate or failed.
     pub fn feature_curve(&self, uid: FeatureUid) -> Option<Arc<Vec<PathCurve>>> {
         let output = self.feature_result(uid)?.output.as_deref()?;
         if output.result.is_err() {
@@ -64,8 +67,12 @@ impl<K: Kernel> Document<K> {
         output.curve.clone()
     }
 
-    /// The curves of the Intersection Curves (mitcad#1405) and Helix Curves
-    /// (mitcad#1777) before the marker, in timeline order, with their names.
+    /// The curves of the features that make one before the marker
+    /// (`FeatureDef::makes_curve`: Intersection Curve, mitcad#1405, Helix
+    /// Curve, mitcad#1777, Isoparametric Curve, Blend Curve, Reference
+    /// Edges, 3D Equation Curve, Curve on Face, Offset Curve, Composite
+    /// Curve, Curve Through Points, a cosmetic weld's runs and a Move of
+    /// curves), in timeline order, with their names.
     /// A curve a Move before the marker moved without a copy (mitcad#3223)
     /// is not listed: it is drawn where the Move put it, as the Move's own.
     pub fn feature_curves(&self) -> Vec<FeatureCurveView> {

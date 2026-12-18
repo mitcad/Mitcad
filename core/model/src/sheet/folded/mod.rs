@@ -19,6 +19,8 @@ mod relief;
 pub(crate) use relief::corner_relief;
 // The rules' corner relief at a flange's corners (mitcad#2342).
 pub(crate) use relief::corner_reliefs_key;
+// The reliefs a Join's material fills, cut again (mitcad#5177).
+pub(crate) use relief::{bend_relief_tools, corner_relief_tools};
 // A face joined coplanar to a sheet's panel (mitcad#242).
 mod join;
 pub(crate) use join::join_face;

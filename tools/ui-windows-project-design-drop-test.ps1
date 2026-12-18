@@ -8,11 +8,13 @@
 # input script tools/ui-scripts/project-design-drop.mitcad-ui, once in the
 # Floating layout (project Shop) and once in the Docked one (project Lab).
 # mitcad-cli makes each Local project with assembly.mitcad (a 20 mm cube),
-# bracket.mitcad (a block) and back.mitcad (linking assembly.mitcad); the
-# app opens assembly.mitcad. The script drags bracket.mitcad onto the cube's
-# top face (Linked, at the face's point, one undo step), again while
-# Extrude is open (it waits, then Copy), and back.mitcad and assembly.mitcad
-# (refused).
+# bracket.mitcad and washer.mitcad (blocks) and back.mitcad (linking
+# assembly.mitcad); the app opens assembly.mitcad. The script drags
+# bracket.mitcad onto the cube's top face (Linked, at the face's point, one
+# undo step), again while Extrude is open (it waits, then Copy), back.mitcad
+# and assembly.mitcad (refused), and washer.mitcad and bracket.mitcad
+# selected and dropped together (mitcad#5418: one question, one undo step,
+# side by side, rows folded).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-project-design-drop-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -60,6 +62,9 @@ function New-DropProject([string]$Name) {
                        (Join-Path $dir 'assembly.mitcad'))
   $null = Invoke-Cli @('run', (Join-Path $scripts 'project-design-drop-part.json'), '--save',
                        (Join-Path $dir 'bracket.mitcad'))
+  # A second block (mitcad#5418): two designs dropped together.
+  $null = Invoke-Cli @('run', (Join-Path $scripts 'project-design-drop-part.json'), '--save',
+                       (Join-Path $dir 'washer.mitcad'))
   Push-Location $dir
   try {
     $null = Invoke-Cli @('run', (Join-Path $scripts 'project-design-drop-back.json'), '--save',

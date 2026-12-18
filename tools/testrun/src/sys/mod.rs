@@ -36,6 +36,12 @@ pub struct Spec {
     /// Variables set for it on top of the runner's environment (a corpus
     /// test's children, `corpus`).
     pub env: Vec<(String, String)>,
+    /// The test's working folder, set for the started process alone; None:
+    /// the runner's own. Never by moving the runner's whole process
+    /// (mitcad#5203: a node's jobs run on parallel threads in the unit
+    /// tests, and a process-wide move of one started another's test in the
+    /// wrong folder).
+    pub cwd: Option<PathBuf>,
 }
 
 /// How the process ended.

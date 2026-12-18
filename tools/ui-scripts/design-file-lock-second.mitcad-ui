@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The second of two MitCads on one design outside projects (mitcad#5170),
+# started while design-file-lock-first.mitcad-ui holds part.mitcad's lock
+# with an unsaved edit:
+#   1. The design opens read-only, with the question: Open Read-Only keeps
+#      it so, the banner says why with Take Over, and the owner file stays
+#      the first one's.
+#   2. Take Over in the banner: editable, the first one read-only.
+#   3. An edit saved: no question, as nothing changed the file.
+#   4. Killed: its owner file stays, for the next one to find.
+# Run by tools/ui-design-file-lock-test.sh (Linux) and
+# tools/ui-macos-design-file-lock-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+focus-dialog '^Edit Lock$|^You have this design open elsewhere ' 20
+expect-ever '^Edit lock held: part[.]mitcad by .* [(]since '
+expect-ever '^Edit lock dialog: You have this design open elsewhere [(]since .*, last active .*[)][.] \[Take Over, Open Read-Only\]$'
+expect-ever '^Read-only: on [(]part[.]mitcad is read-only: .* is editing it[.][)]$'
+screenshot-dialog '${MITCAD_TEST_WORK}/lock-question.png'
+button '^Open Read-Only$'
+focus-main
+expect-ever '^Edit lock dialog: Open Read-Only$'
+expect-ever '^Lock banner: Read-only: .* is editing [(]since .*, last active .*[)][.] \[Take Over\]$'
+wait-idle
+expect-model-parameter Span 20
+expect-command-enabled sketch.create false
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
+screenshot '${MITCAD_TEST_WORK}/lock-read-only.png'
+
+# 2. Take Over.
+mark
+button '^Take Over$'
+wait-log '^Design lock taken: part[.]mitcad$'
+wait-log '^Read-only: off$'
+wait-idle
+expect-command-enabled sketch.create true
+expect-file '${MITCAD_TEST_WORK}/first-read-only' 60
+
+# 3. Saved without a question.
+model-command '{"cmd":"set_parameter","name":"Span","value":60}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
+expect-no-log '^Save conflict: '
+replace-file '${MITCAD_TEST_WORK}/second-saved' '${MITCAD_TEST_WORK}/seed'
+
+# 4. Killed while it holds the lock.
+expect-file '${MITCAD_TEST_WORK}/first-done' 120
+expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
+expect-never '^Design changed outside this window: '
+expect-never 'TestDriver: FAIL'
+kill

@@ -236,9 +236,10 @@ fn the_flat_pattern_exports_to_dxf_with_explicit_layers_and_units() {
     assert_eq!(exported["entities"], 4, "{exported}");
     assert_eq!(exported["unit"], "mm");
     assert_eq!(exported["bends"], json!({"up":0,"down":0}));
+    // Seen from the front, below the Face (mitcad#4967): mirrored.
     assert_eq!(
         exported["bounds"],
-        json!({"min":[0.0,0.0],"max":[40.0,20.0]})
+        json!({"min":[-40.0,0.0],"max":[0.0,20.0]})
     );
     let drawing = mitcad_dxf::read_file(&path).unwrap();
     assert_eq!(drawing.units, mitcad_dxf::Units::Millimeters);
@@ -246,7 +247,8 @@ fn the_flat_pattern_exports_to_dxf_with_explicit_layers_and_units() {
     for layer in ["CUT_OUTER", "CUT_INNER", "BEND_UP", "BEND_DOWN"] {
         assert!(drawing.layer(layer).is_some(), "{layer}");
     }
-    // Inches, viewed from the back: mirrored, in the file's unit.
+    // Inches, viewed from the back, above the Face: the sketch as drawn,
+    // in the file's unit.
     let exported = command(
         &mut doc,
         &json!({"cmd":"export_flat_pattern_dxf","body":body,"path":path,"unit":"in",
@@ -258,7 +260,7 @@ fn the_flat_pattern_exports_to_dxf_with_explicit_layers_and_units() {
     assert_eq!(drawing.units, mitcad_dxf::Units::Inches);
     let (min, max) = drawing.bounds().unwrap();
     assert!(
-        (min.x + 40.0 / 25.4).abs() < 1e-9 && max.x.abs() < 1e-9,
+        min.x.abs() < 1e-9 && (max.x - 40.0 / 25.4).abs() < 1e-9,
         "{min:?} {max:?}"
     );
     assert!(drawing.layer("BEND_TANGENT").is_some());

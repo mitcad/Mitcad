@@ -2,7 +2,7 @@
 //! A table as CSV (mitcad#804, `document/tables_csv.rs`): the `table_csv`
 //! query (the table's CSV), the `table_csv_preview` query (what an import
 //! would do) and the `import_table_csv` command. The CSV is the text
-//! itself: the application reads and writes the file. See `commands.md`,
+//! itself: the application reads and writes the file. See `reference/parameters.md`,
 //! "Tables as CSV".
 
 use serde::Deserialize;

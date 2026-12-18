@@ -32,8 +32,8 @@
 // in the tube; the bosses and the wall along the flat face solid.
 //
 // (mitcad#4982) A cavity cut that takes nothing out of the body is no shell,
-// whatever the volume with a fixed number of points per face says of the
-// body with its faces split: the large item, shelled three times in the
+// whatever the volumes of the body with its faces split say; in a closed
+// shell it must enclose a void: the large item, shelled three times in the
 // process, gets two shells each time.
 
 #include <cmath>

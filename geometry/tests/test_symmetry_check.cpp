@@ -27,6 +27,14 @@
 // 0.02. A cylinder with B-spline faces (rational ones on its side) is
 // Symmetric about the plane through its axis and its seam, its end faces
 // trimmed by their circles.
+//
+// Extruded free-form profiles (mitcad#5459, a sketch's lettering extruded
+// 5 mm): a profile closed by a cubic B-spline of two spans and one closed by
+// the middle of a Bezier curve, each extruded from z = 0 to z = 5, its
+// curved side a linear extrusion of the curve: every face Symmetric about
+// z = 2.5, alone and with the bodies side by side in one compound; about
+// z = 2.51 the curved sides Asymmetric (their images reach 0.02 mm past the
+// ends), and every face Symmetric at a tolerance of 0.02.
 
 #include <cmath>
 #include <cstdio>
@@ -39,16 +47,27 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRep_Builder.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <NCollection_Array1.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include "bundled_test.hpp"
 #include "check.hpp"
@@ -269,6 +288,102 @@ void test_bspline_faces() {
   CHECK(all(symmetry_check(cylinder, gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), kTolerance), SymmetryClass::Symmetric));
 }
 
+// A profile in the plane z = 0 extruded along +Z from z = 0 to z = 5, as a
+// sketch's extrusion: its free-form edges make linear extrusions.
+TopoDS_Shape extruded(const TopoDS_Wire& profile) {
+  return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(profile, true).Face(), gp_Vec(0, 0, 5)).Shape();
+}
+
+// From (dx + 10, 0) back to (dx, 0) along a cubic B-spline of two spans
+// above the x axis (not symmetric in itself), closed along the axis.
+TopoDS_Shape splineProfile(double dx) {
+  NCollection_Array1<gp_Pnt> poles(1, 5);
+  poles(1) = gp_Pnt(dx + 10, 0, 0);
+  poles(2) = gp_Pnt(dx + 8, 6, 0);
+  poles(3) = gp_Pnt(dx + 3, 2, 0);
+  poles(4) = gp_Pnt(dx + 1, 7, 0);
+  poles(5) = gp_Pnt(dx, 0, 0);
+  NCollection_Array1<double> knots(1, 3);
+  NCollection_Array1<int> mults(1, 3);
+  knots(1) = 0.0;
+  knots(2) = 1.0;
+  knots(3) = 2.0;
+  mults(1) = 4;
+  mults(2) = 1;
+  mults(3) = 4;
+  const Handle(Geom_BSplineCurve) curve = new Geom_BSplineCurve(poles, knots, mults, 3);
+  BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(gp_Pnt(dx, 0, 0), gp_Pnt(dx + 10, 0, 0)).Edge(),
+                               BRepBuilderAPI_MakeEdge(curve).Edge());
+  return extruded(wire.Wire());
+}
+
+// The middle of a convex cubic Bezier arch (its parameters 0.2 to 0.8, so
+// that the extrusion's net is a piece of the curve's) closed by its chord.
+TopoDS_Shape bezierProfile(double dx) {
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = gp_Pnt(dx + 10, 0, 0);
+  poles(2) = gp_Pnt(dx + 9, 5, 0);
+  poles(3) = gp_Pnt(dx + 2, 8, 0);
+  poles(4) = gp_Pnt(dx, 0, 0);
+  const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+  BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(curve, 0.2, 0.8).Edge(),
+                               BRepBuilderAPI_MakeEdge(curve->Value(0.8), curve->Value(0.2)).Edge());
+  return extruded(wire.Wire());
+}
+
+// The indices of the body's faces on linear extrusions.
+std::vector<int> extrusionFaces(const Shape& body) {
+  std::vector<int> found;
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (BRepAdaptor_Surface(body.face(f), false).GetType() == GeomAbs_SurfaceOfExtrusion) {
+      found.push_back(f);
+    }
+  }
+  return found;
+}
+
+std::vector<FaceSymmetry> aboutZ(const Shape& body, double planeZ, double tolerance = kTolerance) {
+  return symmetry_check(body, gp_Pnt(0, 0, planeZ), gp_Dir(0, 0, 1), tolerance);
+}
+
+void test_extruded_free_form_profiles() {
+  // Each curved side's image is the side itself with its extrusion
+  // reversed: the nets of the extrusions over the face match row for row.
+  const TopoDS_Shape profiles[] = {splineProfile(0.0), bezierProfile(0.0)};
+  for (const TopoDS_Shape& profile : profiles) {
+    const Shape body(profile);
+    const std::vector<int> curved = extrusionFaces(body);
+    CHECK(curved.size() == 1);
+    CHECK(all(aboutZ(body, 2.5), SymmetryClass::Symmetric));
+
+    // The plane 0.01 mm up: each curved side's image reaches 0.02 mm past
+    // the top, and its ends 0.02 mm past the body.
+    const std::vector<FaceSymmetry> off = aboutZ(body, 2.51);
+    CHECK(off.size() == static_cast<std::size_t>(body.face_count()));
+    for (const FaceSymmetry& face : off) {
+      for (const int f : curved) {
+        if (face.face == f) {
+          CHECK(face.symmetry == SymmetryClass::Asymmetric);
+        }
+      }
+    }
+    // A tolerance of 0.02 takes them in.
+    CHECK(all(aboutZ(body, 2.51, 0.02), SymmetryClass::Symmetric));
+  }
+
+  // Several bodies side by side in one compound, as a component's lettering
+  // is checked together.
+  BRep_Builder builder;
+  TopoDS_Compound together;
+  builder.MakeCompound(together);
+  builder.Add(together, splineProfile(0.0));
+  builder.Add(together, bezierProfile(12.0));
+  builder.Add(together, splineProfile(24.0));
+  const Shape lettering(together);
+  CHECK(extrusionFaces(lettering).size() == 3);
+  CHECK(all(aboutZ(lettering, 2.5), SymmetryClass::Symmetric));
+}
+
 void test_refused_tolerances() {
   const Shape box(centeredBox());
   for (const double tolerance : {0.0, -0.01, std::numeric_limits<double>::quiet_NaN(),
@@ -315,6 +430,7 @@ MITCAD_BUNDLED_TEST(symmetry_check) {
   test::guarded("test_bspline_faces", test::test_bspline_faces);
   test::guarded("test_refused_tolerances", test::test_refused_tolerances);
   test::guarded("test_face_centroids", test::test_face_centroids);
+  test::guarded("test_extruded_free_form_profiles", test::test_extruded_free_form_profiles);
   if (test::failures == 0) {
     std::puts("test_symmetry_check: all checks passed");
   }

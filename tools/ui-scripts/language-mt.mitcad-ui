@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: mt [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Bidu Solidu Wiċċ 'Partijiet tal-folji' Assemblaġġ Ibni 'Stampar 3D' Lejżer CNC Immaniġġja
+expect-ribbon-labels Bidu Solidu Wiċċ Malja 'Partijiet tal-folji' Assemblaġġ Ibni 'Stampar 3D' Lejżer CNC Immaniġġja
 
 command tools.search
 focus-widget commandSearchInput

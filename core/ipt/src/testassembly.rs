@@ -628,7 +628,70 @@ pub fn write_test_project(dir: &Path) -> std::io::Result<()> {
             LISTED_ID,
         ),
     )?;
-    write_placement_tests(dir)
+    write_placement_tests(dir)?;
+    write_nested_assemblies(&dir.join("nested"))
+}
+
+/// How many assemblies the chain of [`write_nested_assemblies`] has: more
+/// levels than the `.iam` import follows (32 below the top).
+pub const NESTED_LEVELS: usize = 41;
+
+/// The version id of the nested chain's part.
+pub const NESTED_PART_ID: [u8; 16] = [0xC9; 16];
+
+/// A chain of assemblies nested deeper than the `.iam` import follows
+/// sub-assemblies (mitcad#4325), written into `dir` as saved in
+/// `C:\Elsewhere\Project\nested`: `level-00.iam` to `level-40.iam`, each
+/// with an occurrence of the next level (moved 1 cm along z; the last has
+/// none) and then one of `nested-part.ipt` (the 10 mm cube with its
+/// design) at its origin. The import places the levels down to its depth
+/// limit, leaves the level below it an empty component with a warning,
+/// and first meets the part, which it imports there, at the deepest level
+/// it places: on top of every level's frames, as a part deep in a large
+/// assembly.
+pub fn write_nested_assemblies(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let folder = r"C:\Elsewhere\Project\nested";
+    let name = |level: usize| format!("level-{level:02}.iam");
+    let cube = [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]];
+    for level in 0..NESTED_LEVELS {
+        let mut references = vec![(1, format!(r"{folder}\nested-part.ipt"))];
+        let mut occurrences = Vec::new();
+        if level + 1 < NESTED_LEVELS {
+            references.push((2, format!(r"{folder}\{}", name(level + 1))));
+            occurrences.push(TestOccurrence {
+                reference: 2,
+                key: 1,
+                instance: 1,
+                matrix: placement(0.0, [0.0, 0.0, 1.0]),
+                flags: 0,
+                label: None,
+                document: [0xCA; 16],
+                range: cube,
+            });
+        }
+        occurrences.push(TestOccurrence {
+            reference: 1,
+            key: 2,
+            instance: 1,
+            matrix: placement(0.0, [0.0, 0.0, 0.0]),
+            flags: 0,
+            label: None,
+            document: NESTED_PART_ID,
+            range: cube,
+        });
+        let assembly = TestAssembly {
+            saved_path: format!(r"{folder}\{}", name(level)),
+            references,
+            occurrences,
+            length_unit: 11269,
+        };
+        std::fs::write(dir.join(name(level)), assembly_file(&assembly))?;
+    }
+    std::fs::write(
+        dir.join("nested-part.ipt"),
+        with_document_id(&crate::testdata::test_part_with_design(), NESTED_PART_ID),
+    )
 }
 
 /// Writes tests for the placed history of mirrored and scaled parts and

@@ -33,6 +33,9 @@
 //!   Community's fetch of a publication into this computer's cache of
 //!   Community parts, by a fork that is reused, with its licence and
 //!   attribution kept beside its designs.
+//! - **Open from the Community** ([`community_open`], mitcad#2983): a
+//!   publication fetched into the same cache to look at it read-only, with
+//!   or without an account and without a fork.
 //!
 //! - **Spaces and reorganizing** ([`spaces`], mitcad#2336): the account's
 //!   spaces with its plan and their storage, and a project or folder
@@ -54,7 +57,7 @@
 //!   by `mitcad://cloud/tutorial` links.
 //!
 //! The application and mitcad-cli use the JSON commands of [`api`]
-//! (`core/model-api/src/commands.md`, "MitCad Cloud"). The service's
+//! (`core/model-api/src/reference/documents.md`, "MitCad Cloud"). The service's
 //! address is configurable; nothing of the service's own code is here.
 //! [`fake`] (the feature `fake-server`) is an in-process stand-in for the
 //! service for tests.
@@ -81,6 +84,9 @@ pub mod tutorial;
 // The Community library: its tree, catalogue, review states and versions
 // sent and fetched (mitcad#2776).
 pub mod libraries;
+// Open from the Community: a publication read-only, without an account or a
+// fork (mitcad#2983).
+pub mod community_open;
 
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;

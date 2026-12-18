@@ -38,6 +38,15 @@
 //!   and assembly constraints connect occurrences and are not governed by
 //!   the reference settings.
 //!
+//! - Movement (mitcad#5279, [`Movement`]): how the components placed
+//!   directly in the owner may be moved and kept moved: `free` (the
+//!   default), `joints` (only along their joints, assembly constraints and
+//!   rigid groups) or `play` (no kept moves: they are only posed for the
+//!   session). A field of its own with three values, outside the nine
+//!   bools ([`Setting::ALL`]). The model commands that move components
+//!   refuse what it does not allow (`document/movement.rs`); a Move or
+//!   Captured Position the owner holds already is listed, never removed.
+//!
 //! A policy governs new actions only. Content that breaks it is a
 //! violation, listed and counted, never removed or detached; the model
 //! keeps evaluating it. Commands refuse a change that adds a violation
@@ -148,7 +157,8 @@ impl DesignPreset {
     }
 }
 
-/// The nine settings of one owner.
+/// The nine settings of one owner, and how its components move
+/// (`movement`, mitcad#5279).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Policy {
@@ -176,6 +186,74 @@ pub struct Policy {
     pub reference_others: bool,
     /// Other owners may reference its geometry.
     pub references_from_others: bool,
+    /// How the components placed directly in it may be moved and kept
+    /// moved (mitcad#5279). Left out of the JSON while `free`, so that a
+    /// design, an own preset or a project's marker without it reads in
+    /// older versions.
+    #[serde(default, skip_serializing_if = "Movement::is_free")]
+    pub movement: Movement,
+}
+
+/// How an owner's components may be moved and kept moved (mitcad#5279),
+/// from the loosest to the strictest: `free`, `joints`, `play`.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Movement {
+    /// Kept moves of any kind (Move/Copy, a placement set, a drag along
+    /// joints).
+    #[default]
+    Free,
+    /// Kept moves only along joints, assembly constraints and rigid
+    /// groups: a joint drag, Drive Joint.
+    Joints,
+    /// No kept moves: components are posed for the session only.
+    Play,
+}
+
+impl Movement {
+    /// The three, from the loosest to the strictest.
+    pub const ALL: [Self; 3] = [Self::Free, Self::Joints, Self::Play];
+
+    pub fn is_free(&self) -> bool {
+        *self == Self::Free
+    }
+
+    /// Its name in files, commands and answers.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::Joints => "joints",
+            Self::Play => "play",
+        }
+    }
+
+    /// The movement named `key` (`full` is the window's name of `free`).
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "free" | "full" => Some(Self::Free),
+            "joints" => Some(Self::Joints),
+            "play" => Some(Self::Play),
+            _ => None,
+        }
+    }
+
+    /// Whether it allows more than `other`.
+    pub fn looser_than(self, other: Self) -> bool {
+        self < other
+    }
+
+    /// The stricter of the two.
+    pub fn stricter(self, other: Self) -> Self {
+        self.max(other)
+    }
+
+    /// Whether it allows a kept move that needs `needed` (`Free` a free
+    /// move, `Joints` one along joints).
+    pub fn allows(self, needed: Self) -> bool {
+        self <= needed
+    }
 }
 
 impl Policy {
@@ -192,6 +270,7 @@ impl Policy {
         first_sketch_attachments_from_others: true,
         reference_others: true,
         references_from_others: true,
+        movement: Movement::Free,
     };
     /// Holds sketches and features, with incoming references and first-sketch
     /// attachments allowed. Cross-component references out are opt-in.
@@ -205,6 +284,7 @@ impl Policy {
         first_sketch_attachments_from_others: true,
         reference_others: false,
         references_from_others: true,
+        movement: Movement::Free,
     };
     /// Holds components, no sketches or modelling features of its own;
     /// takes other components' first sketches.
@@ -250,8 +330,19 @@ impl Policy {
     /// The preset this policy is, if any. Without sketches,
     /// `first_sketch_attaches` governs nothing and is not compared: an
     /// Assembly stored before the setting existed reads it as on and is
-    /// still one (mitcad#293).
+    /// still one (mitcad#293). `movement` is not compared either
+    /// (mitcad#5279): an Assembly root whose components move only along
+    /// their joints is still an Assembly, with its icons and layout.
     pub fn preset_name(&self) -> Option<&'static str> {
+        let this = &Self {
+            movement: Movement::Free,
+            ..*self
+        };
+        this.preset_name_of_settings()
+    }
+
+    /// [`Policy::preset_name`] of a policy whose movement is free.
+    fn preset_name_of_settings(&self) -> Option<&'static str> {
         [
             ("assembly", Self::ASSEMBLY),
             ("part", Self::PART),
@@ -497,6 +588,12 @@ fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
         .into_iter()
         // Sketch profiles of other components (mitcad#3553).
         .chain(def.profile_links().into_iter().map(|(_, link)| link))
+        // Curves of other components a path runs along (mitcad#5438).
+        .chain(
+            def.path_links()
+                .into_iter()
+                .flat_map(|links| links.values()),
+        )
         .map(|link| (LinkKind::Reference, link))
         .collect();
     if let FeatureDef::Sketch(s) = def
@@ -610,6 +707,39 @@ pub(crate) fn violations(
         }
     }
     out
+}
+
+/// The occurrences a Move of components or a Captured Position moves
+/// (mitcad#5279); none for another feature.
+pub(crate) fn moved_occurrences<P>(def: &FeatureDef<P>) -> Vec<OccurrenceUid> {
+    match def {
+        FeatureDef::MoveOccurrence(m) => m.occurrences.clone(),
+        FeatureDef::CapturePosition(c) => c.positions.iter().map(|p| p.occurrence).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The Moves of components and Captured Positions that move a component
+/// placed directly in `owner`, while `movement` (the owner's) is not free
+/// (mitcad#5279): listed and counted as violations are, never removed.
+pub(crate) fn movement_violations(
+    assembly: &Assembly,
+    features: &[std::sync::Arc<FeatureEntry>],
+    owner: ComponentUid,
+    movement: Movement,
+) -> Vec<FeatureUid> {
+    if movement.is_free() {
+        return Vec::new();
+    }
+    features
+        .iter()
+        .filter(|f| {
+            moved_occurrences(&f.def)
+                .iter()
+                .any(|o| assembly.occurrence(*o).is_some_and(|o| o.parent == owner))
+        })
+        .map(|f| f.uid)
+        .collect()
 }
 
 /// Each offending object once per owner and setting, in order.

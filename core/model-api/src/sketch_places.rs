@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Where a sketch of a component placed several times was made
-//! (mitcad#4478, `commands.md` "Where a sketch of a component placed
+//! (mitcad#4478, `reference/sketch-geometry.md` "Where a sketch of a component placed
 //! several times was made"): the command `set_sketch_place`, run by
 //! `Document::set_sketch_place`; the timeline gives the kept place as a
 //! sketch's `place`.

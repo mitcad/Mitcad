@@ -4,7 +4,7 @@
 // Split Body's tools of other components (mitcad#2299, app/COMMANDS.md
 // "Split Body"): a face or a body picked as the Splitting Tool in an
 // occurrence of another component than the bodies to split goes into the
-// definition's `tool_links` (commands.md "split_body"), keyed by its body,
+// definition's `tool_links` (reference/face-features.md "Split Body: tools of other components"), keyed by its body,
 // `{"source": <the picked occurrence>, "target": <where the bodies to split
 // are seen>}`, an empty path (the root) left out, as Extrude's
 // `object_links`. The split is then made in the component of the bodies to

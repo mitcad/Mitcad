@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reorient Design (mitcad#502, see `commands.md`, "Reorient Design"): the
+//! Reorient Design (mitcad#502, see `reference/solid-features.md`, "reorient_design"): the
 //! whole design turned by quarter turns about an origin axis.
 
 use serde::Deserialize;

@@ -77,6 +77,8 @@ mod body_paste;
 mod sketch_places;
 // Move to User Parameters of any model parameter (mitcad#4788).
 mod parameter_moves;
+// Optimize Design: unused resources removed (mitcad#5143).
+mod unused_resources;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -115,6 +117,7 @@ const FAMILIES: &[Family] = &[
     (body_paste::COMMANDS, body_paste::spec),
     (sketch_places::COMMANDS, sketch_places::spec),
     (parameter_moves::COMMANDS, parameter_moves::spec),
+    (unused_resources::COMMANDS, unused_resources::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -458,9 +461,11 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
         }),
         "undo" => json!({
             "description": "Undoes the last undo step. Result: label (null when there was none).",
-            "properties": {},
+            "properties": {
+                "keep_redo": flag(true, "False drops the step undone instead of keeping it for redo (an action taken back as if it had not been made); the redo steps already there stay")
+            },
             "required": [],
-            "examples": [{"cmd": "undo"}],
+            "examples": [{"cmd": "undo"}, {"cmd": "undo", "keep_redo": false}],
             "restrictions": ["Runs alone, not in a model_command array."]
         }),
         "redo" => json!({

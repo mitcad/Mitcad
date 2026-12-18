@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Scale, Combine, Move/Copy and Align (commands.md, "move, align, scale",
+// Scale, Combine, Move/Copy and Align (reference/solid-features.md, "move", "align", "scale",
 // "combine"; Appearance is MaterialCommands.cpp's, mitcad#1059). Move/Copy's
 // free move has handles: arrows along X, Y and Z and rings about them, at
 // the middle of what moves.
@@ -711,7 +711,8 @@ void takeComponentsOf(const Selection& selection, CommandState& state, const Com
 // A move's point or axis picked in an occurrence of another component than
 // the move's (a vertex of another part): `<key>_occurrence` beside it, the
 // occurrence's path, so that the model takes it where that occurrence
-// places it (commands.md, "move, align, scale", mitcad#699). Geometry of
+// places it (reference/solid-features.md, "Points and axes picked in other components",
+// mitcad#699). Geometry of
 // the move's own component goes as before. A root-level pick (an empty
 // path) of a move that works in a deeper component (one picked inside a
 // sub-assembly moves in its parent, mitcad#2302) goes with the root path
@@ -2080,7 +2081,7 @@ CommandDef moveCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
-// Pose Component (mitcad#3494, GitHub mitcad/Mitcad#1184; commands.md,
+// Pose Component (mitcad#3494, GitHub mitcad/Mitcad#1184; reference/assemblies.md,
 // "Assembly Pose"): Move/Copy's panel, handles and preview on components,
 // and OK poses them for the session where the Move would put them
 // (`pose_by_move`, whose preview is the Move's): no timeline feature, no
@@ -2120,7 +2121,7 @@ CommandDef poseCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
-// Move Face (mitcad#531; commands.md, "Move face")
+// Move Face (mitcad#531; reference/face-features.md, "move_face")
 
 namespace {
 
@@ -2694,7 +2695,7 @@ CommandDef combineCommand(const CommandContext& context) {
     const QString target = targetItem.owner;
     // A tool picked in another occurrence than the target (a body of
     // another component) is read where it was picked: a body in that
-    // occurrence, once per occurrence (commands.md, "combine", mitcad#104,
+    // occurrence, once per occurrence (reference/solid-features.md, "combine", mitcad#104,
     // mitcad#544).
     QJsonArray tools;
     for (const SelectionItem& tool : state.items(QStringLiteral("tools"))) {
@@ -2831,8 +2832,8 @@ CommandDef combineCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
-// Clone Body (mitcad#3834, GitHub mitcad/Mitcad#1330; commands.md, "Clone
-// Body"): Move/Copy's copy that does not move, at the timeline marker,
+// Clone Body (mitcad#3834, GitHub mitcad/Mitcad#1330; reference/solid-features.md,
+// "clone_body"): Move/Copy's copy that does not move, at the timeline marker,
 // made into a component of its own inside the body's component (the
 // model's `clone_body`, one undo step). The clone follows the source's
 // steps before the copy; later steps change the body they work on only.

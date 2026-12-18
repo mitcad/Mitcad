@@ -2,7 +2,7 @@
 #pragma once
 
 // A drawing's sheet (mitcad#707): paints what the model's `drawing` query
-// gives (core/model-api/src/commands.md, "Drawings in the design": groups
+// gives (core/model-api/src/reference/drawing-views.md, "Drawings in the design": groups
 // of lines, arcs, polylines, fills, shading and texts in millimetres of
 // paper drawn with the widths of its `pens`, the views' boxes, the
 // annotations' boxes) on a sheet of paper,
@@ -117,14 +117,16 @@ class TitleBlockEditor;
 // it (the text item's `width`: Helvetica's advances, as the PDF writes it),
 // whatever the platform's font measures. With no width (0 or less) it is
 // as wide as the font writes it at that size. `device` is what it is
-// painted on (its metrics), the screen's when null.
+// painted on (its metrics), the screen's when null. `bold` and `italic`: a
+// table's styled header (mitcad#5247), the text item's `bold` and `italic`.
 struct SheetTextFace {
   QFont font;
   double stretchX = 1.0; // the painter's scales for the font
   double stretchY = 1.0;
   double advance = 0.0; // how wide it is painted, px
 };
-SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device = nullptr);
+SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device = nullptr,
+                            bool bold = false, bool italic = false);
 
 // A shaded view's areas read for painting (mitcad#4558): each area's
 // corners (sheet mm, `points` up to its `ends` entry) and its gradient,
@@ -186,6 +188,10 @@ struct SheetView {
   QVector<QPointF> cutCorners;
   QPointF arrowEnds[2];
   QPointF arrowOutward[2];
+  // How many arrows it has there: a section line's two, an auxiliary
+  // view's one viewing arrow (mitcad#5184: kind "view_arrow", no corners,
+  // dragged along its line of sight as a section arrow is).
+  int arrowCount = 0;
   QString error;
   QJsonObject json; // all the query says of it
 };
@@ -389,6 +395,10 @@ public:
   // from its first (snapLineAngle). Shift, or Alt where the desktop
   // leaves it to the application (dragsFreely): as clicked.
   void setPointSnap(std::function<std::optional<QPointF>(int view, const QPointF& at)> snap);
+  // Auxiliary View's first click (SheetPick::EdgeThenPlace, mitcad#5184):
+  // the straight edge of the view under it on the sheet (mm), none where
+  // there is none (the click then waits for another).
+  void setEdgeLine(std::function<std::optional<QLineF>(int view, const QPointF& at)> edge);
   // Line's second click, drawn In the View Clicked (mitcad#5003): near no
   // point it snaps to and off the grid (Snap to Grid off), it turns onto
   // 0°, 45°, 90° or a multiple from its first (on a view), or along the
@@ -411,6 +421,21 @@ public:
   // mitcad#5003): a line's two ends, an arc's centre, start and end; empty
   // for a circle and for anything else.
   static QVector<QPointF> sketchPoints(const SheetAnnotation& a);
+  // A drawn item's grips (sheet mm): a line's or an arc's sketchPoints, a
+  // circle's centre and its four quadrants, right, top, left and bottom
+  // (mitcad#5357); empty for anything else.
+  static QVector<QPointF> sketchGrips(const SheetAnnotation& a);
+  // The sides of the drawn rectangle the line `id` is a side of
+  // (mitcad#5357), in their order, while all four are there and each
+  // starts where the one before ends; empty for anything else (four lines
+  // drawn one by one, a rectangle that lost a side).
+  QList<int> rectangleSides(int id) const;
+  // The sides of the one drawn rectangle the selection is, else empty.
+  QList<int> selectedRectangle() const;
+  // A drawn rectangle's four corners after its corner `corner` is dragged
+  // to `to` (mitcad#5357): the opposite corner kept, its sides along the
+  // sheet's axes, the first and the third corner the ones the model takes.
+  static QVector<QPointF> rectangleCornerMoved(const QVector<QPointF>& corners, int corner, QPointF to);
   // Where a dimension placed goes when it snaps to the spacing of the one
   // before (mitcad#1173): its preview there (sheet mm) instead of at the
   // pointer, with a short hint beside it ("12 mm × 2"); `snapped` false:
@@ -612,6 +637,13 @@ public:
   // a motion nor shortly after it ("3D mouse: wheel ignored on the sheet
   // during a motion").
   void spaceMouseInput(bool deflected);
+  // Whether the wheel's zoom is reversed (mitcad#5407): Navigation's
+  // Reverse the zoom direction, read at each wheel event, so a change in
+  // Preferences applies to the next one. A forward wheel zooms in when it
+  // is off (or no reader is set), out when it is on, as in the 3D view.
+  // Logs "Drawing sheet: wheel zoom reversed on|off" when the read value
+  // is new.
+  void setReverseZoomReader(std::function<bool()> reader);
 
 signals:
   void viewSelected(int id);
@@ -650,8 +682,13 @@ signals:
   // An end handle of a selected line or arc drawn outside the model dragged
   // (mitcad#5003): the annotation, which of its points (sketchPoints: a
   // line's 0 or 1, an arc's start 1 or end 2) and where it now is (sheet
-  // mm), snapped as Line's clicks are.
+  // mm), snapped as Line's clicks are. A circle's grip (mitcad#5357): its
+  // index in sketchGrips, 0 its centre, 1 to 4 its quadrants.
   void sketchEndDragged(int id, int point, QPointF to);
+  // A corner of a selected drawn rectangle dragged (mitcad#5357): the
+  // rectangle (its first side), which corner (0 to 3, the start of that
+  // side) and where it now is (sheet mm), snapped as an end handle is.
+  void rectangleCornerDragged(int rectangle, int corner, QPointF to);
   // An annotation tool's click (SheetPick::Picks) before its placing one:
   // the view under it (0: none) and where it is; the workspace asks the
   // model what it picks.
@@ -977,6 +1014,10 @@ private:
   QString m_hoverWords;    // what is under the pointer, mitcad#1691
   bool m_picksWhilePlacing = false;
   std::function<std::optional<QPointF>(int, const QPointF&)> m_pointSnap;
+  // Auxiliary View's edge (setEdgeLine, mitcad#5184), and the edge picked:
+  // the view placed slides along the line square to it through its middle.
+  std::function<std::optional<QLineF>(int, const QPointF&)> m_edgeLine;
+  QLineF m_auxEdge;
   // Snap to Grid of a tool's clicks (setGridSnap, setPickRefused,
   // mitcad#4635), and where a click at the pointer lands on the grid.
   std::function<std::optional<QPointF>(int, const QPointF&)> m_gridSnap;
@@ -1028,8 +1069,18 @@ private:
     SketchEnd
   };
   // The end handle of the one selected drawn line or arc under a sheet
-  // point (mitcad#5003): its point's index in sketchPoints, -1 for none.
+  // point (mitcad#5003): its point's index in sketchPoints, -1 for none. A
+  // selected circle's grip (mitcad#5357): its index in sketchGrips.
   int sketchEndAt(const QPointF& sheet) const;
+  // The corner handle of the one selected drawn rectangle under a sheet
+  // point (mitcad#5357): 0 to 3, -1 for none.
+  int rectangleCornerAt(const QPointF& sheet) const;
+  // A drawn rectangle's corners (sheet mm), each its side's start, from
+  // its sides as rectangleSides gives them; empty for none.
+  QVector<QPointF> cornersOf(const QList<int>& sides) const;
+  // A drawn rectangle's corner dragged (mitcad#5357, Drag::SketchEnd):
+  // m_dragView its first side, m_dragHandle the corner.
+  bool m_dragCorner = false;
   // Where a dragged end of a drawn line or arc goes (mitcad#5003): onto
   // the point of its view it snaps to, else on the grid, else a line's
   // turned onto an angle from its other end (as Line's second click); with
@@ -1147,6 +1198,10 @@ private:
   double m_spaceMouseStartZoom = 1.0;
   SpaceMouseWheelGuard m_spaceMouseWheel;
   QElapsedTimer m_spaceMouseWheelClock;
+  // Reverse the zoom direction, read at each wheel event (mitcad#5407),
+  // and the value logged last (none yet: nothing logged).
+  std::function<bool()> m_reverseZoom;
+  std::optional<bool> m_loggedReverseZoom;
 };
 
 } // namespace mitcad::drawings

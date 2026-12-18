@@ -38,6 +38,7 @@
 #include "../framework/KeyPosition.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/ModelBusy.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/ParameterField.hpp"
@@ -129,11 +130,11 @@ bool dragsFreely(Qt::KeyboardModifiers modifiers) {
 constexpr double kPointPixels = 8.0;
 constexpr double kCurvePixels = 6.0;
 
-// The fields float over the view, whose background does not follow the
-// palette: always light, with the light roles' text, frame and selection
-// (SketchFieldStyle.hpp).
-const QString kFieldStyle = valueFieldStyle(false);
-const QString kInvalidFieldStyle = valueFieldStyle(true);
+// The fields float over the view: light, with the light roles' text, frame
+// and selection, unless Preferences › Sketch › Dark value fields on a dark
+// view is on and the view's background is dark, which gives the roles' dark
+// values (SketchFieldStyle.hpp, mitcad#5162). SketchController::fieldStyle
+// chooses; restyleFields follows a change of either.
 
 // A dimension's value or a constraint's glyph of sketch `uid` as a
 // selection item ("fix:<entity>" for a fixed entity's lock).
@@ -207,11 +208,12 @@ QRectF insideOf(QRectF row, const QRectF& bounds) {
 }
 
 // The width a value field needs to show all of its text: the text, its
-// margins (a name label before it), the frame and padding of kFieldStyle,
+// margins (a name label before it), the frame and padding of the field style,
 // the line edit's own margin and cursor, and each icon button at its side
 // (the fx button), as wide as the line edit makes them (16 px icon, 6 px
-// frame, 4 px margin). From `base` up to a third of the view, never
-// narrower than `base` (mitcad#1724).
+// frame, 4 px margin; kValueFieldFrame and kValueFieldIconButton, which
+// the start width of mitcad#5161 counts too). From `base` up to a third of
+// the view, never narrower than `base` (mitcad#1724).
 struct FieldFit {
   int width = 0; // the field's width
   int text = 0;  // its text's
@@ -220,10 +222,10 @@ struct FieldFit {
 
 FieldFit fieldFit(const QLineEdit& edit, int base, int viewWidth) {
   const QMargins margins = edit.textMargins();
-  int chrome = margins.left() + margins.right() + 2 * 1 + 2 * 4 + 2 * 2 + 4;
+  int chrome = margins.left() + margins.right() + kValueFieldFrame;
   for (const QToolButton* button : edit.findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly)) {
     if (button->defaultAction() && button->defaultAction()->isVisible()) {
-      chrome += 16 + 6 + 4;
+      chrome += kValueFieldIconButton;
     }
   }
   // Its step buttons (mitcad#2327).
@@ -1052,6 +1054,37 @@ void SketchOp::rollback() {
   m_c.host().refreshScene();
 }
 
+int SketchOp::mark() {
+  if (m_busy) {
+    return m_depth; // nothing ran (mitcad#2500)
+  }
+  try {
+    return m_c.undoDepth();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Sketch action depth unreadable: %1").arg(errorText(e));
+    return -1;
+  }
+}
+
+void SketchOp::rollbackTo(int mark) {
+  // Never before the action's own start, nor to a depth that was unread.
+  if (m_busy || mark < m_depth) {
+    return;
+  }
+  try {
+    for (int guard = 0; guard < 64 && m_c.undoDepth() > mark; ++guard) {
+      m_c.runModel({{QStringLiteral("cmd"), QStringLiteral("undo")}});
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Sketch action not taken back: %1").arg(errorText(e));
+  }
+  // Back at the start: the next command names the step, as the first.
+  if (mark == m_depth && !m_relabel) {
+    m_label.clear();
+  }
+  m_stale = true;
+}
+
 // ---------------------------------------------------------------------------
 // SketchController
 
@@ -1068,6 +1101,10 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
   // Show axes as the palette last saved it, on when nothing is saved
   // (mitcad#4352, mitcad#4630).
   m_showAxes = showSketchAxes();
+  // Show dimensions and Show constraints as last saved, on when nothing is
+  // saved (mitcad#5365).
+  m_showDimensions = showSketchDimensions();
+  m_showConstraints = showSketchConstraints();
   m_showComb = QSettings().value(QStringLiteral("sketch/curvatureComb"), false).toBool(); // mitcad#2520
   // Snap to point alignment (mitcad#4282): off until the user turns it on.
   m_pointAlignment = QSettings().value(QStringLiteral("sketch/pointAlignment"), false).toBool();
@@ -1089,6 +1126,12 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
             // The centre's marker over a selected curve's highlight follows.
             m_overlay->logHighlights();
           });
+  // Dark value fields on a dark view (mitcad#5162): open fields follow the
+  // preference, the view's background and the theme.
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::darkValueFieldsChanged, this,
+          [this] { restyleFields(); });
+  connect(&viewer, &OcctViewer::backgroundToneChanged, this, [this] { restyleFields(); });
+  connect(&viewer, &OcctViewer::themeChanged, this, [this] { restyleFields(); });
   liveControllers().push_back(this);
   viewer.installEventFilter(this);
   // After the frame, which may have moved the camera. The overlay follows
@@ -1278,6 +1321,10 @@ void SketchController::enter(const QString& uid) {
                             .arg(m_model.name, m_showPoints ? QStringLiteral("on") : QStringLiteral("off"));
   qDebug().noquote() << QStringLiteral("Sketch %1 opens with Show axes %2")
                             .arg(m_model.name, m_showAxes ? QStringLiteral("on") : QStringLiteral("off"));
+  qDebug().noquote() << QStringLiteral("Sketch %1 opens with Show dimensions %2")
+                            .arg(m_model.name, m_showDimensions ? QStringLiteral("on") : QStringLiteral("off"));
+  qDebug().noquote() << QStringLiteral("Sketch %1 opens with Show constraints %2")
+                            .arg(m_model.name, m_showConstraints ? QStringLiteral("on") : QStringLiteral("off"));
   // Where the sketch lies in the design, which the overlay shows (mitcad#254).
   const gp_Pnt& origin = m_model.frame.origin;
   const V2 designOrigin = toSketch(m_model.frame, gp_Pnt(0.0, 0.0, 0.0));
@@ -1384,12 +1431,20 @@ void SketchController::reload() {
     return;
   }
   ScopedTiming timing("sketch reload"); // the sketch query read again (mitcad#670)
+  // Its parts (mitcad#4966): where a dense drawing's reload goes.
+  ScopedTiming readTiming("sketch reload read");
   try {
     const QJsonObject sketch =
         m_host.queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), m_uid}});
+    readTiming.finish();
     // The curvature comb's curves are read from it (mitcad#2520).
     m_combSketch = sketch;
-    if (m_model.load(sketch)) {
+    ScopedTiming loadTiming("sketch reload load");
+    const bool loaded = m_model.load(sketch);
+    loadTiming.setDetail(QStringLiteral("%1 points, %2 curves").arg(m_model.points.size()).arg(m_model.curves.size()));
+    loadTiming.finish();
+    if (loaded) {
+      ScopedTiming placeTiming("sketch reload place");
       // The frame in the design, where the view shows the component
       // (mitcad#505); the sketch coordinates stay the same.
       const gp_Trsf placement = m_host.sketchPlacement(m_uid);
@@ -1426,7 +1481,9 @@ void SketchController::reload() {
         m_viewer.setGridOnCurvedFace(m_model.surface.has_value());
       }
     }
+    ScopedTiming documentTiming("sketch reload document");
     const QJsonObject document = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
+    documentTiming.finish();
     const QJsonObject units = document.value(QStringLiteral("units")).toObject();
     // The same revision means the same definition (the body geometry read
     // for it holds).
@@ -1445,6 +1502,7 @@ void SketchController::reload() {
   }
   // A curve or point the pick list offers gone (an undo meanwhile): its
   // rows would pick nothing (mitcad#2957, mitcad#3182).
+  ScopedTiming statusTiming("sketch reload status");
   if (std::any_of(m_pickListCurves.cbegin(), m_pickListCurves.cend(), [this](const QString& id) {
         return m_model.curve(id) == nullptr && m_model.point(id) == nullptr;
       })) {
@@ -1464,25 +1522,39 @@ void SketchController::reload() {
     m_loggedProjections = projections;
     qDebug().noquote() << projections;
   }
+  statusTiming.finish();
+  ScopedTiming spacingsTiming("sketch reload spacings");
   logSpacings();
+  spacingsTiming.finish();
   // What is drawn inactive (mitcad#721), also where the view never paints
   // (Windows session 0).
+  ScopedTiming inactiveTiming("sketch reload inactive");
   m_overlay->logInactive();
   // Its dimensions laid onto a curved face (mitcad#1853).
   m_overlay->logDimensionsOnFace();
+  inactiveTiming.finish();
   // Where their symbols are now: a change of the geometry moves them
   // without a change of the view (mitcad#723).
+  ScopedTiming glyphsTiming("sketch reload glyphs");
   logGlyphs();
   // Where a command's handle is after its preview moved the geometry
   // (mitcad#1563).
   logHandle();
+  glyphsTiming.finish();
   // A sketch that does not solve paints its conflicts (mitcad#1566).
+  ScopedTiming conflictTiming("sketch reload conflicts");
   conflictChanged();
+  conflictTiming.finish();
   // The curvature comb follows the curves, also at a drag's steps
   // (mitcad#2520).
+  ScopedTiming combTiming("sketch reload comb");
   updateCurvatureComb();
   updateConvertAction();
+  combTiming.finish();
   m_overlay->update();
+  // What listens to the sketch (the step list, the palette, the main
+  // window's panels).
+  ScopedTiming changedTiming("sketch reload changed");
   emit changed();
 }
 
@@ -1504,7 +1576,7 @@ void SketchController::setStalePreview(const QJsonObject& answer) {
     const QJsonArray xy = value.toArray();
     return V2{xy.at(0).toDouble(), xy.at(1).toDouble()};
   };
-  // `stale` of sketch.clean_up_stale_projections (core/model-api/src/commands.md).
+  // `stale` of sketch.clean_up_stale_projections (core/model-api/src/reference/sketch-projections.md).
   const QJsonObject stale = answer.value(QStringLiteral("stale")).toObject();
   const QJsonObject shown = stale.value(QStringLiteral("preview")).toObject();
   StalePreview preview;
@@ -2783,7 +2855,7 @@ void SketchController::keepAsUserParameter(const QString& id) {
     return;
   }
   // The bare own name: the parameter moves, the dimension uses it at the
-  // same value (commands.md, Values).
+  // same value (reference/core.md, Values).
   SketchOp op(*this);
   QJsonObject cmd = op.command(QStringLiteral("sketch.set_dimension"));
   cmd.insert(QStringLiteral("dimension"), id);
@@ -3344,12 +3416,52 @@ void SketchController::releaseAcquired(const QString& why) {
 }
 
 void SketchController::setShowDimensions(bool on) {
+  if (on == m_showDimensions) {
+    return;
+  }
+  // Saved, so that the next start opens with it too (mitcad#5365), from
+  // the palette's box, A and a double-click on a shown dimension alike.
+  saveShowSketchDimensions(on);
+  // For UI tests.
+  qDebug().noquote() << QStringLiteral("Show dimensions %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  // Every document window follows it, as Show axes (mitcad#4630).
+  for (SketchController* controller : liveControllers()) {
+    if (controller != this) {
+      controller->applyShowDimensions(on);
+    }
+  }
+  applyShowDimensions(on);
+}
+
+void SketchController::applyShowDimensions(bool on) {
+  if (on == m_showDimensions) {
+    return;
+  }
   m_showDimensions = on;
   emit optionsChanged();
   m_overlay->update();
 }
 
 void SketchController::setShowConstraints(bool on) {
+  if (on == m_showConstraints) {
+    return;
+  }
+  // Saved for the next start (mitcad#5365), as Show dimensions.
+  saveShowSketchConstraints(on);
+  // For UI tests.
+  qDebug().noquote() << QStringLiteral("Show constraints %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  for (SketchController* controller : liveControllers()) {
+    if (controller != this) {
+      controller->applyShowConstraints(on);
+    }
+  }
+  applyShowConstraints(on);
+}
+
+void SketchController::applyShowConstraints(bool on) {
+  if (on == m_showConstraints) {
+    return;
+  }
   m_showConstraints = on;
   emit optionsChanged();
   m_overlay->update();
@@ -5532,6 +5644,7 @@ void SketchController::startDrag() {
   m_dragging = true;
   m_dragDepth = undoDepth();
   m_dragSteps = 0;
+  m_dragHandleRefusal.clear();
   m_dragStart = sketchAt(m_pressPosition).value_or(V2{});
   m_dragLast = m_dragStart;
   m_dragTarget = m_dragStart;
@@ -5995,8 +6108,15 @@ void SketchController::applyDrag() {
     if (m_dragText) {
       m_dragAnchorLast = target;
     }
-  } catch (const std::exception&) {
-    // Fixed geometry does not move.
+  } catch (const std::exception& e) {
+    // Fixed geometry does not move. A handle drag keeps why, which the
+    // status line says when the drag ends without a change (mitcad#4728).
+    if (!m_dragHandlePoint.isEmpty() && m_dragHandleRefusal.isEmpty()) {
+      m_dragHandleRefusal = errorText(e).trimmed();
+      qDebug().noquote() << QStringLiteral("Handle drag of %1 at %2 refused: %3")
+                                .arg(m_dragEntity, m_dragHandlePoint,
+                                     QString(m_dragHandleRefusal).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+    }
   }
   m_host.refreshScene(); // reloads the sketch being edited
 }
@@ -6080,8 +6200,14 @@ void SketchController::endDrag() {
   }
   if (m_dragSteps == 0 && !handlePoint.isEmpty()) {
     m_host.refreshScene();
-    hint(tr("The tangent did not change: a handle needs a length, and where a tangency holds the "
-            "direction it stays on the side the curve runs to."));
+    // The model's reason in words when it gave one (its handle dimensions
+    // hold the handle, mitcad#4728).
+    if (!m_dragHandleRefusal.isEmpty()) {
+      hint(tr("The handle did not move: %1").arg(mitcad::modelMessage(m_dragHandleRefusal)));
+    } else {
+      hint(tr("The tangent did not change: a handle needs a length, and where a tangency holds the "
+              "direction it stays on the side the curve runs to."));
+    }
     qDebug().noquote() << QStringLiteral("Tangent handle of %1 at %2 did not change").arg(entity, handlePoint);
     return;
   }
@@ -6131,21 +6257,26 @@ int SketchController::fieldIndex(const QString& id) const {
 
 void SketchController::setFields(const QVector<FieldSpec>& fields) {
   clearFields();
+  // Preferences' Value field width, read as the tool starts (mitcad#5161).
+  const int characters = valueFieldCharacters();
   for (const FieldSpec& spec : fields) {
     Field field;
     field.spec = spec;
     auto* edit = new QLineEdit(&m_viewer);
     edit->setObjectName(QStringLiteral("sketchField_") + spec.id);
-    edit->setStyleSheet(kFieldStyle);
+    edit->setStyleSheet(fieldStyle(false));
     // With the fx button (mitcad#567); a longer text widens it (mitcad#1724).
-    field.baseWidth = spec.kind == FieldSpec::Kind::Text ? 140 : 104;
+    // A numeric field with room for the characters Value field width asks
+    // for, as wide as always by default (mitcad#5161); the Text tool's
+    // keeps its own.
+    const int numericWidth = valueFieldWidth(characters, edit->fontMetrics());
+    field.baseWidth = spec.kind == FieldSpec::Kind::Text ? 140 : numericWidth;
     edit->setFixedWidth(field.baseWidth);
     edit->setToolTip(spec.label);
     edit->setPlaceholderText(spec.label);
     auto* label = new QLabel(spec.label, &m_viewer);
     label->setObjectName(QStringLiteral("sketchFieldLabel_") + spec.id);
-    label->setStyleSheet(QStringLiteral("QLabel { color: %1; background: %2; padding: 2px 4px; }")
-                             .arg(themeColor(ColorRole::Text, false).name(), themeColor(ColorRole::Surface, false).name()));
+    label->setStyleSheet(fieldLabelStyle(darkFields()));
     label->setAttribute(Qt::WA_TransparentForMouseEvents);
     label->adjustSize();
     field.label = label;
@@ -6189,6 +6320,13 @@ void SketchController::setFields(const QVector<FieldSpec>& fields) {
         field.baseWidth += ParameterField::stepButtonsRoom(edit);
         edit->setFixedWidth(field.baseWidth);
       }
+      if (numericWidth != kValueFieldWidth) {
+        qDebug().noquote() << QStringLiteral("Sketch field %1 starts %2 px wide, not %3 px: %4 characters")
+                                  .arg(spec.id)
+                                  .arg(field.baseWidth)
+                                  .arg(field.baseWidth - numericWidth + kValueFieldWidth)
+                                  .arg(characters);
+      }
     }
     const int index = static_cast<int>(m_fields.size());
     connect(edit, &QLineEdit::textEdited, this, [this, index] { fieldEdited(index); });
@@ -6229,6 +6367,41 @@ void SketchController::clearFields() {
   m_loggedFieldPlaces.clear();
   if (hadFocus) {
     m_viewer.setFocus();
+  }
+}
+
+bool SketchController::darkFields() const { return darkValueFields() && m_viewer.backgroundDark(); }
+
+QString SketchController::fieldStyle(bool invalid) const { return valueFieldStyle(invalid, darkFields()); }
+
+void SketchController::restyleFields() {
+  const bool dark = darkFields();
+  const bool open = !m_fields.isEmpty() || !m_editor.isNull();
+  for (Field& field : m_fields) {
+    if (field.edit) {
+      // The fx button and the step arrows follow the field's palette
+      // (ParameterField: PaletteChange, StyleChange).
+      field.edit->setStyleSheet(fieldStyle(field.typed && !field.valid));
+    }
+    if (field.label) {
+      field.label->setStyleSheet(fieldLabelStyle(dark));
+    }
+  }
+  if (m_editor) {
+    m_editor->setStyleSheet(fieldStyle(m_editor->property("nativeInlineInvalid").toBool()));
+  }
+  if (m_editorLabel) {
+    m_editorLabel->setStyleSheet(editorNameStyle(dark));
+  }
+  if (m_editorSize) {
+    const QList<QToolButton*> buttons = m_editorSize->findChildren<QToolButton*>();
+    for (QToolButton* button : buttons) {
+      button->setStyleSheet(sizeSwitchStyle(dark));
+    }
+  }
+  if (open) {
+    qDebug().noquote() << QStringLiteral("Sketch value fields restyled %1")
+                              .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"));
   }
 }
 
@@ -6359,7 +6532,7 @@ void SketchController::fieldEdited(int index) {
     field.valid = evaluate(text, field.spec.kind, field.expression, field.value, problem);
   }
   if (field.edit) {
-    field.edit->setStyleSheet(field.typed && !field.valid ? kInvalidFieldStyle : kFieldStyle);
+    field.edit->setStyleSheet(fieldStyle(field.typed && !field.valid));
     field.edit->setProperty("nativeInlineInvalid", field.typed && !field.valid);
     field.edit->setToolTip(problem);
     fitField(field); // placed below with its new width
@@ -6629,7 +6802,7 @@ void SketchController::openValueEditor(const QPointF& at, const QString& text, F
     acceptEditor();
     m_editorShift = false;
   }));
-  edit->setStyleSheet(kFieldStyle);
+  edit->setStyleSheet(fieldStyle(false));
   edit->setText(text);
   int width = 110;
   if (nameInText) {
@@ -6639,7 +6812,7 @@ void SketchController::openValueEditor(const QPointF& at, const QString& text, F
     // The parameter's name before the text, not part of it (mitcad#231).
     auto* label = new QLabel(QStringLiteral("%1 =").arg(name), edit);
     label->setObjectName(QStringLiteral("sketchValueEditorName"));
-    label->setStyleSheet(QStringLiteral("color: palette(mid); background: transparent; padding-left: 4px;"));
+    label->setStyleSheet(editorNameStyle(darkFields()));
     label->adjustSize();
     edit->setTextMargins(label->width(), 0, 0, 0);
     width += label->width();
@@ -6764,7 +6937,7 @@ void SketchController::addEditorSizeSwitch(bool diameter, std::function<QString(
     // The field keeps the keyboard: Ctrl+D switches from there.
     button->setFocusPolicy(Qt::NoFocus);
     button->setCursor(Qt::ArrowCursor);
-    button->setStyleSheet(sizeSwitchStyle());
+    button->setStyleSheet(sizeSwitchStyle(darkFields()));
     button->setAccessibleName(measuresDiameter ? tr("Diameter") : tr("Radius"));
     button->setToolTip(measuresDiameter ? tr("Measure the diameter (%1 switches)").arg(key)
                                         : tr("Measure the radius (%1 switches)").arg(key));
@@ -6870,7 +7043,7 @@ void SketchController::acceptEditor() {
   double value = 0.0;
   QString problem;
   if (!evaluate(text, m_editorKind, expression, value, problem)) {
-    m_editor->setStyleSheet(kInvalidFieldStyle);
+    m_editor->setStyleSheet(fieldStyle(true));
     m_editor->setProperty("nativeInlineInvalid", true);
     // The editor's own error, until it closes (mitcad#1621); with what was
     // typed before it, never an empty text and a colon.
@@ -6906,7 +7079,7 @@ void SketchController::acceptEditor() {
         (!removed.isEmpty() && d->parameter == removed)) {
       m_editorAccept = std::move(accept);
       editor->setText(typed);
-      editor->setStyleSheet(kInvalidFieldStyle);
+      editor->setStyleSheet(fieldStyle(true));
       editor->setProperty("nativeInlineInvalid", true);
       if (!showNativeInlineEditor(editor)) {
         editor->show();

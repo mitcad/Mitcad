@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The ASSEMBLE group of the SOLID tab (mitcad#55; commands.md, "Joints"):
+// The ASSEMBLE group of the SOLID tab (mitcad#55; reference/assemblies.md, "Joints"):
 // Joint, As-Built Joint, Joint Origin, Rigid Group and Drive Joint, in menu
 // order. A joint goes into the active component (an edit keeps the
 // joint's own): its origins are geometry of occurrences inside that
@@ -86,7 +86,7 @@ QString motionLabel(const QString& motion) {
   return isTurn(motion) ? QObject::tr("Turn %1").arg(axis) : QObject::tr("Slide %1").arg(axis);
 }
 
-// A kind's free motions (commands.md, "Kinds and frames").
+// A kind's free motions (reference/assemblies.md, "Kinds and frames").
 QStringList motionsOf(const QString& kind, const QString& slideAxis) {
   if (kind == QStringLiteral("revolute")) {
     return {QStringLiteral("rz")};
@@ -338,7 +338,7 @@ constexpr SelectFilter kOriginKinds = SelectKind::Face | SelectKind::Edge | Sele
                                       SelectKind::SketchCurve | SelectKind::SketchPoint |
                                       kConstructionGeometry;
 
-// Geometry that gives a joint a frame (commands.md, "Kinds and frames"):
+// Geometry that gives a joint a frame (reference/assemblies.md, "Kinds and frames"):
 // planar, cylindrical, conical, spherical and toroidal faces; straight and
 // circular edges and sketch curves; points, axes and planes.
 bool givesFrame(const SelectionItem& item) {
@@ -782,7 +782,7 @@ std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandCo
 // --- Where a click would put an origin, shown before it (mitcad#4350,
 // GitHub mitcad/Mitcad#1496)
 
-// Where an origin on `item` lands, in words, by the rows of commands.md
+// Where an origin on `item` lands, in words, by the rows of reference/assemblies.md
 // "Kinds and frames": the caption of the hover's marker.
 QString originCaption(const SelectionItem& item) {
   switch (item.kind) {
@@ -925,7 +925,7 @@ PreviewMarker slideAxisMarker(const gp_Pnt& at, const gp_Dir& way, const QString
 }
 
 // Joint's slider: the slide goes along origin B's axes, before Angle and
-// Flip (commands.md, "Kinds and frames"), so on origin B's frame the
+// Flip (reference/assemblies.md, "Kinds and frames"), so on origin B's frame the
 // arrow is its axis: where A's side goes as the slide's value grows. When
 // the preview moves B's side instead (jointHandleFrame gives origin A's
 // frame, Angle turned in and Y and Z reversed), B's axes are that frame
@@ -2105,7 +2105,7 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
 
 // ---------------------------------------------------------------------------
 // Joint Origin: a frame on geometry of the active component, optionally a
-// mount frame of the part (mitcad#525; commands.md, "Mount frames").
+// mount frame of the part (mitcad#525; reference/linked-designs.md, "Mount frames").
 
 namespace {
 

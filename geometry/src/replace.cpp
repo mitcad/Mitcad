@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -33,6 +34,7 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomAPI_IntCS.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLib.hxx>
 #include <Geom_BoundedSurface.hxx>
@@ -40,6 +42,7 @@
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
@@ -49,6 +52,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
@@ -57,6 +61,7 @@
 #include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 
+#include "face_join.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
 #include "shell_cavity.hpp"
@@ -200,9 +205,19 @@ TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around) {
 // curve per surface, so on one shared surface it would have one of the two
 // parts' parameters in both, and the other part's wire would not close
 // (mitcad#4427: the half ring's piece on the torus, from u 7.85 to 1.57 in
-// one wire; on the frustum, a whole column of space with no cell). None for
-// a face that does not close round.
-std::vector<TopoDS_Face> without_seams(const TopoDS_Face& whole, const Bnd_Box& others) {
+// one wire; on the frustum, a whole column of space with no cell). The
+// halves also part away from `keep_off`, the points where the other walls
+// cross the edges of the replaced faces on this wall (wall_crossings): where
+// a quarter turn lies within a degree of one of them, the halves part at the
+// turn of the 32 nearest the quarter turn that lies farthest from them
+// (mitcad#4427: the half ring's pad turned 45 degrees with its corner
+// 0.00002 inside the flat's edge, its sides continued as chords of that edge
+// ending 0.00002 from the quarter turns: there the parts' edge, the chord's
+// plane, the flat and the ring met at one point, and the division left the
+// flat's middle and the -X half with one cell on both sides, so dropped
+// them). None for a face that does not close round.
+std::vector<TopoDS_Face> without_seams(const TopoDS_Face& whole, const Bnd_Box& others,
+                                       const std::vector<gp_Pnt>& keep_off) {
   TopLoc_Location location;
   const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(whole, location);
   const occ::handle<Geom_ElementarySurface> elementary = occ::down_cast<Geom_ElementarySurface>(surface);
@@ -230,6 +245,44 @@ std::vector<TopoDS_Face> without_seams(const TopoDS_Face& whole, const Bnd_Box& 
       start = std::atan2(y, x) + 0.25 * period;
     }
   }
+  // The angles of `keep_off` round the axis, in the surface's parameter.
+  std::vector<double> angles;
+  {
+    const gp_Ax3& position = elementary->Position();
+    for (const gp_Pnt& point : keep_off) {
+      const gp_Vec to(position.Location(), point.Transformed(location.Transformation().Inverted()));
+      const double x = to.Dot(gp_Vec(position.XDirection()));
+      const double y = to.Dot(gp_Vec(position.YDirection()));
+      if (std::hypot(x, y) > 1.0e-9 * std::max(1.0, to.Magnitude())) {
+        angles.push_back(std::atan2(y, x));
+      }
+    }
+  }
+  // How far the nearer of the halves' two edges (half a turn apart) lies
+  // from the nearest of them.
+  const double half_turn = 0.5 * period;
+  const auto clearance = [&](double at) {
+    double nearest = 0.5 * half_turn;
+    for (double angle : angles) {
+      nearest = std::min(nearest, std::abs(std::remainder(angle - at, half_turn)));
+    }
+    return nearest;
+  };
+  if (clearance(start) < period / 360.0) {
+    const double quarter = start;
+    double best = clearance(start);
+    for (int k = 1; k < 16; ++k) {
+      for (const int side : {1, -1}) {
+        const double at = quarter + side * k * period / 32.0;
+        if (const double clear = clearance(at); clear > best + 1.0e-12) {
+          best = clear;
+          start = at;
+        }
+      }
+    }
+    detail::shell_trace("region: the halves part " + std::to_string((start - quarter) / period * 360.0) +
+                        " degrees from the quarter turn, away from where the other walls cross the faces' edges");
+  }
   std::vector<std::pair<double, double>> rounds{{v0, v1}};
   if (surface->IsVPeriodic() && v1 - v0 >= surface->VPeriod() * (1.0 - 1.0e-9)) {
     const double quarter = 0.25 * surface->VPeriod();
@@ -251,6 +304,65 @@ std::vector<TopoDS_Face> without_seams(const TopoDS_Face& whole, const Bnd_Box& 
     }
   }
   return parts;
+}
+
+// The points the halves of wall `w` part away from (without_seams,
+// mitcad#4427): the ends of the edges the replaced faces (`sources`) share
+// with the neighbours on that wall, and where the other walls' surfaces
+// (`others`) cross those edges. Each of these points is where the division
+// meets three surfaces at once.
+std::vector<gp_Pnt> wall_crossings(const Shape& body, const std::set<int>& sources, const std::vector<int>& neighbours,
+                                   const std::vector<int>& wall_of, int w, const std::vector<TopoDS_Face>& others) {
+  ShapeMap on_wall;
+  for (std::size_t i = 0; i < neighbours.size(); ++i) {
+    if (wall_of[i] == w) {
+      TopExp::MapShapes(body.face(neighbours[i]), TopAbs_EDGE, on_wall);
+    }
+  }
+  std::vector<gp_Pnt> points;
+  ShapeMap seen;
+  for (int f : sources) {
+    for (TopExp_Explorer it(body.face(f), TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (!on_wall.Contains(edge) || seen.Contains(edge) || BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      seen.Add(edge);
+      TopoDS_Vertex a;
+      TopoDS_Vertex b;
+      TopExp::Vertices(edge, a, b);
+      for (const TopoDS_Vertex& end : {a, b}) {
+        if (!end.IsNull()) {
+          points.push_back(BRep_Tool::Pnt(end));
+        }
+      }
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+      if (curve.IsNull() || !(last > first)) {
+        continue;
+      }
+      const occ::handle<Geom_Curve> trimmed = new Geom_TrimmedCurve(curve, first, last);
+      for (const TopoDS_Face& other : others) {
+        const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(other);
+        if (surface.IsNull()) {
+          continue;
+        }
+        try {
+          GeomAPI_IntCS crossing(trimmed, surface);
+          if (!crossing.IsDone()) {
+            continue;
+          }
+          for (int k = 1; k <= crossing.NbPoints(); ++k) {
+            points.push_back(crossing.Point(k));
+          }
+        } catch (const Standard_Failure&) {
+          // No crossings known for this pair: the halves part as before.
+        }
+      }
+    }
+  }
+  return points;
 }
 
 // True for the surfaces whose faces the boolean operations' merge joins by
@@ -408,10 +520,11 @@ double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_vol
 }
 
 // The shape with the cells added (fuse) or removed (cut), names carried;
-// the coincident faces merge.
+// with `merge` the coincident faces merge (OCCT's SimplifyResult).
 ShapePtr apply(BRepAlgoAPI_BooleanOperation&& operation, const Shape& shape,
                const std::vector<ShapePtr>& cells,
-               const char* failure = "the body could not be joined with the region up to the target") {
+               const char* failure = "the body could not be joined with the region up to the target",
+               bool merge = true) {
   // On a copy of the shape and the cells, which share its faces, as a
   // boolean operation (boolean.cpp): the face merge writes into the
   // sub-shapes the boolean kept, and the shape may be the body itself.
@@ -433,7 +546,9 @@ ShapePtr apply(BRepAlgoAPI_BooleanOperation&& operation, const Shape& shape,
   if (!operation.IsDone() || operation.HasErrors()) {
     throw std::runtime_error(failure);
   }
-  operation.SimplifyResult();
+  if (merge) {
+    operation.SimplifyResult();
+  }
   FaceNamer namer(operation.Shape());
   namer.carry(operation, shape, copy);
   for (const ShapePtr& cell : cells) {
@@ -761,6 +876,27 @@ void trace_validity(const std::string& step, const TopoDS_Shape& shape) {
     return;
   }
   detail::shell_trace("region: " + step + " is invalid" + finding->text);
+  // The edges of a shell in more than two of its faces (mitcad#4427: the
+  // half ring's shell with such an edge), with their faces' surface types.
+  int shown = 0;
+  for (TopExp_Explorer s(shape, TopAbs_SHELL); s.More() && shown < 8; s.Next()) {
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+    TopExp::MapShapesAndAncestors(s.Current(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+    for (int e = 1; e <= faces_of.Extent() && shown < 8; ++e) {
+      const NCollection_List<TopoDS_Shape>& faces = faces_of(e);
+      if (faces.Extent() <= 2 || BRep_Tool::Degenerated(TopoDS::Edge(faces_of.FindKey(e)))) {
+        continue;
+      }
+      ++shown;
+      std::string types;
+      for (const TopoDS_Shape& f : faces) {
+        types += " " + std::to_string(static_cast<int>(BRepAdaptor_Surface(TopoDS::Face(f), false).GetType()));
+      }
+      detail::shell_trace("region: an edge in " + std::to_string(faces.Extent()) + " faces (surface types" + types +
+                          "), tolerance " + std::to_string(BRep_Tool::Tolerance(TopoDS::Edge(faces_of.FindKey(e)))) +
+                          ", " + box_text(faces_of.FindKey(e)));
+    }
+  }
   const TopoDS_Shape face_shape = finding->face();
   if (face_shape.IsNull()) {
     return;
@@ -1060,7 +1196,15 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
           others.Add(box_of(body.face(neighbours[i])));
         }
       }
-      std::vector<TopoDS_Face> parts = without_seams(walls[w].face, others);
+      std::vector<TopoDS_Face> other_walls;
+      for (std::size_t o = 0; o < walls.size(); ++o) {
+        if (o != w) {
+          other_walls.push_back(walls[o].face);
+        }
+      }
+      const std::vector<gp_Pnt> crossings =
+          wall_crossings(body, sources, neighbours, wall_of, static_cast<int>(w), other_walls);
+      std::vector<TopoDS_Face> parts = without_seams(walls[w].face, others, crossings);
       if (!parts.empty()) {
         detail::shell_trace("region: wall " + std::to_string(w) + " in " + std::to_string(parts.size()) +
                             " parts with no seam");
@@ -1435,13 +1579,57 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
 
   ShapePtr result = moves.empty() ? std::make_shared<Shape>(body) : on_surfaces(body, moves);
   trace_validity("the body before the cells", result->occt());
-  if (!added.empty()) {
-    result = apply(BRepAlgoAPI_Fuse(), *result, added);
-    trace_validity("the body with the cells added", result->occt());
-  }
-  if (!removed.empty()) {
-    result = apply(BRepAlgoAPI_Cut(), *result, removed);
-    trace_validity("the body with the cells removed", result->occt());
+  // The cells added and removed, the coincident faces merged after each
+  // boolean (SimplifyResult). Where the merge breaks the body, the booleans
+  // are made again without it, and the faces on one plane, cylinder, cone,
+  // sphere or torus are joined afterwards (join_same_surfaces, as boolean()
+  // does where the merge breaks a result; mitcad#4427: the half ring's
+  // cells lie on copies of the ring's surface, each half of the ring a copy
+  // of its own (without_seams); OCCT's merge joined the ring's half above
+  // the flat with the cells' strips below it into faces that shared the
+  // ring's equators and seam three and four times, an invalid shell). The
+  // second result is taken where it is valid.
+  const auto with_cells = [&](const ShapePtr& start, bool merge) {
+    ShapePtr made = start;
+    const std::string how = merge ? "" : " without the merge";
+    if (!added.empty()) {
+      made = apply(BRepAlgoAPI_Fuse(), *made, added, "the body could not be joined with the region up to the target",
+                   merge);
+      trace_validity("the body with the cells added" + how, made->occt());
+    }
+    if (!removed.empty()) {
+      made = apply(BRepAlgoAPI_Cut(), *made, removed, "the body could not be joined with the region up to the target",
+                   merge);
+      trace_validity("the body with the cells removed" + how, made->occt());
+    }
+    if (!merge) {
+      // The faces joined where that keeps the body valid; else they stay
+      // as the booleans left them (the same geometry, in more faces).
+      const ShapePtr joined = join_same_surfaces(made);
+      trace_validity("the body with its faces on one surface joined", joined->occt());
+      if (!check_finding(joined->occt()) || check_finding(made->occt())) {
+        made = joined;
+      }
+    }
+    return made;
+  };
+  {
+    const ShapePtr start = result;
+    result = with_cells(start, true);
+    if (check_finding(result->occt())) {
+      try {
+        const ShapePtr again = with_cells(start, false);
+        if (!check_finding(again->occt())) {
+          result = again;
+        }
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
+        throw;
+      } catch (const std::exception& error) {
+        detail::shell_trace(std::string("region: the cells without the merge failed: ") + error.what());
+      }
+    }
   }
   FaceNamer namer(result->occt());
   for (int i = 0; i < result->face_count(); ++i) {

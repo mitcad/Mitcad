@@ -78,7 +78,7 @@ a history the same holds after the fallback to the stored design.
 ## The outcomes on the timeline
 
 The report's outcomes stay with the features (mitcad#170, the model's
-import notes, [commands.md](../../model-api/src/commands.md#the-imports-outcomes-on-the-timeline)),
+import notes, [reference/import-export.md](../../model-api/src/reference/import-export.md#the-imports-outcomes-on-the-timeline)),
 made from the report itself at the end of the import, so that the
 timeline and the report say the same:
 
@@ -344,7 +344,9 @@ history's guesses of its edges are not worked out (none could be taken).
 
 Limits: a suppressed item after a pending fallback is translated on the
 bodies before the pending items, and a later base feature that replaces
-those bodies overrides what it builds when unsuppressed; a feature
+those bodies overrides what it builds when unsuppressed (an edit before
+such a base feature makes it warn that changes before it do not show,
+mitcad#5379, [reference/import-export.md](../../model-api/src/reference/import-export.md#the-imports-outcomes-on-the-timeline)); a feature
 suppressed in the file is not checked, so a definition that builds but
 differs from the file's (another direction, other regions) is not seen.
 
@@ -501,7 +503,7 @@ What now falls back:
 A body kept within the geometric tolerance (above) can make a join that
 works on the stored body fail on the replay's. The import therefore gives
 the document its geometric tolerance as the join tolerance
-(`Document::set_join_tolerance`, kept in the design file; commands.md
+(`Document::set_join_tolerance`, kept in the design file; reference/solid-features.md
 *Join tolerance of imported designs*), and the joins of its features go
 through `Kernel::join_within`: where the exact join fails, a tool that
 touches no target joins the targets within the tolerance, a tool solid
@@ -719,7 +721,7 @@ the cage of MitCad's Form feature (`ControlCage::form_cage`): the vertices
 and faces in order (ids 1, 2, …), the faces turned to run counter-clockwise
 seen from outside (`mitcad_subdiv::orient`), the creased edges between two
 faces creases and the corner vertices corners. `form.create` with the
-primitive `kept_cage` opens it as an editable Form (`core/model-api/src/commands.md`,
+primitive `kept_cage` opens it as an editable Form (`core/model-api/src/reference/sweeps-surfaces.md`,
 *Forms from imported cages*). The import does not do this by itself: the
 Form's surface is the Catmull-Clark limit surface of the cage, which is
 the stored faces on the cage's regular quads but not exactly near star
@@ -1093,8 +1095,230 @@ are, so that a change to either shows:
 - Extrude7 falls back on state 13 cleaned of 2 faces (`cleaned_faces` and
   the note), with the note that a face of the cut's result has an outline
   that crosses itself;
-- Fillet4 falls back, its note printed (how far its definition gets in
-  the item's time depends on the build);
+- Fillet4 is parametric and verified against the file's state after it
+  (since mitcad#5263, below; before, it fell back and its note was
+  printed);
 - the other items are as they are: parametric, with Fillet2 (item 40)
   skipped. Fillet1 (item 37) belongs to mitcad#5042: its outcome is
   printed, not checked.
+
+#### The bands measured on their faces (mitcad#5157)
+
+The width of a band is the largest distance from points along each edge to
+the nearest other edge of the face. Up to mitcad#5157 it was measured only
+between the edges' 3D curves. An edge's 3D curve may lie off the face by
+up to the edge's tolerance, and face b's two crossing sides have 0.088 and
+0.091 mm: measured between their 3D curves, face b can be several times
+wider than its own outline, or over the 0.04 mm up to which kept bands are
+listed at all.
+
+Now, where the 3D curves give no band within the tolerance and an edge of
+the face has a tolerance over it, the face is measured on its surface as
+well, between its edges' curves on the face (its own outline), and the
+narrower width counts. The tolerance is not raised: the same 0.01 mm
+decides, and a band wider than that anywhere along its outline stays.
+Before the sewing, the edges of such a band whose tolerance is over the
+import tolerance get 3D curves along the band's outline, on the copy the
+new body is made of. The sewing joins the band's sides by their 3D curves
+and within the tolerance only. Without the new curves, a band measured on
+its face could never be sewn shut, and the whole body would stay as stored.
+Each edge keeps the tolerance it had in the file.
+
+The area rule now applies to the decision itself: a face is taken out only
+where its area is at most the tolerance times half its perimeter, as
+`sliver_faces.hpp` defines a band. Before, that bound was checked only
+against the listing width, four times the tolerance. Face e (0.1499
+against 0.130 mm²) stays by it, whatever its width at the sampled points.
+
+Each trace line (`MITCAD_IMPORT_TRACE`) gives the face's width, its length
+and its area in mm², so that faces a to e can be told apart by their
+areas. Where a face was measured on its surface, the line also gives the
+width between its edges' 3D curves ("over 0.04 mm" past the listing
+width). A shell that does not close again after its bands are taken out
+gives the same lines after its words. `cli.f3d_cleaned_stored_states` now runs
+the import with the trace on and always prints these lines, so each bundle
+check shows the widths the cleaning measured on state 13 (first wanted
+item).
+
+The bundle check's run (bundle-dev-984) measured state 13 so. Each band is
+given as its width at its widest sampled point, its length (half its
+perimeter) and its area:
+
+| width (mm) | length (mm) | area (mm²) | outcome |
+|---|---|---|---|
+| 0.01148 on its face (0.01148 between its edges' 3D curves) | 8.705 | 0.01809 | kept: wider than the tolerance |
+| 0.03684 on its face (0.03684 between its edges' 3D curves) | 5.392 | 0.04644 | kept: wider than the tolerance |
+| 0.01176 | 8.298 | 0.02853 | kept: wider than the tolerance |
+| 0.005875 | 8.707 | 0.01794 | taken out |
+| 0.006399 | 4.495 | 0.009813 | taken out |
+| 0.006994 | 3.417 | 0.01342 | kept: the shape check finds nothing wrong with it |
+| 0.0000837 | 0.3864 | 0.0000190 | kept: the shape check finds nothing wrong with it |
+
+The face of 0.1499 mm² is not listed: somewhere it is wider than 0.04 mm.
+
+Measuring on the face changes nothing on this design. The two bands with
+loose edges measure the same on their faces as between their edges' 3D
+curves, to four digits: their edges' 3D curves lie on their faces. So
+state 13 is still cleaned of 2 faces, and Extrude7 still falls back. Its
+cut's result has a face whose outline crosses itself.
+
+- Extrude7: unsolved. Its cause is the bands that stay because they are
+  wider than 0.01 mm at a point: 0.01148 mm (1.5 µm over the tolerance),
+  0.01176 mm (1.8 µm over) and 0.03684 mm, besides the face of 0.1499 mm²
+  that the owner's rule keeps. The owner's rule (no raised tolerance; a
+  band wider than 0.01 mm at some point stays) keeps them. Taking the two
+  bands only micrometres over the tolerance out as well would be a change
+  to that rule, which is the owner's decision.
+- Fillet4 falls back, unsolved. Its eight edges include the loop along the
+  spline face's two 0.53 mm corner edges where the slivers end (face d's
+  short edge and its twin). In the OCCT lab on state 17 (mitcad#4570),
+  the walk along them ends in a twisted surface, or gives a body tens to
+  thousands of mm³ off the file's −13.4 mm³ change. Those edges are no
+  narrow faces, so the cleaning keeps them. Making Fillet4 parametric
+  needs a rounding whose walk gets past them: a change in OCCT's blend
+  walk, which is a port patch's work, not this ticket's. (Done by
+  mitcad#5263, below.)
+
+Unit test: `geometry.sliver_faces` ("a band whose sides lie off it"). The
+blocks with a 0.004 mm slab have their bands' surfaces moved off as
+before. The top band's two long sides also get 3D curves moved 0.044 mm
+apart (tolerance 0.03 mm), their curves on the band's surface stored as
+they were (a curve on a plane that is not stored is the 3D curve projected
+onto it, which would move with the 3D curve). Measured on its face, that
+band goes too (4 faces taken out). The result is one valid closed solid of 10 faces with
+the blocks' volume, and the body cleaned keeps its curves and tolerances.
+
+### Rank 37: roundings at a web's needle tips and across a junction sliver (mitcad#4024)
+
+A backup design (content id `9e53857a`): a tube with a tube arm and a
+triangular web between them, the web's outer face tangent to both tubes,
+its tips needles exactly on the tubes' end circles. Two of its 28 items
+fell back in the kernel's rounding, also on the file's own states; port
+patches 4024 and 4024b (`third_party/vcpkg-ports/docs/opencascade-patch-tests.md`)
+make them.
+
+- Fillet2 (item 14, 0.5 mm, run as the import runs it: the convex edges
+  first, then the concave chains on that result). Each tube's end circle
+  is a closed edge whose only vertex is the needle tip, and round the tip
+  the tube's cylinder is met twice. OCCT's corner of more than three
+  roundings did not take that ("Failed to find edge"); it now meets the
+  circle twice, once for each end of its rounding, and closes each tip
+  with a plate of seven sides, every rounding set back by the same
+  distance. The file's own corner is a vertex blend of nine edges set back
+  otherwise (the end circle's rounding 0.5 mm below the tip and 4.2 mm
+  above it): the bodies differ there by up to about 1.3 mm, which the
+  design's row names (`surface deviation`).
+- Fillet4 (item 27, 1 mm): the rim of a 45 degree cut through the tee's
+  corner, a closed chain across two slivers of the tubes' junction
+  rounding narrower than the radius. The contact line on the cut plane
+  folds over itself there; the walk stopped at the fold ("Path failed!").
+  The chain is now computed at its folds, each widened to where its
+  swallowtail crosses itself, so the pieces beside the fold cut each
+  other.
+
+Both were made in the OCCT lab on the import's dumped state bodies. The
+design stays out of `f3d.corpus_designs` (its row's `out of the test`
+line): in the import with port patch 4024b, Fillet4 came in parametric,
+but Fillet2 ran 60 s and fell back, and so did the cuts of items 10 and
+17 (item 10's cut through the joined pipes' degenerate seam,
+`f3d-rounds-2.md`). The final body had 49 faces against the file's 45.
+It returns with all 28 items parametric once those three are.
+
+Item 10's cut had come back to its state before mitcad#3982: since
+mitcad#4417 the boolean's clean-up (`single_curve_seams`,
+`geometry/src/boolean.cpp`) left every edge a face uses once as the
+operation made it where the two faces meet tangentially, and the edge of
+mitcad#3982, the merged seam line with the same curve twice on the tube's
+cylinder, is tangent (the web's flat face lies on the cylinder there). So
+the seam of no width was back and the cut through the tube removed
+nothing. A tangent edge whose two curves lie on each other now gets one
+curve again; the tangent edges of mitcad#4417, with two curves a period
+apart, stay. Items 14 and 17 come after that cut. The design's row is
+back in `f3d.corpus_designs` as a diagnosed design with a body trace: the
+bundle check prints each item that is not parametric with its trace lines
+and where the final body leaves the file's history states, without
+failing, and the next round reads from it whether items 14 and 17 come in
+with the cut.
+
+#### Fillet4's walk past the 0.53 mm edges (mitcad#5263)
+
+Fillet4 rounds with 1 mm the eight edges where a plane (778.7 mm²) cuts
+across the tube of a spline face of revolution that is closed in both
+directions (265.1 mm²). The two loops go round the tube: one of five
+edges (0.53, 8.90, 0.53, 3.62 and 3.62 mm) runs over the face's seam of
+revolution, the other has three (4.15, 4.15 and 8.90 mm). Both loops are
+smooth and tangent at every vertex. In the OCCT lab, on the file's own
+stored state 17 (32 faces, 9 faults of its own at its three slivers), the
+rounding failed for two reasons, both in OCCT:
+
+- **The guide turned back on the first 0.53 mm edge.** A rounding round a
+  closed loop walks along a guide curve joined from the edges' curves.
+  The join matches each curve's speed to the one before it, so the ratios
+  of each edge's speeds at its two ends multiply round the loop. The
+  closure was left with all of them: the guide ran 24 times as fast at
+  one end as at the other (one edge's curve is 42 times as fast at its end
+  as at its start). One edge of the loop is not C2, and a loop with such
+  an edge has its closure's knot taken out within a tenth of the guide's
+  length. Under that speed difference, this bent the guide into a turn
+  back 0.1 mm long on the 0.53 mm edge after the closure (its tangent
+  turned 175° from the edge's). There the sections stopped moving along
+  the guide and the walk dragged: the first piece ended after 18 points,
+  where the contacts moved 0.9 mm while the guide's parameter moved 0.003.
+  The walk was then run again without its controls and left a twisted
+  surface of 158 350 points (14.7 s for the loop alone).
+- **The spline face lost the cut's side of its outline.** After the
+  rounding, the spline face is rebuilt from its pieces of outline. Where
+  the piece along its seam of revolution meets the piece along its other
+  seam, at one vertex, the rebuild found no edge to go on with. The
+  direction in which a seam closes the face was told from its curves on
+  the face only when they are lines, and this face's seams have spline
+  curves. The loop of the cut's side was left out: the loop of three alone
+  gave a face that is not closed, the loop of five a face of −25 mm².
+
+Port patch 5263
+(`third_party/vcpkg-ports/opencascade/5263-chfi3d-closed-guide-speeds-and-topopebrepbuild-spline-seam-direction.patch`)
+fixes both. A closed guide whose speeds at the closure differ more than
+its longest edge is longer than its shortest (here 24 against 16.9), and
+more than twice, is joined again from the edges' approximations of chord
+length, which run at about the same speed everywhere, and is kept where
+its speeds at the closure meet closer. A loop whose speeds differ less
+keeps its guide as before. A seam whose curves on its face are not lines
+closes the face in the direction of the offset between its two curves.
+With the patch, in the lab on state 17:
+
+| | before | with the patch | the file's state after Fillet4 |
+|---|---|---|---|
+| all eight edges | 14.4 s, not valid | 0.2 to 0.36 s, valid | |
+| faults added to the input's 9 | twisted surface, open shell | none | |
+| faces | | 34 | 34 |
+| volume (mm³) | | 26547.8 | 26547.8 |
+| the plane's face (mm²) | | 729.984 | 729.982 |
+| the spline face (mm²) | | 223.82 | 223.82 |
+| rounding faces (mm²) | | 34.1966 and 34.1968 | 34.1893 and 34.1914 |
+| rounding faces off the other body | | 0.00109 and 0.00128 mm | 0.00132 and 0.00117 mm |
+
+Each start edge of the loop of five gives the same rounding. The import
+runs Fillet4 on its replay of state 17 (state 15 cleaned of 1 face, then
+Extrude8 and Fillet3, within 2 µm of the stored body), not on the stored
+body.
+
+With the patch alone, the bundle check (bundle-dev-999) still had Fillet4
+fall back, now in 4 s per definition instead of the item's whole time.
+The note: "the outline of a face of the result crosses itself", naming no
+face the rounding made. In the lab on state 17 the rounding's result has
+exactly the input's faulty faces: the three slivers of 0.0172, 0.0228 and
+0.1499 mm², the same faces, their outlines crossing themselves as in the
+input, and no other fault. MitCad took a result with a fault of its
+input only where the faulty face had only unchanged faces beside it
+(`detail::inherited_faults_only`, mitcad#4512). The slivers lie at the
+corners of the 0.53 mm edges, beside the spline face the rounding
+rebuilds. Since mitcad#5263 only a faulty edge is held to that: OCCT's
+checker finds a face's faults in the face itself (its outline, its
+wires' orientation), and marks a face for its faulty edges, which are
+still refused beside a changed face. A faulty face of the input left as
+it was is now inherited whatever lies beside it
+(`geometry.cut_keeps_faults_of_its_target`: a cut beside the faulty
+face is taken, a cut beside the faulty edge is still refused). The bundle check of
+`cli.f3d_cleaned_stored_states` shows its outcome, which the test now
+expects parametric and verified. Its port test is `geometry.port.5263`
+(`geometry/tests/port/p5263-closed-loop-guide-and-spline-seam.cpp`).

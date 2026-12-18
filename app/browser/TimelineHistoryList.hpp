@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QPoint>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QTreeWidget>
@@ -74,6 +75,9 @@ public:
   void updateMarks();
   // A feature's row in sight (its group opened by the strip first).
   void scrollToFeature(const QString& uid);
+  // Where a feature's row (or its folded group's row) is in the viewport,
+  // as much of it as is in sight; empty when none of it is (mitcad#5214).
+  QRect featureRect(const QString& uid) const;
   // The last marked row in sight when none is.
   void showMarked();
   // The follow (mitcad#4538, TimelineWidget::rebuild): the row after the

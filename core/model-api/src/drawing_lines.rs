@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Widths and patterns chosen in a drawing's view for the lines of a
 //! projected edge, of a body, or of the bodies an occurrence places
-//! (mitcad#1546; commands.md, "Line styles in drawing views"): the command
+//! (mitcad#1546; reference/drawing-views.md, "Line styles in drawing views"): the command
 //! `edit_drawing_line`, and the pens a view's choices give its lines when
 //! the sheet is drawn.
 //!

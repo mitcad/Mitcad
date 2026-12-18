@@ -527,6 +527,18 @@ fn an_svg_logo_is_vector_paths_in_a_pdf_and_lines_in_a_dxf() {
         json!({"cmd": "export_drawing", "drawing": id, "path": dwg.to_string_lossy()}),
     );
     no_image_warning(&exported);
+    // The image layers carry their line weights in both (mitcad#5403).
+    assert_eq!(
+        back.layer("IMAGE_7_60").and_then(|l| l.lineweight),
+        Some(60)
+    );
+    let file = mitcad_dwg::read(&std::fs::read(&dwg).unwrap()).unwrap();
+    let dwg_back = mitcad_dwg::flat::drawing(&file);
+    for name in &layers {
+        let weight = |d: &mitcad_dxf::Drawing| d.layer(name).and_then(|l| l.lineweight);
+        assert!(weight(&back).is_some(), "{name}");
+        assert_eq!(weight(&dwg_back), weight(&back), "{name}");
+    }
 
     // The SVG keeps the file as it is.
     let svg_file = dir.join("sheet.svg");

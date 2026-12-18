@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// Fixture of tools/translations/check-contexts.py --self-test: literal
+// contexts, and the local structs lupdate does not follow.
+#include <QCoreApplication>
+
+namespace mitcad {
+
+// A struct with the context it wants, called by name.
+struct Text {
+  Q_DECLARE_TR_FUNCTIONS(DrawingTools)
+};
+
+struct Misspelt {
+  Q_DECLARE_TR_FUNCTIONS(Choise) // expect: unknown Choise
+};
+
+const char* const kLabels[] = {QT_TRANSLATE_NOOP("Choice", "Horizontal"), QT_TR_NOOP("Plain noop")};
+
+QString literals(const char* label, const QString& name) {
+  const QString a = Text::tr("Hole Table");
+  const QString b = QCoreApplication::translate("Explicit", "Explicit context");
+  const QString c = QCoreApplication::translate(
+      "Explicit",
+      "Explicit on three lines");
+  const QString d = QCoreApplication::translate("Choice", label);
+  const QString e = QCoreApplication::translate("Known", label);
+  const QString f = QCoreApplication::translate("QDialogButtonBox", label);
+  const QString g = QCoreApplication::translate("Choise", label); // expect: unknown Choise
+  const QString h = Misspelt::tr(qPrintable(name));
+  const QString k = Text::tr("Text in"
+                             " two pieces");
+  return a + b + c + d + e + f + g + h + k;
+}
+
+// A struct declared in a function: lupdate files its texts under the
+// struct's name, at run time they are its Q_DECLARE_TR_FUNCTIONS context.
+QString local() {
+  struct Local {
+    Q_DECLARE_TR_FUNCTIONS(LocalContext) // expect: unknown LocalContext
+  };
+  return Local::tr("Local text"); // expect: mismatch LocalContext | Local
+}
+
+} // namespace mitcad

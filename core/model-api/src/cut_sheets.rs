@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Cut sheets (mitcad#853; commands.md, "Cut sheets"): drawings of their
+//! Cut sheets (mitcad#853; reference/manufacturing.md, "Cut sheets"): drawings of their
 //! own kind kept with the design's drawings, which collect flat parts at
 //! 1:1 and write their outlines as DXF and SVG for cutting. The commands
 //! add a cut sheet, change its material, add, move, turn and delete its
@@ -27,7 +27,8 @@
 //!
 //! `export_face_dxf` (mitcad#1049, the Make tab's Export Face as DXF)
 //! writes one body's outline as a part would have it, seen along a planar
-//! face, without a cut sheet.
+//! face, without a cut sheet; with `outline` `face` (mitcad#5281, This face
+//! only) the planar face's own edges and holes in the same frame instead.
 
 use std::sync::Arc;
 
@@ -55,7 +56,7 @@ use mitcad_model_drawing::cut_sheet_def::{
 use mitcad_model_drawing::def::{Drawing, DrawingSheet, DrawingUid, Subject, SubjectBody};
 use mitcad_model_drawing::shared::SharedDrawing;
 use mitcad_model_drawing::{P2, ViewSpec, section_axes};
-use mitcad_vec3::{dot, unit_div as unit};
+use mitcad_vec3::{cross, dot, unit_div as unit};
 
 // The cutting paths and the plasma program (mitcad#2553).
 pub(super) mod cutting;
@@ -215,7 +216,9 @@ pub(super) struct ExportCutSheetCommand {
 /// has it, the lower left corner of its box at the origin, written as DXF
 /// for laser, waterjet or plasma cutting, in `units` (the design's when
 /// left out, mitcad#1408); a cylindrical or conical face laid flat at its
-/// own size instead (mitcad#4131, `developed_face_view`).
+/// own size instead (mitcad#4131, `developed_face_view`); with `outline`
+/// `face` a planar face's own outline in the same frame (mitcad#5281,
+/// `face_only_view`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportFaceDxfCommand {
@@ -226,6 +229,21 @@ pub(super) struct ExportFaceDxfCommand {
     path: String,
     #[serde(default)]
     units: Option<String>,
+    #[serde(default)]
+    outline: FaceOutline,
+}
+
+/// Which outline Export Face as DXF writes of a planar face (mitcad#5281):
+/// the body's seen along the face (Body along the face, the default, as
+/// cut sheets and Drawing Pack have it) or the face's own edges and holes
+/// (This face only). A cylindrical or conical face is its own laid flat
+/// either way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum FaceOutline {
+    #[default]
+    Body,
+    Face,
 }
 
 named_enum! {
@@ -613,6 +631,95 @@ fn developed_face_view<K: Kernel>(
     Ok(Some(view))
 }
 
+/// Export Face as DXF of a planar face with `outline` `face` (mitcad#5281,
+/// This face only): the face's own boundary (`Kernel::face_boundary`, its
+/// holes too) moved where its occurrence places the body and seen along
+/// the face's normal from outside, in the frame the body's outline along
+/// it has (`part_view`), joined into closed loops
+/// ([`mitcad_model_drawing::face_outline::face_part_view`]). A face that
+/// is not flat, is gone or whose edges cannot be written as closed loops
+/// is refused in words before anything is written, the face its place.
+fn face_only_view<K: Kernel>(
+    doc: &Document<K>,
+    command: &ExportFaceDxfCommand,
+) -> Result<PartView, ApiError> {
+    use mitcad_model::notice::{FeatureError, NoticePlace, placed};
+    let face = &command.face;
+    let refused = |message: String, why: &str| {
+        ApiError(placed(
+            message,
+            NoticePlace::Face {
+                body: Some(command.body.to_string()),
+                name: face.to_string(),
+            },
+            format!(
+                "face {face} of {} cannot be written alone: {why}",
+                command.body
+            ),
+        ))
+    };
+    let shape = doc.body_shape(command.body).ok_or_else(|| {
+        ApiError(
+            FeatureError::new("The face's body is no longer in the design.")
+                .with_detail(format!("the body {} is gone", command.body))
+                .text(),
+        )
+    })?;
+    let kernel = doc.kernel();
+    if matches!(kernel.count_faces(shape, face), Ok(0)) {
+        return Err(refused(
+            "The face is no longer on its body.".into(),
+            "the body has no such face",
+        ));
+    }
+    let plane = kernel.face_plane(shape, face).map_err(|e| {
+        refused(
+            "This face is not flat: This face only writes a flat face's own outline.".into(),
+            &e.to_string(),
+        )
+    })?;
+    let subject = Subject::Bodies {
+        bodies: vec![SubjectBody {
+            body: command.body,
+            occurrence: command.occurrence.clone(),
+        }],
+    };
+    let shown: Shown = doc
+        .subject_bodies(ComponentUid::ROOT, &subject)
+        .map_err(ApiError)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError("the body is not shown anywhere in the design".into()))?;
+    // Seen along the normal from outside, as the body's outline is.
+    let normal = unit(shown.transform.apply_vector(plane.normal)).ok_or_else(|| {
+        refused(
+            "The face has no direction to be seen along.".into(),
+            "no normal",
+        )
+    })?;
+    let (toward_eye, x) = section_axes(normal);
+    let boundary = kernel.face_boundary(shape, face).map_err(|e| {
+        let e = e.to_string();
+        refused(
+            format!(
+                "The face's edges cannot be read: {}.",
+                mitcad_model::notice::user_message(&e)
+            ),
+            &e,
+        )
+    })?;
+    let curves: Vec<_> = boundary.into_iter().map(|(_, curve)| curve).collect();
+    let frame = cut_sheet::MarkFrame {
+        transform: Some(shown.transform),
+        origin: [0.0; 3],
+        x,
+        y: cross(toward_eye, x),
+        mirror: false,
+    };
+    mitcad_model_drawing::face_outline::face_part_view(&face.to_string(), &curves, frame)
+        .map_err(|e| refused(format!("This face cannot be written alone: {e}."), &e))
+}
+
 /// Every part of a cut sheet placed by simple automatic nesting
 /// (mitcad#1939, [`cut_sheet::nest`]); a part that cannot be worked out
 /// keeps its place.
@@ -868,7 +975,9 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             origin: pattern.frame.origin,
             x: pattern.frame.x_axis,
             y: pattern.frame.y_axis,
-            mirror: pattern.def.reference_side == mitcad_model::sheet::SheetReferenceSide::Back,
+            // The frame lies as the outline's coordinates, mirrored with
+            // them where they are (mitcad#4967): nothing to turn over again.
+            mirror: false,
         });
         view.own_marks = slits;
         view.tears = pattern.tears.len();
@@ -1065,11 +1174,14 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             marks: Vec::new(),
         };
         // A cylindrical or conical face laid flat (mitcad#4131); a planar
-        // face's body seen along it as before.
+        // face's body seen along it as before, or the face's own outline
+        // (mitcad#5281).
         let developed = developed_face_view(self, command)?;
         let laid_flat = developed.is_some();
+        let face_only = !laid_flat && command.outline == FaceOutline::Face;
         let view = match developed {
             Some(view) => Arc::new(view),
+            None if face_only => Arc::new(face_only_view(self, command)?),
             None => self
                 .part_view(ComponentUid::ROOT, &part)
                 .map_err(ApiError)?,
@@ -1110,6 +1222,9 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             "height": size[1],
             "units": unit.symbol(),
             "laid_flat": laid_flat,
+            // The face's own outline (laid flat or This face only), or the
+            // body's along it (mitcad#5281).
+            "outline": if laid_flat || face_only { "face" } else { "body" },
         }))
     }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The drawing book (mitcad#2448, `mitcad_model::DrawingBook`; see
-//! `commands.md`, "The drawing book"): the command `set_drawing_book`, the
+//! `reference/drawing-views.md`, "The drawing book"): the command `set_drawing_book`, the
 //! query `drawing_book` (the book checked against what the design and its
 //! linked designs hold now, and what can go into it) and the query
 //! `drawing_book_sheets` (every sheet of the book's drawings written as SVG

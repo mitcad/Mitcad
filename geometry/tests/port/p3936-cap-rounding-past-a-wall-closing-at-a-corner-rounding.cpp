@@ -22,12 +22,15 @@
 // - valid, one solid, the volume the stored result of the reported design
 //   takes on such a cap (10.806 mm3), the corner rounding's edge with the
 //   cap ending at that point (y = 11) and the rounding of 7 going on along
-//   the corner rounding from there. Before the patch the end at the corner
+//   the corner rounding from there; at the open end the rounding of 7's
+//   edge with the cap one edge from the tongue's end to that point (port
+//   patch 5107's whole edge). Before the patch the end at the corner
 //   rounding was walked onto the vertex: faces with self-intersecting wires
 //   and a solid larger than the body.
 // (The OCCT lab's case 3936-cap-rounding-past-a-wall-closing-at-a-corner-rounding:
 // the same.)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -38,10 +41,12 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRep_Tool.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopExp.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
@@ -190,13 +195,26 @@ void test_cap_edge_rounded_past_a_wall_closing_at_a_corner_rounding() {
       // The corner rounding's edge with the cap ends where the rounding's
       // contact meets it (y = 11), and an edge from there along the same
       // line (y 11 to 13) bounds the rounding of 7 grown down to the
-      // rounding's point; at the open end the rounding of 7's edge with the
-      // cap runs on from y = 13 to that point the same way.
-      for (const double x : {x_corner, x_open}) {
-        const std::vector<TopoDS_Edge> run_on = port::edges_where(made, [x](const gp_Pnt& p) {
-          return std::abs(p.X() - x) < 1e-6 && std::abs(p.Y() - 12.0) < 1e-6 && std::abs(p.Z()) < 1e-6;
-        });
-        CHECK(run_on.size() == 1);
+      // rounding's point (the vertex at y = 13 has four edges there, so the
+      // edge stays in two).
+      const std::vector<TopoDS_Edge> run_on = port::edges_where(made, [x_corner](const gp_Pnt& p) {
+        return std::abs(p.X() - x_corner) < 1e-6 && std::abs(p.Y() - 12.0) < 1e-6 && std::abs(p.Z()) < 1e-6;
+      });
+      CHECK(run_on.size() == 1);
+      // At the open end the rounding of 7's edge with the cap runs on to
+      // that point the same way, and since port patch 5107 it is one edge
+      // from the tongue's end (y = 24) to the point (y = 11): the line goes
+      // on through the prolongation on the cap and the rounding of 7, and
+      // the old vertex at y = 13 had three edges (mitcad#5129's send-back).
+      const std::vector<TopoDS_Edge> whole = port::edges_where(made, [x_open](const gp_Pnt& p) {
+        return std::abs(p.X() - x_open) < 1e-6 && p.Y() > 11.0 - 1e-6 && std::abs(p.Z()) < 1e-6;
+      });
+      CHECK(whole.size() == 1);
+      if (whole.size() == 1) {
+        const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(whole[0]));
+        const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(whole[0]));
+        CHECK(std::abs(std::min(a.Y(), b.Y()) - 11.0) < 1e-6);
+        CHECK(std::abs(std::max(a.Y(), b.Y()) - (kWall + kDepth)) < 1e-6);
       }
     }
   }

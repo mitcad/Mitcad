@@ -311,6 +311,7 @@ impl XtFile {
 
     /// Parses neutral binary XT data (bytes after the end are ignored).
     pub fn parse(data: &[u8]) -> Result<XtFile, XtError> {
+        let _p = crate::profile::scope("parse");
         Parser { data, at: 0 }.file()
     }
 }

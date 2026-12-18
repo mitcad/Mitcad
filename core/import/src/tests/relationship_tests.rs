@@ -133,6 +133,22 @@ fn a_plane_on_a_plane_comes_in_where_it_holds() {
     );
     // No face of the mock's components gives the planes: fixed planes.
     assert_eq!(report.items[0].outcome, Outcome::Partial);
+    // Not the faces the file's references name (mitcad#4985): inferred,
+    // the note saying for each side why.
+    assert_eq!(
+        report.items[0].input_provenance,
+        Some(InputProvenance::Inferred)
+    );
+    let note = report.items[0].note.clone().unwrap_or_default();
+    for side in ["one", "two"] {
+        assert!(
+            note.contains(&format!(
+                "row 1: side {side}'s plane found by its frame: nothing of the side's bodies \
+                 gives its plane where the file's frame is"
+            )),
+            "{note}"
+        );
+    }
     let rows = set_of(&doc, &report);
     let row = &rows[0];
     assert_eq!(row.kind, ConstraintType::Align);

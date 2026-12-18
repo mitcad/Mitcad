@@ -67,11 +67,13 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "da2e372a"  # the reporter's archive
 DESIGN = "9f43a933"  # the design in it
 FOLDER = "github-765"
 SKIP = "drawing shaft outlines reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 BODIES = 102
 
 # The shafts' outline lines in the view's millimetres (x the model's x, y

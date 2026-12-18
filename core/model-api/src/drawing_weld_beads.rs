@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Cosmetic weld beads on drawing views (mitcad#2745; commands.md "Weld"):
+//! Cosmetic weld beads on drawing views (mitcad#2745; reference/solid-features.md "weld"):
 //! a Weld whose bead is cosmetic has no body for the kernel to project, so
 //! a view draws its bead's outline as the model's weld keeps it
 //! ([`mitcad_model::features::WeldRuns::bead`]: each corner of a weld's

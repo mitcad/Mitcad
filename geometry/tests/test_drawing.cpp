@@ -22,6 +22,9 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -29,11 +32,14 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ElSLib.hxx>
+#include <GC_MakeArcOfCircle.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
@@ -3530,6 +3536,273 @@ int check_brep_at_scale(const char* path, double scale, bool probe, const std::s
   return test::failures == 0 ? 0 : 1;
 }
 
+// --- Round edges seen at an angle on the quick path (mitcad#4961) -------------
+
+// A slot's outline from (x0, y) to (x1, y), its ends round of radius r, at
+// height z0, pushed up to z1.
+TopoDS_Shape slot_prism(double x0, double x1, double y, double r, double z0, double z1) {
+  const gp_Pnt a(x0, y - r, z0);
+  const gp_Pnt b(x1, y - r, z0);
+  const gp_Pnt c(x1, y + r, z0);
+  const gp_Pnt d(x0, y + r, z0);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(a, b).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(b, gp_Pnt(x1 + r, y, z0), c).Value()).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(c, d).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(d, gp_Pnt(x0 - r, y, z0), a).Value()).Edge());
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
+  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, z1 - z0)).Shape();
+}
+
+// A plate 120 x 80 x 10 from the origin with a round hole of radius 8
+// through it at (30, 40), round that a groove 2 deep between the radii 14
+// and 18, and a slot 10 wide through it from (70, 40) to (100, 40), as the
+// mounting plate of the report has.
+TopoDS_Shape slotted_plate() {
+  TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 120.0, 80.0, 10.0).Shape();
+  plate = BRepAlgoAPI_Cut(plate, cylinder(30.0, 40.0, -1.0, 11.0, 8.0)).Shape();
+  const TopoDS_Shape ring =
+      BRepAlgoAPI_Cut(cylinder(30.0, 40.0, 8.0, 11.0, 18.0), cylinder(30.0, 40.0, 7.0, 12.0, 14.0)).Shape();
+  plate = BRepAlgoAPI_Cut(plate, ring).Shape();
+  return BRepAlgoAPI_Cut(plate, slot_prism(70.0, 100.0, 40.0, 5.0, -1.0, 11.0)).Shape();
+}
+
+// The plate's round edges: the circles they lie on.
+struct RoundEdge {
+  gp_Pnt center;
+  double radius;
+};
+
+const RoundEdge kPlateRounds[] = {
+    {gp_Pnt(30.0, 40.0, 0.0), 8.0},   {gp_Pnt(30.0, 40.0, 10.0), 8.0},  {gp_Pnt(30.0, 40.0, 10.0), 14.0},
+    {gp_Pnt(30.0, 40.0, 8.0), 14.0},  {gp_Pnt(30.0, 40.0, 10.0), 18.0}, {gp_Pnt(30.0, 40.0, 8.0), 18.0},
+    {gp_Pnt(70.0, 40.0, 0.0), 5.0},   {gp_Pnt(70.0, 40.0, 10.0), 5.0},  {gp_Pnt(100.0, 40.0, 0.0), 5.0},
+    {gp_Pnt(100.0, 40.0, 10.0), 5.0},
+};
+
+// How far a point of the view lies from the nearest of the plate's circles
+// as the view projects them (each an ellipse, in 1440 chords).
+double from_plate_rounds(const Point2& p, const DrawingViewSpec& spec) {
+  double nearest = 1e300;
+  for (const RoundEdge& circle : kPlateRounds) {
+    constexpr int kChords = 1440;
+    Point2 last{0.0, 0.0};
+    for (int k = 0; k <= kChords; ++k) {
+      const double a = 2.0 * test::kPi * k / kChords;
+      const Point2 q = projected(gp_Pnt(circle.center.X() + circle.radius * std::cos(a),
+                                        circle.center.Y() + circle.radius * std::sin(a), circle.center.Z()),
+                                 spec);
+      if (k > 0) {
+        nearest = std::min(nearest, segment_distance(p, last, q));
+      }
+      last = q;
+    }
+  }
+  return nearest;
+}
+
+// An end of a drawn curve and the direction it runs in there, into it.
+struct CurveEnd {
+  Point2 at;
+  Point2 into;
+  std::size_t curve;
+};
+
+Point2 unit(const Point2& from, const Point2& to) {
+  const double length = std::hypot(to[0] - from[0], to[1] - from[1]);
+  return length > 0.0 ? Point2{(to[0] - from[0]) / length, (to[1] - from[1]) / length} : Point2{0.0, 0.0};
+}
+
+// The ends of the view's curves; a closed B-spline (its ends at one point)
+// has none. A B-spline's direction at an end is along its end poles.
+std::vector<CurveEnd> curve_ends(const DrawnView& drawn) {
+  std::vector<CurveEnd> out;
+  for (std::size_t i = 0; i < drawn.curves.size(); ++i) {
+    const DrawnCurve& c = drawn.curves[i];
+    if (c.type == DrawnCurve::Type::Spline && c.poles.size() >= 2) {
+      const std::size_t n = c.poles.size();
+      if (std::hypot(c.poles[0][0] - c.poles[n - 1][0], c.poles[0][1] - c.poles[n - 1][1]) <= 1e-6) {
+        continue;
+      }
+      out.push_back({c.poles[0], unit(c.poles[0], c.poles[1]), i});
+      out.push_back({c.poles[n - 1], unit(c.poles[n - 1], c.poles[n - 2]), i});
+    } else if (c.type == DrawnCurve::Type::Arc) {
+      if (c.end - c.start >= 2.0 * test::kPi - 1e-9) {
+        continue;
+      }
+      out.push_back({arc_point(c, c.start), {-std::sin(c.start), std::cos(c.start)}, i});
+      out.push_back({arc_point(c, c.end), {std::sin(c.end), -std::cos(c.end)}, i});
+    } else if (c.points.size() >= 2) {
+      const std::size_t n = c.points.size();
+      out.push_back({c.points[0], unit(c.points[0], c.points[1]), i});
+      out.push_back({c.points[n - 1], unit(c.points[n - 1], c.points[n - 2]), i});
+    }
+  }
+  return out;
+}
+
+// The plate's view from an angle on the quick path: each round edge one
+// B-spline (pieces of it where it goes out of sight), none fitted as arcs
+// or polylines; every B-spline within the view's deviation of its edge's
+// ellipse; each end of one where another curve's end lies too (gap under
+// 1e-6 mm), the pieces of one round edge in one direction there (no kink);
+// at the slot's corners on top its round end and its side meet without a
+// gap or a kink.
+void check_round_edges_at_an_angle(const DrawnView& drawn, const DrawingViewSpec& spec, const char* name) {
+  CHECK(drawn.polygonal);
+  int splines = 0;
+  double worst = 0.0;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (c.type == DrawnCurve::Type::Arc || c.type == DrawnCurve::Type::Polyline) {
+      std::fprintf(stderr, "%s: a round edge fitted as %s\n", name,
+                   c.type == DrawnCurve::Type::Arc ? "an arc" : "a polyline");
+      ++test::failures;
+    }
+    if (c.type != DrawnCurve::Type::Spline) {
+      continue;
+    }
+    ++splines;
+    CHECK(c.points.size() >= 2 && c.poles.size() >= 2);
+    for (const Point2& p : c.points) {
+      worst = std::max(worst, from_plate_rounds(p, spec));
+    }
+  }
+  CHECK(splines >= 10);
+  if (!(worst <= spec.quick_deviation)) {
+    std::fprintf(stderr, "%s: a B-spline %.4f mm from its edge's ellipse\n", name, worst);
+    ++test::failures;
+  }
+  const std::vector<CurveEnd> ends = curve_ends(drawn);
+  int open = 0;
+  int kinks = 0;
+  for (const CurveEnd& e : ends) {
+    if (drawn.curves[e.curve].type != DrawnCurve::Type::Spline) {
+      continue;
+    }
+    bool met = false;
+    for (const CurveEnd& other : ends) {
+      if (other.curve == e.curve || std::hypot(other.at[0] - e.at[0], other.at[1] - e.at[1]) > 1e-6) {
+        continue;
+      }
+      met = true;
+      if (drawn.curves[other.curve].type == DrawnCurve::Type::Spline &&
+          std::abs(e.into[0] * other.into[1] - e.into[1] * other.into[0]) > 1e-3) {
+        ++kinks;
+        std::fprintf(stderr, "%s: two B-splines meet at a kink at (%.6f, %.6f)\n", name, e.at[0], e.at[1]);
+      }
+    }
+    if (!met) {
+      ++open;
+      std::fprintf(stderr, "%s: a B-spline ends at (%.6f, %.6f) where no other curve does\n", name, e.at[0],
+                   e.at[1]);
+    }
+  }
+  CHECK(open == 0);
+  CHECK(kinks == 0);
+  const gp_Pnt corners[] = {gp_Pnt(70.0, 35.0, 10.0), gp_Pnt(100.0, 35.0, 10.0), gp_Pnt(100.0, 45.0, 10.0),
+                            gp_Pnt(70.0, 45.0, 10.0)};
+  for (const gp_Pnt& corner : corners) {
+    const Point2 q = projected(corner, spec);
+    const CurveEnd* round_end = nullptr;
+    const CurveEnd* side = nullptr;
+    for (const CurveEnd& e : ends) {
+      if (std::hypot(e.at[0] - q[0], e.at[1] - q[1]) > 1e-5) {
+        continue;
+      }
+      const DrawnCurve::Type type = drawn.curves[e.curve].type;
+      if (type == DrawnCurve::Type::Spline) {
+        round_end = &e;
+      } else if (type == DrawnCurve::Type::Line) {
+        side = &e;
+      }
+    }
+    if (round_end == nullptr || side == nullptr) {
+      std::fprintf(stderr, "%s: no round end and side of the slot at (%.1f, %.1f, %.1f)\n", name, corner.X(),
+                   corner.Y(), corner.Z());
+      ++test::failures;
+      continue;
+    }
+    CHECK(std::hypot(round_end->at[0] - side->at[0], round_end->at[1] - side->at[1]) <= 1e-6);
+    CHECK(std::abs(round_end->into[0] * side->into[1] - round_end->into[1] * side->into[0]) <= 1e-3);
+  }
+}
+
+// Round edges seen at an angle on the quick path (mitcad#4961, a reported
+// isometric view of a mounting plate at 1:5): the plate's circles and its
+// slot's round ends, each edge as its own projected curve. Its edges as
+// circles (the polygonal algorithm asked for) and as B-splines (the plate
+// free-form, so on the quick path), in an isometric view with hidden lines
+// at 1:5; from above, the circles stay whole arcs about their centres.
+void test_round_edges_at_an_angle_on_the_quick_path() {
+  const TopoDS_Shape plate = slotted_plate();
+  const ShapePtr exact_plate = std::make_shared<Shape>(plate);
+  const ShapePtr free_plate = std::make_shared<Shape>(BRepBuilderAPI_NurbsConvert(plate, true).Shape());
+
+  DrawingViewSpec iso = view(gp_Dir(1, -1, 1), gp_Dir(1, 1, 0), true);
+  iso.quick_deviation = 0.1; // 0.02 mm on the sheet at 1:5
+  DrawingViewSpec polygonal = iso;
+  polygonal.exact = false;
+  check_round_edges_at_an_angle(project_view({exact_plate}, polygonal), polygonal, "circles from an angle");
+  DrawingViewSpec quick = iso;
+  quick.quick = true;
+  check_round_edges_at_an_angle(project_view({free_plate}, quick), quick, "B-splines from an angle");
+
+  DrawingViewSpec top = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
+  top.quick_deviation = 0.1;
+  top.exact = false;
+  DrawingViewSpec quick_top = top;
+  quick_top.exact = true;
+  quick_top.quick = true;
+  for (const DrawnView& drawn : {project_view({exact_plate}, top), project_view({free_plate}, quick_top)}) {
+    CHECK(drawn.polygonal);
+    CHECK(count_of(drawn.curves, DrawnCurve::Type::Spline) == 0);
+    CHECK(has_arc_near(drawn, 30.0, 40.0, 8.0));
+    CHECK(has_arc_near(drawn, 30.0, 40.0, 14.0));
+    CHECK(has_arc_near(drawn, 30.0, 40.0, 18.0));
+    CHECK(has_arc_near(drawn, 70.0, 40.0, 5.0));
+    CHECK(has_arc_near(drawn, 100.0, 40.0, 5.0));
+  }
+}
+
+// A free-form circle seen edge on on the quick path (mitcad#4961: a
+// reported bearing's edge in a view from above at 1:2 and 1:5 lost the last
+// 7 mm before its end): a cylinder of radius 10.65 along x, 30 long,
+// free-form, turned 0.0002 rad about z, so that from above each of its
+// circles is an ellipse 0.004 mm wide that runs from one end to the other
+// and back over itself. At the deviations of 1:1, 1:2 and 1:5 each circle
+// is drawn whole from end to end, fitted as lines (straight within the
+// lines' tolerance), no B-spline drawn.
+void test_free_form_circle_seen_edge_on() {
+  const double r = 10.65;
+  const double length = 30.0;
+  const double angle = 2e-4;
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(gp_Ax2(gp::Origin(), gp_Dir(1, 0, 0)), r, length).Shape();
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(0, 0, 1)), angle);
+  const TopoDS_Shape turned = BRepBuilderAPI_Transform(cylinder, turn, true).Shape();
+  const ShapePtr free_cylinder = std::make_shared<Shape>(BRepBuilderAPI_NurbsConvert(turned, true).Shape());
+  DrawingViewSpec top = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
+  top.quick = true;
+  for (const double deviation : {0.02, 0.04, 0.1}) {
+    top.quick_deviation = deviation;
+    const DrawnView drawn = project_view({free_cylinder}, top);
+    CHECK(drawn.polygonal);
+    CHECK(count_of(drawn.curves, DrawnCurve::Type::Spline) == 0);
+    for (const double at : {0.0, length}) {
+      // The circle's centre from above, and its ends 0.1 mm in.
+      const double x = at * std::cos(angle);
+      const double y = at * std::sin(angle);
+      const double half = r * std::cos(angle) - 0.1;
+      const int gaps = gaps_along(drawn, x, y - half, y + half, true);
+      if (gaps != 0) {
+        std::fprintf(stderr, "free-form circle seen edge on at x %.1f, deviation %.2f: %d points not drawn\n", x,
+                     deviation, gaps);
+        ++test::failures;
+      }
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(drawing) {
@@ -3582,6 +3855,8 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("outlines along split round faces", test_outlines_along_split_round_faces);
   test::guarded("the views of a filleted crotch at 1:2", test_views_of_a_filleted_crotch_at_half_scale);
   test::guarded("the quick path for edges on each other", test_quick_path_for_edges_on_each_other);
+  test::guarded("round edges at an angle on the quick path", test_round_edges_at_an_angle_on_the_quick_path);
+  test::guarded("a free-form circle seen edge on", test_free_form_circle_seen_edge_on);
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }

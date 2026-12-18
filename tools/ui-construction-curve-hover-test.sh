@@ -5,6 +5,7 @@
 # check-all sources: core/model/src/features/helix_curve.rs core/model/src/features/intersection_curve.rs
 # check-all sources: tools/ui-scripts/construction-curve-hover.mitcad-ui
 # check-all sources: tools/ui-scripts/construction-curve-hover.json
+# check-all sources: app/framework/MenuKeepOpen.cpp
 # Construction curves in the view with no command (mitcad#3075, GitHub
 # mitcad/Mitcad#1081) through the real UI, the input script
 # tools/ui-scripts/construction-curve-hover.mitcad-ui on a design that

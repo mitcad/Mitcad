@@ -27,11 +27,21 @@
 //! it, mitcad#3619) gets a handle length and a handle angle to the sketch's
 //! x axis (to its y axis for a handle that is level within the angle
 //! tolerance), as far as they take freedom away: one handle per fit point,
-//! the side its relations name, else the one after it. Other tangents keep
-//! their automatic or own state.
+//! the side its relations name, else the one after it.
+//!
+//! After the positions, every other fit point tangent (mitcad#4728): an
+//! own or automatic one, which the solve takes as given and a handle drag
+//! still changes, gets the handle length and the handle angle that hold
+//! it at what it is, tried together (they free the tangent's two unknowns
+//! and take both again, so the freedom stays as it was). An end whose
+//! direction a tangency holds gets only its length (the tangency takes
+//! the angle), an end a smooth join holds nothing; equation curves and
+//! splines whose shape is not the sketch's to change (projected, derived)
+//! get none. So every handle a person can drag is held.
 //!
 //! Every candidate is tried on a copy of the sketch first and added only
-//! when it takes a degree of freedom away, the redundant and conflicting
+//! when it takes a degree of freedom away (a held tangent's dimensions:
+//! when they add none), the redundant and conflicting
 //! count does not rise (nothing is implied by the others, not even in
 //! part), no curve collapses, and the solve leaves every point and radius
 //! within the length tolerance of where it was when the command started,
@@ -45,7 +55,7 @@ use super::edit::SketchEdit;
 use super::geometry::{Curve2, P2, add, cross, dist, dot, norm, perp, scale, sub, unit};
 use super::solve::{SolveError, Solved, measure_in};
 use super::spline_handles::{HandleRef, HandleTo, handle_vector};
-use super::spline_tangents::HandleSide;
+use super::spline_tangents::{HandleDrag, HandleSide, held_ends};
 use super::{
     Constraint, ConstraintKind, ConstraintUid, Dimension, DimensionKind, EntityKind, Ref,
     SketchAxis,
@@ -53,6 +63,7 @@ use super::{
 use crate::def::SketchDef;
 use crate::ids::EntityUid;
 use crate::parameters::ParamId;
+use crate::values::ValueInput;
 
 /// The length tolerance the application starts with (mm).
 pub const DEFAULT_LENGTH_TOLERANCE: f64 = 0.01;
@@ -65,6 +76,13 @@ const TRIAL: ConstraintUid = ConstraintUid(u32::MAX);
 
 /// The parameter a trial dimension's value comes from.
 const TRIAL_VALUE: ParamId = ParamId::from_raw(u32::MAX);
+
+/// The ids and value parameters of the candidates tried together: a held
+/// tangent's handle length and handle angle (mitcad#4728).
+const TRIALS: [(ConstraintUid, ParamId); 2] = [
+    (TRIAL, TRIAL_VALUE),
+    (ConstraintUid(u32::MAX - 1), ParamId::from_raw(u32::MAX - 1)),
+];
 
 /// How many earlier lines or curves a line or curve is tried with for one
 /// relation of a pair (parallel, equal, concentric): the first that holds
@@ -339,7 +357,14 @@ impl Run {
     /// every point and radius within the tolerance of where it started and
     /// every fit point spline within it of its shape.
     fn holds(&self, after: &Solved) -> bool {
-        self.holds_points(after) && self.keeps_splines(after)
+        self.holds_points(after, true) && self.keeps_splines(after)
+    }
+
+    /// [`Self::holds`] for the dimensions that hold a tangent the solve
+    /// took as given (mitcad#4728): they free it and take its freedom
+    /// again, so the freedom may stay as it is but must not rise.
+    fn holds_as_held(&self, after: &Solved) -> bool {
+        self.holds_points(after, false) && self.keeps_splines(after)
     }
 
     /// Whether every fit point spline of `after` keeps the shape it had,
@@ -359,12 +384,13 @@ impl Run {
         })
     }
 
-    /// [`Self::holds`] for the freedom, the solve's problems, the points
-    /// and the radii.
-    fn holds_points(&self, after: &Solved) -> bool {
+    /// [`Self::holds`] for the freedom (less of it when `fewer`, else not
+    /// more), the solve's problems, the points and the radii.
+    fn holds_points(&self, after: &Solved, fewer: bool) -> bool {
         let before = &self.current.status;
         let status = &after.status;
-        if status.dof >= before.dof
+        if (fewer && status.dof >= before.dof)
+            || status.dof > before.dof
             || status.redundant.len() > before.redundant.len()
             || status.conflicts.len() > before.conflicts.len()
             || status.degenerate.len() > before.degenerate.len()
@@ -418,6 +444,51 @@ fn mirrored(p: P2, o: P2, u: P2) -> P2 {
 /// The distance of `p` from the line through `o` along the unit `u`.
 fn off_line(p: P2, o: P2, u: P2) -> f64 {
     cross(u, sub(p, o)).abs()
+}
+
+/// Where a handle's dimensions go (mitcad#4567): the length's value and
+/// the way on from it, the sketch axis its angle is measured from, and
+/// the angle's value and the way on from it.
+struct HandlePlaces {
+    length: (P2, P2),
+    axis: SketchAxis,
+    angle: (P2, P2),
+}
+
+/// [`HandlePlaces`] of the handle `h` in the run's current solve, the
+/// sketch's middle at `center`: the length beside the handle, away from
+/// the middle; the angle to the x axis (to the y axis for a handle level
+/// within the angle tolerance), its value between the handle and the
+/// axis's direction. None for a handle the solve does not have or one of
+/// no length.
+fn handle_places(run: &Run, h: HandleRef, center: P2) -> Option<HandlePlaces> {
+    let at = run.current.points.get(&h.point).copied()?;
+    let v = handle_vector(&run.current.fit_handles, h)?;
+    if norm(v) <= run.tol {
+        return None;
+    }
+    let u = unit(v);
+    let middle = add(at, scale(v, 0.5));
+    let mut out = perp(u);
+    if dot(out, sub(middle, center)) < 0.0 {
+        out = scale(out, -1.0);
+    }
+    let axis = if u[1].abs() <= run.sin {
+        SketchAxis::Y
+    } else {
+        SketchAxis::X
+    };
+    let between = add(u, axis.direction());
+    let bisector = if norm(between) > 1e-9 {
+        unit(between)
+    } else {
+        perp(u)
+    };
+    Some(HandlePlaces {
+        length: (add(middle, scale(out, run.gap)), out),
+        axis,
+        angle: (add(at, scale(bisector, run.gap * 1.5)), bisector),
+    })
 }
 
 impl SketchEdit<'_> {
@@ -498,6 +569,7 @@ impl SketchEdit<'_> {
             self.corner_angles(&mut run)?;
             self.handle_dimensions(&mut run)?;
             self.positions(&mut run)?;
+            self.hold_handles(&mut run)?;
         }
         self.drop_unused_axes(&run);
         run.made.dof = run.current.status.dof;
@@ -665,21 +737,24 @@ impl SketchEdit<'_> {
         view
     }
 
-    /// Solves `def` with the document's values, a trial dimension's value
-    /// as `value`.
-    fn trial(&self, def: &SketchDef, value: Option<f64>) -> Result<Solved, SolveError> {
+    /// Solves `def` with the document's values, the trial dimensions'
+    /// values as `values` (in the order of [`TRIALS`]).
+    fn trial(&self, def: &SketchDef, values: &[f64]) -> Result<Solved, SolveError> {
         let params = &*self.params;
         def.solve_with(
             &mut |id| {
-                if id == TRIAL_VALUE {
-                    return value.ok_or_else(|| "no trial value".to_owned());
+                if let Some(i) = TRIALS.iter().position(|t| t.1 == id) {
+                    return values
+                        .get(i)
+                        .copied()
+                        .ok_or_else(|| "no trial value".to_owned());
                 }
                 params
                     .value(id)
                     .ok_or_else(|| format!("parameter {} does not exist", params.name(id)))
             },
             &|id| {
-                if id == TRIAL_VALUE {
+                if TRIALS.iter().any(|t| t.1 == id) {
                     "the new dimension".to_owned()
                 } else {
                     params.name(id)
@@ -708,7 +783,7 @@ impl SketchEdit<'_> {
         }
         let mut def = self.def.clone();
         def.constraints.push(Constraint::new(TRIAL, kind.clone()));
-        match self.trial(&def, None) {
+        match self.trial(&def, &[]) {
             Ok(after) if run.holds(&after) => {}
             _ => return Ok(false),
         }
@@ -760,7 +835,7 @@ impl SketchEdit<'_> {
         let mut def = self.def.clone();
         def.dimensions
             .push(Dimension::new(TRIAL, kind.clone(), Some(TRIAL_VALUE)));
-        match self.trial(&def, Some(value)) {
+        match self.trial(&def, &[value]) {
             Ok(after) if run.holds(&after) => {}
             _ => return Ok(false),
         }
@@ -1378,46 +1453,171 @@ impl SketchEdit<'_> {
             if !run.in_scope(&[Ref::Curve(h.curve), Ref::Point(h.point)], &axes) {
                 continue;
             }
-            let (Some(at), Some(v)) = (
-                run.current.points.get(&h.point).copied(),
-                handle_vector(&run.current.fit_handles, h),
-            ) else {
+            let Some(places) = handle_places(run, h, center) else {
                 continue;
             };
-            if norm(v) <= run.tol {
-                continue;
-            }
-            let u = unit(v);
-            // The length's value beside the handle, away from the middle.
-            let middle = add(at, scale(v, 0.5));
-            let mut out = perp(u);
-            if dot(out, sub(middle, center)) < 0.0 {
-                out = scale(out, -1.0);
-            }
-            let text = add(middle, scale(out, run.gap));
+            let (text, out) = places.length;
             self.try_dimension(run, DimensionKind::HandleLength { handle: h }, text, out)?;
-            let axis = if u[1].abs() <= run.sin {
-                SketchAxis::Y
-            } else {
-                SketchAxis::X
-            };
-            let line = self.run_axis(run, axis);
+            let line = self.run_axis(run, places.axis);
             let kind = DimensionKind::HandleAngle {
                 handle: h,
                 to: HandleTo::Line(line),
                 reverse: false,
             };
-            // The angle's value between the handle and the axis's direction.
-            let between = add(u, axis.direction());
-            let bisector = if norm(between) > 1e-9 {
-                unit(between)
-            } else {
-                perp(u)
-            };
-            let text = add(at, scale(bisector, run.gap * 1.5));
+            let (text, bisector) = places.angle;
             self.try_dimension(run, kind, text, bisector)?;
         }
         Ok(())
+    }
+
+    /// The tangents of fit point splines the solve takes as given
+    /// (mitcad#4728): of each fit point whose tangent no handle relation
+    /// frees, its handle (after it, before it at an open spline's end) and
+    /// how its end is held (a tangency's direction, a smooth join's
+    /// all). Equation curves (their formulas shape them, mitcad#2741) and
+    /// splines whose shape is not the sketch's to change (projected,
+    /// derived, a block instance's) have none.
+    fn held_handles(&self, run: &Run) -> Vec<(HandleRef, HandleDrag)> {
+        let mut out = Vec::new();
+        for e in &self.def.entities {
+            let EntityKind::FittedSpline { points, closed, .. } = &e.kind else {
+                continue;
+            };
+            if self.def.equations.iter().any(|q| q.curve == e.id)
+                || self.shape_editable(e.id).is_err()
+                || !run.current.curves.contains_key(&e.id)
+            {
+                continue;
+            }
+            let freed = run.current.tangents.get(&e.id);
+            let ends = held_ends(&self.def, &run.current, e.id, points, *closed);
+            let n = points.len();
+            for (j, point) in points.iter().enumerate() {
+                if freed.is_some_and(|f| f.iter().any(|(p, _)| p == point)) {
+                    continue;
+                }
+                let end = if *closed {
+                    HandleDrag::Free
+                } else if j == 0 {
+                    ends[0]
+                } else if j + 1 == n {
+                    ends[1]
+                } else {
+                    HandleDrag::Free
+                };
+                let side = if *closed || j + 1 < n {
+                    HandleSide::After
+                } else if j > 0 {
+                    HandleSide::Before
+                } else {
+                    continue;
+                };
+                out.push((
+                    HandleRef {
+                        curve: e.id,
+                        point: *point,
+                        side,
+                    },
+                    end,
+                ));
+            }
+        }
+        out
+    }
+
+    /// The dimensions that hold the tangents [`Self::held_handles`] lists
+    /// (mitcad#4728): the handle length and the handle angle, tried
+    /// together; at an end whose direction a tangency holds the length
+    /// alone first; at an end a smooth join holds none. Each is kept only
+    /// when its trial solve adds no freedom, redundancy or conflict and
+    /// keeps every point and spline shape ([`Run::holds_as_held`]); the
+    /// sketch's freedom stays as it was, so this runs also when it is
+    /// fully constrained already.
+    fn hold_handles(&mut self, run: &mut Run) -> Result<(), String> {
+        let center = self.view(run).center();
+        for (h, end) in self.held_handles(run) {
+            if end == HandleDrag::Held {
+                continue;
+            }
+            let axes = self.axis_entities();
+            if !run.in_scope(&[Ref::Curve(h.curve), Ref::Point(h.point)], &axes) {
+                continue;
+            }
+            let Some(places) = handle_places(run, h, center) else {
+                continue;
+            };
+            let length = (
+                DimensionKind::HandleLength { handle: h },
+                places.length.0,
+                places.length.1,
+            );
+            if end == HandleDrag::Length && self.try_held(run, vec![length.clone()])? {
+                continue;
+            }
+            let line = self.run_axis(run, places.axis);
+            let angle = (
+                DimensionKind::HandleAngle {
+                    handle: h,
+                    to: HandleTo::Line(line),
+                    reverse: false,
+                },
+                places.angle.0,
+                places.angle.1,
+            );
+            self.try_held(run, vec![length, angle])?;
+        }
+        Ok(())
+    }
+
+    /// Adds the driving dimensions `candidates` (each with where its value
+    /// is shown and the way on from there) together with the values they
+    /// measure, when together they hold ([`Run::holds_as_held`]); whether
+    /// they were added.
+    fn try_held(
+        &mut self,
+        run: &mut Run,
+        candidates: Vec<(DimensionKind, P2, P2)>,
+    ) -> Result<bool, String> {
+        if candidates.is_empty() || candidates.len() > TRIALS.len() {
+            return Ok(false);
+        }
+        let axes = self.axis_entities();
+        let mut values = Vec::with_capacity(candidates.len());
+        for (kind, ..) in &candidates {
+            let refs = kind.refs();
+            if !self.exists(&refs)
+                || !run.in_scope(&refs, &axes)
+                || self.def.check_new_dimension(TRIAL, kind).is_err()
+            {
+                return Ok(false);
+            }
+            let Some(value) =
+                measure_in(kind, &run.current, &self.def.constraints).filter(|v| v.is_finite())
+            else {
+                return Ok(false);
+            };
+            values.push(value);
+        }
+        let mut def = self.def.clone();
+        for ((kind, ..), (id, value)) in candidates.iter().zip(TRIALS) {
+            def.dimensions
+                .push(Dimension::new(id, kind.clone(), Some(value)));
+        }
+        match self.trial(&def, &values) {
+            Ok(after) if run.holds_as_held(&after) => {}
+            _ => return Ok(false),
+        }
+        for ((kind, text, away), value) in candidates.into_iter().zip(values) {
+            let type_name = kind.type_name().to_owned();
+            let id = self.add_dimension(kind, Some(&ValueInput::Number(value)), false, None)?;
+            let at = run.place(text, away);
+            self.set_text_position(id, at)?;
+            run.made.dimensions.push(id);
+            *run.made.added.entry(type_name).or_default() += 1;
+        }
+        run.current = self.solved()?;
+        run.current.store(&mut self.def.entities);
+        Ok(true)
     }
 
     /// The connected parts of the view: groups of points the curves join,

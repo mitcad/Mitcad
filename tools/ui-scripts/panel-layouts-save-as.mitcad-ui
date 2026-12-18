@@ -8,6 +8,10 @@
 #   3. File › New Design: its first save (Save As fresh.mitcad) renames the
 #      floating Browser's title row too.
 #   4. Each floated system window's title is its panel's name.
+# The Parameters window names its design the same way (mitcad#5185):
+# "Parameters — first", open over Save As it becomes "Parameters — renamed"
+# at once and stays open; the new design's own one names it Untitled, then
+# fresh (two designs, each window naming its own).
 # Run by tools/ui-panel-layouts-test.sh (Linux).
 expect-ever '^Dock state: none saved, the default arrangement$' 20
 expect-ever 'View area' 30
@@ -28,6 +32,16 @@ expect-widget-property browserDock mitcadDesignName first
 expect-widget-property timelineDock windowTitle Timeline
 expect-dock browserDock shown
 
+# 1b. The Parameters window names its design (mitcad#5185) and stays open.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$' 10
+wait-log '^Parameters window title: Parameters — first$' 10
+focus-dialog '^Parameters — first$' 10
+expect-widget-property parametersDialog windowTitle 'Parameters — first'
+focus-main
+wait-idle
+
 # 2. Save As: the title row follows the new name at once.
 mark
 command file.save_as
@@ -47,6 +61,14 @@ expect-widget-property browserDock mitcadPanelTitle Browser
 expect-widget-property timelineDock windowTitle Timeline
 expect-dock-area browserDock floating
 expect-dock browserDock shown
+# The open Parameters window follows the new name at once (mitcad#5185);
+# its tabs and contents stay.
+wait-log '^Parameters window title: Parameters — renamed$' 10
+focus-dialog '^Parameters — renamed$' 10
+expect-widget-property parametersDialog windowTitle 'Parameters — renamed'
+# It stays open beside the next design's own.
+focus-main
+wait-idle
 
 # 3. A new design keeps the floating Browser (mitcad#3900); its first save
 # names it.
@@ -56,6 +78,14 @@ wait-log '^Document window created: ' 30
 wait-log "^Design cue: 'Untitled[^']*' .*; floating: browserDock$" 10
 wait-idle
 expect-dock-area browserDock floating
+# Its own Parameters window names the untitled design (mitcad#5185).
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$' 10
+wait-log '^Parameters window title: Parameters — Untitled[^—]*$' 10
+focus-dialog '^Parameters — Untitled' 10
+focus-main
+wait-idle
 mark
 command file.save_as
 focus-dialog '^Save As$' 30
@@ -69,6 +99,14 @@ wait-log "^Design cue: 'fresh' .*; floating: browserDock$" 10
 expect-widget-property browserDock windowTitle Browser
 expect-widget-property browserDock mitcadDesignName fresh
 expect-dock browserDock shown
+# The first save renames its Parameters window too (mitcad#5185).
+wait-log '^Parameters window title: Parameters — fresh$' 10
+focus-dialog '^Parameters — fresh$' 10
+expect-widget-property parametersDialog windowTitle 'Parameters — fresh'
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters — fresh$'
+wait-idle
 
 # 4. The other floated system windows keep their panel names too.
 dock-float commandDock 735 40 310 400

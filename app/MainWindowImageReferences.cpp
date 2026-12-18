@@ -4,7 +4,7 @@
 // or a planar face and edits one placed (its plane, centre, angle, flip,
 // width, opacity, Through Bodies), the images drawn in the view after each
 // refresh, and Calibrate: two points clicked on the image and the distance
-// typed between them (core/model-api/src/commands.md, "Image
+// typed between them (core/model-api/src/reference/app-and-agents.md, "Image
 // references").
 #include "MainWindow.hpp"
 

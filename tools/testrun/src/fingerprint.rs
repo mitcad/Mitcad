@@ -25,9 +25,10 @@
 //!   the bridge, which may link the Rust library by its file, the closure
 //!   of `mitcad_ffi`: `RUST_LINKED`);
 //!   with them the build files (`BUILD_FILES`: the top-level CMake files,
-//!   `cmake/`, `triplets/`, `third_party/` with the OCCT port and its
-//!   patches, `vcpkg.json`, `rust-toolchain.toml`), the compiler and its
-//!   version (the file API's toolchains-v1) and the build's options;
+//!   `cmake/` except UI test registrations, `triplets/`, `third_party/`
+//!   with the OCCT port and its patches, `vcpkg.json`,
+//!   `rust-toolchain.toml`), the compiler and its version (the file API's
+//!   toolchains-v1) and the build's options;
 //! - for a crate's tests the Rust closure of each package (`cargo
 //!   metadata`): the workspace crates' folders, the files they include, the
 //!   external crates with their versions and features;
@@ -73,6 +74,11 @@ pub const SKIPPED_TABLE: &str = "release-skipped.tsv";
 pub const KEEP: usize = 20;
 /// Tests that check the whole tree (every source file's licence header).
 const WHOLE_TREE: [&str; 1] = ["repo.spdx"];
+/// Files no folder walk counts (a script's files beside it, a target's
+/// folder, the whole tree): the test categories (mitcad#4909), so that
+/// moving a test between categories does not run it again; a test that
+/// names the file (`REQUIRED_FILES`: the tests that check it) still counts it.
+const NO_INPUT: [&str; 1] = ["tools/test-categories.tsv"];
 /// What every C++ build depends on beyond its targets' folders.
 pub const BUILD_FILES: [&str; 7] = [
     "CMakeLists.txt",
@@ -416,6 +422,7 @@ impl Tree {
                 // A link to a folder is not followed; a link to a file counts.
                 let file = kind.is_file() || fs::metadata(entry.path()).is_ok_and(|m| m.is_file());
                 if !file
+                    || NO_INPUT.contains(&child.as_str())
                     || (!walk.docs && name.ends_with(".md"))
                     || (!walk.test_files && self.test_files.contains(&key(&child)))
                 {
@@ -998,7 +1005,9 @@ impl Fingerprints {
         }
         let mut lines = Vec::new();
         for f in BUILD_FILES {
-            let files = self.tree.files(f, ALL);
+            let mut files = self.tree.files(f, ALL);
+            // Self-registering UI tests do not build any target.
+            files.retain(|path| !path.starts_with("cmake/ui-tests/"));
             lines.extend(self.tree.lines(&files));
         }
         self.build_lines = Some(lines.clone());
@@ -1602,6 +1611,11 @@ mod tests {
         write(&root.join("src/geometry/NOTES.md"), "other notes\n");
         write(&root.join("src/app/main.cpp"), "int main() { return 2; }\n");
         assert_eq!(sheet(&build, &listing), first);
+        write(
+            &root.join("src/cmake/ui-tests/macos/smoke.cmake"),
+            "add_test(NAME app.ui-macos-smoke COMMAND mitcad)\n",
+        );
+        assert_eq!(sheet(&build, &listing), first);
         // Nor does the release's version (release.sh version).
         write(
             &root.join("src/CMakeLists.txt"),
@@ -1912,6 +1926,47 @@ mod tests {
         // A change elsewhere, in a folder it is not built from, does not count.
         write(&root.join("src/app/main.cpp"), "int main() { return 2; }\n");
         assert_eq!(fingerprint("geometry.catalogues"), changed);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_test_categories_count_only_where_named() {
+        // A script's files beside it count (mitcad#4909): the categories
+        // file in tools/ does not, so that moving a test does not rerun it,
+        // nor does it for a test that checks the whole tree; a test that
+        // names it (REQUIRED_FILES, the tests that check the file) counts it.
+        let root = scratch("fp-categories");
+        let (build, _) = checkout(&root, "13.2.0");
+        let s = text(&root.join("src"));
+        write(&root.join("src/tools/geometry-check.sh"), "exit 0\n");
+        write(&root.join("src/tools/notes.txt"), "a\n");
+        write(&root.join("src/tools/test-categories.tsv"), "x\tbundle\n");
+        let listing = format!(
+            r#"{{ "tests": [
+              {{ "name": "geometry.script", "command": [ "bash", "{s}/tools/geometry-check.sh" ] }},
+              {{ "name": "repo.spdx", "command": [ "bash", "{s}/tools/geometry-check.sh" ] }},
+              {{ "name": "geometry.checker", "command": [ "bash", "{s}/tools/geometry-check.sh" ],
+                 "properties": [ {{ "name": "REQUIRED_FILES",
+                                    "value": [ "{s}/tools/test-categories.tsv" ] }} ] }} ] }}"#
+        );
+        let fingerprint = |name: &str| {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(None);
+            fingerprints.fingerprint(name).unwrap()
+        };
+        let before = (fingerprint("geometry.script"), fingerprint("repo.spdx"));
+        let checker = fingerprint("geometry.checker");
+        write(
+            &root.join("src/tools/test-categories.tsv"),
+            "x\ttwice-daily\n",
+        );
+        assert_eq!(
+            (fingerprint("geometry.script"), fingerprint("repo.spdx")),
+            before
+        );
+        assert_ne!(fingerprint("geometry.checker"), checker);
+        write(&root.join("src/tools/notes.txt"), "b\n");
+        assert_ne!(fingerprint("geometry.script"), before.0);
         let _ = fs::remove_dir_all(root);
     }
 }

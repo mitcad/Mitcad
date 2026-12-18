@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The JSON commands and queries of Forms (mitcad#1757; `commands.md`,
+//! The JSON commands and queries of Forms (mitcad#1757; `reference/sweeps-surfaces.md`,
 //! "Form: subdivision surfaces from a control cage"): `form.create` starts a
 //! Form from a primitive cage (a box, a cylinder, a sphere, a plane, a face
 //! of the model, or a cage given whole), the other `form.*` commands edit

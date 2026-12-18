@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A Reference Faces' or Reference Edges' link to its sources (mitcad#3200,
-//! see `commands.md`, "Reference Faces and Reference Edges"): the commands
+//! see `reference/sketch-projections.md`, "Reference Faces and Reference Edges"): the commands
 //! `detach_reference` and `link_reference`, run by
 //! `Document::detach_reference` and `Document::link_reference`.
 

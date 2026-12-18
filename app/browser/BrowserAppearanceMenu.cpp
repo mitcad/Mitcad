@@ -8,6 +8,7 @@
 // once, without the tool's panel, in one undo step: a body's appearance, or
 // a face's own.
 #include <exception>
+#include <functional>
 #include <utility>
 
 #include <QAction>
@@ -23,6 +24,7 @@
 
 #include "../framework/Appearances.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/MenuFill.hpp"
 #include "../framework/Theme.hpp"
 #include "../print/AppearancePicker.hpp"
 #include "../print/MaterialMenuChoices.hpp"
@@ -33,7 +35,6 @@
 namespace mitcad {
 namespace {
 
-const char* kAppearanceFilled = "appearanceMenuFilled";
 // The swatches' size in the menus (logical pixels).
 constexpr int kMenuSwatch = 16;
 
@@ -80,13 +81,16 @@ QMenu* BrowserController::appearanceMenu(QWidget* owner, const Selection& target
   QAction* more = new QAction(tr("More…"), submenu);
   connect(more, &QAction::triggered, submenu, [this, targets] { openAppearances(targets); });
   submenu->addAction(more);
-  connect(submenu, &QMenu::aboutToShow, submenu, [this, submenu, more, targets] {
-    if (submenu->property(kAppearanceFilled).toBool()) {
-      return;
-    }
-    submenu->setProperty(kAppearanceFilled, true);
-    fillAppearanceMenu(submenu, more, targets);
-  });
+  // Filled once, as it opens, or right after while a job computes the
+  // model (mitcad#5273): its reads must not wait inside Qt's opening of the
+  // submenu.
+  MenuReads reads;
+  DocumentHost& host = m_host;
+  reads.now = [&host] { return host.modelReadsWithoutWaiting(); };
+  reads.held = [&host] { return host.modelBusy(); };
+  reads.whenIdle = [&host](QObject* context, std::function<void()> call) { host.whenIdle(context, std::move(call)); };
+  fillMenuWhenShown(submenu, QStringLiteral("Appearance"), reads,
+                    [this, submenu, more, targets] { fillAppearanceMenu(submenu, more, targets); });
   return submenu;
 }
 

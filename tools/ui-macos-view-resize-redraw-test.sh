@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp
+# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp app/view/NavigationTiming.hpp
 # check-all sources: app/framework/TestDriverDocumentWindows.cpp app/framework/TestDriverViewPixels.cpp
 # check-all sources: tools/ui-scripts/view-resize-redraw.mitcad-ui
 # The 3D view drawn again in full after each window resize and still
@@ -10,8 +10,9 @@
 # Windows tests, on the empty design MitCad starts with, in the Floating and
 # the Docked layout. Four resizes, each logged once its size rests as drawn
 # again at the view's size, a zoom and a restore, then Top turns the
-# camera. On macOS a resize keeps the view's samples, as on Linux and
-# Windows.
+# camera, and the empty view orbits and pans (their "View navigation
+# timing:" lines printed). On macOS a resize keeps the view's samples, as
+# on Linux and Windows.
 # Usage: tools/ui-macos-view-resize-redraw-test.sh <app> <output directory>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -45,6 +46,7 @@ for layout in floating docked; do
     ui_fail "$layout: a resize did not keep the view's four samples: $(grep '^View resize: [0-9]' "$UI_LOG_FILE")"
   fi
   grep '^View resize: [0-9]' "$UI_LOG_FILE" | sed 's/^/     /'
+  grep -E '^View navigation timing: (orbit|pan), ' "$UI_LOG_FILE" | sed 's/^/     /'
   [ "$UI_FAILURES" = 0 ] || exit 1
 done
 

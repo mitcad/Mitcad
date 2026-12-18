@@ -90,6 +90,10 @@ struct ViewSettings {
   // The orientation cube's style (mitcad#4774, `view/cubeStyle` by its id,
   // "glass" or "plain"): Glass by default; any other value reads as Glass.
   CubeStyle cubeStyle = CubeStyle::Glass;
+  // The orientation cube shown with its Home button, arrows, Pan and Zoom
+  // and handle (mitcad#5428, `view/orientationCube`): on by default; off,
+  // the corner is empty in every window (OcctViewer::setCubeShown).
+  bool orientationCube = true;
   // The navigation bar at the bottom of the view (mitcad#1086,
   // `view/navigationBar`): shown by default.
   bool navigationBar = true;
@@ -156,9 +160,10 @@ struct ViewSettings {
     KeySketchesThroughBodies = 1u << 18,
     KeySelectionThroughBodies = 1u << 19,
     KeyCubeStyle = 1u << 20, // mitcad#4774
+    KeyOrientationCube = 1u << 21, // mitcad#5428: the cube shown
   };
   using Keys = unsigned;
-  static constexpr Keys kAllKeys = (1u << 21) - 1u;
+  static constexpr Keys kAllKeys = (1u << 22) - 1u;
   // Writes the keys of `keys` (every key by default) to the user's
   // settings, or to `store`.
   void save(Keys keys = kAllKeys) const;
@@ -264,6 +269,12 @@ public:
   void showPreferences(const QString& page = QString(), const QString& query = QString(),
                        const QString& setting = QString());
   void showGridSettings();
+  // View › Zoom to Scale… (mitcad#5164, view/ZoomToScale.cpp): the scale
+  // asked (1:1 at first, then the last one chosen in this window), the view
+  // zoomed so that the design shows at it on the physical screen, logged
+  // "Zoom to scale <scale>: <px per mm> px/mm (calibrated|system), view <W>
+  // x <H> mm, …".
+  void showZoomToScale();
   // The design's length unit (mitcad#1210), after each change of the
   // model: Grid Settings shows the fixed spacing in it, and the automatic
   // grid steps through its series (an inch series in a design in in or ft).
@@ -300,6 +311,17 @@ public:
   // size with the shown measurements once the model is idle, and writes
   // the image; logs "Snapshot saved <path>: <w> x <h>, …".
   void exportSnapshot();
+  // View › Quick Snapshot (mitcad#5432, view/ViewSnapshot.cpp): the view
+  // at its own size, opaque, with the annotations it shows (the open
+  // drawing's sheet as shown, shownSheet), saved without a dialog as the
+  // next `<design>_NNN.png` (or .jpg, Preferences › General) in the
+  // design's folder, else the remembered Export folder; with neither,
+  // Export Snapshot's dialog asks. Logs "Quick snapshot saved <path>: <w> x
+  // <h>, <what>".
+  void quickSnapshot();
+  // The open drawing's sheet as shown (null while no drawing is open):
+  // Quick Snapshot takes its picture instead of the 3D view's.
+  std::function<QWidget*()> shownSheet;
   // File › Export Turntable (mitcad#2523, view/TurntableExport.cpp): asks
   // for the file, the axis, the turn, the frames and the style
   // (TurntableDialog), then writes the frames through the turned camera
@@ -434,6 +456,8 @@ private:
   void setBuildVolumeShown(bool shown);
   bool m_buildVolume = false;
   QString m_loggedBuildVolume;
+  // The scale Zoom to Scale… last zoomed to in this window (mitcad#5164).
+  QString m_zoomScale = QStringLiteral("1:1");
 };
 
 // The visual styles by command id and name, in menu order.

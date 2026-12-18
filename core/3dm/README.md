@@ -239,7 +239,7 @@ all above 0 and distinct. The notes and the errors are words, without ids
 or points. The import (`core/ffi/src/import_3dm.rs`) makes each cage an
 editable Form feature; what is not carried (the symmetry, the subdivided
 levels, per-face texture, material and colour, the format's own sector
-rules) is listed in `core/model-api/src/commands.md`, *.3dm import*.
+rules) is listed in `core/model-api/src/reference/import-export.md`, *.3dm import*.
 
 The test writer writes SubD objects as the reader reads them
 (`testfile::write_subd`, `testfile::subd`): a cube of 2 cm with a creased

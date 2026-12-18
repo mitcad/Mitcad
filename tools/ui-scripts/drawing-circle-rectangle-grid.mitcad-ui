@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Circle and Rectangle on the grid, a rectangle edited as one and a
+# circle's grips (mitcad#5357), on drawing-view-sketch.json: a plate
+# 40 x 30 with two holes seen in Drawing1's top view at 1:1, the model's
+# (x, y) on the sheet at (130 + x, 135 + y), the holes' centres at (150,
+# 150) and (160, 150). Snap to Grid on, its 5 mm grid.
+#   1. Circle in the view: both clicks, near no point of the model, land on
+#      the view's grid (circle 1 about (135, 160) through (140, 160)).
+#   2. Circle on the sheet with Shift held: where clicked (circle 2).
+#   3. Rectangle On the Sheet: both corners on the sheet's grid, (40, 40)
+#      and (80, 70) (lines 3 to 6).
+#   4. A click on a side selects the whole rectangle with a handle on each
+#      corner; its corner at (80, 70) dragged lands on (90, 80), the two
+#      sides that meet there with it, the opposite corner kept; Undo gives
+#      it back in one step.
+#   5. A drag on a side moves the whole rectangle, its four sides in one
+#      command; Undo gives it back.
+#   6. Circle 1 selected: a grip on its centre and on each quadrant; its
+#      right quadrant dragged onto (145, 160) sets its radius to 10; its
+#      centre dragged onto (155, 175) moves it; Undo moves it back.
+# Run by tools/ui-drawing-circle-rectangle-grid-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","snap_grid":true}'
+wait-log '^Drawing Snap to Grid is on$'
+wait-idle
+
+# 1. A circle in the view, its centre and its point on the view's grid.
+mark
+command drawing.circle
+wait-log '^Drawing tool: Circle'
+wait-idle
+drawing-sheet-click 136.2 159.1
+wait-log '^Drawing point 1 at 135[.]0,160[.]0 [(]on the grid[)]$'
+drawing-sheet-click 140.9 161.3
+wait-log '^Drawing point 2 at 140[.]0,160[.]0 [(]on the grid[)]$'
+wait-log '^Drawing command: (?=.*"type":"arc")(?=.*"view":1)(?=.*"points":\[\[135,160\],\[140,160\],\[140,160\]\])'
+wait-log '^Drawing circle 1 about 135[.]00,160[.]00, radius 5[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Shift held: where clicked, on the sheet.
+mark
+drawing-sheet-click 301.3 121.2 shift
+wait-log '^Drawing point 1 at 30[01][.][0-9],12[01][.][0-9]$'
+drawing-sheet-click 311.4 121.2 shift
+wait-log '^Drawing point 2 at 31[01][.][0-9],12[01][.][0-9]$'
+wait-log '^Drawing circle 2 about 30[01][.][0-9]{2},12[01][.][0-9]{2}, radius (9|10|11)[.][0-9]{2}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. A rectangle on the sheet, its corners on the sheet's grid.
+mark
+command drawing.rectangle
+wait-log '^Drawing tool: Rectangle'
+qt-choice drawingOption_attach 'On the Sheet'
+wait-log '^Drawing option attach: sheet$'
+wait-idle
+drawing-sheet-click 41.3 41.8
+wait-log '^Drawing point 1 at 40[.]0,40[.]0 [(]on the grid[)]$'
+drawing-sheet-click 79.2 68.7
+wait-log '^Drawing point 2 at 80[.]0,70[.]0 [(]on the grid[)]$'
+wait-log '^Drawing command: (?=.*"type":"rectangle")(?=.*"points":\[\[40,40\],\[80,70\]\])'
+wait-log '^Drawing line 3 from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
+wait-log '^Drawing line 5 from 80[.]00,70[.]00 to 40[.]00,70[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 4. Selected as one; a corner dragged onto the grid; undone.
+mark
+drawing-sheet-click 60 40
+wait-log '^Drawing rectangle 3 selected, corner handles at 40[.]0,40[.]0 and 80[.]0,40[.]0 and 80[.]0,70[.]0 and 40[.]0,70[.]0$'
+wait-log '^Drawing selection: annotation 3, annotation 4, annotation 5, annotation 6$'
+wait-idle
+mark
+drawing-sheet-drag 80 70 91.3 81.2
+wait-log '^Drawing rectangle 3 corner 2 dragged to 90[.]0,80[.]0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"rectangle":\[\[40,40\],\[90,80\]\])'
+wait-log '^Drawing line 4 from 90[.]00,40[.]00 to 90[.]00,80[.]00$'
+wait-log '^Drawing line 5 from 90[.]00,80[.]00 to 40[.]00,80[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing line 4 from 80[.]00,40[.]00 to 80[.]00,70[.]00$'
+wait-idle
+
+# 5. Moved whole by a drag on a side: its four sides in one command.
+mark
+key Escape
+wait-idle
+drawing-sheet-click 60 40
+wait-log '^Drawing rectangle 3 selected, corner handles at 40[.]0,40[.]0 and '
+wait-idle
+mark
+drawing-sheet-drag 60 40 71.2 51.3
+wait-log '^Drawing selection dragged by '
+wait-log '^Drawing command: \[(?=.*"annotation":3,)(?=.*"annotation":4,)(?=.*"annotation":5,)(?=.*"annotation":6,)(?=.*"move")'
+wait-log '^Drawing line 3 from (?!40[.]00,40[.]00)'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing line 3 from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
+wait-idle
+
+# 6. Circle 1's grips: a quadrant sets its radius, its centre moves it.
+mark
+key Escape
+wait-idle
+drawing-sheet-click 140 160
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawing annotation 1 marked along its path, handles at 135[.]0,160[.]0 and 140[.]0,160[.]0 and 135[.]0,165[.]0 and 130[.]0,160[.]0 and 135[.]0,155[.]0$'
+wait-idle
+mark
+drawing-sheet-drag 140 160 146.2 161.1
+wait-log '^Drawing annotation 1 end 1 dragged to 145[.]0,160[.]0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"points":\[\[135,160\],\[145,160\],\[145,160\]\])'
+wait-log '^Drawing circle 1 about 135[.]00,160[.]00, radius 10[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key Escape
+wait-idle
+drawing-sheet-click 145 160
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+mark
+drawing-sheet-drag 135 160 156.2 176.1
+wait-log '^Drawing annotation 1 end 0 dragged to 155[.]0,175[.]0$'
+wait-log '^Drawing circle 1 about 155[.]00,175[.]00, radius 10[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing circle 1 about 135[.]00,160[.]00, radius 10[.]00$'
+wait-idle
+expect-never 'TestDriver: FAIL'

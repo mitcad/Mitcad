@@ -2,7 +2,7 @@
 //! Auto Fix (mitcad#1223, `document/auto_fix.rs` in the model): the
 //! `auto_fix` command writes into the features' definitions the references
 //! their warnings say were found under other names, as one undo step. See
-//! `commands.md`, "Auto Fix".
+//! `reference/core.md`, "Auto Fix".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The outlines of shaft splines (mitcad#2646; commands.md "Shaft
+//! The outlines of shaft splines (mitcad#2646; reference/holes-machine-elements.md "Shaft
 //! splines"), worked out here without a geometry kernel: the sizes the
 //! standards give, and the closed loop of named segments a Shaft Spline
 //! feature sweeps along its shaft or bore.

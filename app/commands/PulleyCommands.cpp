@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Pulley (mitcad#562; commands.md, "Pulleys"): timing belt pulleys (GT2,
+// Pulley (mitcad#562; reference/holes-machine-elements.md, "Pulleys"): timing belt pulleys (GT2,
 // HTD, T5, XL), smooth idlers and toothed idlers, placed by a pick
 // (mitcad#656, PlaceInputs.hpp): on a shaft, whose diameter and the bore
 // clearance give the bore, on an axis, at a point, or on a face at

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Timeline items as MitCad feature definitions (`commands.md`; the IR
+//! Timeline items as MitCad feature definitions (`reference/README.md`; the IR
 //! field mappings of the F1, F2 and F4 import tables).
 //!
 //! Each item gives candidates, best first. What the dump leaves open (the
@@ -39,6 +39,7 @@ use crate::{Candidate, Guesses, Importer, SketchInfo, linked, refs};
 // Extrusions whose sketch the file no longer has: the profile read from
 // the item's result in the history (mitcad#3359).
 mod history_profiles;
+use history_profiles::Gone;
 
 // Mid planes between a face and a sketch the file no longer has: the
 // sketch's plane found by mirroring (mitcad#4227).
@@ -641,9 +642,33 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 (true, true, false, false),
                 (true, false, false, false),
             ];
-            for ((unlocked, pin, keep_derived, project), touch) in
-                variants.iter().flat_map(|v| [(*v, false), (*v, true)])
+            // Each variant as it is, then with the touches held, then (where
+            // the first solve kept the regions but parted curve ends the
+            // file keeps at one place, and the solve with them held did not
+            // keep the sketch) as it is again, kept as before (mitcad#5072).
+            let mut ends_parted = false;
+            let mut as_before = false;
+            // How far the first solve that parted those ends moved the
+            // sketch: the solve with them held is kept only where it moves
+            // it no farther (within [`sketch::touches::ENDS_MOVE`]).
+            let mut parted_error: Option<f64> = None;
+            for ((unlocked, pin, keep_derived, project), phase) in
+                variants.iter().flat_map(|v| [(*v, 0u8), (*v, 1), (*v, 2)])
             {
+                let touch = phase == 1;
+                match phase {
+                    0 => {
+                        ends_parted = false;
+                        as_before = false;
+                        parted_error = None;
+                    }
+                    1 => as_before = ends_parted,
+                    _ => {
+                        if !as_before {
+                            continue;
+                        }
+                    }
+                }
                 if touch && (level > 0 || held.borrow().is_empty()) {
                     continue;
                 }
@@ -859,6 +884,61 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                 }
                                 break;
                             }
+                            // Within, the regions kept, but curve ends the
+                            // file keeps at one place parted (mitcad#5072):
+                            // again with them held first.
+                            if level == 0
+                                && phase == 0
+                                && let Some(o) = output
+                            {
+                                let parted: Vec<Value> = sketch::touches::lost(
+                                    &touches,
+                                    &o.solved.curves,
+                                    &o.solved.points,
+                                )
+                                .into_iter()
+                                .filter(sketch::touches::is_ends)
+                                .collect();
+                                if !parted.is_empty() {
+                                    if crate::tracing() {
+                                        eprintln!(
+                                            "import:   {name:?}: curve ends the file keeps at \
+                                             one place parted by the solve: {parted:?}"
+                                        );
+                                    }
+                                    let mut held = held.borrow_mut();
+                                    for t in parted {
+                                        if !held.contains(&t) {
+                                            held.push(t);
+                                        }
+                                    }
+                                    ends_parted = true;
+                                    parted_error = Some(error);
+                                    self.undo_to(depth);
+                                    break;
+                                }
+                            }
+                            // The solve with those ends held moved the
+                            // sketch farther than the first solve: the
+                            // first is kept, as before (a hook's sketch whose
+                            // six such ends held moved a point by 4.0e-3 mm,
+                            // and a later extrusion's profile passed beside
+                            // its target).
+                            if touch
+                                && as_before
+                                && let Some(first) = parted_error
+                                && error > first + sketch::touches::ENDS_MOVE
+                            {
+                                if crate::tracing() {
+                                    eprintln!(
+                                        "import:   {name:?}: with the curve ends held the solve \
+                                         moved by {error:.3e} mm, the first by {first:.3e} mm: \
+                                         the first kept"
+                                    );
+                                }
+                                self.undo_to(depth);
+                                break;
+                            }
                             if crate::tracing() {
                                 eprintln!(
                                     "import:   {name:?}: kept at level {level} (unlocked \
@@ -945,6 +1025,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                         .to_owned(),
                                 );
                             }
+                            // (Curve ends held together, mitcad#5072, are
+                            // such touches too.)
                             if touch {
                                 notes.push(format!(
                                     "{} places where the file's sizes make curves touch held by \
@@ -2472,7 +2554,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         item: &TimelineItem,
     ) -> Result<Vec<Candidate>, String> {
         let outer = self.translating.replace(index);
-        let translated = self.translate_item(index, item);
+        let translated = crate::timed_step("translation", || self.translate_item(index, item));
         self.translating = outer;
         // The learning dump keeps them (mitcad#96), outside the item's time.
         self.learn_offered_paused(index, item, &translated);
@@ -2984,6 +3066,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         })
                         .collect()
                 }),
+                rings: std::iter::once(r.outline.clone())
+                    .chain(r.holes.iter().cloned())
+                    .collect(),
             })
             .collect();
         let construction: std::collections::HashSet<String> = detail
@@ -3008,8 +3093,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 eprintln!("import:   region {} of {:.1} mm2", r.profile.key, r.area);
             }
         }
+        // The linked curves (projections of the model's edges), whose cuts
+        // a later change of the model can make newer than the profile
+        // (mitcad#5150).
+        let linked: std::collections::HashSet<String> = detail
+            .curves
+            .iter()
+            .flatten()
+            .filter(|c| c.is_linked == Some(true) || c.is_reference == Some(true))
+            .filter_map(|c| c.id.clone())
+            .collect();
         let (chosen, exact, inferred) =
-            crate::profiles::mapped_with(loops, &curves, &construction, &views)?;
+            crate::profiles::mapped_with(loops, &curves, &construction, &linked, &views)?;
         // Slivers narrower than the import's tolerance (twice their area
         // over their boundary's length) among wider regions (mitcad#4069: a
         // line the sketch draws twice, which a solve within the tolerance
@@ -3139,8 +3234,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// mitcad#1177: the file's text profiles have no loops of sketch
     /// curves, one profile a letter (the drill index's 59 profiles are the
     /// 59 letters of its text). The regions bounded by one glyph contour
-    /// that is a letter's outline (not a counter); exact when the item
-    /// selects only the texts' profiles and as many as there are letters.
+    /// that is a letter's outline (not a counter), and the pieces of the
+    /// letters that the sketch's curves cross (mitcad#5104: letters that
+    /// dip below their baseline into the profile circle they run along);
+    /// exact when the item selects only the texts' profiles, as many as
+    /// there are letters, and each region is (a piece of) one letter, every
+    /// letter among them.
     fn text_set(&self, named: &Value, sketch: i64) -> Option<RegionSet> {
         let info = self.sketches.get(&sketch)?;
         let output = self.doc.sketch_output(info.uid)?;
@@ -3159,32 +3258,133 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .filter(|t| texts.contains(&t.id.0))
             .flat_map(mitcad_model::sketch::text::letter_contours)
             .collect();
+        // The texts' contours, letters' outlines and counters, sampled.
+        let contours: Vec<(&mitcad_model::topo::CurveId, Vec<[f64; 2]>)> = output
+            .texts
+            .iter()
+            .filter(|t| texts.contains(&t.id.0))
+            .flat_map(|t| t.contours.iter())
+            .map(|c| {
+                let points = c
+                    .parts
+                    .iter()
+                    .flat_map(|part| {
+                        let (lo, hi) = part.domain();
+                        part.sample(lo, hi)
+                    })
+                    .collect();
+                (&c.id, points)
+            })
+            .collect();
+        // Inside the letters: wound round by their contours (a counter
+        // winds the other way; where neighbouring letters overlap, twice).
+        let in_letters = |p: [f64; 2]| {
+            contours
+                .iter()
+                .map(|(_, polygon)| winding_number(polygon, p))
+                .sum::<i32>()
+                != 0
+        };
         let regions = &output.region_info;
+        let inside = interior_points(regions);
         // A letter's region, or the regions of letters that overlap their
         // neighbours a little (as fonts draw joined letters; mitcad#2930: a
         // wheel's text, one letter left out): bounded by letters' outlines
-        // only (a counter's is not a letter's).
+        // only (a counter's is not a letter's). And a piece of a letter that
+        // a sketch curve crosses (mitcad#5104: letters dipping below their
+        // baseline into the profile circle they run along, cut in two by
+        // it): bounded by a contour of the texts and inside the letters
+        // (the file's text profiles are the letters whatever the sketch's
+        // curves; a region round the letters has them as holes).
         let chosen: Vec<usize> = regions
             .iter()
             .enumerate()
-            .filter(|(_, r)| {
-                let mut outer = r.profile.key.segments().map(|s| &s.curve).peekable();
-                outer.peek().is_some() && outer.all(|c| letters.contains(c))
+            .filter(|(i, r)| {
+                let outer: Vec<&mitcad_model::topo::CurveId> =
+                    r.profile.key.segments().map(|s| &s.curve).collect();
+                if outer.is_empty() {
+                    return false;
+                }
+                outer.iter().all(|c| letters.contains(*c))
+                    || (outer.iter().any(|c| contours.iter().any(|(id, _)| id == c))
+                        && in_letters(inside[*i].unwrap_or(r.centroid)))
             })
             .map(|(i, _)| i)
             .collect();
         if chosen.is_empty() {
             return None;
         }
+        // The letters whose outlines bound each chosen region.
+        let letters_of = |i: usize| -> BTreeSet<&mitcad_model::topo::CurveId> {
+            regions[i]
+                .profile
+                .key
+                .segments()
+                .map(|s| &s.curve)
+                .filter(|c| letters.contains(*c))
+                .collect()
+        };
+        let covered: BTreeSet<&mitcad_model::topo::CurveId> =
+            chosen.iter().flat_map(|&i| letters_of(i)).collect();
         let exact = named["only"] == true
-            && named["profiles"].as_u64() == Some(chosen.len() as u64)
-            && chosen.len() == letters.len();
+            && named["profiles"].as_u64() == Some(letters.len() as u64)
+            && covered.len() == letters.len()
+            && chosen.iter().all(|&i| letters_of(i).len() == 1);
         if crate::tracing() {
             eprintln!(
-                "import: text profiles select {} letters of {} regions, exact={exact}",
+                "import: text profiles select {} regions of {} letters ({} letters' outlines \
+                 among them) of {} regions, exact={exact}",
                 chosen.len(),
+                letters.len(),
+                covered.len(),
                 regions.len(),
             );
+            // Where a chosen region's loop does not close (mitcad#5104: the
+            // pieces of letters a curve crosses, "it does not connect to
+            // the previous segment of its loop"): the widest step between
+            // its pieces in the loop's order and its shortest piece.
+            for &i in &chosen {
+                for (n, lp) in regions[i].profile.loops.iter().enumerate() {
+                    let reversed = lp.reversed();
+                    let ends: Vec<Option<([f64; 2], [f64; 2])>> = lp
+                        .segments
+                        .iter()
+                        .zip(&reversed)
+                        .map(|(s, &back)| {
+                            segment_ends(&s.geometry)
+                                .map(|(a, b)| if back { (b, a) } else { (a, b) })
+                        })
+                        .collect();
+                    let mut widest = (0.0_f64, String::new());
+                    for k in 0..ends.len() {
+                        let next = (k + 1) % ends.len();
+                        if let (Some((_, end)), Some((start, _))) = (ends[k], ends[next]) {
+                            let step = (end[0] - start[0]).hypot(end[1] - start[1]);
+                            if step > widest.0 {
+                                widest = (step, lp.segments[next].key.to_string());
+                            }
+                        }
+                    }
+                    let shortest = ends
+                        .iter()
+                        .zip(&lp.segments)
+                        .filter_map(|(e, s)| {
+                            e.map(|(a, b)| ((a[0] - b[0]).hypot(a[1] - b[1]), s.key.to_string()))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0));
+                    if widest.0 > 1e-7 || shortest.as_ref().is_some_and(|s| s.0 < 1e-5) {
+                        eprintln!(
+                            "import:   text region {} loop {n}: {} pieces, the widest step \
+                             {:.3e} mm before {}, the shortest piece {:?}",
+                            regions[i].profile.key,
+                            ends.len(),
+                            widest.0,
+                            widest.1,
+                            shortest
+                        );
+                    }
+                }
+            }
         }
         Some(RegionSet {
             keys: chosen
@@ -3364,10 +3564,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // `starts`, and against it, are in any of the bodies (`[along,
         // against]`, depth by depth: the point of depth `d` from start `j`
         // at `d * starts.len() + j`).
+        // Body by body until the item's time is over (mitcad#5048: one
+        // body's crossings took 140 s, and the item's definitions were then
+        // refused unevaluated): then the stored bodies tell nothing here.
         let inside_any = |shapes: &[&K::Shape], starts: &[[f64; 3]]| -> Option<[Vec<bool>; 2]> {
             let size = starts.len() * depths.len();
             let mut out = [vec![false; size], vec![false; size]];
             for shape in shapes {
+                if self.past_deadline() {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import:   [{:.2}] the item's time is over: the regions are not read by the bodies",
+                            crate::trace_clock()
+                        );
+                    }
+                    return None;
+                }
                 let found = inside_both_ways(kernel, shape, starts, normal, &depths)?;
                 for (way, found) in found.into_iter().enumerate() {
                     out[way].iter_mut().zip(found).for_each(|(a, b)| *a |= b);
@@ -3417,7 +3629,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         } else {
             (&finals, &current)
         };
-        let first_in = inside_any(first, &starts)?;
+        // (Each set's crossings timed apart, mitcad#2930: the bodies before
+        // a cut after an earlier cut of the sketch are no plain block.)
+        let (first_step, second_step) = if cut {
+            ("the bodies before crossed", "the stored bodies crossed")
+        } else {
+            ("the stored bodies crossed", "the bodies before crossed")
+        };
+        let first_in = crate::timed_step(first_step, || inside_any(first, &starts))?;
         let n = starts.len();
         let size = n * depths.len();
         let wanted: Vec<usize> = (0..n)
@@ -3428,7 +3647,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let mut second_in = [vec![false; size], vec![false; size]];
         if !wanted.is_empty() {
             let some: Vec<[f64; 3]> = wanted.iter().map(|&j| starts[j]).collect();
-            let found = inside_any(second, &some)?;
+            let found = crate::timed_step(second_step, || inside_any(second, &some))?;
             let m = some.len();
             for way in 0..2 {
                 for d in 0..depths.len() {
@@ -4824,7 +5043,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .and_then(|info| self.doc.sketch_output(info.uid))
                 .map(|output| output.frame);
             if let Some(plane) = plane {
-                let read = self.history_profiles(index, item, d, Some(plane));
+                let read = self.history_profiles(index, item, d, Gone::Texts(plane));
                 if !read.is_empty() {
                     if let Some(g) = self.guesses.as_mut() {
                         g.done = true;
@@ -4917,7 +5136,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let (sketch, last_sketch) = match self.profile_sketch(&profiles, index) {
             Ok(s) => s,
             Err(e) if deleted_sketch => {
-                let mut all = self.history_profiles(index, item, d, None);
+                let mut all = self.history_profiles(index, item, d, Gone::Sketch);
                 if all.is_empty() && faces.is_empty() {
                     return Err(e);
                 }
@@ -5023,6 +5242,32 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             _ => false,
         };
+        // A profile whose records name only curves its sketch no longer has
+        // (mitcad#5091: the curves deleted from the sketch after the item
+        // was made; the original application keeps the item's cached
+        // result): no region of the sketch is its profile by the file's
+        // records. Its profile read from the item's result in the history,
+        // in the sketch's plane, comes after the decoded definitions and
+        // before the guesses ranked by their volumes (`Candidate::first`);
+        // read once, with the decoded definitions.
+        let curves_gone = if (decoded_part || self.guesses.is_none())
+            && face_refs.is_empty()
+            && d.other
+                .get("_f3d_profile_loops")
+                .and_then(crate::profiles::gone_curves)
+                .is_some()
+        {
+            let plane = self
+                .sketches
+                .get(&sketch)
+                .and_then(|info| self.doc.sketch_output(info.uid))
+                .map(|output| output.frame);
+            plane
+                .map(|plane| self.history_profiles(index, item, d, Gone::Curves(plane)))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         // The decoded loops of a 3D sketch's curves that leave its sketch
         // plane (mitcad#4223): their curves as a profile of curves, which
         // lies in their own plane; one alternative for each way the curves
@@ -5045,7 +5290,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         .flatten();
         let decoded_set =
             (decoded_part && off_plane.is_none() && face_refs.is_empty() && faces.is_empty())
-                .then(|| self.mapped_set(&d.other, sketch))
+                .then(|| {
+                    crate::timed_step("the decoded loops' regions", || {
+                        self.mapped_set(&d.other, sketch)
+                    })
+                })
                 .flatten();
         if crate::tracing()
             && let Some(ways) = &off_plane
@@ -5076,11 +5325,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         } else if wall_curves.is_some() {
             (vec![RegionSet::default()], false)
         } else {
-            let mut sets = match self.region_sets(&profiles, sketch, probe, target_area) {
+            let found = crate::timed_step("region sets", || {
+                self.region_sets(&profiles, sketch, probe, target_area)
+            });
+            let mut sets = match found {
                 Ok(sets) => sets,
                 // The selected loop can be the sketch's only profile,
                 // leaving no regions in its support plane.
                 Err(_) if off_plane.is_some() => Vec::new(),
+                // No region of the sketch left at all: the profile read
+                // from the history alone (mitcad#5091).
+                Err(_) if !curves_gone.is_empty() => {
+                    if let Some(g) = self.guesses.as_mut() {
+                        g.done = true;
+                    }
+                    return Ok(curves_gone);
+                }
                 Err(error) => return Err(error),
             };
             // The regions the decoded profile loops select first (mitcad#96).
@@ -5174,9 +5434,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }) {
             Some(first) => {
                 let later = self.may_remove_after(index);
-                match self.filled_set(
-                    &first, sketch, operation, reach, join_too, all, &walls, &later,
-                ) {
+                let filled = crate::timed_step("regions by the stored bodies", || {
+                    self.filled_set(
+                        &first, sketch, operation, reach, join_too, all, &walls, &later,
+                    )
+                });
+                match filled {
                     Some(filled) => {
                         let mut sets = sets;
                         sets.insert(0, filled);
@@ -5187,12 +5450,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             None => sets,
         };
-        let participant_options = self.participant_options(
-            index,
-            &d.participant_bodies,
-            operation,
-            self.sketches[&sketch].uid,
-        );
+        let sketch_uid_of = self.sketches[&sketch].uid;
+        let participant_options = crate::timed_step("participant options", || {
+            self.participant_options(index, &d.participant_bodies, operation, sketch_uid_of)
+        });
         if crate::tracing() {
             eprintln!(
                 "import: [{:.2}] {}: {} participant options",
@@ -5346,7 +5607,20 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
         } else {
             match self.side(&one, &d.taper_angle_one)? {
-                Some((v, flip)) => {
+                Some((mut v, flip)) => {
+                    // Up to a body apart from the sketch's plane: its first
+                    // face, whatever the solution byte (mitcad#5183); the
+                    // far side stays a guess below ("the other solution").
+                    if self.first_face_of_body_apart(&mut v, &one, sketch, index)
+                        && crate::tracing()
+                    {
+                        eprintln!(
+                            "import: [{:.2}] {}: up to a body apart from the sketch's plane: \
+                             its first face (the file's far-side byte left as a guess)",
+                            crate::trace_clock(),
+                            crate::item_name(item)
+                        );
+                    }
                     let flip = if v["type"] == "to_object" {
                         flip.or(self.to_object_flip(&one, raw, sketch, index))
                     } else {
@@ -5853,6 +6127,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // The decoded profiles' definitions that come first among all
             // (`Candidate::first`); the others after.
             all.retain(|c| c.first);
+            // A profile whose curves are gone: read from the history, after
+            // the decoded definitions.
+            all.extend(curves_gone);
             if all.is_empty() {
                 return self.extrude(index, item, d);
             }
@@ -5867,6 +6144,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             return Ok(all);
         }
+        // (`Candidate::first`: before the guesses ranked by their volumes.)
+        all.extend(curves_gone);
         if let Some(g) = self.guesses.as_mut() {
             g.done = true;
             all.retain(|c| !g.seen.contains(&key(c)));
@@ -6234,6 +6513,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// extrusion runs to its far side has no point of its own to tell the
     /// side by, as a face's point does).
     fn body_side_flip(&self, fp: &Fingerprint, sketch: i64, index: i64) -> Option<bool> {
+        let (low, high) = self.body_span(fp, sketch, index)?;
+        body_side(low, high, self.options.geometric_tolerance)
+    }
+
+    /// How far the body the decoder named reaches along the sketch's
+    /// normal from the sketch's plane (mm, the nearest and the farthest
+    /// corner of its bounding box), both where their components are placed
+    /// at the item; None where the body or the sketch is not found.
+    fn body_span(&self, fp: &Fingerprint, sketch: i64, index: i64) -> Option<(f64, f64)> {
         let body = self.body_ref(fp)?;
         let bounds = self
             .doc
@@ -6256,14 +6544,42 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             low = low.min(s);
             high = high.max(s);
         }
-        let touch = self.options.geometric_tolerance;
-        if high <= touch && low < -touch {
-            Some(true)
-        } else if low >= -touch && high > touch {
-            Some(false)
-        } else {
-            None
+        Some((low, high))
+    }
+
+    /// An extent up to a body whose stored solution byte says its far side
+    /// (`isMinimumSolution` false, the `through` of [`Importer::extent_object`])
+    /// read as the file builds it (mitcad#5183): where the body lies wholly
+    /// apart from the sketch's plane, farther than the import's geometric
+    /// tolerance ([`body_apart`]), the file's extrusion ends at the body's
+    /// first face, so the extent is not `through`. The byte is false on
+    /// nearly every extent up to an object the file writes, whatever the
+    /// result; a profile on or inside the body (mitcad#4068) keeps the
+    /// decoded far side. Returns whether the extent was changed.
+    fn first_face_of_body_apart(
+        &self,
+        extent: &mut Value,
+        one: &Definition,
+        sketch: i64,
+        index: i64,
+    ) -> bool {
+        if extent["type"] != "to_object"
+            || extent["object"]["type"] != "body"
+            || extent["object"]["through"] != true
+        {
+            return false;
         }
+        let Some(Reference::Body(fp)) = one.entity.as_ref() else {
+            return false;
+        };
+        let Some((low, high)) = self.body_span(fp, sketch, index) else {
+            return false;
+        };
+        if !body_apart(low, high, self.options.geometric_tolerance) {
+            return false;
+        }
+        extent["object"]["through"] = json!(false);
+        true
     }
 
     /// The plane of the planar face an extent up to an object names
@@ -9939,6 +10255,28 @@ pub(crate) fn offset_against_sweep(def: &Definition) -> bool {
     normal[0] * along[0] + normal[1] * along[1] + normal[2] * along[2] < -1e-9
 }
 
+/// The side of a sketch's plane a body lies on (mitcad#4068), from how far
+/// it reaches along the sketch's normal (`low` to `high`, mm): true against
+/// the normal, false along it, touching the plane within `touch`; None for
+/// a body on both sides.
+fn body_side(low: f64, high: f64, touch: f64) -> Option<bool> {
+    if high <= touch && low < -touch {
+        Some(true)
+    } else if low >= -touch && high > touch {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Whether a body that reaches from `low` to `high` along a sketch's
+/// normal (mm) lies wholly on one side of the sketch's plane, farther from
+/// it than `touch` (mitcad#5183): a profile in that plane starts apart from
+/// the body, and the file's extrusion up to it ends at its first face.
+fn body_apart(low: f64, high: f64, touch: f64) -> bool {
+    low > touch || high < -touch
+}
+
 /// A length negated: an expression as `-(…)`, a number by its sign.
 fn negated(v: Value) -> Value {
     match v {
@@ -10475,6 +10813,69 @@ fn in_polygon(polygon: &[[f64; 2]], p: [f64; 2]) -> bool {
     inside
 }
 
+/// A profile segment's start and end in its own direction: lines, arcs,
+/// elliptical arcs and clamped B-splines; None for a closed curve.
+fn segment_ends(g: &mitcad_model::profile::SegmentGeometry) -> Option<([f64; 2], [f64; 2])> {
+    use mitcad_model::profile::SegmentGeometry as G;
+    let on_ellipse = |c: [f64; 2], a: f64, b: f64, r: f64, t: f64| {
+        let (x, y) = (a * t.cos(), b * t.sin());
+        let (s, k) = r.sin_cos();
+        [c[0] + x * k - y * s, c[1] + x * s + y * k]
+    };
+    match g {
+        G::Line { start, end } => Some((*start, *end)),
+        G::Arc {
+            center,
+            radius,
+            start_angle,
+            end_angle,
+        } => Some((
+            on_ellipse(*center, *radius, *radius, 0.0, *start_angle),
+            on_ellipse(*center, *radius, *radius, 0.0, *end_angle),
+        )),
+        G::EllipseArc {
+            center,
+            major_radius,
+            minor_radius,
+            rotation,
+            start_angle,
+            end_angle,
+        } => Some((
+            on_ellipse(
+                *center,
+                *major_radius,
+                *minor_radius,
+                *rotation,
+                *start_angle,
+            ),
+            on_ellipse(*center, *major_radius, *minor_radius, *rotation, *end_angle),
+        )),
+        G::BSpline {
+            poles, periodic, ..
+        } if !periodic => Some((*poles.first()?, *poles.last()?)),
+        _ => None,
+    }
+}
+
+/// How many times a closed polygon winds round `p`, counter-clockwise
+/// positive.
+fn winding_number(polygon: &[[f64; 2]], p: [f64; 2]) -> i32 {
+    let mut winding = 0;
+    let n = polygon.len();
+    for i in 0..n {
+        let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+        let left = (b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1]);
+        if a[1] <= p[1] {
+            if b[1] > p[1] && left > 0.0 {
+                winding += 1;
+            }
+        } else if b[1] <= p[1] && left < 0.0 {
+            winding -= 1;
+        }
+    }
+    winding
+}
+
 /// The box of a polygon: (low corner, high corner).
 fn bounds(polygon: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
@@ -10607,7 +11008,8 @@ fn inside_both_ways<K: Kernel>(
         let points: Vec<[f64; 3]> = (0..2 * per_way)
             .map(|k| point(k / per_way, k % per_way))
             .collect();
-        let mut inside = kernel.points_inside(shape, &points).ok()?;
+        let mut inside =
+            crate::timed_step("points classified", || kernel.points_inside(shape, &points)).ok()?;
         if crate::tracing() {
             eprintln!(
                 "import:   [{:.2}] {} points classified in {:.2} s",
@@ -10671,7 +11073,9 @@ fn inside_both_ways<K: Kernel>(
             })
         })
         .collect();
-    let crossings = match kernel.segments_crossings(shape, &segments) {
+    let crossings = match crate::timed_step("lines crossed", || {
+        kernel.segments_crossings(shape, &segments)
+    }) {
         Ok(c) if c.len() == segments.len() => c,
         found => {
             if crate::tracing() {
@@ -10704,7 +11108,8 @@ fn inside_both_ways<K: Kernel>(
     }
     if !doubtful.is_empty() {
         let points: Vec<[f64; 3]> = doubtful.iter().map(|&(way, at)| point(way, at)).collect();
-        let classes = kernel.points_inside(shape, &points).ok()?;
+        let classes =
+            crate::timed_step("points classified", || kernel.points_inside(shape, &points)).ok()?;
         for (&(way, at), inside) in doubtful.iter().zip(classes) {
             out[way][at] = inside;
         }
@@ -11352,6 +11757,31 @@ mod tests {
         assert!(!offset_against_sweep(&definition(down, None)));
         assert_eq!(negated(json!("gap")), json!("-(gap)"));
         assert_eq!(negated(json!(0.02)), json!(-0.02));
+    }
+
+    /// An extent up to a body (mitcad#5183): a body wholly apart from the
+    /// sketch's plane is reached at its first face whatever the file's
+    /// solution byte; one the profile starts on (a seal sketched on a
+    /// knob's top, run through the wall under it, mitcad#4068) or across
+    /// keeps the decoded far side. The side the body lies on is unchanged.
+    #[test]
+    fn a_body_apart_from_the_sketch_is_reached_at_its_first_face() {
+        let touch = 0.01;
+        // A ring sketched 10 mm under a core that reaches 33 mm up.
+        assert!(body_apart(10.0, 33.0, touch));
+        assert_eq!(body_side(10.0, 33.0, touch), Some(false));
+        // The same below the sketch.
+        assert!(body_apart(-33.0, -10.0, touch));
+        assert_eq!(body_side(-33.0, -10.0, touch), Some(true));
+        // Sketched on the body's top face, the body under it.
+        assert!(!body_apart(-6.0, 0.0, touch));
+        assert_eq!(body_side(-6.0, 0.0, touch), Some(true));
+        // Touching within the tolerance is not apart.
+        assert!(!body_apart(0.005, 33.0, touch));
+        assert!(!body_apart(-33.0, -0.005, touch));
+        // A body across the sketch's plane.
+        assert!(!body_apart(-3.0, 5.0, touch));
+        assert_eq!(body_side(-3.0, 5.0, touch), None);
     }
 
     #[test]

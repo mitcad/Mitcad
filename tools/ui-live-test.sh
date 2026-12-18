@@ -94,7 +94,19 @@ start_broker() {
       listening "$port" && break
       sleep 0.05
     done
-    listening "$port" || { cat "$WORK/$name.out" "$WORK/$name.log" 2> /dev/null; ui_fail "mosquitto $name does not listen on $port"; }
+    listening "$port" && continue
+    # A mosquitto confined to files of its own (such as the snap package,
+    # whose /tmp is not this one) cannot open the test's configuration: no
+    # mosquitto the test can use, as on a machine without one (mitcad#2683).
+    # It fails at the first broker, before any step.
+    if grep -q "Unable to open config file" "$WORK/$name.out" 2> /dev/null; then
+      cat "$WORK/$name.out"
+      echo "SKIP: $MOSQUITTO cannot open its configuration file in $WORK (a confined mosquitto such as" \
+        "the snap package: install the system's package, tools/dev-env/install-packages.sh, or set MITCAD_MOSQUITTO)"
+      exit 0
+    fi
+    cat "$WORK/$name.out" "$WORK/$name.log" 2> /dev/null
+    ui_fail "mosquitto $name does not listen on $port"
   done
 }
 

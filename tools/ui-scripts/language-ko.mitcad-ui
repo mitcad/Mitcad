@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: ko [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels 시작 솔리드 곡면 '판재 부품' 조립품 제작 '3D 인쇄' 레이저 CNC 관리
+expect-ribbon-labels 시작 솔리드 곡면 메시 '판재 부품' 조립품 제작 '3D 인쇄' 레이저 CNC 관리
 
 command tools.search
 focus-widget commandSearchInput
@@ -25,3 +25,13 @@ focus-main
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error 피처가 없습니다$' 10
+
+# Message History (mitcad#4011): the refused command's error in Korean, as
+# the band said it, its entry numbered as its line in the log.
+expect-ever '^Message log entry [0-9]+: error 피처가 없습니다$' 10
+mark
+command view.message_history
+wait-log '^Message history: [0-9]+ entries$'
+wait-log '^Message history row [0-9]+: error 피처가 없습니다 at [0-9-]+,[0-9-]+$'
+key Escape
+wait-log '^Message history: closed$'

@@ -62,41 +62,6 @@ gp_Trsf trsfOf(const QJsonArray& rows) {
   return trsf;
 }
 
-// The standard views as the View menu has them: the direction from the eye
-// to the design and up.
-struct StandardView {
-  const char* name;
-  gp_Dir direction;
-  gp_Dir up;
-};
-const StandardView kStandardViews[] = {
-    {"front", gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)},  {"back", gp_Dir(0, -1, 0), gp_Dir(0, 0, 1)},
-    {"left", gp_Dir(1, 0, 0), gp_Dir(0, 0, 1)},   {"right", gp_Dir(-1, 0, 0), gp_Dir(0, 0, 1)},
-    {"top", gp_Dir(0, 0, -1), gp_Dir(0, 1, 0)},   {"bottom", gp_Dir(0, 0, 1), gp_Dir(0, -1, 0)},
-    {"iso", gp_Dir(-1, 1, -1), gp_Dir(0, 0, 1)},
-};
-
-// An orthographic camera along a standard view that fits the bodies (their
-// bounding sphere) into an image of `aspect`.
-render::Camera fittedCamera(const StandardView& view, const Bnd_Box& box, double aspect) {
-  render::Camera camera;
-  gp_Pnt center(0, 0, 0);
-  double radius = 50.0;
-  if (!box.IsVoid()) {
-    center = gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2.0);
-    radius = std::max(1e-3, std::sqrt(box.SquareExtent()) / 2.0);
-  }
-  const gp_XYZ eye = center.XYZ() - view.direction.XYZ() * (radius * 4.0);
-  camera.eye = {eye.X(), eye.Y(), eye.Z()};
-  camera.target = {center.X(), center.Y(), center.Z()};
-  camera.up = {view.up.X(), view.up.Y(), view.up.Z()};
-  camera.perspective = false;
-  camera.aspect = aspect;
-  // A little margin; a portrait image fits the width.
-  camera.halfHeight = radius * 1.05 * (aspect < 1.0 ? 1.0 / aspect : 1.0);
-  return camera;
-}
-
 const char* const kUsage = R"(usage: mitcad-cli render <file.mitcad|script.json> -o <image> [--view <name>]
          [--size WxH] [--samples N] [--time-limit SECONDS] [--format png|png16|jpeg|exr]
          [--quality 1-100] [--transparent] [--no-denoise] [--device auto|cpu|cuda|<id>]
@@ -400,12 +365,14 @@ int render(int argc, char* argv[], const OpenPart& open) {
   const QString standard = viewName.isEmpty() || viewName.compare(QLatin1String("home"), Qt::CaseInsensitive) == 0
                                ? QStringLiteral("iso")
                                : viewName.toLower();
-  for (const StandardView& view : kStandardViews) {
-    if (!found && (standard == QLatin1String(view.name) ||
-                   (standard == QLatin1String("isometric") && QLatin1String(view.name) == QLatin1String("iso")))) {
-      camera = fittedCamera(view, box, aspect);
-      found = true;
-    }
+  // The standard views fitted as the Render workspace fits them
+  // (render::fittedCamera, shared since mitcad#5432).
+  gp_Dir direction;
+  gp_Dir up;
+  if (!found && render::standardViewAxes(standard == QLatin1String("isometric") ? QStringLiteral("iso") : standard,
+                                         direction, up)) {
+    camera = render::fittedCamera(direction, up, box, aspect);
+    found = true;
   }
   if (!found) {
     QStringList names;

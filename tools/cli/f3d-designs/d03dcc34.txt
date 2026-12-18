@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# Another save of the small ball bearing of 11d7acd2 (28 items; mitcad#5104,
+# link 24 of the other fallback chain): the same items and the same history
+# state by state, kept in three folders.
+# #17 cuts a text whose font is not installed where the import runs
+# (mitcad#5030's route: the file's own letters, matched with the substitute
+# font's glyphs by their order along the text). Its path is a circle of the
+# profile, which the file runs from its start against the circle's turning:
+# the text above it lies outside it, reading clockwise from the start; since
+# mitcad#5104 Mitcad's text is turned half round on its circle from that
+# start, its ends swapped. Two of its five letters dip below the baseline
+# into the circle, which cuts them in two; the file's text profiles are
+# the whole letters, and since mitcad#5104 their pieces are too (before,
+# three letters were cut and the item's inputs were not read).
+# #21 is a cut and paste of a body cut from another design (mitcad#4045):
+# its state adds two equal bodies, and no body record names either, as the
+# design keeps the body pasted under a record of the blob of the component
+# a later item (#25) moved it into. Since mitcad#5104 the pair whose solid
+# the stored design keeps is the body cut (the first) and the body pasted,
+# and the base feature of the body pasted is the item's translation.
+# #0 is an empty base feature (skipped, nothing to build).
+parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27
+check time: 85
+# Out of the test (bundle-dev-962, 16.12.2026): with the letters' pieces
+# selected, #17 falls back: every profile loop through the points where
+# the circle crosses those two letters is refused ("it does not connect to
+# the previous segment of its loop"), the pieces' own regions and the
+# circle's alike; the other items are parametric. Why the loops do not
+# close is being traced under mitcad#5104 (the trace names each such
+# loop's widest step and shortest piece); the line goes when #17 is
+# parametric.
+out of the test: item #17 falls back, its letters' pieces make profile loops that do not close (mitcad#5104)

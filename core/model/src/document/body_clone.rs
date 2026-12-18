@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Clone Body and a body's own timeline (mitcad#3834, GitHub
-//! mitcad/Mitcad#1330; `commands.md`, "Clone Body").
+//! mitcad/Mitcad#1330; `reference/solid-features.md`, "clone_body").
 //!
 //! [`Document::clone_body`] is Move/Copy's copy that does not move
 //! (`move` with `copy` and the identity, at the timeline marker, in the

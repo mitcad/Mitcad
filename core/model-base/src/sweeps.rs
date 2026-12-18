@@ -2,7 +2,7 @@
 //! Kernel inputs of the sweep family (F3): profiles swept along paths
 //! (sweep), lofts, pipes, coils, ribs and webs. Millimetres and
 //! radians, model coordinates. The feature definitions are in
-//! `features/{sweep,loft,pipe,coil,rib}.rs`; `commands.md` describes their
+//! `features/{sweep,loft,pipe,coil,rib}.rs`; `reference/sweeps-surfaces.md` describes their
 //! semantics and face names.
 
 use serde::{Deserialize, Serialize};
@@ -190,7 +190,9 @@ pub enum LoftSection<'a, S> {
     /// A sketch region: its outer loop, or with one hole (mitcad#3207) in
     /// each of exactly two regions a hollow loft, the holes lofted into an
     /// opening through it (free ends, no rails, no centre line, open, a
-    /// solid).
+    /// solid). Holes that cannot make one are left out (mitcad#5245): the
+    /// model passes such regions with their outer loop only, and the
+    /// geometry lofts the outer loops of any it is given.
     Region {
         frame: SketchFrame,
         region: &'a ProfileRegion,
@@ -234,7 +236,7 @@ pub enum LoftEndKind {
 /// How a loft leaves its first section or reaches its last one. The
 /// takeoff is the derivative of the surface across the section, from the
 /// section into the loft, over the span to the next section `weight` times
-/// a length (`commands.md`, `loft`): `Direction` (a sketch region) at
+/// a length (`reference/sweeps-surfaces.md`, `loft`): `Direction` (a sketch region) at
 /// `angle` radians from the region's normal, tilted out of the region for
 /// a positive angle, the distance between the sections'
 /// centres; `Tangent` and `Smooth` (a face) continuing each face next to
@@ -251,7 +253,7 @@ pub struct LoftEnd {
     /// takeoff, and with two sections whose far one is a whole circle and
     /// free the far end's derivative, cubic in the angle between each two
     /// of the circle's quarter points from its start, as the `.f3d` files'
-    /// lofts store them (`commands.md`, `loft`, `fit`). False: the fields
+    /// lofts store them (`reference/sweeps-surfaces.md`, `loft`, `fit`). False: the fields
     /// themselves, so that round sections give a round loft.
     pub quarters: bool,
 }

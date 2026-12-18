@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "BrowserController.hpp"
+#include "framework/BusyTurns.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -88,6 +89,7 @@
 #include "FavoriteParametersCard.hpp"
 #include "ConfigurationsDialog.hpp"
 #include "DesignPropertiesDialog.hpp"
+#include "OptimizeDesignDialog.hpp"
 #include "UnitsDialog.hpp"
 #include "FeatureStatus.hpp"
 #include "FindDialog.hpp"
@@ -405,8 +407,19 @@ void BrowserController::follow(Sender* sender, void (Sender::*signal)(Args...),
       Qt::QueuedConnection);
 }
 
+template <typename Sender, typename... Args>
+void BrowserController::followInOrder(Sender* sender, void (Sender::*signal)(Args...),
+                                      void (BrowserController::*slot)(Args...)) {
+  connect(
+      sender, signal, this,
+      [this, slot](Args... args) { m_eyeCalls.call([this, slot, args...] { (this->*slot)(args...); }); },
+      Qt::QueuedConnection);
+}
+
 BrowserController::BrowserController(DocumentHost& host, QWidget* window)
-    : QObject(window), m_host(host), m_window(window) {
+    : QObject(window), m_host(host), m_window(window),
+      m_eyeCalls([this] { return m_host.modelBusy(); },
+                 [this](eye_swipe::InOrder::Call call) { m_host.whenIdle(this, std::move(call)); }) {
   m_browser = new BrowserPanel(window);
   // The Configuration bar (mitcad#807): hidden while the design has no
   // options. A panel of its own (mitcad#1020): the main window moves it
@@ -512,11 +525,12 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   follow(m_browser, &BrowserPanel::itemsPicked, &BrowserController::pickItems);
   follow(m_browser, &BrowserPanel::rowsPicked, &BrowserController::pickRows);
   follow(m_browser, &BrowserPanel::renameClicked, &BrowserController::renameClicked, true);
-  follow(m_browser, &BrowserPanel::eyeClicked, &BrowserController::eyePressed);
-  // The eye swipe (mitcad#5167, BrowserEyeSwipe.cpp).
-  follow(m_browser, &BrowserPanel::eyeSwipeStarted, &BrowserController::eyeSwipeStarted);
-  follow(m_browser, &BrowserPanel::eyeSwipePassed, &BrowserController::eyeSwipePassed);
-  follow(m_browser, &BrowserPanel::eyeSwipeEnded, &BrowserController::eyeSwipeEnded);
+  // The eye swipe (mitcad#5167, BrowserEyeSwipe.cpp): the press first, also
+  // when the model is busy at it (mitcad#5186).
+  followInOrder(m_browser, &BrowserPanel::eyeClicked, &BrowserController::eyePressed);
+  followInOrder(m_browser, &BrowserPanel::eyeSwipeStarted, &BrowserController::eyeSwipeStarted);
+  followInOrder(m_browser, &BrowserPanel::eyeSwipePassed, &BrowserController::eyeSwipePassed);
+  followInOrder(m_browser, &BrowserPanel::eyeSwipeEnded, &BrowserController::eyeSwipeEnded);
   follow(m_browser, &BrowserPanel::assemblyPoseClicked, &BrowserController::toggleAssemblyPose); // mitcad#3494
   follow(m_browser, &BrowserPanel::activateClicked, &BrowserController::activate);
   // The Root row's preset icon (mitcad#3547): Design Policy for the root.
@@ -704,6 +718,9 @@ void BrowserController::refresh(const DocumentSnapshot& snapshot) {
     m_snapshot = snapshot;
     m_originShown = origin;
     m_browser->rebuild(snapshot, origin);
+    // The event loop turns here when an open's step has run for a while
+    // (mitcad#5372, BusyTurns.hpp): the tree is whole, the timeline next.
+    BusyTurns::turnIfDue();
     m_timeline->rebuild(snapshot);
     // The mount list reads the snapshot it was shown for (mitcad#4578).
     if (m_mountCard) {
@@ -1077,8 +1094,7 @@ bool BrowserController::canChange(bool visibilityOnly) {
   if (m_host.canChangeModel(visibilityOnly)) {
     return true;
   }
-  const QString readOnly = m_host.readOnlyReason();
-  m_host.showStatus(readOnly.isEmpty() ? m_host.changeBlockedReason() : readOnly, NoticeLevel::Error);
+  m_host.showStatus(changeRefusal(), NoticeLevel::Error);
   return false;
 }
 
@@ -1173,7 +1189,9 @@ bool BrowserController::visibilityInEveryMode(const BrowserNode& node) {
 
 void BrowserController::toggleAssemblyPose(const BrowserNode& node) {
   const DocumentSnapshot::Occurrence* placed = occurrence(node.occurrence);
-  if (placed == nullptr || !canChange()) {
+  // A pose keeps nothing (mitcad#5279): also in a read-only window and in
+  // Play, as the window's own state.
+  if (placed == nullptr || !canChange(true)) {
     return;
   }
   // (Before the command: the snapshot is read again after it.)
@@ -3622,7 +3640,7 @@ void BrowserController::moveHistory(const QString& uid) {
 // undo step. Cancel takes the paste back.
 //
 // The copy goes into the active component (the model's rule for
-// `copy_occurrence` and `paste_new`, commands.md), whichever row was
+// `copy_occurrence` and `paste_new`, reference/assemblies.md), whichever row was
 // right-clicked.
 // A row that is not the active component is refused here, before anything
 // is made and before Move/Copy opens, with what to do (mitcad#3658, GitHub
@@ -3847,7 +3865,7 @@ void BrowserController::pasteOccurrences(bool asNew) {
                       });
 }
 
-// Copy and Paste of a planar sketch (mitcad#2904, commands.md "Paste a
+// Copy and Paste of a planar sketch (mitcad#2904, reference/sketch-geometry.md "Paste a
 // sketch as a new sketch"): Copy keeps the sketch, and replaces a copied
 // occurrence (one thing copied at a time); Paste adds a sketch of its own
 // at the marker, on the source's plane with its geometry, constraints and
@@ -4972,12 +4990,20 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         menu.add(QStringLiteral("move"), tr("Pose Component…"),
                  [this, posed] { m_host.startCommand(QStringLiteral("assemble.pose"), posed, nullptr); });
       }
-      if (placed->posed) {
+      // In a read-only window and in Play too (mitcad#5279): a pose keeps
+      // nothing. Play's components shown moved along their joints go back
+      // with it as well.
+      const bool playMoved = m_host.playMotionShown();
+      if (placed->posed || playMoved) {
         const QString path = node.occurrence;
         const QString name = placed->name;
-        menu.add(QString(), tr("Reset Pose"), [this, path, name] {
-          if (canChange() && m_host.runModelCommand(cmd("reset_assembly_pose",
-                                                        {{QStringLiteral("occurrence"), path}}))) {
+        const bool posed = placed->posed;
+        menu.add(QString(), tr("Reset Pose"), [this, path, name, posed, playMoved] {
+          if (playMoved) {
+            m_host.resetPlayMotion();
+          }
+          if (posed && canChange(true) &&
+              m_host.runModelCommand(cmd("reset_assembly_pose", {{QStringLiteral("occurrence"), path}}))) {
             qDebug().noquote() << QStringLiteral("Reset pose of %1").arg(name);
           }
         });
@@ -5340,6 +5366,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       menu.add(QStringLiteral("named-view"), tr("Update with Current View"), [this, node] {
         if (canChange()) {
           m_host.saveNamedView(node.uid.mid(6), true);
+        }
+      });
+      // Pitch, Yaw and Roll as numbers (mitcad#5476).
+      menu.add(QStringLiteral("named-view"), tr("Edit Named View…"), [this, node] {
+        if (canChange()) {
+          m_host.editNamedView(node.uid.mid(6));
         }
       });
       menu.separator();
@@ -6651,21 +6683,45 @@ void BrowserController::pickRowsOfTree(const Selection& items, const QStringList
 }
 
 void BrowserController::renameClicked(const BrowserNode& node) {
-  // Silently nothing while the model cannot change (a command, a sketch).
   if (m_host.canChangeModel(false)) {
     m_browser->startRename(node);
+    return;
   }
+  // While the model cannot change (a command, a sketch, a design open
+  // read-only, Create Sketch's plane pick) the refusal the menu's Rename
+  // shows, by the same path (mitcad#5426, GitHub mitcad/Mitcad#1741), when
+  // the click is still a rename attempt: a click that changed a command's
+  // input selection stays silent.
+  const QString logged = node.path.isEmpty() ? node.name : node.path;
+  if (!m_browser->isSlowRenameTarget(node)) {
+    qDebug().noquote() << QStringLiteral("Browser slow click rename of %1 not started").arg(logged);
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Browser slow click rename of %1 refused: %2").arg(logged, changeRefusal());
+  canChange();
 }
 
 void BrowserController::timelineRenameClicked(const QString& uid) {
-  // As a Browser row's slow second click: silently nothing while the model
-  // cannot change (a command, a sketch, a design open read-only), nor for
-  // a feature the timeline no longer has selected alone.
-  if (m_host.canChangeModel(false) && m_timeline->selectedFeatures() == QStringList{uid}) {
-    m_timeline->startRename(uid);
-  } else {
+  // Nothing for a feature the timeline no longer has selected alone; while
+  // the model cannot change, the refusal the menu's Rename shows, as on a
+  // Browser row (mitcad#5426).
+  if (m_timeline->selectedFeatures() != QStringList{uid}) {
     qDebug().noquote() << QStringLiteral("Timeline slow click rename of %1 not started").arg(uid);
+    return;
   }
+  if (m_host.canChangeModel(false)) {
+    m_timeline->startRename(uid);
+    return;
+  }
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  qDebug().noquote() << QStringLiteral("Timeline slow click rename of %1 refused: %2")
+                            .arg(feature != nullptr ? feature->name : uid, changeRefusal());
+  canChange();
+}
+
+QString BrowserController::changeRefusal() const {
+  const QString readOnly = m_host.readOnlyReason();
+  return readOnly.isEmpty() ? m_host.changeBlockedReason() : readOnly;
 }
 
 void BrowserController::restoreSearchSelection() {
@@ -8244,6 +8300,7 @@ void BrowserController::findReveal() {
 void BrowserController::openParameters() {
   if (!m_parameters) {
     m_parameters = new ParametersDialog(m_host, m_window);
+    m_parameters->setDesignName(m_designName);
     setParameterNavigation();
   }
   showDialog(m_parameters);
@@ -8256,6 +8313,13 @@ void BrowserController::openParameters() {
 }
 
 ParametersDialog* BrowserController::parametersDialog() const { return m_parameters.data(); }
+
+void BrowserController::setDesignName(const QString& design) {
+  m_designName = design;
+  if (m_parameters) {
+    m_parameters->setDesignName(design);
+  }
+}
 
 void BrowserController::setParameterNavigation() {
   if (!m_parameters) {
@@ -8891,6 +8955,38 @@ void BrowserController::openDesignProperties() {
       }
     }
     qDebug().noquote() << QStringLiteral("Design Properties set: %1").arg(names.join(QStringLiteral(", ")));
+  }
+}
+
+void BrowserController::openOptimizeDesign() {
+  // Its Remove changes the design: only where the model can change.
+  if (!canChange()) {
+    return;
+  }
+  OptimizeDesignDialog dialog([this](const QJsonObject& query) { return m_host.model().queryObject(query); },
+                              m_window);
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted || !dialog.anythingUnused()) {
+    qDebug() << "Optimize Design canceled";
+    return;
+  }
+  const QJsonArray items = dialog.chosenItems();
+  // The window may have turned read-only while the dialog was open.
+  if (items.isEmpty() || !canChange()) {
+    return;
+  }
+  QJsonObject result;
+  if (m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("remove_unused_resources")},
+                              {QStringLiteral("items"), items}},
+                             &result)) {
+    const int count = static_cast<int>(result.value(QStringLiteral("removed")).toArray().size());
+    const QString freed =
+        OptimizeDesignDialog::sizeText(static_cast<qint64>(result.value(QStringLiteral("bytes")).toDouble()));
+    qInfo().noquote() << QStringLiteral("Optimize Design removed: %1 items, %2").arg(count).arg(freed);
+    m_host.showStatus(tr("Removed %n unused item(s), %1 in all.", nullptr, count).arg(freed),
+                      NoticeLevel::Information);
+  } else {
+    qDebug().noquote() << QStringLiteral("Optimize Design refused: %1").arg(m_host.lastError());
   }
 }
 

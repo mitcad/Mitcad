@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Rectangular Pattern's Distance Type To Object (mitcad#3316, commands.md
-//! "Rectangular patterns to an object"): along a direction the extent is
+//! Rectangular Pattern's Distance Type To Object (mitcad#3316, reference/solid-features.md
+//! "rectangular_pattern"): along a direction the extent is
 //! measured from a face, an edge or a point of the original to the object
 //! patterned to, less the offset, and the copies are spread evenly over it,
 //! so that the last copy's face lands on the object. With the mock kernel,

@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# Edges behind a thin plate, zoomed out (mitcad#5209), on
+# pick-behind-plate.json: the plate Body1 (F2.b0) from (0, 0, 0) to
+# (2000, 1500, 5) and the stiffener Body2 (F4.b0) from (0, 700, -100) to
+# (2000, 710, 0) under it, its top edges on the plate's back face, 5 mm
+# behind the plate's top face. In the isometric view, fitted, the plate's
+# top face is turned about 55 degrees to the view and a pixel covers
+# about 2.5 mm of it: OCCT's depth tolerance of an edge (its pick width in
+# model units, 8 pixels) reached the stiffener's edges from a click on the
+# plate above them, and the click took one of them (or the stiffener's
+# top face behind the plate). A click there takes the plate's top face in
+# every style that draws faces, orthographic and perspective; one beside
+# the plate's front top edge still takes that edge (the face's own edges
+# first, mitcad#29); in Wireframe, which draws no faces, the click still
+# takes the stiffener, which is in sight there. Where the stiffener's edge
+# lies under the plate, the view shows the plate's face, as beside it.
+# Run by tools/ui-pick-behind-plate-test.sh, Floating and Docked.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 17000000
+
+# 1. Shaded with Visible Edges Only, orthographic. The style and the
+# projection are settings the app keeps: set each run.
+command view.style.visible_edges
+wait-idle
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+capture-view-point-pixel plate 1000,400,5
+capture-view-point-pixel behind 1000,700,0
+expect-colors-near '${plate}' '${behind}' 40
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Selected: .* of F4[.]b0'
+mark
+click-view-point 1000,3,5
+wait-log '^Selected: 1 edge \[edge .* of F2[.]b0\]$' 20
+wait-idle
+
+# 2. The same in perspective.
+command view.perspective
+wait-idle
+expect-view-projection perspective
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+capture-view-point-pixel plateFar 1000,400,5
+capture-view-point-pixel behindFar 1000,700,0
+expect-colors-near '${plateFar}' '${behindFar}' 40
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Selected: .* of F4[.]b0'
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 3. Shaded with Hidden Edges, Wireframe with Visible Edges Only and
+# Wireframe with Hidden Edges: the faces hide the stiffener's edges from
+# the click too (the hidden-edge styles draw them dashed). The plate's
+# face is still selected from the click before, and a click on a selected
+# face changes nothing: Esc clears the selection before each click.
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+focus-main
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Selected: .* of F4[.]b0'
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+focus-main
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Selected: .* of F4[.]b0'
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+focus-main
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Selected: .* of F4[.]b0'
+
+# 4. Wireframe draws no faces: the stiffener is in sight and is taken.
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+focus-main
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+mark
+click-view-point 1000,705,5
+wait-log '^Selected: 1 (edge|face) \[(edge|face) .* of F4[.]b0\]$' 20
+wait-idle
+
+# Back to the default style for the next run.
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-model-bodies 2 17000000

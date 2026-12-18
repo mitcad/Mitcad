@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# Surface Extrude, Surface Revolve and Surface Loft of a curve feature's
+# curve (mitcad#5021, GitHub mitcad/Mitcad#1670; app/COMMANDS.md "Curve
+# features in Surface Extrude, Surface Revolve and Surface Loft"), on
+# curve-feature-surfaces.json (a box, IntersectionCurve1 (F3) its section at
+# z 5 and IntersectionCurve2 (F5) its section at z 8; the box hidden, so that
+# a click at a curve does not pick the face under it):
+#   1. Extrude: IntersectionCurve1 clicked into Profiles is refused, the
+#      status bar saying to use Surface Extrude or a sketch.
+#   2. Surface Extrude: IntersectionCurve1 clicked in the view into
+#      Profiles; Along shows, the origin's Z axis clicked in the Browser;
+#      the preview builds; OK adds F6, the curve feature along +Z.
+#   3. Surface Revolve: IntersectionCurve1 clicked, the origin's X axis
+#      as the Axis; OK adds F7 turning the curve feature.
+#   4. Surface Loft: IntersectionCurve1 and IntersectionCurve2 clicked into
+#      Sections; OK adds F8 through the two curve features. Saved.
+# Run by tools/ui-curve-feature-surfaces-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Curve F3 at ' 30
+expect-ever '^Curve F5 at ' 30
+
+# 1. A solid's profiles: refused with what to use instead.
+mark
+command solid.extrude
+wait-log '^Command Extrude started' 30
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Extrude Profiles: .* not taken: A curve feature.s curve is no profile: a solid takes sketch profiles[.] Use Surface Extrude' 20
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# 2. Surface Extrude along the Z axis.
+mark
+command surface.extrude
+wait-log '^Command Surface Extrude started' 30
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Surface Extrude Profiles: 1 ' 20
+wait-idle 30
+wait-log '^Panel Surface Extrude input along at ' 30
+mark
+click-logged '^Panel Surface Extrude input along at '
+wait-idle 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle
+click-logged '^Browser Root/Origin/Z at '
+wait-log '^Surface Extrude Along: 1 ' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added surface extrude of 0 profiles and 1 curves' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.curves.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.direction.2' '^1$'
+
+# 3. Surface Revolve about the X axis.
+mark
+command surface.revolve
+wait-log '^Command Surface Revolve started' 30
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Surface Revolve Profiles: 1 ' 20
+wait-idle 30
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-idle 30
+click-logged '^Browser Root/Origin/X at '
+wait-log '^Surface Revolve Axis: 1 ' 20
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added surface revolve of 0 profiles and 1 curves' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.curves.feature' '^F3$'
+
+# 4. Surface Loft through the two sections. The surfaces of steps 2 and 3
+# hidden first: their edges and faces lie on the curves, and Sections takes
+# edges and faces.
+model-command '{"cmd":"set_body_visible","uid":"F6.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F7.b0","visible":false}'
+wait-idle 30
+mark
+command surface.loft
+wait-log '^Command Surface Loft started' 30
+wait-idle 30
+mark
+click-logged '^Curve F3 at '
+wait-log '^Surface Loft Sections: 1 ' 20
+wait-idle 30
+mark
+click-logged '^Curve F5 at '
+wait-log '^Surface Loft Sections: 2 ' 20
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added surface loft through 2 sections' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F8"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sections.0.type' '^feature_curve$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sections.0.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sections.1.feature' '^F5$'
+command file.save
+wait-log '^Saved '
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

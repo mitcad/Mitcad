@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `drawing_snap` query (mitcad#1173, commands.md "Dimension
+//! The `drawing_snap` query (mitcad#1173, reference/drawing-annotations.md "Dimension
 //! spacing"): where a dimension goes when its placing click or its drag
 //! snaps to the spacing of the dimension placed before it in its drawing,
 //! and to multiples of it (`mitcad_model_drawing::spacing`). The
@@ -786,6 +786,18 @@ fn snap_view_moved<K: Kernel>(
         let mut axes = [true, true];
         if let Some(k) = drawing.sheets[si].aligned_axis(id) {
             axes[k] = false;
+        }
+        // An auxiliary view on a slanted projection line (mitcad#5184)
+        // slides along it: no grid point lies on it in general, so the
+        // drag is not snapped; along a sheet axis, as a projected view.
+        if let Some(d) = drawing.sheets[si].aligned_direction(id) {
+            if d[1].abs() < 1e-9 {
+                axes[1] = false;
+            } else if d[0].abs() < 1e-9 {
+                axes[0] = false;
+            } else {
+                axes = [false, false];
+            }
         }
         (view.place, axes)
     } else if let Some((_, linked)) = drawing.find_linked(id) {

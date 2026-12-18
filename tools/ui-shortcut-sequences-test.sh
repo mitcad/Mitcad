@@ -6,7 +6,7 @@
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences.json
 # check-all sources: tools/ui-scripts/shortcut-sequences-driver.mitcad-ui app/framework/SettingsTransfer.cpp
 # check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui app/framework/KeyPosition.cpp
-# check-all sources: app/framework/TypedTextLog.cpp
+# check-all sources: app/framework/TypedTextLog.cpp tools/ui-scripts/key-layout-system.mitcad-ui app/platform/unix/KeyboardLayoutXkb.cpp
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) through the real UI, the shared input script
 # tools/ui-scripts/shortcut-sequences.mitcad-ui (also run by
@@ -128,6 +128,24 @@ ui_expect_log 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 
 ui_expect_log 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
 ui_expect_log "Shortcut by the key's position: L" "a Russian layout's key at L's place starts Line"
 ui_expect_log 'TestDriver: done' 'every step of the waiting sequences passed'
+
+# mitcad#5001 with the system's own layout data (key-layout,
+# tools/ui-scripts/key-layout-system.mitcad-ui), the script that Windows and
+# macOS run through their own input path: here the system's XKB data gives
+# each key's place (the "us" layout) and the Russian or Ukrainian letter
+# there, and the driver sends the key with those codes.
+export MITCAD_TEST_INPUT=$here/ui-scripts/key-layout-system.mitcad-ui
+ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
+for _ in $(seq 1 900); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the system layout steps timed out'; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+grep -a '^Key layout ' "$UI_LOG" | sort -u | sed 's/^/record (Linux XKB data) /'
+ui_expect_log 'Key layout ru: the place of G (native scan code 42, ' "the XKB data puts G's place at keycode 42"
+ui_expect_log 'Key layout ua: the place of S (native scan code 39, ' "the Ukrainian layout's і is at S's place"
+ui_expect_log 'TestDriver: done' 'every step of the system layout keys passed'
 
 # mitcad#5001 on real keyboard layouts (Linux X11), with G, R and G, R, R
 # saved above: the display's layout set to Russian, then Ukrainian

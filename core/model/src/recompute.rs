@@ -399,6 +399,10 @@ pub struct Output<S> {
     /// Where a pattern's elements are, by number as `elements`
     /// (mitcad#3050): its panel's dots.
     pub element_points: Vec<Option<[f64; 3]>>,
+    /// What a pattern with a Boundary or increments made of its elements
+    /// (mitcad#5454): the copies a pattern or mirror of it repeats, with
+    /// their values.
+    pub copy_steps: Option<crate::features::pattern_steps::CopySteps>,
     /// Where a path pattern's copies run along its path (mitcad#3419),
     /// also when the pattern failed: its panel's Start Point markers.
     pub path_run: Option<crate::features::pattern::PathRun>,
@@ -3145,6 +3149,8 @@ fn evaluate<K: Kernel>(
     // A Midsurface's patches (mitcad#2643).
     let midsurface = std::mem::take(&mut ctx.midsurface);
     let element_points = std::mem::take(&mut ctx.element_points);
+    // What a pattern with a Boundary or increments made (mitcad#5454).
+    let copy_steps = ctx.copy_steps.take();
     // A path pattern's run, also of one whose copies failed (mitcad#3419).
     let path_run = ctx.path_run.take();
     // A flange's sizes, also of one that failed (mitcad#3717).
@@ -3227,6 +3233,7 @@ fn evaluate<K: Kernel>(
             piece_choices,
             midsurface,
             element_points,
+            copy_steps,
             path_run,
             flange_sizes,
             setback_corners,
@@ -3292,6 +3299,7 @@ fn evaluate<K: Kernel>(
             piece_choices,
             midsurface: Vec::new(),
             element_points: Vec::new(),
+            copy_steps: None,
             // Where the run was (mitcad#3419).
             path_run,
             // Where its bend was placed (mitcad#3717).

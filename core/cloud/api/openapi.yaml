@@ -5,7 +5,8 @@
 # keeps the original; this copy is updated with it (mitcad-cloud main
 # 0a11720, v0.8.0: every project in the Community from its first save,
 # Explore over projects with tags and drafts, trash and restore, a
-# project's description and a design's tags).
+# project's description and a design's tags; `requestPublicationDownload`
+# and `DownloadRequest` at cbc3c6b, with `open`, mitcad-cloud#100).
 openapi: 3.0.3
 info:
   title: MitCad Cloud API
@@ -1736,17 +1737,44 @@ paths:
     post:
       tags: [community]
       operationId: requestPublicationDownload
-      summary: A signed, short-lived download address (signed in)
+      summary: A signed, short-lived download address (signed in), or the MitCad files to open read-only (public, limited)
       description: |
         Counts the download against the caller's and the space's daily
         limits and answers an address that streams a zip with the chosen
         files and `ATTRIBUTION.txt`. The address works for
-        `community.download_url_ttl`.
+        `community.download_url_ttl`. No STEP, 3MF, STL or PDF downloads
+        in the Community: the publication's `download` files are refused
+        (400), also in an address issued before; the web offers Open in
+        MitCad, and the app exports them (mitcad-cloud#59).
 
         A design hidden by moderation (its author and staff) gets no
         address: the answer is the zip itself (200), fetched with the
         token in the header, never a capability in an address
         (mitcad-cloud#27). `/downloads/{token}` refuses a hidden design.
+
+        `open` (mitcad-cloud#100, mitcad/mitcad#2978) asks for the
+        publication's MitCad files to open it read-only in MitCad, without
+        an account and without a fork: the answer is an address as above
+        (or a hidden design's zip, to its author and staff) whose zip is
+        laid out as a MitCad project folder: the designs (`.mitcad`) and
+        the files MitCad saves in every project (`.mitcad/project.json`,
+        its preview) at their paths, with the B-rep store the designs refer
+        to (each version's `blob_refs`) at
+        `.mitcad/brep/<aa>/<sha256>.brep.zlib`, named by the SHA-256 of
+        the decompressed data as MitCad names them, and `ATTRIBUTION.txt`.
+        Never another file of the publication (no STEP, 3MF, STL or PDF,
+        mitcad-cloud#59). Anyone may ask, with or without a token (an
+        installation account reads as a visitor); without an account it is
+        limited per address and day (`community.anonymous_opens_per_day`)
+        besides the per-minute limit of the public reads. It is counted as
+        a view: never against the download limits nor in the publication's
+        or project's downloads. Not with `designs` or `files` (400). Not
+        for a tutorial course (409), nor for a publication whose project
+        is not public to the caller (a project made private after it was
+        published: 403 `project_not_public`; its own readers may); a
+        design hidden by moderation is not found, except to its author and
+        staff.
+      security: [ {}, { bearerAuth: [] } ]
       parameters: [ { $ref: '#/components/parameters/PublicationRef' } ]
       requestBody:
         required: true
@@ -1766,7 +1794,9 @@ paths:
               schema: { $ref: '#/components/schemas/DownloadLink' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /downloads/{token}:
     get:
@@ -2193,12 +2223,14 @@ paths:
     get:
       tags: [feedback]
       operationId: getFeedbackPolicy
+      security: [{}, { bearerAuth: [] }]
       summary: What the caller's reports may be and what the app preselects
       description: |
         The organisation the caller's reports belong to (an organisation
         member's reports are private by default), whether its policy forces
         them private, the preselected visibility of each part and the
-        largest report.
+        largest report. A caller without a token gets the Community
+        policy. Selecting an organisation requires a token.
       parameters:
         - { name: organisation_id, in: query, required: false, description: 'For a member of several organisations: which one the report is for', schema: { type: string, format: uuid } }
       responses:
@@ -6354,7 +6386,8 @@ components:
       type: object
       properties:
         designs: { type: boolean, description: 'The designs (MitCad files)' }
-        files: { type: array, items: { type: integer }, description: 'Derived files by `ord`' }
+        files: { type: array, items: { type: integer }, description: 'Derived files by `ord`: images and the 3D view. A `download` file (STEP, 3MF, STL, PDF and the like) is refused with 400: the Community downloads designs only (owner 24.11.2026, mitcad-cloud#59)' }
+        open: { type: boolean, description: 'The MitCad files with their B-rep store, to open the publication read-only in MitCad (mitcad-cloud#100): no account needed, counted as a view, not a download. Alone: not with `designs` or `files`' }
     DownloadLink:
       type: object
       required: [url, expires_at, size, files]

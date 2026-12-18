@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Shell (a closed hollow, no face removed) after Offset Face of a ball's flat cap past two pads side by side near its edge (mitcad#5336; the stress item S8573 of mitcad#4427, its steps as the stress run gives them, the cap named instead of picked by a point): a ball 50 across cut flat at Z = 15, two 4.8 pads joined side by side from (13.6, -2.4) along Y, the second 0.00001 lower, their outer corner 19.76 from the axis; the cap moved out 2.4, its edge coming in to 17.95; then a wall of 2.4, half the pads' width. Wanted: the moved body is the ball up to Z = 17.4 with the pads joined (built beside it at the end and compared); the shell is one valid body, the moved body less the ball of radius 22.6 below Z = 15 (44710.677501 mm3), the pads solid."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-26.0, -26.0], "length": 52.0, "width": 52.0, "height": 25.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [13.6, -2.4], "length": 4.8, "width": 4.8, "height": 4.8, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [13.6, 2.4], "length": 4.8, "width": 4.8, "height": 4.79999, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "offset_face", "body": "F1.b0", "faces": ["F2:bottom"], "distance": 2.4}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "keep": "moved"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "shell", "body": "F1.b0", "faces": [], "inside": 2.4, "outside": 0}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"body": "F1.b0", "volume_kept": "moved", "added": -44710.67750138702, "tolerance": 1e-6}},
+  {"comment": "The wanted body before the shell: the ball cut flat at Z = 17.4 with the same pads joined."},
+  {"cmd": "add_feature", "uid": "F11", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F12", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 17.4], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-26.0, -26.0], "length": 52.0, "width": 52.0, "height": 25.0, "operation": "cut", "participants": ["F11.b0"]}},
+  {"cmd": "add_feature", "uid": "F13", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [13.6, -2.4], "length": 4.8, "width": 4.8, "height": 4.8, "operation": "join", "participants": ["F11.b0"]}},
+  {"cmd": "add_feature", "uid": "F14", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [13.6, 2.4], "length": 4.8, "width": 4.8, "height": 4.79999, "operation": "join", "participants": ["F11.b0"]}},
+  {"expect": {"body": "F11.b0", "volume_kept": "moved", "tolerance": 1e-6}}
+]

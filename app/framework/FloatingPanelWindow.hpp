@@ -72,6 +72,7 @@
 #include <QPointer>
 #include <QString>
 #include <Qt>
+#include <QtGlobal>
 
 class QAction;
 class QDockWidget;
@@ -128,6 +129,35 @@ public:
   // manager's own and undone (mitcad#4889): 1000 ms. Returns the previous
   // value; tests that minimize a panel as the system would later set 0.
   static int setMinimizedAfterShowWindow(int milliseconds);
+
+  // What the window system holds of a floated panel's native window
+  // (mitcad#4368), read back from it: on X11 its WM_TRANSIENT_FOR,
+  // _NET_WM_STATE and _NET_WM_WINDOW_TYPE, on Windows its owner
+  // (GetWindow GW_OWNER) and its styles. For the UI tests, which check what
+  // the task bar is given; the offscreen and other platforms read nothing.
+  struct SystemOwnership {
+    // Read: X11 or Windows, both windows created.
+    bool readable = false;
+    // The owner the system holds is the main window's top-level window.
+    bool owned = false;
+    // No task bar entry of its own asked for: X11
+    // _NET_WM_STATE_SKIP_TASKBAR, Windows no WS_EX_APPWINDOW.
+    bool outOfTaskBar = false;
+    // Still a normal window the system tiles, maximizes and resizes: X11
+    // _NET_WM_WINDOW_TYPE_NORMAL first, Windows a title bar, sizing
+    // borders, a maximize box and no WS_EX_TOOLWINDOW (mitcad#3259).
+    bool normalWindow = false;
+    // The native windows: the panel's and the main window's.
+    quintptr window = 0;
+    quintptr mainWindow = 0;
+    // What was read, for the log.
+    QString detail;
+  };
+  static SystemOwnership systemOwnership(const QDockWidget* dock);
+
+  // Whether systemOwnership can read anything on this platform (X11 or
+  // Windows).
+  static bool systemOwnershipReadable();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

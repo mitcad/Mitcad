@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# An annotation tool's first click on a large exploded assembly view at once
+# (mitcad#5262, the case of mitcad#4888 and mitcad#5041, cloud report 1907):
+# on the reported design's drawing D4 (named Assembly by
+# drawing-pick-at-once-reported.json; view 1 an exploded view of 70 bodies,
+# imported fasteners with modelled threads among them), run by
+# tools/ui-drawing-pick-at-once-reported-test.sh with the hang watchdog at
+# its 5 s.
+#   1. Opened and drawn.
+#   2. Balloon started and an edge of view 1 clicked at once, at a corner
+#      where many edges meet (sheet 92.166, 132.425; a corner that
+#      cli.drawing_pick_reuse_reported asks about too), without waiting for
+#      the job that prepares the tool's picks: the click waits for the job
+#      with the window free, or is answered at once; the pick answered
+#      ("Drawing picked"); the balloon placed above the view, as the report
+#      did (its add_drawing_annotation, the report's last action before the
+#      window stopped answering). No line of the hang watchdog from the
+#      tool's start on.
+#   3. Dimension started and an edge of view 1 clicked at once at another
+#      corner (sheet 67.027, 118.137): the pick answered. No line of the
+#      hang watchdog from the tool's start on.
+# The wrapper notes a hang watchdog's line before a tool started (the
+# design and its drawing opened) without failing on it.
+wait-idle
+mark
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D4$'
+wait-log '^Drawing opened: D4 Assembly, sheet 1 of 1' 120
+wait-log '^Drawing sheet drawn: [0-9]+ views, ' 600
+wait-idle
+sleep 400
+
+# 2. Balloon, and a click on view 1 at once.
+mark
+command drawing.balloon
+wait-log '^Drawing tool: Balloon$'
+drawing-sheet-click-now 92.166 132.425
+wait-log '^Drawing picked [a-z ]+ [(]1[)]: ' 300
+expect-no-log '^Drawing pick: nothing at '
+wait-idle
+sleep 400
+expect-no-log '^UI not responding'
+mark
+drawing-sheet-click 40 195
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")' 120
+wait-log '^Drawing sheet drawn: [0-9]+ views, ' 300
+wait-idle
+sleep 400
+expect-no-log '^UI not responding'
+key Escape
+wait-idle
+
+# 3. Dimension, and a click on view 1 at once.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension$'
+drawing-sheet-click-now 67.027 118.137
+wait-log '^Drawing picked [a-z ]+ [(]1[)]: ' 300
+expect-no-log '^Drawing pick: nothing at '
+wait-idle
+sleep 400
+expect-no-log '^UI not responding'
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

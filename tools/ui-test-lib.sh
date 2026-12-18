@@ -95,6 +95,10 @@ export MITCAD_ASK_ACTIVATE_COMPONENT=0
 # ui_start_app.
 export MITCAD_REMEMBER_PANEL_VALUES=0
 export MITCAD_PANEL_DEFAULTS=0
+# Designs outside projects get no owner file beside them (mitcad#5170): the
+# tests count the files of their folders, kill MitCad and open one design in
+# two. A test of the lock sets it to 1 before ui_start_app.
+export MITCAD_DESIGN_LOCKS=0
 # The test's CAM library starts empty: MitCad's default tool libraries
 # are not copied into it.
 export MITCAD_DEFAULT_TOOL_LIBRARIES=0

@@ -60,3 +60,9 @@ mod sketch_ellipse_line_tangent_reported_4623_tests;
 // cuts of their own components only cached, explicit or Local Bodies
 // (mitcad#4588).
 mod explicit_cut_drag_reported_4588_tests;
+// The reporter's design of cloud report #1880: Auto Constrain holds every
+// Fit Point Spline tangent and a held handle does not drag (mitcad#4728).
+mod sketch_held_handles_reported_4728_tests;
+// The reporter's design of cloud report #2080: a root cut from a linked
+// design's sketch cuts the root's body at the root's own context (mitcad#5413).
+mod linked_sketch_cut_reported_5413_tests;

@@ -1,0 +1,425 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the search for three blends that meet looks only at stripes whose
+end pieces' contacts lie near one another (mitcad#5380).
+
+Port patch 4821 cuts three stripes whose ends reach past one another, each
+two's contacts crossing once on a face they share, to the point where their
+three blends meet. Its search tries every three stripes whose ends lie on a
+common face (threeBlendsMeet), each with every three of their end pieces
+(4863), and asks the crossings of each two pieces' contacts (contactsCrossOnce,
+kept per pair while the data structure is unchanged, 4916). A rounding of
+every edge of a spur gear's side face (34 teeth: 69 stripes, every one ending
+on that face) asked some 13 000 pairs, each of them the extrema of two contact
+lines: where a contact is a line or a circle (a blend the kernel made of a
+known surface, the rounding of the tips and roots along their arcs) its piece
+had no box (contactPieceBox boxes B-splines only), so it was taken as near
+every other contact. One side face's rounding spent about 250 s there, both
+faces' far more, where the stripes themselves took 10 s.
+
+- The contacts' pieces (used or not, and their boxes) are kept per SurfData
+  and side while the data structure is unchanged (ChFi3d_ContactPieces, in
+  ChFi3d_ContactsCrossings and cleared with it): a box is taken once, not for
+  every other contact it is compared with.
+- A line's piece and a circle's arc have their exact boxes too (BndLib).
+- contactsNear: the test contactsCrossOnce made first, on its own: no two
+  contacts on a common face whose boxes come within the crossing's tolerance
+  (11 tol3d), so no crossing.
+- stripesEndsNear: whether any end pieces of two stripes (stripeEndPieces,
+  the pieces threeBlendsMeet tries, ChFi3d_EndPieceDepths of either end) have
+  contacts near, either way; kept per pair of stripes. The search skips three
+  stripes where any two of them have none: threeBlendsMeet needs a crossing
+  of each two's end pieces, so it would find nothing there.
+
+Nothing else changes: the stripes the search cuts, the crossings it finds and
+the order in which it tries them are the same.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5380.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 05927b89..fb23d8d1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -65,6 +65,7 @@
+ #include <BRepBlend_Walking.hxx>
+ #include <Message_ProgressScope.hxx>
+ #include <Message_ThreadUserBreak.hxx>
++#include <BndLib.hxx>
+ #include <BRep_TEdge.hxx>
+ #include <BRep_TFace.hxx>
+ #include <BRep_TVertex.hxx>
+@@ -7981,59 +7982,145 @@ static bool contactPieceBox(const occ::handle<Geom_Curve>& C, const double u1, c
+   return !B.IsVoid();
+ }
+ 
+-// The crossing of the contacts of SurfDatas p and q on a face they share:
+-// their lines' one common point X inside both (p's side kp at tp, q's side
+-// kq at tq).
+-static bool contactsCrossOnce(const TopOpeBRepDS_DataStructure&   DStr,
+-                              const occ::handle<ChFiDS_SurfData>& p,
+-                              const occ::handle<ChFiDS_SurfData>& q,
+-                              const double                        tol3d,
+-                              int&                                kp,
+-                              int&                                kq,
+-                              double&                             tp,
+-                              double&                             tq,
+-                              gp_Pnt&                             X)
++// The contact of side i of a SurfData as contactsCrossOnce looks at it: used
++// (on a face, not on a curve, with a line of a length) and its piece's box
++// (contactPieceBox; Boxed false where it cannot be taken).
++struct ChFi3d_ContactPiece
+ {
+-  // (Contacts whose pieces' boxes lie farther apart than the crossing's
+-  // tolerance have no extremum the search below counts: where that holds for
+-  // every pair of contacts on a common face, no crossing, without the curves'
+-  // extrema, which took most of the time of roundings of many stripes on one
+-  // face, mitcad#4916.)
+-  bool aNear = false;
+-  for (int i = 1; i <= 2 && !aNear; i++)
++  bool    Used  = false;
++  bool    Boxed = false;
++  Bnd_Box Box;
++};
++
++// The contact pieces of SurfDatas by side while the data structure is
++// unchanged (mitcad#5380): a box is taken once, not once for every other
++// SurfData its contact is compared with (a copy of the walked line cut to
++// the piece, most of the time of a rounding of a few hundred stripes on one
++// face, a spur gear's side face).
++typedef std::map<std::pair<const ChFiDS_SurfData*, int>, ChFi3d_ContactPiece> ChFi3d_ContactPieces;
++
++// Side i's contact of SurfData p, kept in thePieces.
++static const ChFi3d_ContactPiece& contactPiece(const TopOpeBRepDS_DataStructure&   DStr,
++                                               const occ::handle<ChFiDS_SurfData>& p,
++                                               const int                           i,
++                                               ChFi3d_ContactPieces&               thePieces)
++{
++  const std::pair<const ChFiDS_SurfData*, int> aKey(p.get(), i);
++  auto                                         it = thePieces.find(aKey);
++  if (it != thePieces.end())
++  {
++    return it->second;
++  }
++  ChFi3d_ContactPiece aPiece;
++  const ChFiDS_FaceInterference& FP = p->Interference(i);
++  if (p->Index(i) > 0 && !p->IsOnCurve(i) && FP.LineIndex() > 0)
++  {
++    const occ::handle<Geom_Curve>& CP = DStr.Curve(FP.LineIndex()).Curve();
++    const double                   p1 = std::min(FP.FirstParameter(), FP.LastParameter());
++    const double                   p2 = std::max(FP.FirstParameter(), FP.LastParameter());
++    if (!CP.IsNull() && p2 - p1 > Precision::PConfusion())
++    {
++      aPiece.Used  = true;
++      aPiece.Boxed = contactPieceBox(CP, p1, p2, aPiece.Box);
++      // (A line's or a circle's piece, the contact of a blend the kernel
++      // made of a known surface, has its exact box too: a rounding of a
++      // gear's tips and roots along their arcs had none, and every other
++      // contact on the face was asked for its extrema with it.)
++      if (!aPiece.Boxed)
++      {
++        try
++        {
++          OCC_CATCH_SIGNALS
++          const GeomAdaptor_Curve anAdaptor(CP);
++          if (anAdaptor.GetType() == GeomAbs_Line)
++          {
++            aPiece.Box.SetVoid();
++            BndLib::Add(anAdaptor.Line(), p1, p2, 0., aPiece.Box);
++            aPiece.Boxed = !aPiece.Box.IsVoid();
++          }
++          else if (anAdaptor.GetType() == GeomAbs_Circle)
++          {
++            aPiece.Box.SetVoid();
++            if (p2 - p1 < 2. * M_PI)
++            {
++              BndLib::Add(anAdaptor.Circle(), p1, p2, 0., aPiece.Box);
++            }
++            else
++            {
++              BndLib::Add(anAdaptor.Circle(), 0., aPiece.Box);
++            }
++            aPiece.Boxed = !aPiece.Box.IsVoid();
++          }
++        }
++        catch (Standard_Failure const&)
++        {
++          aPiece.Box.SetVoid();
++          aPiece.Boxed = false;
++        }
++      }
++    }
++  }
++  return thePieces.emplace(aKey, aPiece).first->second;
++}
++
++// Whether the contacts of SurfDatas p and q on a face they share may cross:
++// contacts whose pieces' boxes lie farther apart than the crossing's
++// tolerance have no extremum contactsCrossOnce counts; where that holds for
++// every pair of contacts on a common face, no crossing, without the curves'
++// extrema, which took most of the time of roundings of many stripes on one
++// face (mitcad#4916). A piece with no box may cross.
++static bool contactsNear(const TopOpeBRepDS_DataStructure&   DStr,
++                         const occ::handle<ChFiDS_SurfData>& p,
++                         const occ::handle<ChFiDS_SurfData>& q,
++                         const double                        tol3d,
++                         ChFi3d_ContactPieces&               thePieces)
++{
++  for (int i = 1; i <= 2; i++)
+   {
+-    for (int j = 1; j <= 2 && !aNear; j++)
++    for (int j = 1; j <= 2; j++)
+     {
+-      if (p->Index(i) <= 0 || p->Index(i) != q->Index(j) || p->IsOnCurve(i) || q->IsOnCurve(j))
++      if (p->Index(i) <= 0 || p->Index(i) != q->Index(j))
+       {
+         continue;
+       }
+-      const ChFiDS_FaceInterference& FP = p->Interference(i);
+-      const ChFiDS_FaceInterference& FQ = q->Interference(j);
+-      if (FP.LineIndex() <= 0 || FQ.LineIndex() <= 0)
++      const ChFi3d_ContactPiece& a = contactPiece(DStr, p, i, thePieces);
++      const ChFi3d_ContactPiece& b = contactPiece(DStr, q, j, thePieces);
++      if (!a.Used || !b.Used)
+       {
+         continue;
+       }
+-      const occ::handle<Geom_Curve>& CP = DStr.Curve(FP.LineIndex()).Curve();
+-      const occ::handle<Geom_Curve>& CQ = DStr.Curve(FQ.LineIndex()).Curve();
+-      const double p1 = std::min(FP.FirstParameter(), FP.LastParameter());
+-      const double p2 = std::max(FP.FirstParameter(), FP.LastParameter());
+-      const double q1 = std::min(FQ.FirstParameter(), FQ.LastParameter());
+-      const double q2 = std::max(FQ.FirstParameter(), FQ.LastParameter());
+-      if (CP.IsNull() || CQ.IsNull() || p2 - p1 <= Precision::PConfusion() || q2 - q1 <= Precision::PConfusion())
++      if (!a.Boxed || !b.Boxed)
+       {
+-        continue;
++        return true;
+       }
+-      Bnd_Box aBP, aBQ;
+-      aNear = !contactPieceBox(CP, p1, p2, aBP) || !contactPieceBox(CQ, q1, q2, aBQ);
+-      if (!aNear)
++      Bnd_Box aBP = a.Box;
++      aBP.Enlarge(11. * tol3d);
++      if (!aBP.IsOut(b.Box))
+       {
+-        aBP.Enlarge(11. * tol3d);
+-        aNear = !aBP.IsOut(aBQ);
++        return true;
+       }
+     }
+   }
+-  if (!aNear)
++  return false;
++}
++
++// The crossing of the contacts of SurfDatas p and q on a face they share:
++// their lines' one common point X inside both (p's side kp at tp, q's side
++// kq at tq). thePieces, where given, keeps the contacts' boxes.
++static bool contactsCrossOnce(const TopOpeBRepDS_DataStructure&   DStr,
++                              const occ::handle<ChFiDS_SurfData>& p,
++                              const occ::handle<ChFiDS_SurfData>& q,
++                              const double                        tol3d,
++                              int&                                kp,
++                              int&                                kq,
++                              double&                             tp,
++                              double&                             tq,
++                              gp_Pnt&                             X,
++                              ChFi3d_ContactPieces*               thePieces = nullptr)
++{
++  // (No crossing where no contacts are near, contactsNear.)
++  ChFi3d_ContactPieces aPieces;
++  if (!contactsNear(DStr, p, q, tol3d, thePieces != nullptr ? *thePieces : aPieces))
+   {
+     return false;
+   }
+@@ -8309,8 +8396,21 @@ struct ChFi3d_ContactsCrossing
+   double Tp = 0., Tq = 0.;
+   gp_Pnt X;
+ };
+-typedef std::map<std::pair<const ChFiDS_SurfData*, const ChFiDS_SurfData*>, ChFi3d_ContactsCrossing>
+-  ChFi3d_ContactsCrossings;
++// With them the contacts' pieces (mitcad#5380) and, for pairs of stripes,
++// whether any of their end pieces' contacts are near (stripesEndsNear).
++struct ChFi3d_ContactsCrossings
++{
++  std::map<std::pair<const ChFiDS_SurfData*, const ChFiDS_SurfData*>, ChFi3d_ContactsCrossing> Pairs;
++  ChFi3d_ContactPieces                                                                         Pieces;
++  std::map<std::pair<const ChFiDS_Stripe*, const ChFiDS_Stripe*>, bool>                        Near;
++
++  void clear()
++  {
++    Pairs.clear();
++    Pieces.clear();
++    Near.clear();
++  }
++};
+ 
+ // contactsCrossOnce, its answer kept in theKnown.
+ static bool contactsCrossOnceKnown(ChFi3d_ContactsCrossings&           theKnown,
+@@ -8325,12 +8425,12 @@ static bool contactsCrossOnceKnown(ChFi3d_ContactsCrossings&           theKnown,
+                                    gp_Pnt&                             X)
+ {
+   const std::pair<const ChFiDS_SurfData*, const ChFiDS_SurfData*> aKey(p.get(), q.get());
+-  auto                                                            it = theKnown.find(aKey);
+-  if (it == theKnown.end())
++  auto                                                            it = theKnown.Pairs.find(aKey);
++  if (it == theKnown.Pairs.end())
+   {
+     ChFi3d_ContactsCrossing aC;
+-    aC.Crossing = contactsCrossOnce(DStr, p, q, tol3d, aC.Kp, aC.Kq, aC.Tp, aC.Tq, aC.X);
+-    it          = theKnown.emplace(aKey, aC).first;
++    aC.Crossing = contactsCrossOnce(DStr, p, q, tol3d, aC.Kp, aC.Kq, aC.Tp, aC.Tq, aC.X, &theKnown.Pieces);
++    it          = theKnown.Pairs.emplace(aKey, aC).first;
+   }
+   if (it->second.Crossing)
+   {
+@@ -8343,6 +8443,87 @@ static bool contactsCrossOnceKnown(ChFi3d_ContactsCrossings&           theKnown,
+   return it->second.Crossing;
+ }
+ 
++// How far from either end of a stripe threeBlendsMeet looks for the piece
++// whose contacts cross the other two stripes' (mitcad#4863).
++static const int ChFi3d_EndPieceDepths = 3;
++
++// The pieces of stripe S within theDepths of either end that have both
++// p-curves on their surface, in theCand (threeBlendsMeet's end pieces).
++static void stripeEndPieces(const occ::handle<ChFiDS_Stripe>& S,
++                            const int                         theDepths,
++                            NCollection_Sequence<int>&        theCand)
++{
++  const int n = S->SetOfSurfData()->Length();
++  for (int k = 0; k < theDepths; k++)
++  {
++    for (const int i : {1 + k, n - k})
++    {
++      bool aNew = i >= 1 && i <= n;
++      for (int c = 1; c <= theCand.Length() && aNew; c++)
++      {
++        aNew = theCand(c) != i;
++      }
++      if (!aNew)
++      {
++        continue;
++      }
++      const occ::handle<ChFiDS_SurfData>& D = S->SetOfSurfData()->Value(i);
++      if (!D->Interference(1).PCurveOnSurf().IsNull() && !D->Interference(2).PCurveOnSurf().IsNull())
++      {
++        theCand.Append(i);
++      }
++    }
++  }
++}
++
++// Whether any end pieces of stripes A and B (stripeEndPieces, as
++// threeBlendsMeet takes them) have contacts that may cross (contactsNear,
++// either way), kept in theKnown (mitcad#5380). Where none do, no three
++// stripes with A and B among them meet (threeBlendsMeet asks for crossings
++// of each two's end pieces), and the triple is not looked at: a rounding of
++// every edge of a spur gear's side face (a few hundred stripes, every pair
++// with ends on that face) asked the crossings of every three of them. True
++// where it cannot be told.
++static bool stripesEndsNear(const TopOpeBRepDS_DataStructure&  DStr,
++                            const occ::handle<ChFiDS_Stripe>&  A,
++                            const occ::handle<ChFiDS_Stripe>&  B,
++                            const int                          theDepths,
++                            const double                       tol3d,
++                            ChFi3d_ContactsCrossings&          theKnown)
++{
++  const std::pair<const ChFiDS_Stripe*, const ChFiDS_Stripe*> aKey(std::min(A.get(), B.get()),
++                                                                  std::max(A.get(), B.get()));
++  const auto it = theKnown.Near.find(aKey);
++  if (it != theKnown.Near.end())
++  {
++    return it->second;
++  }
++  bool aNear = false;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    NCollection_Sequence<int> aCandA, aCandB;
++    stripeEndPieces(A, theDepths, aCandA);
++    stripeEndPieces(B, theDepths, aCandB);
++    for (int a = 1; a <= aCandA.Length() && !aNear; a++)
++    {
++      const occ::handle<ChFiDS_SurfData>& Fa = A->SetOfSurfData()->Value(aCandA(a));
++      for (int b = 1; b <= aCandB.Length() && !aNear; b++)
++      {
++        const occ::handle<ChFiDS_SurfData>& Fb = B->SetOfSurfData()->Value(aCandB(b));
++        aNear = contactsNear(DStr, Fa, Fb, tol3d, theKnown.Pieces)
++                || contactsNear(DStr, Fb, Fa, tol3d, theKnown.Pieces);
++      }
++    }
++  }
++  catch (Standard_Failure const&)
++  {
++    aNear = true;
++  }
++  theKnown.Near.emplace(aKey, aNear);
++  return aNear;
++}
++
+ // Three open stripes S whose ends reach past one another (see above), their
+ // end SurfData each split where its contacts cross the other two's, the
+ // piece past the crossings bounded by the blends' intersections, on no face,
+@@ -8374,7 +8555,7 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+   // WalkedAcrossSeamAtEnd). Which end, e[s] (true: the first), is the one
+   // the point where the three blends meet lies towards; d[s] the pieces past
+   // F[s] there.
+-  const int                    aDepths = 3;
++  const int                    aDepths = ChFi3d_EndPieceDepths;
+   bool                         e[3]    = {false, false, false};
+   int                          d[3]    = {0, 0, 0};
+   int                          iF[3]   = {0, 0, 0};
+@@ -8386,27 +8567,7 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+   NCollection_Sequence<int> aCand[3];
+   for (int s = 0; s < 3; s++)
+   {
+-    const int n = S[s]->SetOfSurfData()->Length();
+-    for (int k = 0; k < aDepths; k++)
+-    {
+-      for (const int i : {1 + k, n - k})
+-      {
+-        bool aNew = i >= 1 && i <= n;
+-        for (int c = 1; c <= aCand[s].Length() && aNew; c++)
+-        {
+-          aNew = aCand[s](c) != i;
+-        }
+-        if (!aNew)
+-        {
+-          continue;
+-        }
+-        const occ::handle<ChFiDS_SurfData>& D = S[s]->SetOfSurfData()->Value(i);
+-        if (!D->Interference(1).PCurveOnSurf().IsNull() && !D->Interference(2).PCurveOnSurf().IsNull())
+-        {
+-          aCand[s].Append(i);
+-        }
+-      }
+-    }
++    stripeEndPieces(S[s], aDepths, aCand[s]);
+   }
+   bool aFound = false;
+   for (int c0 = 1; c0 <= aCand[0].Length() && !aFound; c0++)
+@@ -13032,14 +13193,19 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       {
+         for (int j = i + 1; j <= aFree.Length() && !aMet.Contains(aFree(i)); j++)
+         {
+-          if (aMet.Contains(aFree(j)) || !endsShareFace(aFree(i), aFree(j)))
++          // (And only stripes whose end pieces' contacts may cross,
++          // stripesEndsNear, mitcad#5380.)
++          if (aMet.Contains(aFree(j)) || !endsShareFace(aFree(i), aFree(j))
++              || !stripesEndsNear(DStr, aFree(i), aFree(j), ChFi3d_EndPieceDepths, tolapp3d, aKnown))
+           {
+             continue;
+           }
+           for (int k = j + 1; k <= aFree.Length() && !aMet.Contains(aFree(j)); k++)
+           {
+             if (aMet.Contains(aFree(k)) || !endsShareFace(aFree(j), aFree(k))
+-                || !endsShareFace(aFree(i), aFree(k)))
++                || !endsShareFace(aFree(i), aFree(k))
++                || !stripesEndsNear(DStr, aFree(j), aFree(k), ChFi3d_EndPieceDepths, tolapp3d, aKnown)
++                || !stripesEndsNear(DStr, aFree(i), aFree(k), ChFi3d_EndPieceDepths, tolapp3d, aKnown))
+             {
+               continue;
+             }

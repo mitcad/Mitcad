@@ -3,7 +3,7 @@
 
 // The account's activity on its own things for the Start page's MitCad
 // Cloud card (mitcad#2347; the core's `activity` and `activity_read`,
-// commands.md "MitCad Cloud: the activity"): a vote up (a star) on the
+// reference/documents.md "MitCad Cloud: the activity"): a vote up (a star) on the
 // account's publication, a comment on its publication, library or report,
 // a remix of its publication, MitCad's reply on its report and a new
 // follower, the newest few with the feed's unread count.

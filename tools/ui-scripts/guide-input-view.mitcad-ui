@@ -11,12 +11,15 @@
 #      last place), whether the field was in the page's view or brought
 #      into it as the step started.
 #   2. The reported case: a low window (1280 x 520), the panel taller
-#      (Start Offset, Two Sides), its page at its top, Operation below the
-#      page's view. The step (the tutorial's base-op) brings Operation into
-#      view once and outlines it, never the timeline under its place. The
-#      learner scrolls the page back up: the outline goes ("target not
-#      shown") and the guide does not scroll it back. The learner scrolls
-#      Operation into view: the outline is back on it.
+#      (Start Offset, Two Sides), its page scrolled to its end (Profile
+#      Offset, its last row shown), Operation out of the page's view above
+#      it (Operation is right below Profiles since mitcad#5244, so the
+#      page's top shows it). The step (the tutorial's base-op) brings
+#      Operation into view once and outlines it, never what lies outside
+#      the page at its place. The learner scrolls the page back down: the
+#      outline goes ("target not shown") and the guide does not scroll it
+#      back. The learner scrolls Operation into view: the outline is back
+#      on it.
 #   3. A field the panel hides (Wall Thickness, of a thin extrusion only)
 #      and an input the panel does not have: no target and no scroll.
 expect-ever 'View area' 30
@@ -45,7 +48,7 @@ guide-end
 wait-log '^Guide: step op-regular left [(]ended[)]$' 10
 wait-idle
 
-# 2. A low window, a taller panel, its page at its top: Operation below the
+# 2. A low window, a taller panel, its page at its end: Operation above the
 # page's view.
 mark
 window-resize 1280 520
@@ -54,7 +57,7 @@ qt-choice input_start 'Offset'
 wait-idle
 qt-choice input_direction 'Two Sides'
 wait-idle
-reveal-widget input_profiles
+reveal-widget input_profile_offset
 wait-idle
 sleep 600
 mark
@@ -65,10 +68,10 @@ wait-log '^Guide: step base-op target at -?\d+,-?\d+ \d+x\d+$' 10
 wait-idle
 sleep 600
 expect-no-log '^Guide: step base-op target not shown$'
-# The learner scrolls the page back up: no outline, and the guide leaves
+# The learner scrolls the page back down: no outline, and the guide leaves
 # the page where the learner put it.
 mark
-reveal-widget input_profiles
+reveal-widget input_profile_offset
 wait-log '^Guide: step base-op target not shown$' 10
 wait-idle
 sleep 1000

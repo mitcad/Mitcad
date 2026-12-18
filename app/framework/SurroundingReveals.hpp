@@ -25,7 +25,7 @@ struct PlacedBody {
   bool operator!=(const PlacedBody& other) const { return !(*this == other); }
 };
 
-// A body the surrounding_bodies query lists (commands.md, "Surrounding
+// A body the surrounding_bodies query lists (reference/app-and-agents.md, "Surrounding
 // bodies"): where it is placed, and whether the design shows it (its own
 // light bulb and its parents').
 struct NearBody {

@@ -3949,6 +3949,11 @@ impl SketchEdit<'_> {
             }
             return Ok(points.into_iter().collect());
         }
+        // A spline that follows its original pieces moves them
+        // (mitcad#4153).
+        if let Some(points) = self.fit_moved_points(id)? {
+            return Ok(points);
+        }
         match self.def.entity(id) {
             Some(e) if e.is_point() => Ok(vec![id]),
             Some(e) => Ok(e.kind.points()),
@@ -3963,6 +3968,8 @@ impl SketchEdit<'_> {
     /// Unlinked Sketch Geometry frees it first.
     pub(crate) fn shape_editable(&self, id: EntityUid) -> Result<(), String> {
         self.editable(id)?;
+        // A spline that follows its original pieces (mitcad#4153).
+        self.fit_editable(id)?;
         // A block instance keeps its block's shape (mitcad#2110).
         self.block_editable(id)?;
         let Some(e) = self.def.entity(id) else {

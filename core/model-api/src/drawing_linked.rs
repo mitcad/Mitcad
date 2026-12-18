@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Linked drawing views (mitcad#3661, `mitcad_model_drawing::def::LinkedView`;
-//! commands.md, "Linked drawing views"): a view of a linked design's own
+//! reference/drawing-views.md, "Linked drawing views"): a view of a linked design's own
 //! drawing placed on a sheet of this design, with its own place and scale.
 //!
 //! The view, its dimensions and its annotations stay defined in the linked
@@ -26,7 +26,8 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::drawings::{
-    BROKEN_BOX, DrawingsOps, NOT_CACHED, ScaleInput, cache_only, clear_of, scale_value, view_area,
+    BROKEN_BOX, DrawingsOps, NOT_CACHED, ScaleInput, cache_only, clear_of, scale_notation_of,
+    scale_value, view_area,
 };
 use mitcad_model::Document;
 use mitcad_model::drawing::def::DrawingUid;
@@ -60,7 +61,8 @@ pub(super) struct AddLinkedViewCommand {
     /// clear of the other views, when left out.
     #[serde(default)]
     at: Option<P2>,
-    /// `"1:2"`, `"2:1"` or a number; the view's own scale in its drawing
+    /// `"1:2"`, `"2:1"`, an architectural scale (`"5/8\" = 1'"`, which it
+    /// keeps, mitcad#5188) or a number; the view's own scale in its drawing
     /// when left out (or `"parent"`).
     #[serde(default)]
     scale: Option<Value>,
@@ -104,6 +106,11 @@ pub(super) fn linked_drawn<K: Kernel>(
         .u32(linked.view)
         .option(linked.scale, |fp, s| {
             fp.f64(s);
+        })
+        // Its architectural notation (mitcad#5188), which a detail's
+        // label drawn with it writes.
+        .option(linked.scale_notation_text(), |fp, n| {
+            fp.str(&n);
         });
     let key = fp.finish();
     if let Some(kept) = doc.drawing_cache().linked_view(key) {
@@ -156,6 +163,14 @@ fn draw_in_source<K: Kernel>(
         .ok_or_else(|| format!("{named} is no longer in {} of {label}", drawing.name))?;
     let sheet = &drawing.sheets[si];
     let scale = linked.scale.unwrap_or_else(|| sheet.scale(view.id));
+    // Its architectural notation (mitcad#5188): the one chosen for it
+    // here, else its view's own in its drawing (a ratio chosen here has
+    // none).
+    let scale_notation = if linked.scale.is_some() {
+        linked.scale_notation_text()
+    } else {
+        sheet.scale_notation(view.id)
+    };
     let mut alone = DrawingSheet::clone(sheet);
     // The view and the views it comes from, which it is worked out from.
     let mut lineage = vec![view.id];
@@ -170,6 +185,7 @@ fn draw_in_source<K: Kernel>(
         if v.id == view.id {
             v.place = [0.0, 0.0];
             v.scale = Some(scale);
+            v.scale_notation = scale_notation.clone();
         }
     }
     alone.notes.clear();
@@ -234,6 +250,7 @@ fn draw_in_source<K: Kernel>(
         label: sheet.label(view.id),
         sheet: si,
         scale,
+        scale_notation,
         warnings,
         kept_strokes,
     })
@@ -348,7 +365,13 @@ pub(super) fn linked_view_json<K: Kernel>(
     match drawn {
         Some(Ok(d)) => {
             value["scale"] = json!(d.scale);
-            value["scale_text"] = json!(mitcad_model_drawing::scale_text(d.scale));
+            // An architectural scale as it was chosen (mitcad#5188), else
+            // its ratio.
+            value["scale_text"] = json!(
+                d.scale_notation
+                    .clone()
+                    .unwrap_or_else(|| mitcad_model_drawing::scale_text(d.scale))
+            );
             value["source_name"] = json!(d.drawing);
             value["source_kind"] = json!(d.kind);
             value["source_label"] = json!(d.label);
@@ -366,7 +389,11 @@ pub(super) fn linked_view_json<K: Kernel>(
             value["broken"] = json!(true);
             if let Some(scale) = linked.scale {
                 value["scale"] = json!(scale);
-                value["scale_text"] = json!(mitcad_model_drawing::scale_text(scale));
+                value["scale_text"] = json!(
+                    linked
+                        .scale_notation_text()
+                        .unwrap_or_else(|| mitcad_model_drawing::scale_text(scale))
+                );
             }
             if !linked.hidden {
                 let p = linked.place;
@@ -439,6 +466,12 @@ pub(super) fn add_linked_view<K: Kernel>(
             ));
         }
     };
+    // An architectural scale keeps its notation (mitcad#5188).
+    let scale_notation = c
+        .scale
+        .as_ref()
+        .and_then(scale_notation_of)
+        .filter(|_| scale.is_some());
     let id = old.next_view_id();
     let mut linked = LinkedView {
         id,
@@ -448,6 +481,7 @@ pub(super) fn add_linked_view<K: Kernel>(
         view: c.source_view,
         place: [0.0, 0.0],
         scale,
+        scale_notation,
         name: String::new(),
         hidden: false,
     };
@@ -543,6 +577,9 @@ pub(super) fn edit_linked_view<K: Kernel>(
                 ));
             }
         };
+        // An architectural scale keeps its notation (mitcad#5188); any
+        // other scale writes its ratio.
+        view.scale_notation = scale_notation_of(scale).filter(|_| view.scale.is_some());
     }
     if let Some(h) = hidden {
         view.hidden = h;
@@ -679,6 +716,7 @@ mod tests {
             label: None,
             sheet: 0,
             scale: 1.0,
+            scale_notation: None,
             warnings: Vec::new(),
             kept_strokes: vec![KeptStrokes {
                 group: "view-1".to_owned(),
@@ -698,6 +736,7 @@ mod tests {
             view: 1,
             place: [100.0, 50.0],
             scale: None,
+            scale_notation: None,
             name: String::new(),
             hidden: false,
         };

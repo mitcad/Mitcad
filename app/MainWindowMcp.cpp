@@ -134,8 +134,8 @@ QString MainWindow::mcpBlockedReason(bool editing) const {
     return QStringLiteral("The design is waiting for a native command or dialog.");
   }
 #endif
-  if (editing && windowReadOnly()) {
-    return readOnlyReason();
+  if (editing && keepsNoChange()) { // read-only, or the Mode Play (mitcad#5279)
+    return keepsNoChangeReason();
   }
   return QString();
 }
@@ -225,7 +225,7 @@ QString MainWindow::mcpQueryStage(const QString& job) {
 QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   Q_ASSERT(QThread::currentThread() == thread());
   mcpRefuseBusy();
-  const QString refusal = mcpBlockedReason(true);
+  const QString refusal = mcpBlockedReason(false);
   if (!refusal.isEmpty()) {
     refuse(refusal);
   }
@@ -242,6 +242,15 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   }
   if (entries.isEmpty()) {
     refuse(QStringLiteral("The command array is empty."));
+  }
+  // A read-only window and the Mode Play (mitcad#5279): only what changes
+  // no design passes, as the UI's commands (a pose does).
+  if (keepsNoChange()) {
+    for (const QJsonObject& entry : std::as_const(entries)) {
+      if (!readOnlyModelCommand(entry.value(QStringLiteral("cmd")).toString())) {
+        refuse(keepsNoChangeReason());
+      }
+    }
   }
   const auto entryName = [array](qsizetype i) {
     return array ? QStringLiteral("commands[%1]: ").arg(i) : QString();

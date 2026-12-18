@@ -11,6 +11,12 @@
 #      its text fits.
 #   2. The sketch dimension editor: the same expression typed over the
 #      line's length widens the editor until its text fits.
+#   3. Value field width at 6 characters in Preferences › Sketch
+#      (mitcad#5161, settings sketch/valueFieldCharacters), after a
+#      restart: the Diameter field starts narrower than its default width,
+#      grows with the expression until its text fits and shrinks back to
+#      its start width when the text is erased; the live value that comes
+#      back keeps it there or makes it just as wide as the value needs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-field-width-test.sh [screenshot.png]
@@ -71,14 +77,27 @@ zoom_to_show() {
   ui_fail "the view did not zoom out to show ($1, $2) to ($3, $4)"
 }
 
+# edit_sketch: opens the design, edits Sketch1 and shows the room around
+# the line.
+edit_sketch() {
+  ui_start_app --open "$FILE"
+  ui_expect_log "Timeline Sketch1 at" "Sketch1 in the timeline"
+  ui_step "edit Sketch1 (double-click)"    ui_double_click_logged "Timeline Sketch1"
+  ui_expect_log "Editing sketch F1 (Sketch1)" "Sketch1 is edited"
+  ui_step "fit (F6)"                       ui_key F6
+  ui_sync
+  ui_step "show the line and room around"  zoom_to_show -40 -40 80 40
+}
+
+# newest_width prefix: the width of the newest "<prefix> is W px wide"
+# since the mark, empty without one.
+newest_width() {
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F -- "$1 is " | tail -1 |
+    sed -E 's/.* is ([0-9]+) px wide.*/\1/'
+}
+
 ui_start_display
-ui_start_app --open "$FILE"
-ui_expect_log "Timeline Sketch1 at" "Sketch1 in the timeline"
-ui_step "edit Sketch1 (double-click)"    ui_double_click_logged "Timeline Sketch1"
-ui_expect_log "Editing sketch F1 (Sketch1)" "Sketch1 is edited"
-ui_step "fit (F6)"                       ui_key F6
-ui_sync
-ui_step "show the line and room around"  zoom_to_show -40 -40 80 40
+edit_sketch
 
 echo "--- 1. The circle's Diameter field grows with its text"
 ui_step "circle tool (C)"                ui_key c
@@ -92,6 +111,11 @@ case $typed in
   *) ui_fail "the Diameter field has '$typed', expected '$EXPRESSION' with its value" ;;
 esac
 expect_fits "Sketch field diameter" 104 "the Diameter field"
+# At the default Value field width the field starts as wide as always.
+if grep -qF "Sketch field diameter starts " "$UI_LOG"; then
+  ui_fail "the Diameter field started narrower without the preference: $(grep -F "Sketch field diameter starts " "$UI_LOG" | tail -1)"
+fi
+echo "ok   without the preference the Diameter field starts at its default width"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_step "cancel the circle (Esc)"        ui_key Escape
 ui_sync
@@ -109,6 +133,55 @@ ui_step "type the expression over the value" xdotool type --delay 40 "$EXPRESSIO
 ui_sync
 expect_fits "Sketch value editor" 130 "the dimension editor"
 ui_step "close the editor (Esc)"         ui_key Escape
+ui_sync
+
+echo "--- 3. Value field width at 6 characters"
+ui_stop_app
+mkdir -p "$XDG_CONFIG_HOME/Mitcad"
+printf '[sketch]\nvalueFieldCharacters=6\n' > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
+edit_sketch
+ui_mark
+ui_step "circle tool (C)"                ui_key c
+ui_step "circle: centre"                 ui_sketch_click 20 20
+ui_sync
+line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Sketch field diameter starts " | tail -1)
+[ -n "$line" ] || ui_fail "the Diameter field did not start narrower with Value field width at 6 characters"
+read -r base default characters <<< "$(sed -E 's/.* starts ([0-9]+) px wide, not ([0-9]+) px: ([0-9]+) characters.*/\1 \2 \3/' <<< "$line")"
+[ "$characters" = 6 ] || ui_fail "the Diameter field made room for '$characters' characters, expected 6: $line"
+[ "$base" -lt "$default" ] || ui_fail "the Diameter field starts $base px wide, expected narrower than its default $default px"
+echo "ok   the Diameter field starts $base px wide, not $default px"
+ui_mark
+ui_step "type the expression"            xdotool type --delay 40 "$EXPRESSION"
+ui_sync
+expect_fits "Sketch field diameter" "$base" "the narrower Diameter field"
+grown=$(newest_width "Sketch field diameter")
+ui_mark
+ui_step "erase the expression (Backspace)" ui_key --repeat ${#EXPRESSION} BackSpace
+ui_sync
+width=$(newest_width "Sketch field diameter")
+[ -n "$width" ] || ui_fail "the Diameter field did not shrink when its text was erased"
+[ "$width" -eq "$base" ] || ui_fail "the Diameter field is $width px wide with its text erased, expected its start width $base px"
+echo "ok   the Diameter field shrank back to $base px"
+# The live value comes back: the field keeps its start width, or, when the
+# value needs more room than the 6 characters give (more places), is just
+# as wide as the value needs, far narrower than with the expression.
+ui_mark
+ui_step "move the pointer: the live value" xdotool mousemove $(ui_sketch_at 30 25)
+ui_sync
+line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F -- "Sketch field diameter is " | tail -1)
+if [ -n "$line" ]; then
+  read -r width text room <<< "$(sed -E 's/.* is ([0-9]+) px wide: its text ([0-9]+) px, room ([0-9]+) px.*/\1 \2 \3/' <<< "$line")"
+  [ "$width" -ge "$base" ] || ui_fail "the Diameter field is $width px wide with the live value, narrower than its start width $base px"
+  [ "$width" -lt "$grown" ] || ui_fail "the Diameter field is $width px wide with the live value, as wide as with the expression ($grown px)"
+  [ "$width" -eq "$base" ] || [ "$room" -eq "$text" ] ||
+    ui_fail "the Diameter field is wider than the live value needs: $line"
+  echo "ok   with the live value the Diameter field is $width px wide, its text ($text px) in room $room px"
+else
+  echo "ok   with the live value the Diameter field keeps its start width $base px"
+fi
+ui_step "cancel the circle (Esc)"        ui_key Escape
+ui_sync
+ui_step "end the circle tool (Esc)"      ui_key Escape
 ui_sync
 
 ui_finish "UI sketch field width test"

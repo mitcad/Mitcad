@@ -15,7 +15,12 @@
 # connects ("via 3DxWare") once the design sits in its shown frame. A
 # second design opened, the first one's tab clicked and the second one
 # closed (mitcad#2297): the space-mouse step still turns the first
-# design's view, and the stand-in opened its device once.
+# design's view, and the stand-in opened its device once. Then
+# (mitcad#5138) the driver session follows a design moved to a new window
+# and back, the stand-in's driver stops, its device closes and goes, each
+# time coming back: disconnected, connected again, the runtime initialized
+# once for the process and never terminated or unloaded meanwhile, no call
+# on a closed or lost session.
 # Session 0 draws no window (Qt never exposes it there, ui-windows-lib.ps1):
 # there the screen is not checked, which the log says; the native window is.
 param(
@@ -39,17 +44,40 @@ Ui-ExpectLog 'TestDriver: done' 'the script ran to its end'
 Ui-ExpectLog '3D mouse: 3DxWare connected (Test 3D mouse via 3DxWare)' 'the driver connected through 3DxWare, not only Raw Input'
 # Two designs share the process's one connection (mitcad#2297, GitHub
 # mitcad/Mitcad#587): the second design opened no driver session of its
-# own, and closing it left the first design's. Counted at the start of a
-# line: the driver's echo of the script's expect-ever step quotes the same
-# words ("TestDriver: line 17: expect-ever '^3D mouse: ...").
-$opened = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime opened its device'
-if ($opened -ne 1) { Ui-Fail "the test 3DxWare runtime opened its device $opened times, not once for the two designs" }
-Write-Host 'ok   the test 3DxWare runtime opened its device once for the two designs'
+# own, and closing it left the first design's (the script: no session 2
+# by then). Counted at the start of a line: the driver's echo of the
+# script's steps quotes the same words ("TestDriver: line 17: expect-ever
+# '^3D mouse: ...").
+#
+# The driver going away (mitcad#5138, cloud report 1974): the runtime was
+# initialized once for the whole run, across the rehomes and the driver
+# stopped, the device closed and gone; no call on a closed or lost session,
+# at the exit either. The log's lines end in CR LF here, so the anchored
+# pattern allows a CR before the end (as context-menu-close does).
+$initialized = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime initialized\r?$'
+if ($initialized -ne 1) { Ui-Fail "the test 3DxWare runtime was initialized $initialized times, not once for the process" }
+Write-Host 'ok   the test 3DxWare runtime was initialized once for the process'
+$misused = Ui-CountLog '(?m)^3D mouse: test 3DxWare runtime: .+ on a closed or lost session'
+if ($misused -ne 0) { Ui-Fail "MitCad called the test 3DxWare runtime $misused times on a closed or lost session" }
+Write-Host 'ok   no call on a closed or lost driver session'
+$disconnected = Ui-CountLog '(?m)^3D mouse: 3DxWare disconnected'
+if ($disconnected -ne 3) { Ui-Fail "3DxWare disconnected $disconnected times, not 3 (driver stopped, device closed, device gone)" }
+Write-Host 'ok   3DxWare disconnected once for each loss'
+# Connected: at the start and back after the driver stopped and after the
+# device closed (as a design's window became active, or by the retry
+# first); after the device was gone, by the 5 s retry alone, which needs
+# MitCad's window active: not in session 0.
+$session0 = (Ui-LogText).Contains('Screen beside cards: not drawn here, not checked')
 $connected = Ui-CountLog '(?m)^3D mouse: 3DxWare connected \('
-if ($connected -ne 1) { Ui-Fail "3DxWare connected $connected times, not once for the two designs" }
-Write-Host 'ok   3DxWare connected once for the two designs'
+if ($session0 -and $connected -eq 3) {
+  Write-Host 'note: the window is never active here (session 0): the 5 s retry after the device came back was not checked'
+} elseif ($connected -ne 4) {
+  Ui-Fail "3DxWare connected $connected times, not 4 (the start, after the driver and the device came back, the 5 s retry)"
+} else {
+  Write-Host 'ok   3DxWare connected at the start and again each time the driver or the device came back'
+}
 Ui-ExpectLog 'Design native windows: none' 'the design window has no native window of its own'
-if ((Ui-LogText).Contains('Screen beside cards: not drawn here, not checked')) {
+if ($session0) {
   Write-Host 'note: the system draws no window here (session 0): the screen beside the cards was not checked'
 } else {
   Ui-ExpectLog 'Screen beside cards: beside ' "the screen beside the Floating cards shows the view's background"

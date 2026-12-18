@@ -12,21 +12,37 @@
 # it round the part, with it.
 # What the bundle checks bundle-dev-947 to -959 measured (mitcad#5147; the
 # row as first written was not run and failed in every one of them):
-# - Extrude2 and Extrude18 come in parametric with their inputs inferred
-#   from the history, not read; why is open (mitcad#5150).
-# - The patterned body comes in with 465 faces against the file's 450.
+# - Extrude2 and Extrude18 came in with their inputs inferred from the
+#   history (mitcad#5150): Extrude2's profile records were numbered by
+#   the cuts of a projected circle the model moved since the profile was
+#   made, and the point of Extrude18's profile face lay in the face's
+#   large hole. Both are read now.
+# - The patterned body came in with 465 faces against the file's 450.
 #   One face more was measured before #64 (earlier roundings built as
 #   B-splines where the file has tori, cylinders and planes, mitcad#4844);
-#   the file adds 12 faces at #64 and 84 (7 copies of 12) at #65, and
-#   where the replay's other 14 arise is to be traced (mitcad#5150).
-# - That body has over 300 faces, so the import's comparison does not
-#   measure its surface deviation, and the row gives none (a row's
+#   the file adds 12 faces at #64 and 84 (7 copies of 12) at #65. The
+#   other 14 were C-Pattern10's (mitcad#5153): at each copy two of the
+#   wall-foot roundings (10.265 mm2 each) lie partly outside the body
+#   before #64 (there they bound the material Fillet20 added) and partly
+#   inside it (there the material it removed), so each came in as two
+#   pieces (8.133 and 2.132 mm2), one from each solid the pattern copies,
+#   on copies of one rational B-spline surface, which the booleans' join
+#   of faces leaves apart. The pattern now joins the copies' pieces of
+#   one face again (`join_copied_pieces`, mitcad#5153): the one face
+#   before #64 is left.
+# - That body has over 300 faces, so the import's comparison did not
+#   measure its surface deviation, and the row could give none (a row's
 #   surface deviation wants every stored body measured). The replay's
 #   state before #64 was measured 0.013 mm off the file's (mitcad#4844).
+#   A row's surface deviation now has the import measure such bodies by
+#   their points only, within a body's comparison time, never by booleans
+#   (`MITCAD_IMPORT_EVERY_BODY`, mitcad#5240); the 0.02 mm is the first
+#   row's, above the 0.013 mm before #64, until a bundle check measures
+#   the body.
 # - Its time in those checks was 56 to 86 s (the first row's 30 s was an
 #   estimate; the part was ended at its deadline in bundle-dev-956b).
-inferred: Extrude2,Extrude18
-face difference: 15
+surface deviation: 0.02
+face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-4
-check time: 56
+check time: 90

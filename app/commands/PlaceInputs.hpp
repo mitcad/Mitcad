@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Placement by picked geometry (mitcad#656; commands.md, "Placement by
+// Placement by picked geometry (mitcad#656; reference/holes-machine-elements.md, "Placement by
 // picked geometry"): the panel inputs every part placed by a pick shares
 // (Pulley, Gear, Bearing, Coil, Box, Cylinder, Sphere, Torus, Hole), and
 // the definition's `at` they make. One pick says where the part goes:

@@ -40,5 +40,5 @@
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
   {"comment":"Developed again: the blank (less the slit's 1e-5 by 0.75 pi - 1)."},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":21368,"bounds":{"min":[-60,-40],"max":[140,100]},"regions":[{"loops":[{}]}]},"tolerance":1e-3}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":21368,"bounds":{"min":[-140,-40],"max":[60,100]},"regions":[{"loops":[{}]}]},"tolerance":1e-3}}
 ]

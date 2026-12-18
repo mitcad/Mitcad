@@ -1,0 +1,54 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Linked Convert to Curve and Edit Convert to Curve (mitcad#4153, GitHub #1372) on the reporter's fixture, fully constrained: Sketch1 on XY, line A c5 from p1 (0, 0) to p2 (40, 0), Horizontal, p1 Fixed, a driving length k3 of 40; a three-point arc c6 of radius 20 (driving) about p7 (40, 20) (the arc takes its number before its centre) from p2 to p3 (60, 20), Tangent to A; line C c8 from p3 to p4 (60, 60), Vertical, Tangent to the arc, a driving length of 40. Linked without Keep Originals is refused; A, the arc and C convert linked with Keep Originals (record k8, Auto kept as Auto, current); A's length 50 moves the arc and C and the record stays current; Edit Convert to Curve with Tolerance 0.5 and at most 20 control points stores them, Undo gives Auto back, Redo 0.5; a tolerance the fit cannot meet with four control points is refused with nothing changed. sketch_convert_curve_linked_reopened.json opens the saved design."},
+  {"cmd":"sketch.create","plane":"xy"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[0,0]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,0]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[60,20]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[60,60]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p1","end":"p2"},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"three_point","start":"p2","through":[54.142135623731,5.857864376269],"end":"p3"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p3","end":"p4"},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"tangent","a":"c5","b":"c6","at":"p2"}},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"tangent","a":"c6","b":"c8","at":"p3"}},
+  {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c5"},"value":40},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"horizontal","line":"c5"}},
+  {"cmd":"sketch.add_constraint","sketch":"F1","constraint":{"type":"vertical","line":"c8"}},
+  {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"radius","curve":"c6"},"value":20},
+  {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c8"},"value":40},
+  {"cmd":"sketch.set_fixed","sketch":"F1","entities":["p1"]},
+  {"expect":{"sketch":"Sketch1","dof":0}},
+  {"expect":{"command":{"cmd":"sketch.convert_to_curve","sketch":"F1","curves":["c5","c6","c8"],"linked":true},
+    "error_contains":"Linked needs Keep Originals"}},
+  {"cmd":"sketch.convert_to_curve","sketch":"F1","curves":["c5","c6","c8"],"keep_originals":true,"linked":true},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","sources":[{"curve":"c5"},{"curve":"c6"},{"curve":"c8"}],
+     "settings":{"tolerance":"auto","max_control_points":"auto"},
+     "results":[{"pieces":["c5","c6","c8"]}],"state":"current"}]}}},
+  {"cmd":"undo"},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c8"}},"result":{"start":[60,20,0],"end":[60,60,0]}}},
+  {"cmd":"redo"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[{"id":"k8","state":"current"}]}}},
+
+  {"comment":"A's length 50: the arc and C follow, the spline is fitted again."},
+  {"cmd":"sketch.set_dimension","sketch":"F1","dimension":"k3","value":50},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c6"}},"result":{"start":[50,0,0],"end":[70,20,0]}}},
+  {"expect":{"query":{"query":"sketch_curve_ends","curve":{"sketch":"F1","curve":"c8"}},"result":{"start":[70,20,0],"end":[70,60,0]}}},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","results":[{"pieces":["c5","c6","c8"]}],"state":"current"}]}}},
+
+  {"comment":"Edit Convert to Curve: Tolerance 0.5, Undo and Redo; one the fit cannot meet refused."},
+  {"cmd":"sketch.edit_convert_to_curve","sketch":"F1","fit":"k8","tolerance":0.5,"max_control_points":20},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","settings":{"tolerance":0.5,"max_control_points":20},"state":"current"}]}}},
+  {"cmd":"undo"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","settings":{"tolerance":"auto"}}]}}},
+  {"cmd":"redo"},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"curve_fits":[
+    {"id":"k8","settings":{"tolerance":0.5}}]}}},
+  {"expect":{"command":{"cmd":"sketch.edit_convert_to_curve","sketch":"F1","fit":"k8","tolerance":0.0001,"max_control_points":4},
+    "error_contains":"at most 4 control points"}},
+  {"expect":{"command":{"cmd":"sketch.edit_convert_to_curve","sketch":"F1","fit":"k8","max_control_points":61},
+    "error_contains":"from 4 to 60"}}
+]

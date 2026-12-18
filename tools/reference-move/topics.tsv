@@ -1,0 +1,24 @@
+topic	title	holds
+core	MitCad document API	the overview, values, units and expressions, identities and topological names, references to geometry, errors, the classes of commands and queries, the timeline, scripts, the design policy, adding to the API, progress and caches
+documents	Documents, files and version history	design files, saving, version history, projects, remote repositories, edit locks, live updates and undo
+parameters	Parameters, configurations and properties	parameters and their groups, configurable designs, forms, published parameters and design properties
+sketch-geometry	Sketch geometry	sketches and their commands, curves, texts, blocks and edits of sketch geometry
+sketch-projections	Sketch projections and profiles	projections of model geometry into sketches, profiles and references of sketches to other components
+sketch-constraints	Sketch constraints and dimensions	constraints, dimensions and degrees of freedom of sketches
+sketch-3d	3D sketches and curves	3D sketches, curves on faces, projected curves and curve features
+construction-measure	Construction geometry, measuring and analyses	construction planes, axes and points, measuring, Check Geometry and analyses
+solid-features	Solid features	extrude, revolve, primitives, booleans, split, bodies, move and copy, mirror and patterns
+sweeps-surfaces	Sweeps, lofts and surfaces	sweep, loft, pipe, helix and coil, emboss, wrap, surface fills and networks, form bodies and knurls
+dress-ups	Fillets and chamfers	fillet, chamfer and the roundings of edges
+face-features	Shell, draft and face features	shell, draft, offset face, move face, press pull, and replacing, deleting and splitting faces and bodies
+holes-machine-elements	Holes, threads and machine elements	holes, threads, clearance holes by screw size, fasteners, gears, bearings and plastic part features
+sheet-metal	Sheet metal	sheet-metal bodies and features, bends, reliefs and the flat pattern
+assemblies	Assemblies	components, occurrences, joints, motion, flexible parts, positions, exploded views and interference
+linked-designs	Linked designs and libraries	linked designs, component libraries, Replace Component, Mount Component and purchased items
+drawing-views	Drawing views	drawings, their sheets and views, sections, hidden lines, shaded views and flat pattern views
+drawing-annotations	Drawing annotations	drawing dimensions, hole callouts, tables, leaders, title blocks and the look of annotations
+import-export	Import and export	file formats, imports, meshes, point clouds and exports
+manufacturing	Manufacturing	CAM, router milling, nesting, cut sheets, kerf cuts and circuit boards
+printing	3D printing	print profiles, print plates, filaments, support and print regions and print checks
+build	BUILD	profile assemblies, timber construction and casework
+app-and-agents	The application and agents	tutorials, comments, appearances, materials, render and camera, display, design review, Optimize Design and feedback

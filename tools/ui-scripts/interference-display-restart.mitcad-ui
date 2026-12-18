@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# The Floating Command card's width at the next start (mitcad#5423), the
+# fourth shared input script of tools/ui-interference-check-test.sh,
+# tools/ui-windows-interference-check-test.ps1 and
+# tools/ui-macos-interference-check-test.sh, after
+# interference-display.mitcad-ui dragged the card wider: the width is read
+# back at the start, and Interference's card opens at it (within 10 px),
+# wider than the least width.
+expect-ever 'View area' 600
+wait-idle 600
+capture kept '^Command card width ([0-9]+) [(]remembered, at least [0-9]+[)]$'
+capture least '^Command card width [0-9]+ [(]remembered, at least ([0-9]+)[)]$'
+expect-less ${least} ${kept}
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+sleep 300
+capture shown '^Floating cards: .*; commandDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
+expect-near ${shown} ${kept} 0 10
+expect-less ${least} ${shown}
+mark
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+expect-never 'TestDriver: FAIL'

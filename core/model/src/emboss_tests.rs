@@ -1064,3 +1064,96 @@ fn new_body_and_new_component_leave_the_face_body_as_it_is() {
         "{listed}"
     );
 }
+
+/// A block whose side the mock takes for a cone of half angle 30 degrees
+/// with its apex at (0, 0, -20) and its axis tilted by `tilt` from +Z
+/// towards -Y, and a 10 x 6 rectangle on XZ (normal +Y, through the
+/// origin) above the apex: the block, the side, the sketch and its region
+/// (mitcad#5404).
+fn tilted_cone(tilt: f64) -> (crate::test_support::Block, String, FeatureUid, RegionKey) {
+    let mut b = block();
+    let (_, side) = top_and_side(&b);
+    b.doc.kernel().face_cones.borrow_mut().insert(
+        side.clone(),
+        crate::ConeFace {
+            apex: [0.0, 0.0, -20.0],
+            axis: [0.0, -tilt.sin(), tilt.cos()],
+            half_angle: std::f64::consts::FRAC_PI_6,
+            internal: false,
+        },
+    );
+    let (sketch, region) = rectangle(&mut b.doc, SketchPlane::Xz, [-5.0, -16.0], [10.0, 6.0]);
+    (b, side, sketch, region)
+}
+
+/// mitcad#5404: a sketch on a plane tangent to a cone (the axis tilted by
+/// the half angle, so XZ touches the cone along the generator through the
+/// origin) is wrapped onto it by Emboss and by Extrude's wrap: its origin
+/// 20 cos 30 up the axis, where the cone's radius is 10; a plane at
+/// another slant is refused in words.
+#[test]
+fn a_sketch_tangent_to_a_cone_is_wrapped_onto_it() {
+    let (mut b, side, sketch, region) = tilted_cone(std::f64::consts::FRAC_PI_6);
+    let uid = b
+        .doc
+        .add_feature(
+            &def(emboss(sketch, &region, Some((b.body, &side)), 1.5, "raise")),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    let spec = last_spec(&b.doc);
+    assert!(spec.starts_with("wrap F4 about 0 0 -20 along "), "{spec}");
+    let radius: f64 = spec
+        .split(" radius ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|r| r.parse().ok())
+        .expect("a radius");
+    assert!((radius - 10.0).abs() < 1e-9, "{spec}");
+    assert!(
+        history(&b.doc, b.body).contains("wrap(F4:"),
+        "{}",
+        history(&b.doc, b.body)
+    );
+
+    // Extrude's wrap shares the wrap.
+    let (mut b, side, sketch, region) = tilted_cone(std::f64::consts::FRAC_PI_6);
+    let profiles = json!([{"sketch": sketch, "region": region}]);
+    let wrapped = b
+        .doc
+        .add_feature(
+            &def(json!({"type": "extrude", "profiles": profiles,
+                        "extent": {"type": "distance", "distance": 1.0},
+                        "operation": "join", "wrap": {"body": b.body, "face": side}})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert_eq!(status(&b.doc, wrapped), FeatureStatus::Ok);
+    assert!(
+        last_spec(&b.doc).starts_with("wrap F4 about 0 0 -20"),
+        "{}",
+        last_spec(&b.doc)
+    );
+
+    // At 45 degrees the plane cuts the cone of 30: neither parallel to its
+    // axis nor tangent to it.
+    let (mut b, side, sketch, region) = tilted_cone(std::f64::consts::FRAC_PI_4);
+    let uid = b
+        .doc
+        .add_feature(
+            &def(emboss(sketch, &region, Some((b.body, &side)), 1.5, "raise")),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert!(
+        error(&b.doc, uid).contains(
+            "the sketch plane must be parallel to the cone's axis or tangent to the cone"
+        ),
+        "{}",
+        error(&b.doc, uid)
+    );
+}

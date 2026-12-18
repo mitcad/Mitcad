@@ -667,10 +667,25 @@ pub enum SplineGeom {
     /// support's parameters. `against`: that `du x dv` runs against the
     /// normal of a plane support (its `v` reversed); a spline support's is
     /// its B-spline's `du x dv`.
+    ///
+    /// Stored with its approximation (`approx`, `fit` its fit tolerance in
+    /// model units; mitcad#5236): the converter takes the approximation
+    /// where it is close enough to the offset, else the support offset by
+    /// `|distance|` on the side the approximation lies (`against` is then
+    /// not used: false where the support's parameters' normal is not
+    /// known).
+    ///
+    /// `support_chart`: a cone support's chart (the axial scale of its
+    /// parameters, which [`AsmSurface::Cone`] does not keep), with which
+    /// the converter carries the offset's parameters onto an elliptic
+    /// cylinder it makes (mitcad#5259); `None` for other supports.
     Offset {
         support: Box<AsmSurface>,
         distance: f64,
         against: bool,
+        approx: Option<Box<Bs3Surface>>,
+        fit: f64,
+        support_chart: Option<Box<Chart>>,
     },
     /// A vertex blend (`VBL_SURF`) stored without its approximation
     /// (mitcad#3992): the n-sided patch that closes the corner where
@@ -841,7 +856,12 @@ pub fn int_curve_subtype(file: &AsmFile, pos: usize, depth: usize) -> Result<(St
             match (form, c.peek()) {
                 (_, Some(Token::Ident(k))) if k == "nubs" || k == "nurbs" => {
                     match bs3_curve(&mut c)? {
-                        Some(b) if name == "blend_int_cur" || name == "bldcur" => {
+                        Some(b)
+                            if matches!(
+                                name.as_str(),
+                                "blend_int_cur" | "bldcur" | "par_int_cur" | "parcur"
+                            ) =>
+                        {
                             blend_curve(file, &mut c, depth, &name, b)
                         }
                         Some(b) => IntGeom::BSpline(b),
@@ -909,7 +929,10 @@ fn curve_on_surface(
 /// rolling-ball blend and its parameter curve on it is stored, the curve as
 /// that blend along the parameter curve (a contact curve of the ball, an
 /// iso-parameter line of the blend; mitcad#622). Otherwise, or where the
-/// rest does not read, the approximation alone.
+/// rest does not read, the approximation alone. A `par_int_cur` the same
+/// (its support, parameter curve and fit tolerance in the same slots):
+/// on an offset of a B-spline, an iso-parameter line of a shell's inner
+/// face, whose approximation takes the face's fit tolerance (mitcad#5236).
 fn blend_curve(
     file: &AsmFile,
     c: &mut Cursor,
@@ -1099,6 +1122,19 @@ fn embedded_surface_with_chart(
                     approx: Some(surface),
                     ..
                 } => Ok(Chart::Spline(surface.clone())),
+                // An offset stored with its approximation, of a support
+                // whose B-spline the builder offsets in the file's
+                // parameters: the offset, as the converter makes it
+                // (below); of other supports, whose parameters the
+                // builder's surface does not keep, the approximation
+                // (mitcad#5236). Of a linear extrusion, whose parameters
+                // the converter carries onto the extrusion it makes, the
+                // offset too (mitcad#5259).
+                SplineGeom::Offset {
+                    support,
+                    approx: Some(surface),
+                    ..
+                } if !offset_parameters_carried(support) => Ok(Chart::Spline(surface.clone())),
                 _ => Err(format!("a {subtype} without a B-spline")),
             };
             let ranges = [c.interval()?, c.interval()?];
@@ -1117,14 +1153,17 @@ fn embedded_surface_with_chart(
                     },
                 ) => Ok(Chart::Procedural(Box::new(surface.clone()))),
                 // An offset of a spline, in the spline's parameters
-                // (mitcad_private#198).
+                // (mitcad_private#198), or of an elliptic cylinder in the
+                // cone's (mitcad#5259).
                 (
                     Err(_),
                     AsmSurface::Spline {
                         geom: SplineGeom::Offset { support, .. },
                         ..
                     },
-                ) if matches!(**support, AsmSurface::Spline { .. }) => {
+                ) if matches!(**support, AsmSurface::Spline { .. })
+                    || offset_parameters_carried(support) =>
+                {
                     Ok(Chart::Procedural(Box::new(surface.clone())))
                 }
                 (chart, _) => chart,
@@ -1176,9 +1215,13 @@ fn procedural_surface(name: &str) -> Option<ProceduralReader> {
 /// support surface with its bounds, the offset distance, the pair of
 /// booleans in the sense slots (the first negates the direction of the
 /// offset), the two booleans of the extension prefix (the second gates an
-/// extension run) and the shared surface tail. `None` when it stores its
-/// approximation (tail form 0). Supports: planes and splines with a
-/// B-spline, whose parameters' `du x dv` is known.
+/// extension run) and the shared surface tail. Without an approximation
+/// (tail form 2) the supports are planes and splines with a B-spline,
+/// whose parameters' `du x dv` is known. With one (tail form 0: the
+/// approximation and its fit tolerance) any support, the approximation
+/// read with it (mitcad#5236): the converter makes the offset from its
+/// definition where the approximation is farther off than the import's
+/// tolerance. `None` where the approximation does not read.
 fn offset_surface(file: &AsmFile, c: &mut Cursor, depth: usize) -> Result<Option<SplineGeom>> {
     let (support, chart) = embedded_surface_with_chart(file, c, depth + 1)?
         .ok_or_else(|| GeomError("off_spl_sur without its support".into()))?;
@@ -1203,22 +1246,58 @@ fn offset_surface(file: &AsmFile, c: &mut Cursor, depth: usize) -> Result<Option
             c.int()?;
         }
     }
-    if c.enumeration()? == 0 {
-        return Ok(None);
-    }
+    // The approximation and its fit tolerance (tail form 0; the files of
+    // mitcad#5236 store a shell's inner faces so, up to 0.07 mm off).
+    let (approx, fit) = if c.enumeration()? == 0 {
+        match bs3_surface(c) {
+            Ok(Some(s)) => match c.double() {
+                Ok(fit) => (Some(Box::new(s)), fit),
+                Err(_) => return Ok(None),
+            },
+            _ => return Ok(None),
+        }
+    } else {
+        (None, 0.0)
+    };
     let against = match (&chart, &support) {
         (Ok(Chart::Plane { u_dir, v_dir, .. }), AsmSurface::Plane { normal, .. }) => {
             let n = cross3(*u_dir, *v_dir);
             n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2] < 0.0
         }
         (Ok(Chart::Spline(_)), _) => false,
+        // The side then comes from the approximation.
+        _ if approx.is_some() => false,
         _ => return err("off_spl_sur of a support whose parameters' normal is not known"),
+    };
+    let support_chart = match chart {
+        Ok(cone @ Chart::Cone { .. }) => Some(Box::new(cone)),
+        _ => None,
     };
     Ok(Some(SplineGeom::Offset {
         support: Box::new(support),
         distance: if negated { -distance } else { distance },
         against,
+        approx,
+        fit,
+        support_chart,
     }))
+}
+
+/// Whether the converter carries the parameters of an offset of `support`
+/// onto the surface it makes (curves on such an offset are then made on
+/// it, [`Chart::Procedural`]): a B-spline's, which the offset keeps
+/// (mitcad#5236), and a linear extrusion's, a `cyl_spl_sur` or an
+/// elliptic cylinder (a cone of ratio other than 1 and no half angle),
+/// whose extrusion the converter makes (mitcad#5259).
+pub(crate) fn offset_parameters_carried(support: &AsmSurface) -> bool {
+    match support {
+        AsmSurface::Spline {
+            geom: SplineGeom::BSpline { .. } | SplineGeom::Extrusion { .. },
+            ..
+        } => true,
+        AsmSurface::Cone { ratio, sin, .. } => *sin == 0.0 && (*ratio - 1.0).abs() > 1e-9,
+        _ => false,
+    }
 }
 
 /// Reads a revision-gated `sum_spl_sur` after its revision integer: the two
@@ -2124,6 +2203,156 @@ pub(crate) mod tests {
         assert_eq!([sin, cos, u_scale], [0.6, -0.8, 2.0]);
     }
 
+    #[test]
+    fn surface_curves_on_offsets_of_extrusions_are_on_the_offset() {
+        // mitcad#5259: on an offset stored with its approximation, of an
+        // elliptic cylinder: the offset itself, with the cone's chart, so
+        // that the converter carries the file's parameters onto it. Of a
+        // sphere, whose parameters it does not carry: the approximation.
+        let on_offset_of = |support: &dyn Fn(&mut Writer)| {
+            file_with(|w| {
+                summary_par_int_cur(w, |w| {
+                    w.ident("spline").bool(false);
+                    w.sub_start().ident("off_spl_sur").int(20900);
+                    support(w);
+                    w.dbl(0.2).bool(false).bool(false);
+                    w.bool(false).bool(false);
+                    w.en(0);
+                    w.ident("nubs")
+                        .int(1)
+                        .int(1)
+                        .en(0)
+                        .en(0)
+                        .en(0)
+                        .en(0)
+                        .int(2)
+                        .int(2);
+                    w.dbl(0.0)
+                        .int(1)
+                        .dbl(1.0)
+                        .int(1)
+                        .dbl(0.0)
+                        .int(1)
+                        .dbl(1.0)
+                        .int(1);
+                    for p in [
+                        [2.2, 0.0, 0.0],
+                        [2.2, 0.0, 1.0],
+                        [2.2, 0.1, 0.0],
+                        [2.2, 0.1, 1.0],
+                    ] {
+                        w.dbl(p[0]).dbl(p[1]).dbl(p[2]);
+                    }
+                    w.dbl(0.005);
+                    for _ in 0..6 {
+                        w.int(0);
+                    }
+                    w.bool(false).sub_end();
+                    w.bool(false).bool(false).bool(false).bool(false);
+                });
+            })
+        };
+        let f = on_offset_of(&|w: &mut Writer| {
+            w.ident("cone")
+                .pos([0.0; 3])
+                .vec([0.0, 0.0, 1.0])
+                .vec([2.0, 0.0, 0.0])
+                .dbl(0.5)
+                .bool(false)
+                .bool(false)
+                .dbl(0.0)
+                .dbl(1.0)
+                .dbl(2.0)
+                .bool(true)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false);
+        });
+        let c = curve_record(&f, 1).unwrap();
+        let AsmCurve::Int {
+            geom: IntGeom::OnSurface { chart, .. },
+            ..
+        } = &c
+        else {
+            panic!("{c:?}")
+        };
+        let Chart::Procedural(surface) = chart else {
+            panic!("{chart:?}")
+        };
+        let AsmSurface::Spline {
+            geom:
+                SplineGeom::Offset {
+                    support,
+                    approx: Some(_),
+                    support_chart: Some(support_chart),
+                    ..
+                },
+            ..
+        } = &**surface
+        else {
+            panic!("{surface:?}")
+        };
+        assert!(matches!(**support, AsmSurface::Cone { ratio, .. } if ratio == 0.5));
+        assert!(
+            matches!(**support_chart, Chart::Cone { u_scale, u_reversed, .. } if u_scale == 2.0 && u_reversed),
+            "{support_chart:?}"
+        );
+        let f = on_offset_of(&|w: &mut Writer| {
+            w.ident("sphere")
+                .pos([0.0; 3])
+                .dbl(2.0)
+                .vec([1.0, 0.0, 0.0])
+                .vec([0.0, 0.0, 1.0])
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false);
+        });
+        let c = curve_record(&f, 1).unwrap();
+        assert!(
+            matches!(
+                &c,
+                AsmCurve::Int {
+                    geom: IntGeom::OnSurface {
+                        chart: Chart::Spline(_),
+                        ..
+                    },
+                    ..
+                }
+            ),
+            "{c:?}"
+        );
+        // The supports whose parameters the converter carries.
+        let extrusion = AsmSurface::Spline {
+            reversed: false,
+            subtype: "cyl_spl_sur".into(),
+            geom: SplineGeom::Extrusion {
+                curve: Box::new(AsmCurve::Ellipse {
+                    center: [0.0; 3],
+                    normal: [0.0, 0.0, 1.0],
+                    major: [2.0, 0.0, 0.0],
+                    ratio: 0.5,
+                }),
+                dir: [0.0, 0.0, 1.0],
+            },
+            ranges: [[None; 2]; 2],
+        };
+        assert!(offset_parameters_carried(&extrusion));
+        let cone = |ratio: f64, sin: f64| AsmSurface::Cone {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            major: [2.0, 0.0, 0.0],
+            ratio,
+            sin,
+            cos: 1.0,
+        };
+        assert!(offset_parameters_carried(&cone(0.5, 0.0)));
+        assert!(!offset_parameters_carried(&cone(1.0, 0.0)));
+        assert!(!offset_parameters_carried(&cone(0.5, 0.3)));
+    }
+
     /// An embedded plane support: root, normal, u direction, `reverse_v`
     /// and the two unbounded ranges.
     fn embedded_plane(w: &mut Writer, root: P3, normal: P3, u_dir: P3) {
@@ -2387,7 +2616,8 @@ pub(crate) mod tests {
             ] {
                 w.dbl(p[0]).dbl(p[1]).dbl(p[2]);
             }
-            w.dbl(0.0);
+            // The fit tolerance.
+            w.dbl(0.004);
         } else {
             w.bool(true).dbl(0.0).bool(true).dbl(1.0);
             w.bool(true).dbl(0.0).bool(true).dbl(1.0);
@@ -2413,6 +2643,8 @@ pub(crate) mod tests {
                     support,
                     distance,
                     against,
+                    approx,
+                    ..
                 },
             ..
         } = s
@@ -2421,25 +2653,34 @@ pub(crate) mod tests {
         };
         assert!(matches!(*support, AsmSurface::Plane { normal, .. } if normal == [0.0, 0.0, 1.0]));
         assert_eq!((distance, against), (0.5, false));
+        assert!(approx.is_none());
         let f = file_with(|w| offset_surface_record(w, 0.5, true, true, 2));
         let s = surface_record(&f, 1).unwrap();
         assert!(
             matches!(&s, AsmSurface::Spline { geom: SplineGeom::Offset { distance, against, .. }, .. } if *distance == -0.5 && *against),
             "{s:?}"
         );
-        // With its approximation: that.
+        // With its approximation (mitcad#5236): the definition and the
+        // approximation with its fit tolerance, which the converter takes
+        // where it is close enough.
         let f = file_with(|w| offset_surface_record(w, 0.5, false, false, 0));
         let s = surface_record(&f, 1).unwrap();
-        assert!(
-            matches!(
-                &s,
-                AsmSurface::Spline {
-                    geom: SplineGeom::BSpline { exact: false, .. },
+        let AsmSurface::Spline {
+            geom:
+                SplineGeom::Offset {
+                    distance,
+                    approx: Some(approx),
+                    fit,
                     ..
-                }
-            ),
-            "{s:?}"
-        );
+                },
+            ..
+        } = &s
+        else {
+            panic!("{s:?}")
+        };
+        assert_eq!((*distance, *fit), (0.5, 0.004));
+        assert_eq!((approx.nu, approx.nv), (2, 2));
+        assert_eq!(approx.ctrl[3], [1.0, 1.0, 0.5, 1.0]);
     }
 
     fn floor_side(w: &mut Writer) {

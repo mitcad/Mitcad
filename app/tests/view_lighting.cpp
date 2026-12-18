@@ -455,6 +455,46 @@ int viewLightingTests() {
   const QImage sharp = preview.render(size, 2.0);
   CHECK(sharp.width() == 400 && sharp.height() == 200);
 
+  // The most light a face the camera sees takes (brightestLight,
+  // mitcad#5422: the selection's lit fill reflects its color divided by
+  // it). The balanced lights: the face turned to the Main light, the
+  // Ambient light's 30 % and the Main light's 65 % (the others fall on it
+  // from behind), and no sampled face more; at Brightness in Dark's share
+  // the same share of it.
+  CHECK(approx(brightestLight(defaults), 0.95, 1e-3));
+  CHECK(approx(brightestLight(defaults, 0.6), 0.57, 1e-3));
+  const std::array<double, 3> toMain =
+      lightSource(defaults.light(ViewLightRole::Main).horizontal, defaults.light(ViewLightRole::Main).vertical);
+  CHECK(approx(maxChannel(lightReaching(defaults, toMain)), 0.95, 1e-6));
+  // Every light at full strength: over 1, and the fill's reflectance
+  // 1 / it keeps every face the camera sees at most at the fill's color
+  // (no washout to white where the light falls head-on, mitcad#149).
+  ViewLighting strong = defaults;
+  for (DirectionalViewLight& light : strong.lights) {
+    light.intensity = 100;
+  }
+  strong.ambientIntensity = 100;
+  const double strongest = brightestLight(strong);
+  CHECK(strongest > 2.0);
+  double reflected = 0.0;
+  for (int yaw = -85; yaw <= 85; yaw += 5) {
+    for (int pitch = -85; pitch <= 85; pitch += 5) {
+      const LinearRgb light = lightReaching(strong, turned({0.0, 0.0, 1.0}, yaw, pitch));
+      reflected = std::max(reflected, maxChannel(light) / strongest);
+    }
+  }
+  CHECK(reflected <= 1.0 + 1e-6);
+  CHECK(reflected > 0.99);
+  // A light from behind the faces reaches none of them: the ambient light
+  // only. No light at all: 0.
+  ViewLighting fromBehind = defaults;
+  fromBehind.light(ViewLightRole::Main).horizontal = 180;
+  fromBehind.light(ViewLightRole::Main).vertical = 0;
+  fromBehind.light(ViewLightRole::Back).on = false;
+  fromBehind.light(ViewLightRole::Fill).on = false;
+  CHECK(approx(brightestLight(fromBehind), 0.3, 1e-6));
+  CHECK(approx(brightestLight(dark), 0.0, 1e-12));
+
   QObject::disconnect(counting);
   QSettings().remove(QStringLiteral("view/lights"));
   QCoreApplication::setOrganizationName(organization);

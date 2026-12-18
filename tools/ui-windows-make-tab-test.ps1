@@ -12,7 +12,7 @@
 # with its flat pattern (Body1) and a 40 x 30 x 10 block with a
 # counterbored hole (Body2) that sets Walls 5 of its own; the design prints
 # with the printer Bench and the process Standard.
-#   1. The tabs Solid, Surface, Sheet Parts, Assembly, Build, 3D Print, Laser, CNC
+#   1. The tabs Solid, Surface, Mesh, Sheet Parts, Assembly, Build, 3D Print, Laser, CNC
 #      and Manage (mitcad#1975); 3D Print's groups Printers and Prepare
 #      (every command a button), Laser's Export, CNC's Setup, 2D Milling,
 #      3D Milling, Turning and Toolpath, and on each Materials (the
@@ -23,7 +23,9 @@
 #      Manage tab's Materials group; run by a shortcut of the test's),
 #      Printers... and Processes... (mitcad#1135), Print Analysis, Send to Slicer and
 #      Export Flat Pattern... (its DXF written, from the Laser tab); Export
-#      Face as DXF... on Body2's top face.
+#      Face as DXF... on Body2's top face, which opens its panel with the
+#      face for its Outline (mitcad#5281) and writes the body's outline
+#      along it (Body along the face).
 #   3. The Annotate group places each kind: Dimension and Note from their
 #      buttons (the note previewed before Add, then added where its preview
 #      was, mitcad#1097), Datum Label, Feature Control Frame, Hole Callout,
@@ -209,7 +211,7 @@ Ui-ExpectLog 'Browser Make markers: none' 'no markers on the Solid tab'
 Write-Host "--- 1. The Make workspace's tabs and their groups"
 # The Docked tab row's selector (mitcad#2082): Design's tabs in sight,
 # Make's in its own workspace until it is chosen (Ui-ClickTab chooses it).
-foreach ($tab in 'SOLID', 'SURFACE', 'SHEET PARTS', 'ASSEMBLY', 'BUILD', 'MANAGE') {
+foreach ($tab in 'SOLID', 'SURFACE', 'MESH', 'SHEET PARTS', 'ASSEMBLY', 'BUILD', 'MANAGE') {
   Ui-ExpectLog "Ribbon tab $tab at" "the $tab tab"
 }
 foreach ($tab in 'MAKE_PRINT', 'MAKE_LASER', 'MAKE_CNC') {
@@ -306,6 +308,8 @@ Ui-Mark
 Ui-Step 'select Body2''s top face'         { Ui-ClickPick $top }
 Ui-ExpectNew 'Selected: 1 face' 'the top face selected'
 Ui-Step 'Export Face as DXF...'            { Ui-ClickLogged 'Ribbon button make.export_face_dxf' }
+Ui-ExpectNew 'Export Face as DXF: a planar face selected, the panel opens with it' 'the panel with the face (mitcad#5281)'
+Ui-Step 'Export (Enter)'                   { Ui-Key 'Return' }
 Save-Path 'Export Face as DXF' (Join-Path $work 'face.dxf')
 Ui-ExpectNew "Exported $workLogged/face.dxf: dxf outline of Body2 along F5:end(" 'the face''s outline written' 30
 if (-not (Test-Path (Join-Path $work 'face.dxf'))) { Ui-Fail 'no face DXF' }

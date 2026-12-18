@@ -2,7 +2,7 @@
 //! Seats on shafts (mitcad#578): the `seat_frame` query, where a seat puts
 //! a part at the timeline marker (the panels of seated features show the
 //! shaft's diameter with it, and put a part that leaves its shaft where it
-//! was). See `commands.md`, "Seats on shafts".
+//! was). See `reference/holes-machine-elements.md`, "Seats on shafts".
 
 use serde::Deserialize;
 use serde_json::Value;

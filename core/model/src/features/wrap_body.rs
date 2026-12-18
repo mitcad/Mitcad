@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Wrap Body (mitcad#5024; commands.md "Wrap Body"): bodies bent round an
+//! Wrap Body (mitcad#5024; reference/sweeps-surfaces.md "Wrap Body"): bodies bent round an
 //! axis parallel to a neutral face, the neutral face's lengths kept, so
 //! that a flat tile bent round a ring's axis and repeated with Circular
 //! Pattern about the same axis closes the ring.
@@ -18,9 +18,17 @@
 //! A remark says through what angle the bodies wrap and how many copies
 //! close a full turn, with the distance of the axis from the neutral face
 //! at which a whole number of them does ([`turn_remark`]).
+//!
+//! Bend By Angle (mitcad#5420): with `angle` the bodies wrap through that
+//! angle (above 0, at most a full turn): R is their combined extent across
+//! the axis divided by it, the axis giving only the direction and the side
+//! (the line under it on the neutral plane stays where it is, s = 0, and
+//! the centre of the bend is R from the plane). A body that goes once
+//! round (its width 2π R within [`FULL_TURN`]) is wrapped as a closed
+//! ring, its meeting ends joined by the kernel (`WrapBodySpec::full_turn`),
+//! in either mode. The remark then says the radius used ([`angle_remark`]).
 
 use std::f64::consts::PI;
-use std::marker::PhantomData;
 
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +36,7 @@ use super::face_refs::kernel_error;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::moves::check_bodies;
+use super::pattern::none;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     is_false,
@@ -47,8 +56,13 @@ pub const PARALLEL: f64 = 1.0e-6;
 /// The least distance of the axis from the neutral face, mm.
 pub const OFF_FACE: f64 = 1.0e-6;
 
-/// Bodies bent round an axis (see the module's documentation). Has no
-/// values; `P` only matches the other feature types.
+/// The relative tolerance of a full turn: a body whose width across the
+/// axis is 2π R within this share of it goes once round (the refusal of a
+/// body wider than a full turn has the same).
+pub const FULL_TURN: f64 = 1.0e-9;
+
+/// Bodies bent round an axis (see the module's documentation); its one
+/// value the optional angle to bend through.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WrapBodyDef<P = ParamId> {
@@ -63,8 +77,12 @@ pub struct WrapBodyDef<P = ParamId> {
     /// plane.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
-    #[serde(skip)]
-    pub values: PhantomData<P>,
+    /// Bend By Angle (mitcad#5420): radians the bodies wrap through, above
+    /// 0 and at most a full turn; the radius follows from their width
+    /// across the axis. None (left out of the file): the axis' distance
+    /// from the neutral face is the radius.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
 }
 
 impl<P> WrapBodyDef<P> {
@@ -77,7 +95,7 @@ impl<P> WrapBodyDef<P> {
             neutral: clone,
             axis: clone,
             flip: copy,
-            values: phantom,
+            angle: option,
         }
     }
 }
@@ -101,7 +119,33 @@ impl FrameRefusal {
             }
         }
     }
+
+    /// The message when the bodies bend through an angle (mitcad#5420),
+    /// where the axis gives only the direction and the side.
+    pub fn message_by_angle(self) -> &'static str {
+        match self {
+            Self::NotParallel => self.message(),
+            Self::OnFace => {
+                "the axis lies on the neutral face: pick an axis off the face, on the side the \
+                 bodies are to bend towards"
+            }
+        }
+    }
 }
+
+/// The refusal of an angle that is not above 0 and at most a full turn.
+pub const ANGLE_RANGE: &str =
+    "the angle to bend through must be above 0 degrees and at most 360 degrees";
+
+/// The refusal of bodies with no width across the axis to bend through an
+/// angle.
+pub const NO_WIDTH: &str =
+    "the bodies have no width across the axis: there is nothing to bend through the angle";
+
+/// The refusal of a body that reaches the axis at the radius an angle
+/// gives.
+pub const REACHES_BY_ANGLE: &str = "the body reaches the axis at the radius this angle gives: \
+     bend through a smaller angle, or pick the neutral face on the axis' side of the body";
 
 /// The wrap of the neutral plane through `plane_origin` with the unit
 /// `normal` round the axis through `axis_origin` along `direction`: the
@@ -139,6 +183,7 @@ pub fn wrap_frame(
         along,
         away,
         radius: distance.abs(),
+        full_turn: false,
     })
 }
 
@@ -188,6 +233,33 @@ pub fn turn_remark(width: f64, radius: f64) -> String {
     )
 }
 
+/// The remark of a wrap through `angle` radians (mitcad#5420): the angle
+/// and the radius at the neutral face it gives (mm).
+pub fn angle_remark(angle: f64, radius: f64) -> String {
+    format!(
+        "the bodies wrap through {} degrees about the axis at a radius of {} mm",
+        rounded(angle.to_degrees(), 2),
+        rounded(radius, 4)
+    )
+}
+
+/// The angle of a Bend By Angle, checked: above 0 and at most a full turn
+/// (within [`FULL_TURN`], taken as the full turn).
+pub fn checked_angle(angle: f64) -> Result<f64, &'static str> {
+    let turn = 2.0 * PI;
+    if !(angle.is_finite() && angle > 0.0 && angle <= turn * (1.0 + FULL_TURN)) {
+        return Err(ANGLE_RANGE);
+    }
+    Ok(angle.min(turn))
+}
+
+/// Whether a body `width` across the axis goes once round at `radius`:
+/// 2π `radius` within [`FULL_TURN`] (wider is refused).
+pub fn goes_once_round(width: f64, radius: f64) -> bool {
+    let turn = 2.0 * PI * radius;
+    (width - turn).abs() <= FULL_TURN * turn
+}
+
 impl FeatureInfo for WrapBodyDef {
     fn references(&self) -> References {
         let mut references = References::default();
@@ -211,14 +283,27 @@ impl<K: Kernel> Evaluate<K> for WrapBodyDef {
         let plane = ctx.plane(&self.neutral)?;
         let axis = ctx.axis(&self.axis)?;
         let normal = cross(plane.x_axis, plane.y_axis);
-        let spec = wrap_frame(plane.origin, normal, axis.origin, axis.direction, self.flip)
-            .map_err(|refusal| refusal.message().to_owned())?;
+        let by_angle = self.angle.is_some();
+        let mut spec = wrap_frame(plane.origin, normal, axis.origin, axis.direction, self.flip)
+            .map_err(|refusal| {
+                if by_angle {
+                    refusal.message_by_angle()
+                } else {
+                    refusal.message()
+                }
+                .to_owned()
+            })?;
+        let angle = match self.angle {
+            Some(id) => Some(checked_angle(ctx.param(id)?).map_err(str::to_owned)?),
+            None => None,
+        };
+        // The bodies' boxes in the wrap's coordinates, (s, t, h): they do
+        // not depend on the radius.
         let to_wrap = to_wrap_coordinates(&spec);
         let mut shapes = Vec::with_capacity(self.bodies.len());
         let mut across: Option<(f64, f64)> = None;
         for body in &self.bodies {
             let shape = ctx.surface_body(*body)?;
-            // The body's box in the wrap's coordinates: (s, t, h).
             let placed = ctx
                 .kernel
                 .move_shape(&shape, &to_wrap, None)
@@ -226,6 +311,23 @@ impl<K: Kernel> Evaluate<K> for WrapBodyDef {
             let Some(extent) = ctx.kernel.bounding_box(&placed).map_err(kernel_error)? else {
                 return Err("the body is empty: there is nothing to wrap".to_owned());
             };
+            across = Some(match across {
+                Some((low, high)) => (low.min(extent.min[0]), high.max(extent.max[0])),
+                None => (extent.min[0], extent.max[0]),
+            });
+            shapes.push((*body, shape, extent));
+        }
+        // Bend By Angle (mitcad#5420): the radius at which the bodies'
+        // combined width wraps through the angle.
+        if let Some(angle) = angle {
+            let width = across.map_or(0.0, |(low, high)| high - low);
+            if !(width.is_finite() && width > 0.0) {
+                return Err(NO_WIDTH.to_owned());
+            }
+            spec.radius = width / angle;
+        }
+        let mut wraps = Vec::with_capacity(shapes.len());
+        for (body, shape, extent) in shapes {
             let refused = |said: &str| -> String {
                 let place = match ctx.kernel.bounding_box(&shape) {
                     Ok(Some(b)) => NoticePlace::Box {
@@ -237,31 +339,39 @@ impl<K: Kernel> Evaluate<K> for WrapBodyDef {
                 crate::notice::placed(said, place, format!("body {body}: {said}"))
             };
             if spec.radius + extent.min[2] <= 1.0e-9 * spec.radius {
-                return Err(refused(
+                return Err(refused(if by_angle {
+                    REACHES_BY_ANGLE
+                } else {
                     "the body reaches the axis: move the axis farther from the neutral face, or \
-                     pick the neutral face on the axis' side of the body",
-                ));
+                     pick the neutral face on the axis' side of the body"
+                }));
             }
-            if extent.max[0] - extent.min[0] > 2.0 * PI * spec.radius * (1.0 + 1.0e-9) {
+            let width = extent.max[0] - extent.min[0];
+            if width > 2.0 * PI * spec.radius * (1.0 + FULL_TURN) {
                 return Err(refused(
                     "the body would wrap past one full turn: move the axis farther from the \
                      neutral face",
                 ));
             }
-            across = Some(match across {
-                Some((low, high)) => (low.min(extent.min[0]), high.max(extent.max[0])),
-                None => (extent.min[0], extent.max[0]),
-            });
-            shapes.push((*body, shape));
+            // A body that goes once round is wrapped as a closed ring.
+            let own = WrapBodySpec {
+                full_turn: goes_once_round(width, spec.radius),
+                ..spec
+            };
+            wraps.push((body, shape, own));
         }
         if let Some((low, high)) = across
             && high - low > 0.0
         {
-            ctx.remark(turn_remark(high - low, spec.radius), Vec::new());
+            let remark = match angle {
+                Some(angle) => angle_remark(angle, spec.radius),
+                None => turn_remark(high - low, spec.radius),
+            };
+            ctx.remark(remark, Vec::new());
         }
-        let mut changes = Vec::with_capacity(shapes.len());
-        for (body, shape) in &shapes {
-            let wrapped = ctx.kernel.wrap_body(shape, &spec).map_err(kernel_error)?;
+        let mut changes = Vec::with_capacity(wraps.len());
+        for (body, shape, own) in &wraps {
+            let wrapped = ctx.kernel.wrap_body(shape, own).map_err(kernel_error)?;
             changes.push(BodyChange::Set(*body, wrapped));
         }
         Ok(FeatureOutput {
@@ -349,5 +459,31 @@ mod tests {
             turn_remark(PI * 10.0 / 3.0, 10.0),
             "the bodies wrap through 60 degrees about the axis: 6 copies close a full turn"
         );
+    }
+
+    #[test]
+    fn bend_by_angle_helpers() {
+        // 200 mm through 360 degrees: R = 200 / 2 pi = 31.831 mm.
+        let radius = 200.0 / (2.0 * PI);
+        assert_eq!(
+            angle_remark(2.0 * PI, radius),
+            "the bodies wrap through 360 degrees about the axis at a radius of 31.831 mm"
+        );
+        assert_eq!(
+            angle_remark(PI, 200.0 / PI),
+            "the bodies wrap through 180 degrees about the axis at a radius of 63.662 mm"
+        );
+        // The angle's range: above 0, at most a full turn (a hair over it
+        // taken as the full turn).
+        assert_eq!(checked_angle(PI), Ok(PI));
+        assert_eq!(checked_angle(2.0 * PI * (1.0 + 1.0e-12)), Ok(2.0 * PI));
+        for wrong in [0.0, -1.0, 2.0 * PI * 1.001, f64::NAN, f64::INFINITY] {
+            assert_eq!(checked_angle(wrong), Err(ANGLE_RANGE), "{wrong}");
+        }
+        // Once round: 2 pi R within 1e-9 of it.
+        assert!(goes_once_round(200.0, radius));
+        assert!(goes_once_round(200.0 * (1.0 - 1.0e-12), radius));
+        assert!(!goes_once_round(199.99, radius));
+        assert!(!goes_once_round(100.0, radius));
     }
 }

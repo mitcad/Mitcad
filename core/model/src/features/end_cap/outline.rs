@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A closed section's outer loop (mitcad#2270, mitcad#2287;
-//! `commands.md`, "End caps", "The plate"). The member's end face's
+//! `reference/build.md`, "End caps", "The plate"). The member's end face's
 //! boundary is chained into loops in the end frame's coordinates (x and y
 //! across the member); the loop that encloses the most is the outer one,
 //! the others the face's holes. The section is closed when

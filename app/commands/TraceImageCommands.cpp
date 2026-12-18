@@ -8,7 +8,7 @@
 // that follows the image's strongest edge, the piece to the pointer shown
 // live (Magnetic), or a corridor is brushed along the line wanted (Brush
 // Corridor). The preview runs the model's `trace_image_reference`
-// (core/model-api/src/commands.md, "Trace Image") with the panel's
+// (core/model-api/src/reference/app-and-agents.md, "Trace Image") with the panel's
 // settings, so the curves show in the sketch as they will be made, and OK
 // keeps them as one undo step; the image is not changed. The live piece of
 // a magnetic path is the model's `image_reference_trace` query, read in

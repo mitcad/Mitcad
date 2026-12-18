@@ -660,8 +660,8 @@ pub struct DrawingView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub breaks: Vec<ViewBreak>,
     /// Its local sections (mitcad#3519): in-place cuts within a closed
-    /// boundary drawn on it, each to its depth; a base or projected view's
-    /// only. Its details show them; the views projected from it do not.
+    /// boundary drawn on it, each to its depth; a base, projected or auxiliary
+    /// view's only. Its details show them; the views projected from it do not.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_sections: Vec<LocalSection>,
     /// A projected or section view stays in line with its parent when
@@ -761,6 +761,108 @@ pub struct DrawingView {
     /// sheets look as they did; written only where it is off.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub thread_symbols: bool,
+    /// Hidden Edges and Tangent Edges chosen in it for single bodies or
+    /// for the bodies an occurrence places (mitcad#5158, the Shows list's
+    /// Hidden and Tangent columns): each wins over its style's switch for
+    /// what it names ([`DrawingSheet::body_lines`]). Its own, used where
+    /// its style is its own; a view that takes its parent's style takes
+    /// these with it ([`DrawingSheet::body_edges`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub body_edges: Vec<BodyEdges>,
+}
+
+/// Hidden Edges and Tangent Edges chosen in a view (mitcad#5158) for one
+/// body (`body`, where `occurrence` places it, as a [`LineStyle`]'s) or for
+/// every body an occurrence places (`occurrence` alone). `hidden` and
+/// `tangent`: whether its hidden (tangent) lines are drawn; None, as the
+/// view's own switch says. A body's choice wins over its occurrence's, and
+/// a deeper occurrence's over the one it lies in ([`BodyEdges::rank`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyEdges {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyUid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tangent: Option<bool>,
+}
+
+impl BodyEdges {
+    /// The occurrence path it names, empty for none.
+    pub fn path(&self) -> &[OccurrenceUid] {
+        self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
+    }
+
+    /// Whether another names the same body or occurrence.
+    pub fn same_target(&self, other: &Self) -> bool {
+        self.body == other.body && self.path() == other.path()
+    }
+
+    /// Whether it names a body placed at `path`, or an occurrence within
+    /// the occurrence `within` (a path from the drawing's component) or
+    /// that occurrence itself: what an occurrence's choice replaces.
+    pub fn lies_within(&self, within: &[OccurrenceUid]) -> bool {
+        !within.is_empty() && self.path().starts_with(within)
+    }
+
+    /// How closely it names a body placed at `path` (lower first), as a
+    /// line style does ([`LineStyle::rank`]): 0 the body itself, then its
+    /// occurrences from the deepest; None when it does not name the body.
+    pub fn rank(&self, body: BodyUid, path: &[OccurrenceUid]) -> Option<usize> {
+        match self.body {
+            Some(own) => (own == body && self.path() == path).then_some(0),
+            None => {
+                let own = self.path();
+                (!own.is_empty() && path.starts_with(own)).then(|| 1 + path.len() - own.len())
+            }
+        }
+    }
+
+    /// What it names in words, for agents: `the body F2.b0 in O1`, `the
+    /// occurrence O1`.
+    pub fn target_text(&self) -> String {
+        let at = self
+            .occurrence
+            .as_ref()
+            .filter(|p| !p.is_empty())
+            .map_or(String::new(), |p| format!(" in {p}"));
+        match &self.body {
+            Some(body) => format!("the body {body}{at}"),
+            None => match &self.occurrence {
+                Some(p) => format!("the occurrence {p}"),
+                None => "nothing".to_owned(),
+            },
+        }
+    }
+
+    /// What it names in plain words, for a person: `a body`, `an
+    /// occurrence`.
+    pub fn target_words(&self) -> &'static str {
+        match (&self.body, &self.occurrence) {
+            (Some(_), _) => "a body",
+            (None, Some(_)) => "an occurrence",
+            (None, None) => "nothing",
+        }
+    }
+
+    /// Why it cannot be kept, if it cannot: it names nothing, or it
+    /// chooses nothing.
+    pub fn check(&self) -> Result<(), String> {
+        if self.body.is_none() && self.path().is_empty() {
+            return Err(
+                "a choice of hidden and tangent edges names a body or an occurrence".to_owned(),
+            );
+        }
+        if self.hidden.is_none() && self.tangent.is_none() {
+            return Err(
+                "a choice of hidden and tangent edges chooses hidden or tangent edges".to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Whose coordinates a base view looks in (mitcad#3661, *Orient In*).
@@ -973,6 +1075,62 @@ pub enum ViewKind {
         radius: f64,
         letter: String,
     },
+    /// An auxiliary view (mitcad#5184): its parent seen along a direction
+    /// in the parent's plane square to a straight line on it (an edge
+    /// picked there), so that a face the parent sees edge on along that
+    /// line shows its true shape and size. It stands on the side of its
+    /// parent it looks from (third angle) or on the other side (first
+    /// angle), as a projected view does, and its parent carries a viewing
+    /// arrow with its letter.
+    Auxiliary {
+        parent: u32,
+        /// Where its viewing arrow points on its parent: the middle of the
+        /// edge picked, in the model's coordinates.
+        origin: Vec3,
+        /// The direction to its eye, a unit vector square to its parent's
+        /// (in the parent's plane), in the model's coordinates: so it
+        /// follows the model and its parent's turns as a section's normal
+        /// does.
+        toward_eye: Vec3,
+        letter: String,
+    },
+}
+
+/// The axes of an auxiliary view (mitcad#5184) looking towards
+/// `toward_eye` (square to the parent's eye) from a parent with these
+/// axes: laid out on the sheet along its projection line, as a projected
+/// view beside its parent is, so that what lies along the parent's line
+/// square to the projection line keeps its place along it and the
+/// parent's depth runs along the projection line, away from the parent.
+/// A view to the parent's right (its eye the parent's x) gets a projected
+/// view's axes. None when `toward_eye` is not square to the parent's eye.
+pub fn auxiliary_axes(toward_eye: Vec3, parent: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
+    let (pe, px) = parent;
+    if dot(toward_eye, pe).abs() > 1e-6 {
+        return None;
+    }
+    let eye = unit(toward_eye)?;
+    let py = cross(pe, px);
+    let (e0, e1) = (dot(eye, px), dot(eye, py));
+    // Along the parent's line square to the projection line.
+    let along = cross(pe, eye);
+    let x = std::array::from_fn(|i| -e0 * pe[i] - e1 * along[i]);
+    Some((eye, unit(x)?))
+}
+
+/// The direction on the sheet from a parent with these axes towards the
+/// side an auxiliary view looking towards `toward_eye` looks from
+/// (mitcad#5184): its projection line, a unit vector; None when the
+/// direction is not in the parent's plane.
+pub fn auxiliary_sheet_direction(toward_eye: Vec3, parent: (Vec3, Vec3)) -> Option<P2> {
+    let (pe, px) = parent;
+    if dot(toward_eye, pe).abs() > 1e-6 {
+        return None;
+    }
+    let py = cross(pe, px);
+    let d = [dot(toward_eye, px), dot(toward_eye, py)];
+    let length = d[0].hypot(d[1]);
+    (length > 1e-9).then(|| [d[0] / length, d[1] / length])
 }
 
 /// What a section shows (mitcad#3892, ISO 128-44).
@@ -1066,7 +1224,9 @@ impl ViewKind {
     pub fn parent(&self) -> Option<u32> {
         match self {
             Self::Base { .. } => None,
-            Self::Projected { parent, .. } | Self::Detail { parent, .. } => Some(*parent),
+            Self::Projected { parent, .. }
+            | Self::Detail { parent, .. }
+            | Self::Auxiliary { parent, .. } => Some(*parent),
             Self::Section { parent, .. } => *parent,
         }
     }
@@ -1078,12 +1238,27 @@ impl ViewKind {
             Self::Projected { .. } => "projected",
             Self::Section { .. } => "section",
             Self::Detail { .. } => "detail",
+            Self::Auxiliary { .. } => "auxiliary",
         }
     }
 
+    /// A section's, a detail's or an auxiliary view's letter: one sequence
+    /// for the drawing (mitcad#5184).
     pub fn letter(&self) -> Option<&str> {
         match self {
-            Self::Section { letter, .. } | Self::Detail { letter, .. } => Some(letter),
+            Self::Section { letter, .. }
+            | Self::Detail { letter, .. }
+            | Self::Auxiliary { letter, .. } => Some(letter),
+            _ => None,
+        }
+    }
+
+    /// Its letter to change, where it has one.
+    pub fn letter_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Section { letter, .. }
+            | Self::Detail { letter, .. }
+            | Self::Auxiliary { letter, .. } => Some(letter),
             _ => None,
         }
     }
@@ -1461,8 +1636,9 @@ pub enum Subject {
     /// pattern's frame so that it is the cut sheet's and the DXF's picture;
     /// with its bend lines, each with its note (`bend_notes`, on unless
     /// turned off). A base view of it keeps that direction whatever it is
-    /// given; it has no projected or section views. A body whose pattern
-    /// cannot be made keeps the view, not drawn, with the reason.
+    /// given; it has no projected, auxiliary or section views. A body
+    /// whose pattern cannot be made keeps the view, not drawn, with the
+    /// reason.
     /// `flipped` (mitcad#4696, Flip, off unless set) shows the blank seen
     /// from the other side of the body's Seen From: its frame, outline and
     /// bend directions as the Flat Pattern of that side has them, the
@@ -1987,8 +2163,12 @@ impl DrawingSheet {
                 Some(Subject::FlatPattern { .. } | Subject::Design) | None => {}
             }
             // With the second edges of where two edges cross
-            // (mitcad#4626).
-            for pick in view.annotations.iter_mut().flat_map(|a| a.picks.iter_mut()) {
+            // (mitcad#4626) and the reference edges (mitcad#5429).
+            for pick in view
+                .annotations
+                .iter_mut()
+                .flat_map(ViewAnnotation::all_picks_mut)
+            {
                 if let Some(p) = pick.occurrence.as_mut() {
                     out.push(p);
                 }
@@ -2005,6 +2185,12 @@ impl DrawingSheet {
             );
             // The lines' styles (mitcad#1546).
             out.extend(view.lines.iter_mut().filter_map(|l| l.occurrence.as_mut()));
+            // The bodies' hidden and tangent edges (mitcad#5158).
+            out.extend(
+                view.body_edges
+                    .iter_mut()
+                    .filter_map(|b| b.occurrence.as_mut()),
+            );
             // What its recorded bodies stand for (mitcad#3649).
             if let Some(scope) = &mut view.scope {
                 out.extend(scope.occurrence_paths_mut());
@@ -2341,6 +2527,43 @@ impl DrawingSheet {
                 Some(parent) => section_view_axes(*normal, self.axes(*parent)?),
                 None => section_axes(*normal),
             },
+            // Along its direction in its parent's plane (mitcad#5184).
+            ViewKind::Auxiliary {
+                parent, toward_eye, ..
+            } => auxiliary_axes(*toward_eye, self.axes(*parent)?).ok_or_else(|| {
+                "an auxiliary view looks along a direction square to its parent's".to_owned()
+            })?,
+        })
+    }
+
+    /// The direction on the sheet along which an auxiliary view is kept in
+    /// line with its parent (mitcad#5184): its projection line, from the
+    /// parent towards the side it stands on, a unit vector; None for other
+    /// views, and for one not kept in line or turned on its own (Rotation
+    /// frees it from its line, as it does a projected view).
+    pub fn aligned_direction(&self, id: u32) -> Option<P2> {
+        let view = self.view(id)?;
+        if !view.aligned || view.rotation != 0.0 {
+            return None;
+        }
+        self.auxiliary_side(id)
+    }
+
+    /// The side of its parent an auxiliary view stands on (mitcad#5184), a
+    /// unit direction on the sheet: the side it looks from in third angle,
+    /// the other side in first angle, as for a projected view. None for
+    /// other views.
+    pub fn auxiliary_side(&self, id: u32) -> Option<P2> {
+        let ViewKind::Auxiliary {
+            parent, toward_eye, ..
+        } = &self.view(id)?.kind
+        else {
+            return None;
+        };
+        let d = auxiliary_sheet_direction(*toward_eye, self.axes(*parent).ok()?)?;
+        Some(match self.projection {
+            Projection::ThirdAngle => d,
+            Projection::FirstAngle => [-d[0], -d[1]],
         })
     }
 
@@ -2459,6 +2682,46 @@ impl DrawingSheet {
                 });
         }
         style
+    }
+
+    /// The hidden and tangent edges chosen per body that a view follows
+    /// (mitcad#5158): those of the view its style is taken from (itself
+    /// when its style is its own, else its parent's ...), so that a
+    /// projected, section or detail view that takes its parent's style
+    /// takes its body choices too. Empty for a view that is not there.
+    pub fn body_edges(&self, id: u32) -> &[BodyEdges] {
+        let Ok(views) = self.lineage(id) else {
+            return &[];
+        };
+        views
+            .iter()
+            .find(|v| v.style.is_some())
+            .or(views.last())
+            .map_or(&[], |v| v.body_edges.as_slice())
+    }
+
+    /// Whether a body placed at `path` draws its hidden lines and its
+    /// tangent lines in a view (mitcad#5158): of the view's body choices
+    /// ([`DrawingSheet::body_edges`]) the closest that chooses each
+    /// ([`BodyEdges::rank`]), else the view's own Hidden Edges and Tangent
+    /// Edges ([`DrawingSheet::style`], with its isometric rule). A view that
+    /// draws no hidden edges whatever its style
+    /// ([`DrawingSheet::no_hidden_lines`]: a section) draws none of any
+    /// body either.
+    pub fn body_lines(&self, id: u32, body: BodyUid, path: &[OccurrenceUid]) -> (bool, bool) {
+        let style = self.style(id);
+        let choices = self.body_edges(id);
+        let chosen = |of: fn(&BodyEdges) -> Option<bool>| {
+            choices
+                .iter()
+                .filter_map(|c| Some((c.rank(body, path)?, of(c)?)))
+                .min_by_key(|(rank, _)| *rank)
+                .map(|(_, on)| on)
+        };
+        let hidden = self.no_hidden_lines(id).is_none()
+            && chosen(|c| c.hidden).unwrap_or(style.hidden_lines);
+        let tangent = chosen(|c| c.tangent).unwrap_or(style.tangent_edges);
+        (hidden, tangent)
     }
 
     /// Whether a view is isometric (mitcad#729, mitcad#4116): its eye is
@@ -2823,6 +3086,8 @@ impl DrawingSheet {
             ViewKind::Detail { letter, .. } => {
                 Some(format!("DETAIL {letter} ({})", self.scale_text(id)))
             }
+            // Named by its viewing arrow's letter (mitcad#5184).
+            ViewKind::Auxiliary { letter, .. } => Some(format!("VIEW {letter}")),
             _ => None,
         }
     }
@@ -2881,9 +3146,12 @@ impl DrawingSheet {
             // A section's letters on its parent's line (mitcad#3466).
             // A detail's one letter beside its circle (mitcad#4635): the
             // first.
+            // An auxiliary view's one letter behind its viewing arrow
+            // (mitcad#5184): the first.
             if view.letter_offsets != [[0.0; 2]; 2] {
                 let detail = matches!(view.kind, ViewKind::Detail { .. });
-                if !detail && !matches!(view.kind, ViewKind::Section { .. }) {
+                let auxiliary = matches!(view.kind, ViewKind::Auxiliary { .. });
+                if !detail && !auxiliary && !matches!(view.kind, ViewKind::Section { .. }) {
                     return Err(format!(
                         "{at}: only a section view has letters on a cutting line"
                     ));
@@ -2891,16 +3159,25 @@ impl DrawingSheet {
                 if detail && view.letter_offsets[1] != [0.0; 2] {
                     return Err(format!("{at}: a detail has one letter"));
                 }
+                if auxiliary && view.letter_offsets[1] != [0.0; 2] {
+                    return Err(format!("{at}: an auxiliary view has one letter"));
+                }
                 if !view.letter_offsets.iter().flatten().all(|v| v.is_finite()) {
                     return Err(format!("{at}: a letter's place is two numbers"));
                 }
             }
             // A section's arrows moved along their end legs (mitcad#3954).
+            // An auxiliary view's one viewing arrow moved along its
+            // direction of sight (mitcad#5184): the first.
             if view.arrow_offsets != [0.0; 2] {
-                if !matches!(view.kind, ViewKind::Section { .. }) {
+                let auxiliary = matches!(view.kind, ViewKind::Auxiliary { .. });
+                if !auxiliary && !matches!(view.kind, ViewKind::Section { .. }) {
                     return Err(format!(
                         "{at}: only a section view has arrows on a cutting line"
                     ));
+                }
+                if auxiliary && view.arrow_offsets[1] != 0.0 {
+                    return Err(format!("{at}: an auxiliary view has one viewing arrow"));
                 }
                 if !view
                     .arrow_offsets
@@ -2930,6 +3207,7 @@ impl DrawingSheet {
             if matches!(
                 view.kind,
                 ViewKind::Projected { .. }
+                    | ViewKind::Auxiliary { .. }
                     | ViewKind::Section {
                         parent: Some(_),
                         ..
@@ -2937,7 +3215,7 @@ impl DrawingSheet {
             ) && self.subject(view.id).flat_pattern().is_some()
             {
                 return Err(format!(
-                    "{at}: a Flat Pattern view has no projected or section views"
+                    "{at}: a Flat Pattern view has no projected, auxiliary or section views"
                 ));
             }
             if matches!(
@@ -3045,6 +3323,28 @@ impl DrawingSheet {
                     }
                     check_letter(letter).map_err(|e| format!("{at}: {e}"))?;
                 }
+                // Square to its parent's eye (mitcad#5184).
+                ViewKind::Auxiliary {
+                    parent,
+                    origin,
+                    toward_eye,
+                    letter,
+                } => {
+                    let length = dot(*toward_eye, *toward_eye).sqrt();
+                    if !(origin.iter().all(|v| v.is_finite()) && (length - 1.0).abs() < 1e-6) {
+                        return Err(format!(
+                            "{at}: an auxiliary view looks along a unit direction from a point"
+                        ));
+                    }
+                    if let Ok(axes) = self.axes(*parent)
+                        && auxiliary_axes(*toward_eye, axes).is_none()
+                    {
+                        return Err(format!(
+                            "{at}: an auxiliary view looks along a direction square to its parent's"
+                        ));
+                    }
+                    check_letter(letter).map_err(|e| format!("{at}: {e}"))?;
+                }
             }
             for b in &view.breaks {
                 if !(b.from.is_finite() && b.to.is_finite() && b.from < b.to) {
@@ -3084,16 +3384,32 @@ impl DrawingSheet {
                     .text());
                 }
             }
-            // Local sections (mitcad#3519): in a base or projected view,
-            // each closed and apart from the others.
+            // Hidden and tangent edges per body (mitcad#5158).
+            for (k, choice) in view.body_edges.iter().enumerate() {
+                choice.check().map_err(|e| format!("{at}: {e}"))?;
+                if view.body_edges[..k].iter().any(|c| c.same_target(choice)) {
+                    return Err(crate::notice::FeatureError::new(format!(
+                        "{} has two choices of hidden and tangent edges",
+                        choice.target_words()
+                    ))
+                    .with_detail(format!(
+                        "{at}: {} has two choices of hidden and tangent edges",
+                        choice.target_text()
+                    ))
+                    .text());
+                }
+            }
+            // Local sections (mitcad#3519): in a base, projected or
+            // auxiliary view (mitcad#5184), each closed and apart from the
+            // others.
             if !view.local_sections.is_empty()
                 && !matches!(
                     view.kind,
-                    ViewKind::Base { .. } | ViewKind::Projected { .. }
+                    ViewKind::Base { .. } | ViewKind::Projected { .. } | ViewKind::Auxiliary { .. }
                 )
             {
                 return Err(format!(
-                    "{at}: a local section is cut in a base or projected view"
+                    "{at}: a local section is cut in a base, projected or auxiliary view"
                 ));
             }
             for (k, local) in view.local_sections.iter().enumerate() {
@@ -3279,6 +3595,12 @@ pub struct LinkedView {
     /// own scale in its drawing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
+    /// Its own scale as an architectural scale (mitcad#5188, as a
+    /// [`DrawingView::scale_notation`]), when it was chosen or typed so:
+    /// `5/8" = 1'-0"`, written in place of `1:19.2`. Kept only while it
+    /// reads as its own `scale`; a ratio chosen after it writes the ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_notation: Option<String>,
     /// The drawing's name and the view's label when it was placed: what a
     /// view that is gone is called.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -3310,6 +3632,16 @@ impl LinkedView {
             return Err(format!("{at}: a scale is a positive number"));
         }
         Ok(())
+    }
+
+    /// Its own scale as an architectural scale (mitcad#5188), `5/8" =
+    /// 1'-0"`: its notation while that reads as its own scale; None for a
+    /// ratio, for its own drawing's scale and for a notation that no
+    /// longer matches.
+    pub fn scale_notation_text(&self) -> Option<String> {
+        let scale = self.scale?;
+        let (read, text) = super::parse_architectural_scale(self.scale_notation.as_deref()?)?;
+        ((read - scale).abs() <= 1e-9 * read.max(scale)).then_some(text)
     }
 
     /// What it is called in words: its name as kept (its drawing's name

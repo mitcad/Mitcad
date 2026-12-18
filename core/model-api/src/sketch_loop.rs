@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `sketch_loop` query (mitcad#1541, see `commands.md`, "The closed
+//! The `sketch_loop` query (mitcad#1541, see `reference/sketch-geometry.md`, "The closed
 //! loop of a sketch curve"): the curves of the smallest closed loop a
 //! sketch curve bounds, which a double-click on the curve selects.
 

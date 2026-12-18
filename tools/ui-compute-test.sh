@@ -113,10 +113,11 @@ open_through_dialog() {
 # edit_cell "name column" text: double-click a cell of Edit Parameters,
 # replace its text, Enter.
 edit_cell() {
-  ui_focus_dialog '^Parameters$'
+  ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
-  ui_type_field "Parameters" "$2"
+  # The window's own title, "Parameters — <design>" (mitcad#5185).
+  ui_type_text "$2"
   ui_key Return
 }
 
@@ -250,7 +251,7 @@ ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters tab Model Parameters at" "the Parameters window"
 # d1 is a model parameter: on Model Parameters (mitcad#4492).
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d1 expression at" "its cells"
 ui_mark
@@ -268,7 +269,7 @@ ui_expect_new "Progress dialog shown: set_parameter" "the progress dialog again"
 ui_expect_new "Computing set_parameter done in" "computed to the end" 10
 ui_expect_new "Parameter d1 expression: 70 = 70 mm" "d1 = 70"
 expect_volume_change 8000 "the block 10 mm wider"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK"                             ui_click_logged "Parameters OK"
 ui_focus_main
 ui_mark
@@ -449,13 +450,13 @@ ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters tab Model Parameters at" "the Parameters window"
 # d1 is a model parameter: on Model Parameters (mitcad#4492).
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d1 expression at" "its cells"
 ui_mark
 ui_step "d1 = 61"                        edit_cell "d1 expression" "61"
 expect_volume_change 800 "the block computed from the stored results 1 mm wider"
-ui_focus_dialog '^Parameters$'
+ui_focus_dialog '^Parameters( |$)'
 ui_step "OK"                             ui_click_logged "Parameters OK"
 ui_focus_main
 echo "--- Help > Diagnostics: the caches, Clear Memory, Export Report"

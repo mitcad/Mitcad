@@ -9,7 +9,7 @@
 //! and the end ports of pipes and Flex items ([`EndPort`],
 //! [`crate::Kernel::end_port`]). Millimetres and radians, the coordinates
 //! of the feature's component. The feature is
-//! `mitcad_model::features::flex`; `commands.md`, "Flex", is the contract.
+//! `mitcad_model::features::flex`; `reference/assemblies.md`, "Flex items", is the contract.
 //!
 //! **Section coordinates.** A section is drawn in two coordinates: the
 //! origin on the route, `x` the section's width (along the surface the
@@ -185,7 +185,7 @@ pub struct FlexTypeOrigin {
 }
 
 /// A Flex item, independent of any route: what a type library keeps and
-/// what a Flex feature stores whole as its `item` (`commands.md`, "Flex").
+/// what a Flex feature stores whole as its `item` (`reference/assemblies.md`, "Flex items").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlexType {

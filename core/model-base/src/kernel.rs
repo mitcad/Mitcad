@@ -986,6 +986,25 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("copies standing on a body"))
     }
 
+    /// `body`, after the copies `tools` of the material features removed
+    /// and added were cut from it and joined to it, with the pieces of one
+    /// face of the copies joined into one face again (mitcad#5153): a face
+    /// the features made that lies partly in the material they added and
+    /// partly in the material they removed (a rounding at a wall's foot
+    /// that runs over a face of the body before them) comes back from the
+    /// cut and the join as two faces on copies of one surface. Only faces
+    /// whose names are pieces of a name the tools' faces hold more than
+    /// once, on B-spline surfaces, that meet along an edge on one surface
+    /// are joined, named as the whole face. None when there is nothing to
+    /// join or the joined faces would not be valid.
+    fn join_copied_pieces(
+        &self,
+        _body: &Self::Shape,
+        _tools: &[&Self::Shape],
+    ) -> Result<Option<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("pieces of copied faces"))
+    }
+
     // Face boxes (the `.f3d` import's face lookups through a point,
     // mitcad#119).
 
@@ -1101,8 +1120,10 @@ pub trait Kernel: Send {
     /// [`Kernel::boolean`]'s join, widened where it fails exactly: a tool
     /// that touches no target still joins the targets within `tolerance`
     /// mm of it, a tool solid the exact join leaves on its own beside a
-    /// target within it is merged, and a join whose result is invalid is
-    /// retried; each with the smallest fuzzy value that works, up to
+    /// target within it is merged, and a join whose result is invalid or
+    /// keeps a planar face of the tool and a target's on each other (within
+    /// 1e-5 mm, mitcad#5072) is retried; each with the smallest fuzzy
+    /// value that works, up to
     /// `tolerance`. A join that works exactly is the same as `boolean`'s.
     fn join_within(
         &self,
@@ -3312,7 +3333,9 @@ pub trait Kernel: Send {
     /// `body` with each face narrower than `tolerance` (mm) turned into one
     /// edge: a face every point of whose edges lies within `tolerance` of
     /// another of its edges (both sides of the band within the tolerance of
-    /// each other along its whole length), and whose area is at most
+    /// each other along its whole length; on the face's own outline where
+    /// its edges' 3D curves lie off it by more than `tolerance`,
+    /// mitcad#5157), and whose area is at most
     /// `tolerance` times half its perimeter, is taken out of its shell where
     /// the kernel's shape check finds its solid invalid at it (a sliver; a
     /// valid solid keeps its narrow faces, they are its own), and the faces
@@ -3385,13 +3408,40 @@ pub trait Kernel: Send {
     /// the body's size (at most 1e-5 mm or a millionth of the size). The
     /// faces keep their names. A body that reaches the axis, wider across
     /// it than a full turn, an axis not parallel to the plane and a mesh
-    /// body are refused in words. The body is not changed.
+    /// body are refused in words. The body is not changed. With
+    /// `full_turn` (mitcad#5420) a solid's ends meet and are joined: one
+    /// closed ring, without the two coincident end faces.
     fn wrap_body(
         &self,
         _body: &Self::Shape,
         _spec: &WrapBodySpec,
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("wrapping bodies round an axis"))
+    }
+
+    // Split Face along curves lying on the faces: a curve feature's curve
+    // (mitcad#5358; `features/cut_tool.rs`). Trim's is
+    // `TrimTool::OnSurface` of [`Kernel::trim_surface`].
+
+    /// The named faces split where the chains lie on them, with no sweep,
+    /// as [`Kernel::split_faces`] splits them along a tool: the body's shape
+    /// does not change, the pieces of each face keep its name with `#k`,
+    /// and other faces stay whole. The chains must lie on the body within
+    /// 0.01 mm, else the split is refused in words; parts of them on other
+    /// faces cut nothing. With `extend` an open chain is lengthened at each
+    /// free end along the surface to the boundary of the face it ends on.
+    /// Every named face must be split, else the split is refused in words.
+    fn split_faces_along_curves(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _faces: &[FaceName],
+        _chains: &[Vec<crate::sweeps::PathCurve>],
+        _extend: bool,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "splitting faces along curves on them",
+        ))
     }
 }
 
@@ -4196,6 +4246,35 @@ impl KernelError {
     /// that the application translates it; [`Kernel::stitch`] gives it.
     pub const STITCH_NOTHING_SEWN: &'static str =
         "the bodies share no open edges to sew; to join solids use Combine";
+
+    /// The geometry kernel's refusals of a sweep's Taper Angle
+    /// (mitcad#4681; geometry/src/path_sweep.cpp, the same texts): with the
+    /// Parallel orientation, round a corner where the path turns back, runs
+    /// between corners it could not join, and a taper that closes the
+    /// profile where how far along the path cannot be told. Listed here so
+    /// that the application translates them.
+    pub const SWEEP_TAPER_PARALLEL: &'static str = "a Taper Angle is not taken with the Parallel orientation, which keeps the profile's direction along the path: set Orientation to Perpendicular or the Taper Angle to 0";
+    pub const SWEEP_TAPER_TURNS_BACK: &'static str =
+        "the Taper Angle cannot be carried round a corner where the path turns back on itself";
+    pub const SWEEP_TAPER_RUNS_NOT_JOINED: &'static str = "the Taper Angle could not be carried round the corners of the path: the swept runs between them could not be joined";
+    pub const SWEEP_TAPER_CLOSES: &'static str = "the Taper Angle closes the profile, or a part of it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter";
+
+    /// The geometry kernel's refusal of a sweep's narrowing Taper Angle
+    /// that closes the profile (or a part of it) `at` mm along the path
+    /// from the profile (mitcad#4681), the length as the geometry writes it.
+    pub fn sweep_taper_closes_at(at: &str) -> String {
+        format!(
+            "the narrowing Taper Angle closes the profile, or a part of it, {at} mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter"
+        )
+    }
+
+    /// The same of a widening Taper Angle, which closes a hole or a notch
+    /// of the profile (mitcad#4681).
+    pub fn sweep_taper_closes_hole_at(at: &str) -> String {
+        format!(
+            "the widening Taper Angle closes a hole or a notch of the profile {at} mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter"
+        )
+    }
 }
 
 impl fmt::Display for KernelError {
@@ -4699,6 +4778,15 @@ pub struct UndercutSpec {
     pub radius: f64,
     pub angle: f64,
     pub ends: Vec<(bool, bool)>,
+    /// How a modelled thread's grooves meet the groove (mitcad#5242):
+    /// without it the groove decides where they end, past the thread's end
+    /// inside the face a little past where its transition reaches the
+    /// thread's root (no flat wall before the groove), and always short of
+    /// its corner's radius (the corner and the shoulder or the hole's floor
+    /// stay whole); with it as threads were cut before: stopped flat at an
+    /// end inside the face, run on through the groove where the thread
+    /// reaches the face's end.
+    pub flat_ends: bool,
 }
 
 /// A modelled straight thread's fade at ends of its part (mitcad#3136):
@@ -5806,10 +5894,16 @@ pub struct SliverCleaned<S> {
 /// of the axis on the neutral plane, `along` the axis' direction, `away`
 /// the neutral plane's normal pointing away from the axis (unit vectors at
 /// right angles), `radius` the axis' distance from the plane (above 0).
+/// `full_turn` (mitcad#5420): the body goes once round the axis, its
+/// width across it 2π `radius` (within 1e-9 of it as the model measures
+/// it); the kernel takes the radius from its own measure of the width, so
+/// that the body's two ends meet exactly, and joins a solid's meeting
+/// ends into one closed ring.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WrapBodySpec {
     pub origin: Vec3,
     pub along: Vec3,
     pub away: Vec3,
     pub radius: f64,
+    pub full_turn: bool,
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Plates… (mitcad#1050, app/COMMANDS.md "Plates…"): the design's print
-// plates (the model's `print_plates` query and commands, commands.md
+// plates (the model's `print_plates` query and commands, reference/printing.md
 // "Print plates") in a panel of the Make tab's 3D Print group:
 //
 //   - Plate: the plates, the chosen one drawn beside the design as a bed

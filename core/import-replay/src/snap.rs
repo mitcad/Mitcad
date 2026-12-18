@@ -558,6 +558,31 @@ fn nearest(entity: &Value, view: &View, projected: &[Curve2]) -> String {
             ) else {
                 return String::new();
             };
+            // An arc's ends too (mitcad#5112: an arc on its circle exactly
+            // found no edge, and the trace did not say which ends missed):
+            // the nearest by its ends among those on its circle, and how
+            // many edges lie on that circle (an edge split in pieces fits
+            // none of them).
+            let ends = match entity["type"].as_str() {
+                Some("arc") => view.point(&entity["start"]).zip(view.point(&entity["end"])),
+                _ => None,
+            };
+            let on_circle = projected
+                .iter()
+                .filter(|c| match c {
+                    Curve2::Circle {
+                        center: x,
+                        radius: r,
+                        ..
+                    }
+                    | Curve2::Arc {
+                        center: x,
+                        radius: r,
+                        ..
+                    } => dist(center, *x).max((radius - r).abs()) <= SNAP,
+                    _ => false,
+                })
+                .count();
             for c in projected {
                 let (x, r) = match c {
                     Curve2::Circle { center, radius, .. } | Curve2::Arc { center, radius, .. } => {
@@ -565,16 +590,21 @@ fn nearest(entity: &Value, view: &View, projected: &[Curve2]) -> String {
                     }
                     _ => continue,
                 };
-                let d = dist(center, x).max((radius - r).abs());
-                offer(
-                    d,
-                    format!(
-                        "center off by {:.2e}, radius {:.4} against {:.4}",
-                        dist(center, x),
-                        radius,
-                        r
-                    ),
+                let mut d = dist(center, x).max((radius - r).abs());
+                let mut text = format!(
+                    "center off by {:.2e}, radius {:.4} against {:.4}",
+                    dist(center, x),
+                    radius,
+                    r
                 );
+                if let (Some((a, b)), Curve2::Arc { .. }, Some((s, e))) = (ends, c, c.ends()) {
+                    let off = dist(a, s).max(dist(b, e));
+                    d = d.max(off);
+                    // (After it: its ends, the edge's ends, how far
+                    // they are off, the edges on its circle.)
+                    text.push_str(&format!(" {:.4?}", (a, b, s, e, off, on_circle)));
+                }
+                offer(d, text);
             }
         }
         Some("line") => {

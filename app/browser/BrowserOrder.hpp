@@ -80,7 +80,7 @@ QJsonArray moveCommands(const QVector<Sibling>& siblings, const QStringList& mov
 // A parent change by a drag (mitcad#3194): component rows dropped onto
 // another parent's row or the root's go there by the model's
 // `reparent_occurrence`, as Move to Component moves them, with the model's
-// own checks (core/model-api/src/commands-2.md "Moving an occurrence to
+// own checks (core/model-api/src/reference/assemblies.md "Moving an occurrence to
 // another parent").
 
 // What the model says of one parent for the occurrences dragged: whether

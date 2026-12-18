@@ -7,6 +7,7 @@
 // compared in constant time.
 #include "UnitTests.hpp"
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include <QFile>
@@ -148,6 +149,15 @@ void slotTests() {
   CHECK(clientSlotFree(0));
   CHECK(clientSlotFree(kMaxClients - 1));
   CHECK(!clientSlotFree(kMaxClients));
+  // The chat panel's own bridge always gets in (mitcad#5208); every other
+  // client keeps the limit.
+  using mitcad::mcp::clientAdmitted;
+  CHECK(clientAdmitted(kMaxClients - 1, false));
+  CHECK(!clientAdmitted(kMaxClients, false));
+  CHECK(!clientAdmitted(kMaxClients + 3, false));
+  CHECK(clientAdmitted(kMaxClients, true));
+  CHECK(clientAdmitted(kMaxClients + 3, true));
+  CHECK(std::string(mitcad::mcp::kTooManyClients) == "too many clients");
 }
 
 void ringTests() {

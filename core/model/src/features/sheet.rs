@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-/// How a fold's developed length is worked out (mitcad#1939, commands.md
+/// How a fold's developed length is worked out (mitcad#1939, reference/sheet-metal.md
 /// "Sheet process profiles"). Every method gives the fold an effective
 /// K-factor, the neutral surface's place in the thickness, so that the
 /// fold engine develops each the same way; a measured allowance or

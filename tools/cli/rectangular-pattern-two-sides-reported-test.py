@@ -54,11 +54,13 @@ import subprocess
 import sys
 import zipfile
 
+import test_time_scale
+
 ARCHIVE = "5abd0b61"  # the report's archive
 DESIGN = "c4905845"  # the design in it
 FOLDER = "rectangular-pattern-two-sides"
 SKIP = "rectangular pattern two sides reported: skipped"
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 
 PATTERN = "RectangularPattern1"
 BODY = "F2.b0"
@@ -173,7 +175,7 @@ def own_parameters(design):
 def definition(feature, layout=None):
     """The pattern's definition as its panel's edit sends it: the file's
     entry without its timeline fields, its own parameters by their bare
-    names (which leaves each slot its parameter, commands.md), and the
+    names (which leaves each slot its parameter, reference/solid-features.md), and the
     layout."""
     timeline = ("uid", "name", "suppressed", "suppressed_when", "component", "visible",
                 "display_size", "import_note", "acknowledged_warning", "split_pieces")

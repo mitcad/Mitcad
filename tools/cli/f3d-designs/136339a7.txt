@@ -10,4 +10,4 @@
 # empty base feature at the start (#0) brings no body and is skipped.
 parametric: #1,#2,#3
 volume tolerance: 1e-6
-check time: 7
+check time: 4

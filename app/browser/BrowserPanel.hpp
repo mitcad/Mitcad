@@ -606,6 +606,19 @@ public:
   // "Browser folds carried from <source row> to <copy row>".
   void carryFoldFrom(const QString& source);
   void carryFoldTo(const QString& path);
+  // An inserted component (mitcad#5418): Insert Component, Insert from a
+  // Project, From an Open Design…, Insert from Library and a design dropped
+  // from the Projects panel name the occurrence insert_component added by
+  // its uid (MainWindow::noteInserted). Its row comes in folded, every row
+  // under it folded, and the rows above it open, so that it is in sight
+  // under its parent; each placement of it where the component it went
+  // into is placed more than once. Applied at once when the rebuild that
+  // added it came before the call, else by the next rebuild that adds
+  // occurrences, which forgets the uids it did not add. The states are
+  // remembered as the user's: a row opened afterwards stays open. New
+  // Component, Create Components from Bodies and Paste do not call it.
+  // Logged: "Browser inserted rows folded: <row paths>".
+  void foldInserted(const QString& uid);
   // The height the rows can have without scrolling, which designOpened fits
   // them to: the tree's viewport (the Docked layout's dock), unless a
   // layout whose panel grows with its rows gives its largest height here
@@ -619,6 +632,10 @@ public:
   // returns false when it shows no such editable row. Logged "Renaming
   // <path>" when an editor opens.
   void startRename(const BrowserNode& node);
+  // Whether a slow second click on `node` is still a rename attempt when
+  // its wait ends (mitcad#5426): its row is current, the only one selected
+  // and editable.
+  bool isSlowRenameTarget(const BrowserNode& node) const;
   void setPresentationRenamer(std::function<bool(const QString& key)> renamer) {
     m_presentationRenamer = std::move(renamer);
   }
@@ -1098,6 +1115,17 @@ private:
   // Applies the waiting template to the occurrence at `path` when its row
   // is built; true when it did.
   bool applyCarriedFold(const QString& path);
+  // The occurrences the last rebuild added (mitcad#5418): the paths no
+  // occurrence of the rebuild before had or moved to, in the tree's order,
+  // also on the first rebuild of a design without occurrences before (where
+  // m_newOccurrences has none); and the inserted occurrences' uids waiting
+  // for their rows (foldInserted).
+  QStringList m_addedOccurrences;
+  QStringList m_foldInserted;
+  // Folds the rows of the outermost added occurrences whose uid is in
+  // `uids` and opens the rows above them; the uids found are taken out of
+  // `uids`. True when it folded any.
+  bool applyInsertedFold(QStringList& uids);
   // The occurrence's own row at `path` (not a selection set's link).
   QTreeWidgetItem* occurrenceRow(const QString& path) const;
   QHash<QString, QString> m_loggedLevels; // the rows' levels last logged, by path (mitcad#1040)

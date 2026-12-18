@@ -426,7 +426,7 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
     }
     return true;
   };
-  // The design's sources (commands.md, "Sources"): placed again by their id.
+  // The design's sources (reference/build.md, "Sources"): placed again by their id.
   QHash<QString, QString> sources;
   QVector<Part> recorded;
   try {

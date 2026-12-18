@@ -3,7 +3,7 @@
 # Layouts: Docked and Floating
 expect-ever '^Language: ro [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Acasă Solide Suprafețe 'Piese din tablă' Ansamblu Fabricație 'Imprimare 3D' Laser CNC Gestionare
+expect-ribbon-labels Acasă Solide Suprafețe Plasă 'Piese din tablă' Ansamblu Fabricație 'Imprimare 3D' Laser CNC Gestionare
 
 command tools.search
 focus-widget commandSearchInput

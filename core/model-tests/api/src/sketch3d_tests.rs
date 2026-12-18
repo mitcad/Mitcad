@@ -2186,3 +2186,81 @@ fn shapes_on_a_rotated_plane_are_solved_saved_and_read_again() {
     );
     assert!(same(&sketch(&doc, "F1"), &s0));
 }
+
+/// A driven dimension's reference parameter that a later feature and a
+/// parameter use does not stop `sketch3d.convert` (mitcad#5389): the
+/// converted sketch's driven dimension keeps the reference (mitcad#1661),
+/// the Pipe along the sketch's bottom line whose size is that reference
+/// gets the 3D sketch's path and stays valid, and the reference keeps
+/// following what it measures in the 3D sketch, with the parameter that
+/// uses it. One undo step takes it back.
+#[test]
+fn a_used_driven_reference_survives_the_conversion() {
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
+               "width": 40, "height": 10}),
+    );
+    // A driven length of the right side (c2): its reference is d3.
+    let driven = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
+               "dimension": {"type": "length", "line": "c2"}, "driven": true}),
+    );
+    let dimension = driven["dimensions"][0].clone();
+    assert_eq!(driven["parameters"][0], "d3", "{driven}");
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "half", "value": "d3 / 2"}),
+    );
+    let pipe = command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "pipe",
+               "path": {"sketch": "F1", "curves": ["c1"]}, "size": "d3",
+               "operation": "new_body"}}),
+    );
+    let value = |doc: &Document<MockKernel>, name: &str| -> f64 {
+        let list = query(doc, json!({"query": "parameters"}));
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .and_then(|p| p["value"].as_f64())
+            .unwrap_or_else(|| panic!("no parameter {name} in {list}"))
+    };
+    assert!((value(&doc, "d3") - 10.0).abs() <= TOL);
+
+    let converted = command(&mut doc, json!({"cmd": "sketch3d.convert", "sketch": "F1"}));
+    assert_eq!(converted["type"], "spatial_sketch", "{converted}");
+    assert_eq!(converted["rewritten"][0]["uid"], pipe["uid"], "{converted}");
+    let s = sketch(&doc, "F1");
+    let kept = item(&s, "dimensions", &dimension);
+    assert_eq!(kept["reference"], "d3", "{s}");
+    assert!(
+        (kept["measured"].as_f64().unwrap() - 10.0).abs() <= TOL,
+        "{s}"
+    );
+    let feature = query(&doc, json!({"query": "feature", "uid": pipe["uid"]}));
+    assert!(feature["error"].is_null(), "{feature}");
+    assert_eq!(feature["def"]["size"], "d3", "{feature}");
+    assert_eq!(feature["def"]["path"]["spatial_sketch"], "F1", "{feature}");
+
+    // The right side made 12 long: the reference and its user follow.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "d2", "value": 12}),
+    );
+    assert!((value(&doc, "d3") - 12.0).abs() <= TOL);
+    assert!((value(&doc, "half") - 6.0).abs() <= TOL);
+    let feature = query(&doc, json!({"query": "feature", "uid": pipe["uid"]}));
+    assert!(feature["error"].is_null(), "{feature}");
+
+    // One undo step each takes the edit and the conversion back.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(undo_label(&doc), "Convert Sketch1 to 3D Sketch");
+    command(&mut doc, json!({"cmd": "undo"}));
+    query(&doc, json!({"query": "sketch", "uid": "F1"}));
+    assert!((value(&doc, "d3") - 10.0).abs() <= TOL);
+}

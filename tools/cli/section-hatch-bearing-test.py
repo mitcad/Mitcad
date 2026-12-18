@@ -45,9 +45,11 @@ import subprocess
 import sys
 import threading
 
+import test_time_scale
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "tests", "section_hatch_bearing.json")
-TIMEOUT = 600
+TIMEOUT = test_time_scale.limit(600)
 PROTOCOL = "2025-11-25"
 
 HOUSING = "F3.b0"

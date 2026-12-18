@@ -28,7 +28,7 @@ capture-undo-depth initial
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] bolt, plate [[]Empty[]] [[]Frame[]] [[]Frame/Bracket[]] rib [[]User Parameters[]] width [[]Model Parameters[]]'
 wait-log '^Parameters group Bracket at '
 wait-idle
@@ -61,7 +61,7 @@ wait-idle
 # 2. The other Bracket, by its full path; the row left for another one.
 mark
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 dialog-click-logged '^Parameters group Frame/Bracket at '
 focus-widget parametersTable
 key shift+F10
@@ -81,7 +81,7 @@ wait-idle
 # 3. The empty group, by Edit Formula….
 mark
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 dialog-click-logged '^Parameters group Empty at '
 focus-widget parametersTable
 key shift+F10
@@ -98,7 +98,7 @@ focus-widget formulaText
 key ctrl+a
 type '2 * width'
 button '^OK$'
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Created user parameter depth = .* in the new row of group Empty$'
 wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate [[]Empty[]] depth [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] width [[]Model Parameters[]]; selected depth$'
 wait-idle
@@ -108,7 +108,7 @@ expect-model-parameter depth 200
 # parameter at the end of User Parameters.
 mark
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 dialog-click-logged '^Parameters group Bracket at '
 focus-widget parametersTable
 key shift+F10
@@ -135,7 +135,7 @@ wait-idle
 # 5. A saved parameter moved into Bracket by Move to Group.
 mark
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 click-parameter tail 0
 focus-widget parametersTable
 key shift+F10
@@ -163,7 +163,7 @@ wait-idle
 # 7. One undo step each: angle, zeta, depth, tail, the move, half.
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-model-parameter angle 30
 expect-model-parameter zeta 5
 expect-model-parameter tail 3

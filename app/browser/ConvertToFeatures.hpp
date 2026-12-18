@@ -11,7 +11,7 @@ class DocumentHost;
 struct DocumentSnapshot;
 
 // Convert to Features (mitcad#1815, `convert_derived_part` in
-// core/model-api/src/commands.md): a placed library part (a BUILD member,
+// core/model-api/src/reference/linked-designs.md): a placed library part (a BUILD member,
 // a library part with options) replaced in its component by its library
 // design's own features, its section a sketch and an extrusion that can be
 // edited, with everything placed on it kept where it is. Offered in the

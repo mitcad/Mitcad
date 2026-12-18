@@ -18,6 +18,7 @@
 #include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMargins>
@@ -27,6 +28,7 @@
 #include <QPalette>
 #include <QPen>
 #include <QPointer>
+#include <QPushButton>
 #include <QRect>
 #include <QRectF>
 #include <QResizeEvent>
@@ -531,8 +533,12 @@ void ResultRows::set(const Inspection& result) {
   m_rows.clear();
   m_headers.clear();
   m_bodies.clear();
+  m_nameTitle = nullptr;
+  m_sortTitle = nullptr;
   m_highlighted.clear(); // with the rows it was on
+  m_answer = result;
   if (result.values.empty() && result.groups.empty()) {
+    m_answer = Inspection();
     setVisible(false);
     // The rows gone, for the UI tests (mitcad#5069: Measure's picks cleared
     // by a click on empty space).
@@ -546,14 +552,68 @@ void ResultRows::set(const Inspection& result) {
   auto* column = new QVBoxLayout(m_content);
   column->setContentsMargins(0, 0, 0, 0);
   column->setSpacing(4);
+  // The rows in the order shown: a sortable answer's reversed while its
+  // header says smallest first (mitcad#5423).
+  Inspection ordered = result;
+  if (result.sortable && m_reversed) {
+    std::reverse(ordered.values.begin(), ordered.values.end());
+  }
+  // The column titles above the rows (mitcad#5423: Interference's Pair and
+  // Volume), the second one sorting the rows where they sort.
+  if (result.columns.size() == 2 && !result.values.empty()) {
+    auto* header = new QWidget(m_content);
+    followColumnWidth(header);
+    auto* line = new QHBoxLayout(header);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(8);
+    m_nameTitle = lineLabel(result.columns.at(0));
+    QFont bold = m_nameTitle->font();
+    bold.setBold(true);
+    m_nameTitle->setFont(bold);
+    line->addWidget(m_nameTitle, 1);
+    if (result.sortable) {
+      m_sortTitle = new QToolButton(header);
+      m_sortTitle->setObjectName(QStringLiteral("commandResultSort"));
+      m_sortTitle->setText(result.columns.at(1));
+      m_sortTitle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+      m_sortTitle->setArrowType(m_reversed ? Qt::UpArrow : Qt::DownArrow);
+      m_sortTitle->setAutoRaise(true);
+      m_sortTitle->setFocusPolicy(Qt::NoFocus);
+      m_sortTitle->setFont(bold);
+      m_sortTitle->setToolTip(m_reversed ? tr("Smallest first; click for the largest first")
+                                         : tr("Largest first; click for the smallest first"));
+      m_sortTitle->setProperty(kResultPlaceProperty,
+                               QStringLiteral("Panel %1 result header %2").arg(m_command, result.columns.at(1)));
+      QObject::connect(m_sortTitle, &QToolButton::clicked, this, [this] {
+        // Laid out again in the other order, the highlighted row kept; the
+        // button goes with the rows it heads (deleted later, after this).
+        m_reversed = !m_reversed;
+        qDebug().noquote() << QStringLiteral("Panel %1 result sorted: %2")
+                                  .arg(m_command, m_reversed ? QStringLiteral("smallest first")
+                                                             : QStringLiteral("largest first"));
+        const QString kept = m_highlighted;
+        const Inspection answer = m_answer;
+        set(answer);
+        if (!kept.isEmpty()) {
+          setHighlighted(kept);
+        }
+      });
+      line->addWidget(m_sortTitle, 0, Qt::AlignRight);
+    } else {
+      QLabel* title = lineLabel(result.columns.at(1));
+      title->setFont(bold);
+      line->addWidget(title, 0, Qt::AlignRight);
+    }
+    column->addWidget(header);
+  }
   // The pair's values.
-  if (!result.values.empty()) {
+  if (!ordered.values.empty()) {
     auto* pair = new QWidget(m_content);
     followColumnWidth(pair);
     auto* rows = new QVBoxLayout(pair);
     rows->setContentsMargins(0, 0, 0, 0);
     rows->setSpacing(2);
-    addRows(rows, result.values, -1);
+    addRows(rows, ordered.values, -1);
     column->addWidget(pair);
   }
   // A group for each pick, under a header that folds it.
@@ -604,6 +664,34 @@ void ResultRows::set(const Inspection& result) {
     });
     fold(index, m_folded[g]);
   }
+  // Buttons under the rows (mitcad#5423: Interference's Isolate), never the
+  // panel's default: Enter stays OK's.
+  if (!result.actions.empty()) {
+    auto* buttons = new QWidget(m_content);
+    followColumnWidth(buttons);
+    auto* line = new QHBoxLayout(buttons);
+    line->setContentsMargins(0, 4, 0, 0);
+    line->setSpacing(6);
+    for (std::size_t i = 0; i < result.actions.size(); ++i) {
+      const Inspection::Action& action = result.actions[i];
+      auto* button = new QPushButton(action.label, buttons);
+      button->setObjectName(QStringLiteral("commandResultAction%1").arg(i + 1));
+      button->setToolTip(action.tooltip);
+      button->setAutoDefault(false);
+      button->setDefault(false);
+      const int index = static_cast<int>(i);
+      const QString label = action.label;
+      QObject::connect(button, &QPushButton::clicked, this, [this, index, label] {
+        qDebug().noquote() << QStringLiteral("Panel %1 result action %2 clicked").arg(m_command, label);
+        if (m_actionClicked) {
+          m_actionClicked(index);
+        }
+      });
+      line->addWidget(button);
+    }
+    line->addStretch(1);
+    column->addWidget(buttons);
+  }
   // One name column and one decimal axis for every row of the card, the
   // pair's and each group's, folded ones included (mitcad#4540).
   auto columns = std::make_shared<ResultColumns>(this);
@@ -615,7 +703,7 @@ void ResultRows::set(const Inspection& result) {
   }
   static_cast<QVBoxLayout*>(layout())->addWidget(m_content);
   setVisible(true);
-  logRows(m_command, result);
+  logRows(m_command, ordered);
 }
 
 void ResultRows::logRows(const QString& command, const Inspection& result) {
@@ -688,6 +776,9 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     }
     row.line = new ValueLine(row.name, shown, group < 0 ? 0 : kGroupIndent, column->parentWidget());
     column->addWidget(row.line);
+    // A row with an emphasis or marks is chosen by a click (mitcad#5423:
+    // Interference's pair, its overlap stronger and its bodies selected).
+    const bool choosable = !value.emphasis.IsNull() || !value.marks.isEmpty();
     // A row with a link shows what it points at when clicked (mitcad#2638).
     if (!value.link.isEmpty() && m_rowClicked) {
       const QString clickedKey = row.key;
@@ -698,11 +789,20 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
           m_rowClicked(link);
         }
       });
+    } else if (choosable && m_rowChosen) {
+      const QString clickedKey = row.key;
+      row.line->watchClick([this, clickedKey] {
+        qDebug().noquote() << QStringLiteral("Panel %1 result %2 clicked").arg(m_command, clickedKey);
+        if (m_rowChosen) {
+          m_rowChosen(clickedKey);
+        }
+      });
     }
     // A row with places paints them while the pointer is over it
     // (mitcad#1979); a row of Measure's readout draws its line or callout
-    // hovered (mitcad#3551).
-    if ((!value.places.isEmpty() || value.hover) && m_rowHovered) {
+    // hovered (mitcad#3551); a row with an emphasis draws it stronger
+    // (mitcad#5423).
+    if ((!value.places.isEmpty() || value.hover || choosable) && m_rowHovered) {
       const QString hoveredKey = row.key;
       row.line->watchHover([this, hoveredKey](bool on) {
         if (m_rowHovered) {
@@ -927,6 +1027,15 @@ QStringList ResultRows::places() const {
         units << QString::number(GlassCard::mapToHost(row.text, QPoint(place->unit - origin.x(), y)).x());
       }
       aligned << row.key;
+    }
+  }
+  // The column titles (mitcad#5423), the sorting one clicked by the tests.
+  for (const QWidget* title : {static_cast<const QWidget*>(m_nameTitle), static_cast<const QWidget*>(m_sortTitle)}) {
+    if (title != nullptr && title->isVisible()) {
+      const auto* label = qobject_cast<const QLabel*>(title);
+      const auto* button = qobject_cast<const QToolButton*>(title);
+      const QString text = label != nullptr ? label->text() : button != nullptr ? button->text() : QString();
+      lines << QStringLiteral("Panel %1 result header %2 at %3").arg(m_command, text, at(title));
     }
   }
   for (std::size_t g = 0; g < m_headers.size(); ++g) {

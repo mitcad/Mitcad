@@ -1445,9 +1445,17 @@ void StartPage::showPage() {
     }
   }
   qInfo().noquote() << QStringLiteral("Start page shown");
+  logGeometry();
+  setFocus(Qt::OtherFocusReason);
+  logPlaces();
+}
+
+void StartPage::logGeometry() const {
   // Where it is in the window, over which view, at which scale
   // (mitcad#2975): a page that does not show at a fractional display scale
-  // is told from one that is not where the view is.
+  // is told from one that is not where the view is. At launch the page
+  // shows before the window is laid out, over a view still at its first
+  // small size; place() logs it again once it follows the view.
   if (const QWidget* top = window()) {
     const QPoint at = mapTo(top, QPoint(0, 0));
     const QPoint viewAt = m_viewer->mapTo(top, QPoint(0, 0));
@@ -1465,8 +1473,6 @@ void StartPage::showPage() {
                              .arg(top->height())
                              .arg(devicePixelRatioF());
   }
-  setFocus(Qt::OtherFocusReason);
-  logPlaces();
 }
 
 void StartPage::hidePage() {
@@ -1532,6 +1538,9 @@ void StartPage::place() {
   }
   if (geometry() != m_viewer->rect()) {
     setGeometry(m_viewer->rect());
+    if (!isHidden()) {
+      logGeometry();
+    }
   }
 }
 

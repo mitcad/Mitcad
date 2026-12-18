@@ -19,8 +19,10 @@
 //!   stands for the radius, K is 0.5, listed as not read. It goes to the
 //!   replay's sheet family as a `face` sheet item (`SCHEMA.md`). A base
 //!   flange after the sheet's body is a tab, joined to it (`tab_side`: its
-//!   side from its own faces). A base flange of an open profile (a contour
-//!   with bends) is not translated yet.
+//!   side from its own faces). A base flange of an open profile is a
+//!   contour (`contour`); an edge flange on its chain's free end
+//!   (`edge_flange`) or on a wall's side edge (`side_edge_flange`) a
+//!   flange.
 //! - The sheet metal folders and parameters (`moTemplateSheetMetal_c`,
 //!   `moSheetMetal_c`, `moTemplateFlatPattern_c`, `moFlatPattern_c`, and the
 //!   flat pattern's bends `Flatten-<bend>`, `moUiBend_c`) change no body in
@@ -425,6 +427,14 @@ pub fn edge_flange(
         .first()
         .ok_or("its bend was not seen on the stored bodies")?;
     if cylinders.iter().any(|c| dot(c.axis, n).abs() < 1.0 - 1e-9) {
+        // Its bend square to the sheet's width, along a wall: a flange on
+        // that wall's side edge (`side_edge_flange`, mitcad#4797).
+        if cylinders
+            .iter()
+            .all(|c| dot(c.axis, n).abs() < 1e-9 && dot(c.axis, first.axis).abs() > 1.0 - 1e-9)
+        {
+            return side_edge_flange(base, feature, &ids, first, stored, kept);
+        }
         return Err("its bend does not run along the sheet's width".to_owned());
     }
     let radius =
@@ -578,6 +588,212 @@ pub fn edge_flange(
     let param = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
     let mut sheet = json!({"kind": "flange", "operation": "JoinFeatureOperation", "edges": 1,
         "edge": edge, "position": "inside", "length_mode": "outer",
+        "angle": {"kind": "parameter", "value": std::f64::consts::FRAC_PI_2, "unit": "rad"},
+        "length": param(length), "radius": param(radius), "flip": false});
+    if partial {
+        sheet["widths"] = json!([
+            {"role": "EdgeWidth_1", "parameter": param(middle - from)},
+            {"role": "EdgeWidth_2", "parameter": param(to - middle)},
+        ]);
+    }
+    Ok(json!({"sheet": sheet}))
+}
+
+/// Whether a stored face's ids name one of the features `ids` (its feature
+/// id is a face id's second entry).
+fn names(f: &StoredFace, ids: &[u32]) -> bool {
+    f.ids.iter().any(|id| {
+        id.get(1)
+            .is_some_and(|v| ids.iter().any(|b| i64::from(*b) == *v))
+    })
+}
+
+/// An edge flange (`feature`; `ids`, it and its bend's ids) on a side edge
+/// of one of a contour's walls: the wall's edge at an end of the sheet's
+/// width, its bend's cylinders (`bend` one of them) about an axis along
+/// the wall, square to the width (mitcad#4797: a bracket's top wall with a
+/// lip along its edge). Read from its faces on the stored bodies: the
+/// chain's line along the bend whose wall's middle lies the bend's inside
+/// radius and half the thickness from the axis, the side of that wall it
+/// turns to (the axis's), the end of the width it is at; its wall square
+/// to the width (90 degrees), either flush with that end (the material
+/// inside, position `inside`, the bend's axis inside radius and thickness
+/// within the end) or bent from the end itself (position `adjacent`, the
+/// axis at the end, its outer surface inside radius and thickness beyond
+/// it); its length to the outer virtual sharp (from the wall's surface
+/// away from the turn); its extent along the edge (its sides, and the
+/// wall's surface the flange turns towards along the end beside it, as
+/// [`edge_flange`] reads a chain end's). The same sheet item as
+/// [`edge_flange`]'s: the edge on the wall's surface the flange turns
+/// towards.
+fn side_edge_flange(
+    base: &Base,
+    feature: u32,
+    ids: &[u32],
+    bend: &super::faces::Cone,
+    stored: &[StoredFace],
+    kept: &dyn Fn(f64) -> bool,
+) -> Result<Value, String> {
+    let n = base.normal;
+    let t = base.thickness;
+    let a = {
+        let l = dot(bend.axis, bend.axis).sqrt();
+        bend.axis.map(|x| x / l)
+    };
+    let radius = bend_radius(ids, t, stored).ok_or("its bend's cylinders are not of one radius")?;
+    if !kept(radius) {
+        return Err("its bend's radius is no value the file keeps".to_owned());
+    }
+    let own: Vec<(V, V)> = stored
+        .iter()
+        .filter(|f| names(f, &[feature]))
+        .filter_map(|f| f.plane)
+        .collect();
+    // Its sides along the edge.
+    let sides: Vec<f64> = own
+        .iter()
+        .filter(|(_, normal)| dot(*normal, a).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(*p, a))
+        .collect();
+    let from = sides.iter().copied().fold(f64::INFINITY, f64::min);
+    let to = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if !(from.is_finite() && to - from > TOLERANCE) {
+        return Err("its sides along the edge were not seen on the stored bodies".to_owned());
+    }
+    // The wall it stands on: a line of the chain along its bend, the
+    // wall's middle the inside radius and half the thickness from the
+    // bend's axis, its run holding the flange's sides; the flange turns
+    // towards the axis's side of it (`d`).
+    let mut turn: Option<V> = None;
+    for w in base.points.windows(2) {
+        let run = sub3(w[1], w[0]);
+        let l = dot(run, run).sqrt();
+        if l <= TOLERANCE {
+            continue;
+        }
+        let u = run.map(|x| x / l);
+        if dot(u, a).abs() < 1.0 - 1e-9 {
+            continue;
+        }
+        let left_normal = cross3(n, u);
+        let material = if base.left {
+            left_normal
+        } else {
+            left_normal.map(|x| -x)
+        };
+        let h = dot(bend.origin, material) - dot(w[0], material) - t / 2.0;
+        if (h.abs() - radius - t / 2.0).abs() > TOLERANCE {
+            continue;
+        }
+        let (s0, s1) = (dot(w[0], a), dot(w[1], a));
+        if from < s0.min(s1) - TOLERANCE || to > s0.max(s1) + TOLERANCE {
+            continue;
+        }
+        turn = Some(if h > 0.0 {
+            material
+        } else {
+            material.map(|x| -x)
+        });
+        break;
+    }
+    let d = turn.ok_or("the wall its bend runs along was not found among the contour's lines")?;
+    // The wall's surface the flange turns towards, and the one away from
+    // the turn (along `d`).
+    let near = dot(bend.origin, d) - radius;
+    let away = near - t;
+    // The end of the width its bend is at; outwards along the normal there.
+    let (lo, hi) = base.width;
+    let along_width = dot(bend.origin, n) - base.plane;
+    let (end, sign) = if (along_width - lo).abs() <= (along_width - hi).abs() {
+        (lo, -1.0)
+    } else {
+        (hi, 1.0)
+    };
+    // Its wall's surfaces square to the width, measured outwards from the
+    // end.
+    let surfaces: Vec<f64> = own
+        .iter()
+        .filter(|(_, normal)| dot(*normal, n).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| (dot(*p, n) - base.plane - end) * sign)
+        .collect();
+    let outer = surfaces.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let inner = surfaces.iter().copied().fold(f64::INFINITY, f64::min);
+    if !(outer.is_finite() && (outer - inner - t).abs() <= TOLERANCE) {
+        return Err(
+            "its wall square to the sheet's width was not seen on the stored bodies".to_owned(),
+        );
+    }
+    let beyond = (along_width - end) * sign;
+    let position = if outer.abs() <= TOLERANCE && (beyond + radius + t).abs() <= TOLERANCE {
+        "inside"
+    } else if (outer - radius - t).abs() <= TOLERANCE && beyond.abs() <= TOLERANCE {
+        "adjacent"
+    } else {
+        return Err(format!(
+            "its outer surface lies {:.3} mm beyond the edge and its bend's axis {:.3} mm: neither flush with the edge nor bent from it",
+            outer * 1000.0,
+            beyond * 1000.0
+        ));
+    };
+    // Its far end: the farthest of its own faces facing along the turn,
+    // past the bend's axis.
+    let far = own
+        .iter()
+        .filter(|(_, normal)| dot(*normal, d).abs() > 1.0 - 1e-9)
+        .map(|(p, _)| dot(*p, d))
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !(far.is_finite() && far > near + radius + TOLERANCE) {
+        return Err("its wall's far end was not seen on the stored bodies".to_owned());
+    }
+    let length = far - away;
+    if !kept(length) {
+        return Err(format!(
+            "its length {:.3} mm is no value the file keeps",
+            length * 1000.0
+        ));
+    }
+    // The edge as it was when the flange was made: its extent along the
+    // wall, the flange's own and the base flange's surface it turns
+    // towards along the end beside it.
+    let mut edge_lo = from;
+    let mut edge_hi = to;
+    for f in stored
+        .iter()
+        .filter(|f| names(f, &[base.feature]) && !names(f, ids))
+    {
+        let Some((p, normal)) = f.plane else {
+            continue;
+        };
+        if dot(normal, d).abs() < 1.0 - 1e-9 || (dot(p, d) - near).abs() > TOLERANCE {
+            continue;
+        }
+        for q in f.loops.iter().flatten() {
+            if (dot(*q, n) - base.plane - end).abs() > TOLERANCE {
+                continue;
+            }
+            let v = dot(*q, a);
+            edge_lo = edge_lo.min(v);
+            edge_hi = edge_hi.max(v);
+        }
+    }
+    let middle = (edge_lo + edge_hi) / 2.0;
+    let partial = (from - edge_lo).abs() > TOLERANCE || (to - edge_hi).abs() > TOLERANCE;
+    let at = |along: f64| -> V {
+        add3(
+            add3(a.map(|x| x * along), d.map(|x| x * near)),
+            n.map(|x| x * (base.plane + end)),
+        )
+    };
+    let (p, q) = (at(edge_lo), at(edge_hi));
+    let cm = |v: V| json!(v.map(|x| x * 100.0));
+    let mid: V = std::array::from_fn(|i| (p[i] + q[i]) / 2.0);
+    let edge = json!({"kind": "edge", "objectType": "BRepEdge",
+        "geometry": {"type": "Line3D", "startPoint": cm(p), "endPoint": cm(q)},
+        "start_point": cm(p), "end_point": cm(q), "mid_point": cm(mid),
+        "length": (edge_hi - edge_lo) * 100.0, "_f3d": {}});
+    let param = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
+    let mut sheet = json!({"kind": "flange", "operation": "JoinFeatureOperation", "edges": 1,
+        "edge": edge, "position": position, "length_mode": "outer",
         "angle": {"kind": "parameter", "value": std::f64::consts::FRAC_PI_2, "unit": "rad"},
         "length": param(length), "radius": param(radius), "flip": false});
     if partial {
@@ -968,6 +1184,83 @@ mod tests {
         assert!(near(&item["sheet"]["edge"]["end_point"], [0.0, 5.0, 2.0]));
         let none = |_: f64| false;
         assert!(edge_flange(&base, 80, &[81], &stored, &none).is_err());
+    }
+
+    /// A bracket's top wall (the chain's line from x = -71.2 to 71.2 mm at
+    /// y = 118.8 mm, the material below it, 1.2 mm thick, 120 mm wide
+    /// along z from -60 to 60 mm) and a lip on its side edge at z = -60 mm
+    /// (mitcad#4797, the reported part's): its bend about an axis along x
+    /// at y = 116.1, z = -60 mm (inside radius 1.5 mm, bent from the end),
+    /// its wall's surfaces at z = -61.5 and -62.7 mm, its far end at
+    /// y = 108.8 mm, its sides at x = -67.3 and 67.3 mm, the top wall's
+    /// lower surface along the end over the same extent. Its item: a
+    /// flange at position `adjacent` on the lower surface's edge at the
+    /// end, 10 mm long to the outer virtual sharp, radius 1.5 mm, along the
+    /// whole edge.
+    #[test]
+    fn an_edge_flange_on_a_wall_s_side_edge() {
+        let base = Base {
+            normal: [0.0, 0.0, 1.0],
+            points: vec![
+                [-0.0712, 0.1188, 0.0],
+                [0.0712, 0.1188, 0.0],
+                [0.0712, 0.0, 0.0],
+            ],
+            left: false,
+            thickness: 0.0012,
+            width: (-0.06, 0.06),
+            plane: 0.0,
+            feature: 67,
+        };
+        let cyl = |r: f64| StoredFace {
+            ids: vec![vec![52, 133, 1, 0, 1]],
+            cone: Some(super::super::faces::Cone {
+                origin: [0.0673, 0.1161, -0.06],
+                axis: [1.0, 0.0, 0.0],
+                radius: r,
+                half_angle: 0.0,
+                material_inside: false,
+            }),
+            ..StoredFace::default()
+        };
+        let mut lower = wall(67, [0.0, 0.1176, 0.0], [0.0, -1.0, 0.0]);
+        lower.loops = vec![vec![
+            [-0.0673, 0.1176, -0.06],
+            [0.0673, 0.1176, -0.06],
+            [0.0673, 0.1176, 0.06],
+            [-0.0673, 0.1176, 0.06],
+        ]];
+        let stored = [
+            cyl(0.0015),
+            cyl(0.0027),
+            wall(127, [0.0, 0.112, -0.0615], [0.0, 0.0, 1.0]),
+            wall(127, [0.0, 0.112, -0.0627], [0.0, 0.0, -1.0]),
+            wall(127, [0.0, 0.1088, -0.062], [0.0, -1.0, 0.0]),
+            wall(127, [-0.0673, 0.112, -0.062], [-1.0, 0.0, 0.0]),
+            wall(127, [0.0673, 0.112, -0.062], [1.0, 0.0, 0.0]),
+            lower,
+        ];
+        let kept = |v: f64| (v - 0.0015).abs() < 1e-9 || (v - 0.01).abs() < 1e-9;
+        let item = edge_flange(&base, 127, &[133], &stored, &kept).unwrap();
+        let sheet = &item["sheet"];
+        assert_eq!(sheet["kind"], "flange");
+        assert_eq!(sheet["position"], "adjacent");
+        assert_eq!(sheet["length_mode"], "outer");
+        assert!((sheet["length"]["value"].as_f64().unwrap() - 1.0).abs() < 1e-9);
+        assert!((sheet["radius"]["value"].as_f64().unwrap() - 0.15).abs() < 1e-9);
+        assert!(sheet.get("widths").is_none());
+        let near = |v: &Value, want: [f64; 3]| {
+            (0..3).all(|i| (v[i].as_f64().unwrap() - want[i]).abs() < 1e-9)
+        };
+        assert!(near(&sheet["edge"]["start_point"], [-6.73, 11.76, -6.0]));
+        assert!(near(&sheet["edge"]["end_point"], [6.73, 11.76, -6.0]));
+        // Its length no value the file keeps: not read.
+        let radius_only = |v: f64| (v - 0.0015).abs() < 1e-9;
+        assert!(edge_flange(&base, 127, &[133], &stored, &radius_only).is_err());
+        // On no line of the chain (the wall 5 mm lower): not read.
+        let mut lower_wall = base.clone();
+        lower_wall.points = vec![[-0.0712, 0.1138, 0.0], [0.0712, 0.1138, 0.0]];
+        assert!(edge_flange(&lower_wall, 127, &[133], &stored, &kept).is_err());
     }
 
     /// A bend's cylinders of 3 mm inside and 5 mm outside (2 mm sheet).

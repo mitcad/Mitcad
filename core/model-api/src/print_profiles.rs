@@ -2,7 +2,7 @@
 //! Commands and queries of print profiles and print settings (mitcad#640,
 //! `document/print_settings.rs`): the design's printer and process
 //! profiles, what a body, occurrence or component prints with, and the
-//! design printer's build volume. See `commands.md`, "Print profiles".
+//! design printer's build volume. See `reference/printing.md`, "Print profiles".
 
 use std::path::{Path, PathBuf};
 

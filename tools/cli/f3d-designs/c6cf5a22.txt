@@ -27,3 +27,7 @@ inferred: #27,#29,#46,#64,#82,#91,#92,#93,#95,#96,#120
 volume tolerance: 1e-4
 surface deviation: 0.13
 face difference: 31
+# Check time (mitcad#4837): the median of its four runs in the bundle
+# checks of 16.12.2026 (35 to 63 s); without it the row counted the
+# default 30 s and its part's limit was too short for it.
+check time: 39

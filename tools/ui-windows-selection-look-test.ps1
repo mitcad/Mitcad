@@ -22,6 +22,14 @@
 # selected and the run stopped at "Selected: 1 edge". At 1.25 the screen is
 # 819 x 614 logical pixels, the view about 255 px wide beside the docks,
 # and the ratio still not 1 (125 % is a common Windows display scale).
+# There the orientation cube's corner (190 px) takes most of the view's top
+# right, and since the design has its cylinder (mitcad#5422) the fit leaves
+# the block's top face at the cube's Pan control, under Sketch1's line: each
+# point a pick place tries on that face took the control or the line, and
+# step 4's click found no place ("no fresh point for face F1.b0/F1:top",
+# 0.93.0 Windows gate). At 1.25 the view is panned 10 % left and 8 % down
+# before step 4a, from a point below the corner and its controls
+# (Ui-StepsPannedBefore's drag starts beside the cube there).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-selection-look-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -40,7 +48,18 @@ foreach ($scale in @(1, 1.25)) {
   if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
   $env:MITCAD_TEST_WORK = $work
   $env:MITCAD_TEST_STEP_MS = '50'
-  $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/selection-look.mitcad-ui'
+  $stepsFile = Join-Path $PSScriptRoot 'ui-scripts/selection-look.mitcad-ui'
+  if ($scale -ne 1) {
+    $steps = (Get-Content -Raw $stepsFile) -replace "`r`n", "`n"
+    $line = '# 4a. Selected face color (mitcad#4295, GitHub mitcad/Mitcad#1452): none'
+    $at = $steps.IndexOf("`n$line`n")
+    if ($at -lt 0) { Ui-Fail "the steps of selection-look.mitcad-ui have no line '$line'" }
+    $pan = "view-navigation middle-pan`ndrag 30 62 20 70 middle`nwait-idle`n"
+    $steps = $steps.Substring(0, $at + 1) + $pan + $steps.Substring($at + 1)
+    $stepsFile = Join-Path $script:UiOut 'selection-look-panned.mitcad-ui'
+    Set-Content -Encoding ascii $stepsFile $steps
+  }
+  $env:MITCAD_TEST_INPUT = $stepsFile
   $env:MITCAD_TEST_PREFERENCES_DONE = 'Return' # OK of the Preferences dialog
   if ($scale -eq 1) {
     Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
