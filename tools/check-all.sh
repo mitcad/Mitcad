@@ -995,22 +995,36 @@ printf 'step\tseconds\tresult\n' > "$TIMINGS"
 CATEGORY_FILE=""
 CATEGORY_CHANGES=""
 CATEGORY_CHANGED=""
-declare -A UI_CATEGORY=()
 # BEGIN category functions (tools/test_ctest_fingerprints.py sources this block)
-# category_ui_load file: UI_CATEGORY from a categories file's ui-<name> lines.
+UI_CATEGORY_NAMES=()
+UI_CATEGORY_VALUES=()
+# category_ui_load file: the name and category of each listed UI test.
 category_ui_load() {
   local name word
-  UI_CATEGORY=()
+  UI_CATEGORY_NAMES=()
+  UI_CATEGORY_VALUES=()
   while IFS=$'\t' read -r name word _; do
     case $name in ui-*) ;; *) continue ;; esac
-    case $word in bundle | twice-daily) UI_CATEGORY[${name#ui-}]=$word ;; esac
+    case $word in
+      bundle | twice-daily)
+        UI_CATEGORY_NAMES+=("${name#ui-}")
+        UI_CATEGORY_VALUES+=("$word")
+        ;;
+    esac
   done < "$1"
 }
-# ui_category_out name: the UI test's category (its line, else "bundle") is
-# not among CATEGORIES (comma-separated; empty: every category runs).
+# ui_category_out name: the UI test's category (its last line, else "bundle")
+# is not among CATEGORIES (comma-separated; empty: every category runs).
 ui_category_out() {
   [ -n "$CATEGORIES" ] || return 1
-  [[ ",$CATEGORIES," != *",${UI_CATEGORY[$1]:-bundle},"* ]]
+  local index category=bundle
+  for ((index=${#UI_CATEGORY_NAMES[@]}-1; index>=0; index--)); do
+    if [[ "${UI_CATEGORY_NAMES[index]}" == "$1" ]]; then
+      category=${UI_CATEGORY_VALUES[index]}
+      break
+    fi
+  done
+  [[ ",$CATEGORIES," != *",$category,"* ]]
 }
 # END category functions
 categories_setup() {

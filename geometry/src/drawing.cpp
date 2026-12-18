@@ -49,11 +49,13 @@
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <HLRAlgo_BiPoint.hxx>
+#include <HLRAlgo_EdgeIterator.hxx>
 #include <HLRAlgo_EdgesBlock.hxx>
 #include <HLRAlgo_PolyAlgo.hxx>
 #include <HLRAlgo_PolyShellData.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRAlgo_WiresBlock.hxx>
+#include <HLRBRep.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_Data.hxx>
 #include <HLRBRep_EdgeData.hxx>
@@ -3231,6 +3233,31 @@ bool drawn_by_outlines(const TopoDS_Edge& edge, const std::vector<TopoDS_Edge>& 
   return true;
 }
 
+// Use the same visible intervals as the exact outline extractor. A
+// contour that projects along a boundary but is hidden cannot stand in
+// for the visible boundary.
+void append_visible_parts(HLRBRep_EdgeData& data, const TopoDS_Edge& edge, std::vector<TopoDS_Edge>& parts) {
+  HLRAlgo_EdgeStatus& status = data.Status();
+  if (status.AllVisible()) {
+    parts.push_back(edge);
+    return;
+  }
+  HLRAlgo_EdgeIterator it;
+  for (it.InitVisible(status); it.MoreVisible(); it.NextVisible()) {
+    double first, last;
+    float first_tolerance, last_tolerance;
+    it.Visible(first, first_tolerance, last, last_tolerance);
+    try {
+      const TopoDS_Edge part = HLRBRep::MakeEdge3d(data.Geometry(), first, last);
+      if (!part.IsNull()) {
+        parts.push_back(part);
+      }
+    } catch (const Standard_Failure&) {
+      // No usable outline segment on this interval.
+    }
+  }
+}
+
 // The outline flag set on smooth edges that lie on their faces' outline
 // where OCCT's contour search left it off (mitcad#2539), before hiding, as
 // that search sets it on an outline along a face's boundary. The view draws
@@ -3244,7 +3271,7 @@ bool drawn_by_outlines(const TopoDS_Edge& edge, const std::vector<TopoDS_Edge>& 
 // The flag is set where the face's normal is square to the view all along
 // the edge (within kOnOutlineSlack) and no outline line the search found
 // inside the edge's faces runs along it already.
-void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
+void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye, bool visible_only = false) {
   const occ::handle<HLRBRep_Data> data = algo.DataStructure();
   if (data.IsNull()) {
     return;
@@ -3270,7 +3297,13 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
           continue;
         }
         if (block->Internal(k)) {
-          inside[static_cast<std::size_t>(f)].push_back(TopoDS::Edge(data->EdgeMap()(ie)));
+          const TopoDS_Edge& outline = TopoDS::Edge(data->EdgeMap()(ie));
+          auto& parts = inside[static_cast<std::size_t>(f)];
+          if (visible_only) {
+            append_visible_parts(data->EDataArray().ChangeValue(ie), outline, parts);
+          } else {
+            parts.push_back(outline);
+          }
         } else {
           faces_at[static_cast<std::size_t>(ie)].push_back(f);
         }
@@ -3294,8 +3327,8 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
         if (block->OutLine(k) || block->Internal(k) || block->IsoLine(k) || ie < 1 || ie > data->NbEdges()) {
           continue;
         }
-        const HLRBRep_EdgeData& ed = data->EDataArray().Value(ie);
-        if (!ed.Rg1Line() || ed.Vertical()) {
+        HLRBRep_EdgeData& ed = data->EDataArray().ChangeValue(ie);
+        if (!ed.Rg1Line() || ed.Vertical() || (visible_only && ed.Status().AllHidden())) {
           continue;
         }
         TopoDS_Edge edge = TopoDS::Edge(data->EdgeMap()(ie));
@@ -3312,7 +3345,15 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
             const std::vector<TopoDS_Edge>& found = inside[static_cast<std::size_t>(g)];
             outlines.insert(outlines.end(), found.begin(), found.end());
           }
-          if (!drawn_by_outlines(edge, outlines, eye)) {
+          std::vector<TopoDS_Edge> parts;
+          if (visible_only) {
+            append_visible_parts(ed, edge, parts);
+          } else {
+            parts.push_back(edge);
+          }
+          if (std::any_of(parts.begin(), parts.end(), [&](const TopoDS_Edge& part) {
+                return !drawn_by_outlines(part, outlines, eye);
+              })) {
             block->OutLine(k, true);
           }
         } catch (const Standard_Failure&) {
@@ -3395,6 +3436,7 @@ void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std
   flag_missed_outlines(*algo, spec.toward_eye);
   algo->Hide();
   trace.mark("hide");
+  flag_missed_outlines(*algo, spec.toward_eye, true);
   keep_true_outlines(*algo, spec.toward_eye);
   if (trace_mode().edges) {
     trace_hlr_edges(*algo);

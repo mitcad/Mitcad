@@ -1,0 +1,35 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: bound the singular-boundary scan by the intended
+five samples. A degenerate interval can produce a zero increment or a
+step rounded away at its first parameter. The old floating-point loop
+then never advanced when the first derivative remained singular. The
+integer sample index also includes the last endpoint exactly.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -2407,7 +2407,7 @@
+     {
+       continue;
+     }
+-    double   t, dt = (psup - pinf) / (aNbBndPnts - 1);
++    const double dt = (psup - pinf) / (aNbBndPnts - 1);
+     gp_Pnt2d aP1;
+     gp_Vec2d aDir;
+     aBnd->D1((pinf + psup) / 2., aP1, aDir);
+@@ -2417,8 +2417,11 @@
+     double aD1NormMax = 0.;
+     gp_XYZ aPmid(0., 0., 0.);
+     int    aNb = 0;
+-    for (t = pinf; t <= psup; t += dt)
+-    {
++    // A collapsed interval or a step below the parameter's precision
++    // must not stall the boundary scan.
++    for (int aSample = 0; aSample < aNbBndPnts; ++aSample)
++    {
++      const double t = aSample == aNbBndPnts - 1 ? psup : pinf + aSample * dt;
+       aP1 = aBnd->Value(t);
+       theS1->D1(aP1.X(), aP1.Y(), aPP1, aDU, aDV);
+       if (isU)

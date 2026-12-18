@@ -111,11 +111,10 @@ sleep 500
 expect-no-log '^Panel Measure result highlight none$'
 screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-4-dx-light.png'
 screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-4-dx-light-panel.png'
-# Away from every callout: below the first box's front face, left of the
-# pair's callouts, which lie towards the second box (160 px above Δx's
-# callout was the distance's callout in the Docked layout's wide panel).
+# Use the lower-left margin of the viewport. An offset from the face
+# can land on the first pick's callout when the Docked viewport is narrow.
 mark
-pointer-logged move '^Pick face F1[.]b0/F1:side0 at ' none 0 40
+view-pointer move 5 85 none
 wait-log '^Measure readout hovered: none$'
 wait-log '^Panel Measure result highlight none$'
 key Escape
